@@ -4,7 +4,7 @@
 
 I reverse engineered Gilla build **462973**, the last build before asset encryption, and restored it as an editable Unity project. I used code from [stripesvr/Gilla-Open-Source](https://github.com/stripesvr/Gilla-Open-Source) as a starting point for a few scripts, updated the gameplay code for build 462973, and fixed shader compilation in Unity 6.
 
-**This repository only holds this README.** The Unity project is kept in a private repository and shared by invite only. To ask for access, open an issue here.
+**This repository only holds this README.** The Unity project is kept in a private repository. Access is invite only, and requests for access aren't accepted.
 
 ## What's included
 
