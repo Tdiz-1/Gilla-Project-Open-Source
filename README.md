@@ -12,7 +12,7 @@ The project runs without the original game's auth: players sign in to PlayFab au
 
 - **Sandbox mode.** It has its own lime pod on the yard's west wall, its own lobby and its own leaderboard. The warehouse map is full of things to mess with: dummies, explosives, crates and drums, a split door, and a crusher that snaps the hands and heads it catches. You can also play as the monsters inside the Sandbox.
 - **Be The Monster: the Halls.** A new school map. The map vote now picks from four maps.
-- **New monsters:** **Rot**, **Crush** and **Paragon** (with heat vision), alongside Robot and the Pickaxe monster. Monsters unlock as you level up, or you can buy them. The Be The Monster lobby's monster shop now has a stand for each monster.
+- **New monsters:** **Rot** and **Crush**, alongside Robot and the Pickaxe monster. Monsters unlock as you level up, or you can buy them. The Be The Monster lobby's monster shop now has a stand for each monster.
 - **Monster skins.** Skin crates come in a daily rotation with four rarities: Common, Rare, Epic and Legendary. A duplicate skin turns into Coins.
 - **The big mines update:**
   - A lift from the dig site takes you down to the new **Deep Mines**.
@@ -24,28 +24,61 @@ The project runs without the original game's auth: players sign in to PlayFab au
 - **Teleport Menu.** A new mod menu add-on, sold on menu stand 3. It's black and neon green and takes you to **Spawn**, the **Backrooms**, the **Caves** or the **Deep Mines**. It only works in the regular game, and not while you're caught or playing a monster.
 - **Shop update:**
   - New **Cowboy** and **Nerd** bundles.
-  - Stands for **Rot**, **Crush**, **Paragon** and the **Pickaxe** monster.
+  - Stands for **Rot**, **Crush** and the **Pickaxe** monster.
   - The figures on the stands move.
   - The limited room is rearranged with new busts.
   - New cosmetics and toys, including an apple you can eat and a revolver.
 - **The OG Pack is retired.** It's no longer sold, and players who bought it keep it.
 
+## Latest changes
+
+- **Saw rework.**
+  - The robot's saw cuts on contact anywhere on an arm, hands and fingers included.
+  - One touch makes one cut. While the blade stays inside a body or a piece, it won't cut again until you pull it out and swing back in.
+  - No more freezing when it cuts: cuts are worked out in the background and run about 50 times faster. A body cut in two no longer hitches either.
+  - No limit on how many pieces you can make, only on how small they get: nothing under 8 cm is cut again, and no cut leaves a sliver.
+- **Crush's fist breaks bodies into chunks** where it lands, instead of blowing them apart and throwing them. Hit the chunks again to break them smaller, down to the same size limit.
+- **Doors tear arms off whole.** An arm the door comes down on falls off as the whole arm. A body across the doorway is still cut in two.
+- **Sandbox PvP zone.** The far half of the warehouse, marked with a red line on the floor, is the PvP zone. A notice by your hand says **PVP ZONE** or **SAFE ZONE** as you cross it.
+  - Players playing a monster can kill apes inside the zone.
+  - Explosions can kill apes inside the zone. Everywhere else in the Sandbox they only knock you back.
+  - Dummies can still be killed anywhere.
+- **Monster skins, reworked.**
+  - The skin crate's screen is laid out like the original **Today's Skin** screen: the skin, its rarity and price, the odds, and a **BUY** button you hold. Crates cost Coins.
+  - Skins are PlayFab items, so they stay on your account.
+  - You wear them in the Gilla Lab: on the **MONSTERS** tab, pick a monster and use the arrows to choose its style. The crate doesn't put skins on.
+- **Owner menu.**
+  - Monsters spawned from the owner menu show up for everyone in the room.
+  - A new **DOORS** admin page (owners and devs only) opens, closes or resets every door. Reset puts doors knocked down by monsters or blasts back in their frames and shuts them all.
+- **Fixes.**
+  - Names over players' heads show again.
+  - Ore broken in the Deep Mines drops properly.
+  - Pieces no longer turn magenta (missing material) after a cut.
+- **Smoother on Quest:**
+  - a cheaper cave rock shader, with the same look;
+  - the biggest monster textures capped at 2048 px on Quest;
+  - skinning done on the GPU.
+- **Paragon and the Hoagie are removed.** They weren't in the original game.
+- **The loading screen** shows **v65, build 479020**.
+- **Project cleanup.** Old one-time editor tools and backup scenes are removed. The **Gilla** menu now has **Build Quest APK**, **Fast Play**, **Lighting** (Faster Bake Setup, Re-place Light Probes) and **PlayFab** (Export Legacy Catalog JSON).
+
 ## What's included
 
 - **Monsters** that hunt, grab, and tear players apart, with gore: torn-off limbs and heads, wounds, and bodies left behind.
-- **Game modes:** **Be The Monster**, where you play as a monster (four maps, now including the Halls), **Don't Splash**, and **Sandbox**.
+- **Game modes:** **Be The Monster**, where you play as a monster (four maps, now including the Halls), **Don't Splash**, and **Sandbox** (with its PvP zone).
 - **Grabbable objects:**
   - ore (copper, silver, gold, cyanite, emerald);
   - pickaxes (including the Obsidian Pickaxe), backpacks (including the Tactical Backpack) and the Tablet;
   - dynamite, bear traps, eggs, dummies and Sandbox props;
   - torn-off body parts you can pick up and throw.
 - **Mining and Bolts:** mine ore in the caves and the Deep Mines, sell it and other items in the recycler for **Bolts**, and spend them in the bolt shop. The stash keeps up to 40 items for next time.
-- **Doors** that cut players in two and take off arms caught under them.
+- **Doors** that cut players in two and tear off arms caught under them.
+- **Monster weapons:** the robot's saw cuts limbs and loose pieces, and Crush's fist breaks bodies into chunks.
 - **Staff roles and name tags** checked by the server: owners, devs, admins and moderators get their tags and menus from a PlayFab CloudScript list, and other players only ever see cosmetics and tags an account really owns.
 - **A cosmetics shop** paid for with **Coins**. It sells:
   - cosmetics, skins and bundles;
   - the Size Menu, Punch Menu, OP Menu and Teleport Menu add-ons;
-  - the monsters for Be The Monster, and monster skin crates.
+  - the monsters for Be The Monster, and monster skin crates (you wear the skins from the Gilla Lab's MONSTERS tab).
 - **An in-game computer** with pages for joining rooms by code, changing your color, settings (turning, player punching, Punch Menu punching, push to talk, the shapeshift button, LIV cameras), parties, and audio (sounds, music, ambience and voices).
 - **Friends and parties.** Friends are saved with your PlayFab account. A party leader can pull the party into their room.
 - **LIV camera support** (LIV LCK 1.4.7 with streaming).
@@ -81,8 +114,8 @@ These turn on by themselves when no headset is connected.
 ### Building for Meta Quest
 
 1. Switch the build target to **Android** (**File → Build Profiles**).
-2. Run **Gilla → Set Up Quest VR** once, then **Gilla → Quest → Apply Quest Performance Settings**. It sets the project up for a smooth game on Quest (IL2CPP, ARM64, Vulkan, ASTC textures, static batching, 4x MSAA, multiview and Meta Quest's GPU savings) and lists every change in the Console and in `GillaQuestSetup.txt`.
-3. Build a **release** build (not a development build) with the headset plugged in: **Build And Run**.
+2. The project is already set up for Quest: IL2CPP, ARM64, Vulkan, ASTC textures, 4x MSAA, single-pass multiview, foveated rendering and GPU skinning.
+3. Build a **release** build (not a development build) with the headset plugged in: **Build And Run**. Or use **Gilla → Build Quest APK**, which also turns VR on for Android and applies the lightmap settings before it builds.
 
 ## Online setup
 
@@ -120,7 +153,7 @@ If you change cosmetics or prices, export a new catalog from the Unity menu **Gi
 | Function | What it does |
 | --- | --- |
 | `Publish` | When a player signs in or buys something, writes what their account owns and which staff tags they may wear to their read-only data (only the server can write it). Every other player's game checks cosmetics and tags against it. |
-| `Admin` | The owner menu's admin pages: look up a player, give coins or bolts, ban, unban, give or take menus. Owners and devs only. |
+| `Admin` | The owner menu's admin pages: look up a player, give coins or bolts, ban, unban, give or take menus. Owners and devs only. (The **DOORS** page changes the room's doors directly, but it's also only for accounts the server confirms as owners or devs.) |
 | `ModAct` | The staff menu: mute, kick, ban, kick from a room, lift it all. Any staff role. |
 | `SkinDupe` | Trades a duplicate monster skin for Coins, depending on its rarity. |
 | `reportPlayer`, `botReport` | Post player reports and anything odd the game notices to a Discord webhook. |
