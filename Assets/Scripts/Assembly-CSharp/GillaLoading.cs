@@ -508,17 +508,17 @@ public class GillaLoading : MonoBehaviour
         }
         else if (w.verdict == GillaIntegrity.Verdict.Outdated)
         {
-            Line(text, 128, 32, "UPDATE NEEDED", new ScreenFont.Style { scale = 1, slant = 0f, bold = true, colours = Gold });
-            Line(text, 128, 44, "You have " + ver + ".", new ScreenFont.Style { scale = 1, slant = 0f, colours = Milk });
+            Line(text, 128, 30, "UPDATE NEEDED", new ScreenFont.Style { scale = 1, slant = 0f, bold = true, colours = Gold });
+            Line(text, 128, 40, "You have " + ver + ".", new ScreenFont.Style { scale = 1, slant = 0f, colours = Milk });
             string newest = "There's a newer one.";
             if (!string.IsNullOrEmpty(w.latest))
             {
                 newest = "The newest is " + w.latest + ".";
             }
-            Line(text, 128, 54, newest, new ScreenFont.Style { scale = 1, slant = 0f, colours = Milk });
+            Line(text, 128, 49, newest, new ScreenFont.Style { scale = 1, slant = 0f, colours = Milk });
             if (!string.IsNullOrEmpty(w.message))
             {
-                Line(text, 128, 64, Fit(w.message), new ScreenFont.Style { scale = 1, slant = 0f, colours = Gold });
+                Line(text, 128, 58, Fit(w.message), new ScreenFont.Style { scale = 1, slant = 0f, colours = Gold });
             }
         }
         else
@@ -556,6 +556,7 @@ public class GillaLoading : MonoBehaviour
         }
 
         // the game's version (the rooms' too: NetworkBootstrap.NetVersion, 70) and the build (GillaBuildStamp: 481502)
+        Line(text, 128, 66, NetworkBootstrap.MarkLine, new ScreenFont.Style { scale = 1, slant = 0f, colours = Blue });
         Line(text, 128, 78, "v" + NetworkBootstrap.NetVersion.ToString() + "  " + ver, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey });
         tex.SetPixels32(px);
         tex.Apply(false);

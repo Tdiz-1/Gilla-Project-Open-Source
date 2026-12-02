@@ -467,11 +467,12 @@ public partial class GillaComputer : MonoBehaviour
             suffix = "";
         }
         Line(text, 160, 162, "Room: " + room + suffix, new ScreenFont.Style { scale = 1, slant = 0f, colours = Lime }, true);
-        Line(text, 160, 199, "Players in Room: " + players.ToString(), new ScreenFont.Style { scale = 1, slant = 0f, colours = Lime }, true);
-        Line(text, 160, 208, "Online Players: " + total.ToString(), new ScreenFont.Style { scale = 1, slant = 0f, colours = Lime }, true);
-        Line(text, 160, 220, NetworkBootstrap.PlayerId, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey }, true);
+        Line(text, 160, 198, "Players in Room: " + players.ToString(), new ScreenFont.Style { scale = 1, slant = 0f, colours = Lime }, true);
+        Line(text, 160, 206, "Online Players: " + total.ToString(), new ScreenFont.Style { scale = 1, slant = 0f, colours = Lime }, true);
+        Line(text, 160, 214, NetworkBootstrap.PlayerId, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey }, true);
         int version = NetworkBootstrap.NetVersion;
-        Line(text, 160, 230, "v" + version.ToString() + " build " + Build, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey }, true);
+        Line(text, 160, 222, "v" + version.ToString() + " build " + Build, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey }, true);
+        Line(text, 160, 231, NetworkBootstrap.MarkLine, new ScreenFont.Style { scale = 1, slant = 0f, colours = Silver }, true);
         tex.SetPixels32(px);
         tex.Apply(true);
         if (screen == null)

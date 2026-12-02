@@ -78,7 +78,7 @@ public partial class NetworkBootstrap
 
     private static string DefaultPrefix
     {
-        get { return "Gilla" + RoomTag + "-v" + NetVersion.ToString() + "-"; }
+        get { return "Gilla" + RoomTag + "-v" + RoomVersion + "-"; }
     }
 
     // Whether a session is one of the game's public rooms (its prefix and a public code).
@@ -118,7 +118,7 @@ public partial class NetworkBootstrap
 
     private string Prefix
     {
-        get { return string.Concat(new string[] { roomName, RoomTag, "-v", NetVersion.ToString(), "-" }); }
+        get { return string.Concat(new string[] { roomName, RoomTag, "-v", RoomVersion, "-" }); }
     }
 
     // The code to use for your private room in another lobby (empty: no private room to carry).
