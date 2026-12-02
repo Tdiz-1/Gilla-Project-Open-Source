@@ -9,8 +9,13 @@
 | `ModAct` | The staff menu (`ModMenu.Moderator.cs`) | `mute`, `kick`, `ban` (minutes, 0 = for good), `roomkick` (30 minutes out of that room), `clear` (lifts it all). Any staff role, and never on staff of the same or a higher role. It writes the target's read-only `MuteUntil`, `MuteWhy`, `KickUntil`, `KickWhy`, `RoomKick` (`room|until|why`), and the public `Muted` and `Banned` that other players read. |
 | `reportPlayer` | `GillaCloud.Reported` (the leaderboard's REPORT) | Posts a player report to Discord. Arguments: `reportedId`, `reportedName`, `reason`, `comment`, `room`, `reporter`, `reporterName`, `time` (ms since 1970), `version`, `voice`. |
 | `botReport` | `GillaBotReport.Tell` (odd things the game saw) | Posts it to Discord. Arguments: `kind`, `what`, `how`, `caller`, `by`, `count`, `room`, `build`, `version`. |
+| `Economy` | `GillaEconomy` (Economy v2 titles only) | `start` gives a new account its 500 starting coins, once (internal data `Gilla.Started`). `earn` / `spend` add or take coins (`CO`) or bolts (`BO`) earned or spent in play (`code`, `amount`, at most 100,000 at once). Answers `{ refused }` when it can't. |
 
 Anyone who isn't staff and calls `Admin` or `ModAct`, or whose game tells `Publish` it has a staff menu switched on, is banned for 7 days (`NOT_STAFF_BAN_HOURS`). The ban is posted to the Discord webhook too.
+
+## Economy v2 (titles made after November 1, 2026)
+
+PlayFab doesn't let titles created after November 1, 2026 use the legacy economy, so `server.GetUserInventory`, `GrantItemsToUser`, `AddUserVirtualCurrency` and the rest fail there. `Publish`, `Admin` (look up, give, menus) and `Economy` read and change the account in the legacy economy first and in Economy v2 when that fails (items by Friendly ID, see `PlayFab/README.md`). The script calls Economy v2 through CloudScript's `entity` API when it has the call, and otherwise through PlayFab's REST API with the title's entity token. PlayFab doesn't document Economy v2 calls from CloudScript (Legacy), so if neither works, the log says so, `Publish` uses the list of cosmetics the game read itself (staff tags still only come from `STAFF`), and the admin page can't give coins or menus. `SkinDupe` isn't used there: Economy v2 crates give no duplicates.
 
 ## Staff
 

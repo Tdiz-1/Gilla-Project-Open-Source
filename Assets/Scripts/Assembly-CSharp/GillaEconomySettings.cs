@@ -9,13 +9,22 @@ public class GillaEconomySettings : ScriptableObject
              "Off: the game's own economy (local coins + the original server's CloudScript, Meta SKUs on Quest).")]
     public bool usePlayFabEconomy = true;
 
+    public enum EconomyMode { Auto, LegacyOnly, V2Only }
+
+    [Tooltip("Which PlayFab economy the account lives in.\n" +
+             "Auto: the legacy economy, and PlayFab's Economy v2 when the title refuses legacy calls (titles made after " +
+             "Nov 1 2026 can't use the legacy economy).\n" +
+             "LegacyOnly: only the legacy economy.\n" +
+             "V2Only: only Economy v2 (to try it on an older title). Economy v2 setup: PlayFab/README.md.")]
+    public EconomyMode economy = EconomyMode.Auto;
+
     [Tooltip("The PlayFab catalog version the items live in (Economy > Catalogs (Legacy)).")]
     public string catalogVersion = "Cosmetics";
 
-    [Tooltip("PlayFab virtual currency code for coins (2 capital letters).")]
+    [Tooltip("PlayFab virtual currency code for coins (2 capital letters). In Economy v2 it's the coins currency item's Friendly ID.")]
     public string coinCurrency = "CO";
 
-    [Tooltip("PlayFab virtual currency code for bolts (2 capital letters).")]
+    [Tooltip("PlayFab virtual currency code for bolts (2 capital letters). In Economy v2 it's the bolts currency item's Friendly ID.")]
     public string boltCurrency = "BO";
 
     [Tooltip("How often (seconds) the balance and inventory are re-read from PlayFab while signed in.")]

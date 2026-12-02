@@ -14,6 +14,9 @@
 //    you open one, without paying again. A duplicate goes back for some coins (DupeRefund) through the
 //    CloudScript function SkinDupe, when the server has it; without it the duplicate is just kept.
 //    Once you have every skin of the day's monster its crate isn't sold to you (TodayBought).
+//    Economy v2 (titles made after Nov 1 2026, GillaEconomy.UsingV2) has no containers: the crate is rolled here,
+//    among the day's monster's skins you don't have yet (by the same weights), and that skin is bought at the crate's
+//    price (BuyV2). So there are no duplicates and no crates waiting to be opened there.
 //  - Wearing: one skin a monster, only one you own, kept on the headset (PlayerPrefs "Gilla.MonsterSkin.
 //    <monster>"). Your own monster wears it (its first-person body, found after MonsterPlayer.RigChanged);
 //    NetworkApe sends its number (WornIndex: catalog index + 1, 0 for none) with the monster you are, and the
@@ -763,6 +766,11 @@ public class GillaMonsterSkins : MonoBehaviour
 			OpenCrate(waiting, done);
 			return;
 		}
+		if (GillaEconomy.UsingV2)
+		{
+			BuyV2(done);
+			return;
+		}
 		string crate = TodaySku;
 		int price = TodayPrice;
 		asking = true;
@@ -783,6 +791,71 @@ public class GillaMonsterSkins : MonoBehaviour
 			AddUnopened(crate, 1);
 			OpenCrate(crate, done);
 		});
+	}
+
+	// Economy v2: rolls the crate here and buys the skin that came out, at the crate's price (each skin's price in
+	// the v2 catalog). Only skins you don't have yet can come out.
+	private static void BuyV2(Action<string> done)
+	{
+		string skin = RollNew(TodayMonster);
+		if (skin == null)
+		{
+			Problem = "YOU HAVE THEM ALL";
+			Version = Version + 1;
+			if (done != null) done(null);
+			return;
+		}
+		int price = TodayPrice;
+		asking = true;
+		localChangeAt = Time.unscaledTime;
+		Coins.Add(-price);
+		GillaEconomy.Purchase(ItemOf(skin), price, GillaEconomy.CoinCode, ok =>
+		{
+			asking = false;
+			if (!ok)
+			{
+				string said = GillaEconomy.LastError;
+				Problem = string.IsNullOrEmpty(said) ? "THE SHOP SAID NO" : "THE SHOP SAID NO: " + said.ToUpperInvariant();
+				Version = Version + 1;
+				if (done != null) done(null);
+				return;
+			}
+			wonHere.Add(skin);
+			ownedDirty = true;
+			LastDuplicate = false;
+			Version = Version + 1;
+			if (done != null) done(skin);
+		});
+	}
+
+	// One of that monster's skins you don't have yet, by their drop weights (null: you have them all).
+	private static string RollNew(string monster)
+	{
+		List<GillaSkinCatalog.Skin> left = new List<GillaSkinCatalog.Skin>();
+		int total = 0;
+		foreach (GillaSkinCatalog.Skin s in SkinsOf(monster))
+		{
+			if (Owns(s.id))
+			{
+				continue;
+			}
+			left.Add(s);
+			total += WeightOf(s);
+		}
+		if (left.Count == 0 || total <= 0)
+		{
+			return null;
+		}
+		int pick = UnityEngine.Random.Range(0, total);
+		foreach (GillaSkinCatalog.Skin s in left)
+		{
+			pick -= WeightOf(s);
+			if (pick < 0)
+			{
+				return s.id;
+			}
+		}
+		return left[left.Count - 1].id;
 	}
 
 	private static void OpenCrate(string crate, Action<string> done)
@@ -1119,7 +1192,8 @@ public class GillaMonsterSkins : MonoBehaviour
 			ownedDirty = false;
 			RebuildOwned();
 		}
-		if (GillaEconomy.Active && GillaEconomy.SignedIn && now >= retryAt)
+		// (once the account's been read, so it's known which PlayFab economy it's in)
+		if (GillaEconomy.Active && GillaEconomy.SignedIn && GillaEconomy.Synced && now >= retryAt)
 		{
 			// read when signed in, and again when the crate wakes (Refresh) or an opening went wrong
 			if (!pricesReading && !asked)
@@ -1174,6 +1248,7 @@ public class GillaMonsterSkins : MonoBehaviour
 	{
 		List<GillaSkinCatalog.Skin> crate = SkinsOf(TodayMonster);
 		int total = 0;
+		int newTotal = 0;
 		int[] weightOf = new int[Rarities.Length];
 		int[] newOf = new int[Rarities.Length];
 		bool[] has = new bool[Rarities.Length];
@@ -1189,6 +1264,7 @@ public class GillaMonsterSkins : MonoBehaviour
 			if (!Owns(s.id))
 			{
 				newOf[r] += w;
+				newTotal += w;
 				allOwned = false;
 			}
 			Offer o = new Offer();
@@ -1213,7 +1289,9 @@ public class GillaMonsterSkins : MonoBehaviour
 			r1.Add(rate);
 			Odds mine = new Odds();
 			mine.rarity = Rarities[r];
-			mine.chance = total > 0 ? newOf[r] / (float)total : 0f;
+			// Economy v2 only rolls the skins you don't have (BuyV2)
+			int outOf = GillaEconomy.UsingV2 ? newTotal : total;
+			mine.chance = outOf > 0 ? newOf[r] / (float)outOf : 0f;
 			r2.Add(mine);
 		}
 		rates = r1.ToArray();
@@ -1250,6 +1328,11 @@ public class GillaMonsterSkins : MonoBehaviour
 	// The crates' prices, from the PlayFab catalog (what PurchaseItem checks the price against).
 	private static void AskPrices()
 	{
+		if (GillaEconomy.UsingV2)
+		{
+			AskPricesV2();
+			return;
+		}
 		asked = true;
 		pricesReading = true;
 		pricesAt = Time.unscaledTime;
@@ -1297,9 +1380,73 @@ public class GillaMonsterSkins : MonoBehaviour
 		}
 	}
 
+	// Economy v2: a crate costs what its monster's skins do (each sold at the crate's price there).
+	private static void AskPricesV2()
+	{
+		asked = true;
+		pricesAt = Time.unscaledTime;
+		if (GillaEconomy.CatalogV2Known)
+		{
+			TakePricesV2();
+			return;
+		}
+		pricesReading = true;
+		GillaEconomy.ReadCatalogV2(ok =>
+		{
+			pricesReading = false;
+			if (!ok)
+			{
+				asked = false;
+				retryAt = Time.unscaledTime + 30f;
+				return;
+			}
+			TakePricesV2();
+		});
+	}
+
+	private static void TakePricesV2()
+	{
+		prices.Clear();
+		foreach (string monster in CrateMonsters())
+		{
+			foreach (GillaSkinCatalog.Skin s in SkinsOf(monster))
+			{
+				int p;
+				if (GillaEconomy.CoinPriceV2(ItemOf(s.id), out p))
+				{
+					prices[CrateOf(monster)] = p;
+					break;
+				}
+			}
+		}
+		ShopKnown = true;
+		if (TodaySku != null && !prices.ContainsKey(TodaySku))
+		{
+			Debug.LogWarning("[GillaMonsterSkins] the Economy v2 catalog has no " + TodayMonster + " skin with a coin price: the skin crate can't be sold (Gilla > PlayFab > Upload Economy v2 Catalog)");
+		}
+		Roll();
+	}
+
 	// The account's skins and the crates on it not opened yet.
 	private static void ReadInventory()
 	{
+		if (GillaEconomy.UsingV2)
+		{
+			// Economy v2: the account's items are the ones GillaEconomy read, and no crate waits to be opened there
+			onAccount.Clear();
+			foreach (string n in GillaEconomy.Owned)
+			{
+				if (GillaSkinCatalog.Find(n) != null)
+				{
+					onAccount.Add(n);
+				}
+			}
+			unopened.Clear();
+			inventoryKnown = true;
+			ownedDirty = true;
+			Version = Version + 1;
+			return;
+		}
 		inventoryReading = true;
 		float started = Time.unscaledTime;
 		try

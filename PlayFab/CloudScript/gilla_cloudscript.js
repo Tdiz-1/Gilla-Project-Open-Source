@@ -7,6 +7,7 @@
 // handlers.Publish       what a player owns and which staff tags it may wear, for everyone to check (sign-in)
 // handlers.Admin         the owner menu's admin pages (owners, devs): look up, give, ban, unban, menus
 // handlers.ModAct        the staff menu (any staff): mute, kick, ban, kick from room, lift it all
+// handlers.Economy       Economy v2 only: the starting coins, and coins/bolts earned or spent in play
 //
 // Both answer { ok: true } or { ok: false, refused: "...", wait: <ms> }. The game keeps working when
 // these fail or aren't here: it logs it once and goes on.
@@ -295,6 +296,178 @@ function readOnly(target, data, isPublic, remove) {
     server.UpdateUserReadOnlyData(req);
 }
 
+// ===================================================================================================
+// Economy v2. PlayFab doesn't let titles made after Nov 1 2026 use the legacy economy: server.GetUserInventory,
+// GrantItemsToUser, AddUserVirtualCurrency... answer "not allowed due to API usage limits for the title". So the
+// functions here read and change an account in the legacy economy first, and in Economy v2 when that fails. In
+// Economy v2 the items are the same, each with its legacy item id as its Friendly ID, and coins and bolts are the
+// currency items COIN_CODE / BOLT_CODE (PlayFab/README.md: Gilla > PlayFab > Upload Economy v2 Catalog in Unity).
+var STARTING_COINS = 500;        // the legacy coins' initial deposit (Coins.Starting): Economy v2 gives it once
+var MOST_EARNED = 100000;        // the most one Economy call adds or takes
+var STARTED_KEY = "Gilla.Started";
+var V2_PATHS = {
+    GetInventoryItems: "/Inventory/GetInventoryItems",
+    AddInventoryItems: "/Inventory/AddInventoryItems",
+    SubtractInventoryItems: "/Inventory/SubtractInventoryItems",
+    GetItems: "/Catalog/GetItems",
+    SearchItems: "/Catalog/SearchItems"
+};
+var v2Token = null;
+
+function said(e) {
+    try { return JSON.stringify(e); } catch (x) { return String(e); }
+}
+
+// An Economy v2 call: through CloudScript's entity API when it has that call, else PlayFab's REST API with the
+// title's entity token.
+function v2(name, req) {
+    if (typeof entity !== "undefined" && entity && typeof entity[name] === "function") return entity[name](req);
+    if (!v2Token) {
+        var t = entity.GetEntityToken({});
+        v2Token = t && t.EntityToken;
+        if (!v2Token) throw refuse("no entity token for Economy v2");
+    }
+    var raw = http.request("https://" + script.titleId + ".playfabapi.com" + V2_PATHS[name], "post", JSON.stringify(req),
+        "application/json", { "X-EntityToken": v2Token });
+    var answer = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!answer || answer.code !== 200) {
+        throw refuse("Economy v2 " + name + ": " + ((answer && (answer.errorMessage || answer.error)) || "no answer"));
+    }
+    return answer.data || {};
+}
+
+// The account's title player entity (what Economy v2 keeps an inventory on).
+function playerEntity(playFabId) {
+    var info = server.GetUserAccountInfo({ PlayFabId: playFabId });
+    var tp = info && info.UserInfo && info.UserInfo.TitleInfo && info.UserInfo.TitleInfo.TitlePlayerAccount;
+    if (!tp || !tp.Id) throw refuse("that account has no title player account");
+    return { Id: tp.Id, Type: tp.Type || "title_player_account" };
+}
+
+// A catalog item's name in the game: its Friendly ID, or the bundle a bundle's marker item stands for.
+function v2NameOf(item) {
+    var alt = (item && item.AlternateIds) || [];
+    for (var i = 0; i < alt.length; i++) {
+        if (alt[i].Type === "FriendlyId" && alt[i].Value) {
+            var bundle = item.DisplayProperties && item.DisplayProperties.bundleOf;
+            return bundle ? String(bundle) : alt[i].Value;
+        }
+    }
+    return null;
+}
+
+function v2Names(ids) {
+    var out = {};
+    for (var i = 0; i < ids.length; i += 50) {
+        var r = v2("GetItems", { Ids: ids.slice(i, i + 50) });
+        var items = (r && r.Items) || [];
+        for (var k = 0; k < items.length; k++) out[items[k].Id] = v2NameOf(items[k]);
+    }
+    return out;
+}
+
+// Every item name in the Economy v2 catalog (owners show it all), currencies left out.
+function v2AllNames() {
+    var names = [];
+    var token = null;
+    for (var page = 0; page < 40; page++) {
+        var req = { Count: 50 };
+        if (token) req.ContinuationToken = token;
+        var r = v2("SearchItems", req);
+        var items = (r && r.Items) || [];
+        for (var i = 0; i < items.length; i++) {
+            var n = v2NameOf(items[i]);
+            if (n && items[i].Type !== "currency" && n !== COIN_CODE && n !== BOLT_CODE) names.push(n);
+        }
+        token = r && r.ContinuationToken;
+        if (!token) break;
+    }
+    return names;
+}
+
+// server.GetUserInventory, or (the title refusing the legacy economy) the same answer made from Economy v2:
+// { VirtualCurrency, Inventory: [{ ItemId, ItemInstanceId, CatalogVersion, v2Amount }], v2: true, entity }.
+function inventoryOf(playFabId) {
+    try {
+        return server.GetUserInventory({ PlayFabId: playFabId });
+    } catch (legacyError) {
+        var ent, items = [];
+        try {
+            ent = playerEntity(playFabId);
+            var token = null;
+            for (var page = 0; page < 20; page++) {
+                var req = { Entity: ent, Count: 50 };
+                if (token) req.ContinuationToken = token;
+                var r = v2("GetInventoryItems", req);
+                items = items.concat((r && r.Items) || []);
+                token = r && r.ContinuationToken;
+                if (!token) break;
+            }
+        } catch (v2Error) {
+            log.error("reading " + playFabId + ": legacy economy " + said(legacyError) + " | Economy v2 " + said(v2Error));
+            throw legacyError;
+        }
+        var ids = [];
+        for (var i = 0; i < items.length; i++) if (items[i].Id && ids.indexOf(items[i].Id) < 0) ids.push(items[i].Id);
+        var names = v2Names(ids);
+        var vc = {};
+        var list = [];
+        for (var k = 0; k < items.length; k++) {
+            var name = names[items[k].Id];
+            var amount = items[k].Amount || 0;
+            if (!name || amount <= 0) continue;
+            if (name === COIN_CODE || name === BOLT_CODE) {
+                vc[name] = (vc[name] || 0) + amount;
+                continue;
+            }
+            list.push({ ItemId: name, ItemInstanceId: "", CatalogVersion: CATALOG, v2Amount: amount });
+        }
+        return { VirtualCurrency: vc, Inventory: list, v2: true, entity: ent };
+    }
+}
+
+// Adds (n > 0) or takes (n < 0) an Economy v2 item or currency, by its Friendly ID.
+function v2Change(ent, name, n) {
+    var req = { Entity: ent, Item: { AlternateId: { Type: "FriendlyId", Value: name } }, Amount: Math.abs(n) };
+    if (n > 0) {
+        v2("AddInventoryItems", req);
+    } else if (n < 0) {
+        req.DeleteEmptyStacks = true;
+        v2("SubtractInventoryItems", req);
+    }
+}
+
+// ---- Economy (Economy v2 only; the legacy economy does these itself): the starting coins, once per account, and
+// coins/bolts earned or spent in play (GillaEconomy.V2.cs; legacy titles let the game do it: API Features).
+handlers.Economy = function (args, context) {
+    args = args || {};
+    var action = String(args.action || "");
+    try {
+        var me = playerEntity(currentPlayerId);
+        if (action === "start") {
+            var flag = server.GetUserInternalData({ PlayFabId: currentPlayerId, Keys: [STARTED_KEY] });
+            if (flag && flag.Data && flag.Data[STARTED_KEY]) return { given: 0 };
+            v2Change(me, COIN_CODE, STARTING_COINS);
+            var data = {};
+            data[STARTED_KEY] = String(now());
+            server.UpdateUserInternalData({ PlayFabId: currentPlayerId, Data: data });
+            return { given: STARTING_COINS };
+        }
+        var code = String(args.code || "");
+        if (code !== COIN_CODE && code !== BOLT_CODE) return { refused: "no such currency" };
+        var n = Math.floor(Number(args.amount) || 0);
+        if (n <= 0) return { refused: "nothing to change" };
+        if (n > MOST_EARNED) return { refused: "that is too much at once" };
+        if (action === "earn") v2Change(me, code, n);
+        else if (action === "spend") v2Change(me, code, -n);
+        else return { refused: "unknown action" };
+        return { ok: true };
+    } catch (e) {
+        log.error("Economy " + action + ": " + said(e));
+        return { refused: (e && e.refused) || "the server couldn't do it in Economy v2" };
+    }
+};
+
 // ---- Publish: what this account owns and which staff tags it may wear, written where only the server
 // writes and every player can read (read-only data "Shown"). Other players' games show a cosmetic or a
 // tag on this account only when it's there, so nothing can be forced on by a modded game. Owners and devs
@@ -312,8 +485,24 @@ handlers.Publish = function (args, context) {
     // staff tags come from the lists above only, never from items an account happens to hold
     var staffTags = [];
     for (var s in ROLE_TAGS) for (var st = 0; st < ROLE_TAGS[s].length; st++) staffTags.push(ROLE_TAGS[s][st]);
-    var inv = server.GetUserInventory({ PlayFabId: currentPlayerId });
+    var known = true;
+    var inv = null;
+    try {
+        inv = inventoryOf(currentPlayerId);
+    } catch (e) {
+        inv = null;
+    }
     var items = (inv && inv.Inventory) || [];
+    if (!inv) {
+        // Neither economy could be read here (Economy v2 needs CloudScript to reach it): what the game read from
+        // Economy v2 itself (GillaEconomy.Owned). Staff tags still come only from the lists above.
+        items = [];
+        var told = typeof args.owned === "string" ? args.owned.split(",") : [];
+        for (var o = 0; o < told.length && o < 1000; o++) {
+            if (/^[A-Za-z0-9]{1,40}$/.test(told[o])) items.push({ ItemId: told[o] });
+        }
+        known = typeof args.owned === "string";
+    }
     for (var i = 0; i < items.length; i++) {
         if (staffTags.indexOf(items[i].ItemId) >= 0) continue;
         if (!items[i].CatalogVersion || items[i].CatalogVersion === CATALOG) add(items[i].ItemId);
@@ -324,7 +513,12 @@ handlers.Publish = function (args, context) {
             var all = (cat && cat.Catalog) || [];
             for (var c = 0; c < all.length; c++) add(all[c].ItemId);
         } catch (e) {
-            log.error("reading the catalog: " + e);
+            try {
+                var everything = v2AllNames();
+                for (var v = 0; v < everything.length; v++) add(everything[v]);
+            } catch (e2) {
+                log.error("reading the catalog: legacy " + said(e) + " | Economy v2 " + said(e2));
+            }
         }
     }
     var roles = roleList(r);
@@ -332,13 +526,14 @@ handlers.Publish = function (args, context) {
         var tags = ROLE_TAGS[roles[k]] || [];
         for (var t = 0; t < tags.length; t++) add(tags[t]);
     }
-    readOnly(currentPlayerId, { Shown: "v1:" + names.join(",") }, true);
+    // (nothing known of what the account owns: what was published before stays)
+    if (known) readOnly(currentPlayerId, { Shown: "v1:" + names.join(",") }, true);
     return { roles: roles, admin: r.ownerMenu, staff: r.staffMenu, root: r.owner };
 };
 
 // ---- Admin: the owner menu's admin pages (owners and devs).
 function accountInfo(target, note) {
-    var inv = server.GetUserInventory({ PlayFabId: target });
+    var inv = inventoryOf(target);
     var vc = (inv && inv.VirtualCurrency) || {};
     var owned = [];
     var items = (inv && inv.Inventory) || [];
@@ -367,8 +562,17 @@ function giveCurrency(target, code, amount) {
     var n = Math.floor(Number(amount) || 0);
     if (!n) return;
     if (Math.abs(n) > MOST_GIVEN) throw refuse("that is too much at once");
-    if (n > 0) server.AddUserVirtualCurrency({ PlayFabId: target, VirtualCurrency: code, Amount: n });
-    else server.SubtractUserVirtualCurrency({ PlayFabId: target, VirtualCurrency: code, Amount: -n });
+    try {
+        if (n > 0) server.AddUserVirtualCurrency({ PlayFabId: target, VirtualCurrency: code, Amount: n });
+        else server.SubtractUserVirtualCurrency({ PlayFabId: target, VirtualCurrency: code, Amount: -n });
+    } catch (legacyError) {
+        try {
+            v2Change(playerEntity(target), code, n);
+        } catch (v2Error) {
+            log.error("giving " + n + " " + code + ": legacy economy " + said(legacyError) + " | Economy v2 " + said(v2Error));
+            throw legacyError;
+        }
+    }
 }
 
 function setRole(target, role, on, me) {
@@ -387,11 +591,20 @@ function setRole(target, role, on, me) {
     }
     var item = MENU_ITEMS[role];
     if (!item) throw refuse("no such menu");
-    var inv = server.GetUserInventory({ PlayFabId: target });
+    var inv = inventoryOf(target);
     var have = [];
+    var amount = 0;
     var items = (inv && inv.Inventory) || [];
     for (var k = 0; k < items.length; k++) {
-        if (items[k].ItemId === item) have.push({ PlayFabId: target, ItemInstanceId: items[k].ItemInstanceId });
+        if (items[k].ItemId === item) {
+            have.push({ PlayFabId: target, ItemInstanceId: items[k].ItemInstanceId });
+            amount += items[k].v2Amount || 1;
+        }
+    }
+    if (inv && inv.v2) {
+        if (on && have.length === 0) v2Change(inv.entity, item, 1);
+        if (!on && amount > 0) v2Change(inv.entity, item, -amount);
+        return;
     }
     if (on && have.length === 0) server.GrantItemsToUser({ PlayFabId: target, CatalogVersion: CATALOG, ItemIds: [item] });
     if (!on && have.length > 0) server.RevokeInventoryItems({ Items: have });

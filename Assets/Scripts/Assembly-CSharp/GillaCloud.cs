@@ -278,6 +278,8 @@ public partial class GillaCloud : MonoBehaviour
         Dictionary<string, object> args = new Dictionary<string, object>();
         args["ownerMenu"] = ModMenuAccess.OwnerMenuOnHeadset;
         args["staffMenu"] = ModMenuAccess.StaffMenuOnHeadset;
+        // Economy v2: what the account owns as read here, for a server that can't read v2 inventories itself
+        if (GillaEconomy.UsingV2 && GillaEconomy.Synced) args["owned"] = string.Join(",", GillaEconomy.Owned);
         instance.Call("Publish", args,
             reply =>
             {

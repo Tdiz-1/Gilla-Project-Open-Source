@@ -10,16 +10,21 @@
 //   currencies CO (coins, initial deposit 500) and BO (bolts), the catalog "Cosmetics" imported from
 //   PlayFab/GillaCatalog_Cosmetics.json, and API Features > "Allow client to add/subtract virtual currency" for
 //   earning coins/bolts in play and spending bolts in the bolt shop.
+//
+// Economy v2 (GillaEconomy.V2.cs): PlayFab doesn't let titles made after Nov 1 2026 use the legacy economy. With
+// Settings.economy on Auto, the first legacy refusal switches this session to Economy v2 (the same item ids, as the
+// catalog items' Friendly IDs), and everything below goes there instead.
 using System;
 using System.Collections.Generic;
 using PlayFab;
 using PlayFab.ClientModels;
 using UnityEngine;
 
-public static class GillaEconomy
+public static partial class GillaEconomy
 {
     private static GillaEconomySettings settings;
     private static bool syncing;
+    private static bool warnedCatalog;   // said once: items in the account from another catalog
     private static bool syncAgain;
     private static int pending;
     private static float nextSync;
@@ -60,6 +65,8 @@ public static class GillaEconomy
         runner = null;
         Synced = false;
         LastError = "";
+        Owned = new string[0];
+        ForgetV2();
     }
 
     /// <summary>GillaCloud calls this once PlayFab sign-in succeeds.</summary>
@@ -72,7 +79,27 @@ public static class GillaEconomy
             UnityEngine.Object.DontDestroyOnLoad(go);
             runner = go.AddComponent<Runner>();
         }
+        ForgetOtherAccount();
         Sync();
+    }
+
+    // The coins and items kept on the headset belong to the account (and title) they were read from: signed in to
+    // another one, they're dropped until this one's are read, so nothing shows that this account doesn't own.
+    private const string AccountKey = "Gilla.Economy.Account";
+
+    private static void ForgetOtherAccount()
+    {
+        string title = PlayFabSettings.staticSettings != null ? PlayFabSettings.staticSettings.TitleId : "";
+        string player = PlayFabSettings.staticPlayer != null ? PlayFabSettings.staticPlayer.PlayFabId : "";
+        if (string.IsNullOrEmpty(player)) return;
+        string who = title + "/" + player;
+        string was = PlayerPrefs.GetString(AccountKey, "");
+        if (was == who) return;
+        if (!string.IsNullOrEmpty(was)) Debug.Log("[GillaEconomy] signed in to another account than last time: its coins and items are read afresh");
+        Coins.Adopt(0, new string[0], 0);
+        Synced = false;
+        PlayerPrefs.SetString(AccountKey, who);
+        PlayerPrefs.Save();
     }
 
     /// <summary>Reads balances and inventory from PlayFab into Coins / ModMenuAccess / NameTitles.</summary>
@@ -82,6 +109,7 @@ public static class GillaEconomy
         if (syncing) { syncAgain = true; return; }
         syncing = true;
         nextSync = Time.unscaledTime + Mathf.Max(10f, Settings.resyncEvery);
+        if (UseV2) { SyncV2(); return; }
         PlayFabClientAPI.GetUserInventory(new GetUserInventoryRequest(), result =>
         {
             syncing = false;
@@ -90,6 +118,7 @@ public static class GillaEconomy
             if (syncAgain) { syncAgain = false; Sync(); }
         }, error =>
         {
+            if (TryV2Instead(error)) { SyncV2(); return; }   // still syncing, now from Economy v2
             syncing = false;
             Warn("couldn't read the account's coins and items", error);
         });
@@ -100,15 +129,39 @@ public static class GillaEconomy
         int coins = Amount(result.VirtualCurrency, CoinCode);
         int bolts = Amount(result.VirtualCurrency, BoltCode);
         var names = new HashSet<string>();
+        int elsewhere = 0;
+        string otherCatalog = null;
         if (result.Inventory != null)
         {
             foreach (ItemInstance item in result.Inventory)
             {
                 if (item == null || string.IsNullOrEmpty(item.ItemId)) continue;
-                if (!string.IsNullOrEmpty(item.CatalogVersion) && item.CatalogVersion != Settings.catalogVersion) continue;
+                if (!string.IsNullOrEmpty(item.CatalogVersion) && item.CatalogVersion != Settings.catalogVersion)
+                {
+                    elsewhere++;
+                    if (otherCatalog == null) otherCatalog = item.CatalogVersion;
+                    continue;
+                }
                 names.Add(item.ItemId);
             }
         }
+        // Items from another catalog don't count (and the shop buys from this one), so say why they're missing.
+        if (elsewhere > 0 && !warnedCatalog)
+        {
+            warnedCatalog = true;
+            Debug.LogWarning("[GillaEconomy] " + elsewhere + " item(s) in this account are from the catalog '" + otherCatalog
+                + "', but the game reads the catalog '" + Settings.catalogVersion + "', so they don't count as owned. Name your PlayFab catalog '"
+                + Settings.catalogVersion + "' (Economy (Legacy) > Catalogs) and grant from it, or set catalogVersion in Assets/Resources/GillaEconomySettings.asset.");
+        }
+        AdoptOwned(coins, bolts, names);
+    }
+
+    /// <summary>The names the account owns, as last read (with the bundles' old store add-ons).</summary>
+    public static string[] Owned { get; private set; } = new string[0];
+
+    // What was read from either economy: the coins, the bolts and the item ids owned.
+    private static void AdoptOwned(int coins, int bolts, HashSet<string> names)
+    {
         // A bundle bought here also counts as its old store add-on (the game checks Coins.OwnsName(sku)).
         for (int i = 0; i < CosmeticCatalog.BundleCount; i++)
         {
@@ -117,6 +170,7 @@ public static class GillaEconomy
         }
         string[] owned = new string[names.Count];
         names.CopyTo(owned);
+        Owned = owned;
         Coins.Adopt(coins, owned, bolts);
         ModMenuAccess.Adopt(owned);
         NameTitles.Adopt(owned);
@@ -159,6 +213,11 @@ public static class GillaEconomy
             LastError = SignedIn ? "your account hasn't loaded yet" : "not signed in to PlayFab";
             Debug.LogWarning("[GillaEconomy] can't buy " + itemId + ": " + LastError);
             if (done != null) done(false);
+            return;
+        }
+        if (UseV2)
+        {
+            PurchaseV2(itemId, price, currency, done);
             return;
         }
         pending++;
@@ -237,19 +296,33 @@ public static class GillaEconomy
     public static void AddCurrency(string code, int amount)
     {
         if (!Active || amount <= 0 || !SignedIn) return;
+        if (UseV2) { OweV2(code, amount); return; }
         pending++;
         PlayFabClientAPI.AddUserVirtualCurrency(new AddUserVirtualCurrencyRequest { VirtualCurrency = code, Amount = amount },
             _ => { pending--; },
-            error => { pending--; Warn("couldn't add " + amount + " " + code + " (allow clients to add virtual currency in the title's API Features)", error); Sync(); });
+            error =>
+            {
+                pending--;
+                if (TryV2Instead(error)) { OweV2(code, amount); return; }
+                Warn("couldn't add " + amount + " " + code + " (allow clients to add virtual currency in the title's API Features)", error);
+                Sync();
+            });
     }
 
     public static void SubtractCurrency(string code, int amount)
     {
         if (!Active || amount <= 0 || !SignedIn) return;
+        if (UseV2) { OweV2(code, -amount); return; }
         pending++;
         PlayFabClientAPI.SubtractUserVirtualCurrency(new SubtractUserVirtualCurrencyRequest { VirtualCurrency = code, Amount = amount },
             _ => { pending--; },
-            error => { pending--; Warn("couldn't take " + amount + " " + code + " (allow clients to subtract virtual currency in the title's API Features)", error); Sync(); });
+            error =>
+            {
+                pending--;
+                if (TryV2Instead(error)) { OweV2(code, -amount); return; }
+                Warn("couldn't take " + amount + " " + code + " (allow clients to subtract virtual currency in the title's API Features)", error);
+                Sync();
+            });
     }
 
     private static void Warn(string what, PlayFabError error)
@@ -262,7 +335,9 @@ public static class GillaEconomy
     {
         private void Update()
         {
-            if (Active && SignedIn && !syncing && pending == 0 && Time.unscaledTime >= nextSync) Sync();
+            if (!Active || !SignedIn) return;
+            FlushV2();
+            if (!syncing && pending == 0 && !OwesV2 && Time.unscaledTime >= nextSync) Sync();
         }
     }
 }
