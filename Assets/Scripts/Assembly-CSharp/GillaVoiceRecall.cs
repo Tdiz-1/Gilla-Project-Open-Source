@@ -480,6 +480,23 @@ public static class GillaVoiceRecall
         return rec;
     }
 
+    // The voices the client already has. Photon Voice only makes its CachedRemoteVoices public in the editor, so
+    // builds read the list behind it (the same in the editor, so what you test there is what a build does).
+    private static System.Reflection.FieldInfo voicesField;
+    private static bool voicesLooked;
+
+    private static List<RemoteVoiceLink> VoicesIn(GillaVoiceClient c)
+    {
+        if (!voicesLooked)
+        {
+            voicesLooked = true;
+            voicesField = typeof(Photon.Voice.Unity.VoiceConnection).GetField("cachedRemoteVoices",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (voicesField == null) Debug.LogWarning("[GillaVoiceRecall] Photon Voice has no cachedRemoteVoices: voices already in the room are picked up as they speak");
+        }
+        return voicesField != null ? voicesField.GetValue(c) as List<RemoteVoiceLink> : null;
+    }
+
     // Each frame (GillaVoiceChecks): follows the room's voice client and forgets who's long gone.
     public static void Pump()
     {
@@ -497,7 +514,7 @@ public static class GillaVoiceRecall
                 c.RemoteVoiceAdded += Added;
                 try
                 {
-                    List<RemoteVoiceLink> already = c.CachedRemoteVoices;
+                    List<RemoteVoiceLink> already = VoicesIn(c);
                     if (already != null) for (int i = 0; i < already.Count; i++) Added(already[i]);
                 }
                 catch (Exception e)
