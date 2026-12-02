@@ -1,0 +1,1237 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b6891713f16adcab5e4d0bbd6fd33ff8, type: 3}
+  m_Name: CosmeticCatalog
+  m_EditorClassIdentifier:
+  cosmetics:
+  - name: PropellerCap
+    label: PROPELLER CAP
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 563e49d53d056b74e9c944c7b7557dba, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: PartyHat
+    label: PARTY HAT
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 4c7a969e7a318654bafb764f3c997dfd, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: TopHat
+    label: TOP HAT
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: c1a10443e2c39434a8f44c9c747acaa1, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Crown
+    label: CROWN
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 1c5c46606927dcd49bc601565b9d8691, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: CowboyHat
+    label: COWBOY HAT
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 3f9b887f9d80e3e4e954acf77f522853, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BaseballCap
+    label: BASEBALL CAP
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 230b4d6205190804d978d20329b2d2eb, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: VikingHelmet
+    label: VIKING HELMET
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: df4bc5d6d98130c408318d4197aa1345, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ChefHat
+    label: CHEF HAT
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 1406f1eac06bf0247b4297d7b05bbe63, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Beanie
+    label: BEANIE
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: cb43cfa118ee2f4479914a92332bd583, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Shades
+    label: SHADES
+    slot: 1
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 411ae55eb0e96764d990da9d88207cf0, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BunnyEars
+    label: BUNNY EARS
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 92ddce8fa31768442af6649a56377071, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: WizardHat
+    label: WIZARD HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 2d96f63fc0580b64d81753c6fa9aa98c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BowTie
+    label: BOW TIE
+    slot: 3
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: e192c05bf238c7f488cce8941f4426f8, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Necktie
+    label: NECKTIE
+    slot: 3
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 870b99a90aa208e4598ac4bbbc65b36c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GoldChain
+    label: GOLD CHAIN
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: dfb2cbe429f763e4b9eff2307e54f63c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Scarf
+    label: SCARF
+    slot: 3
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 7c08b54bb8c2df645bffd0947e7f257c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Bandana
+    label: BANDANA
+    slot: 3
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 2a84f358de45e5d4f9d273068ad232be, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Backpack
+    label: BACKPACK
+    slot: 5
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: d25d79ef17c57a145a0ba5c7eda1983d, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: AngelWings
+    label: ANGEL WINGS
+    slot: 5
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: f1d4cb86607d98c44b14fc9095456c5c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BatWings
+    label: BAT WINGS
+    slot: 5
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 41578b7a624f27648b4071df7e6e462c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Cape
+    label: CAPE
+    slot: 5
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 4d985ac28899d0646a60845a59af844c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Jetpack
+    label: JETPACK
+    slot: 5
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: ca3db76d7ecdd7f4ba876caf783e77f4, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: TurtleShell
+    label: TURTLE SHELL
+    slot: 5
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 378628076bacdbf42a8e9d4ba5aaae5f, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BoxingGloves
+    label: BOXING GLOVES
+    slot: 4
+    price: 1000
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: FoamFinger
+    label: FOAM FINGER
+    slot: 4
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SpikedBracelet
+    label: SPIKED BRACELET
+    slot: 4
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Sweatband
+    label: SWEATBAND
+    slot: 4
+    price: 500
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GoldBangles
+    label: GOLD BANGLES
+    slot: 4
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: TinyPupils
+    label: TINY PUPILS
+    slot: 2
+    price: 500
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: bf9077c47a98d6a4cb0f5343fbf2ebbd, type: 3}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BigPupils
+    label: BIG PUPILS
+    slot: 2
+    price: 500
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: b6b7f3bf972e8bf4a9a10d7142c3a5a7, type: 3}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlueEyes
+    label: BLUE EYES
+    slot: 2
+    price: 500
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: f3dced8e687a143478a7dbe312c2f099, type: 3}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GreenEyes
+    label: GREEN EYES
+    slot: 2
+    price: 500
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: f790705cfb2bff44fa60dfe581dfc804, type: 3}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GoldEyes
+    label: GOLD EYES
+    slot: 2
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: 5ab2bfcc81b626a489db66d7cfc94928, type: 3}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: RedEyes
+    label: RED EYES
+    slot: 2
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: ab0ed1cf0127e994fa88cea0146105d5, type: 3}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BigBlueEyes
+    label: BIG BLUE EYES
+    slot: 2
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: 3d89ae679aac21f4fb821f022003f409, type: 3}
+    eyeScale: 1.35
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: PugEyes
+    label: PUG EYES
+    slot: 2
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: 090a5ca88295a614397d818bc5e7a002, type: 3}
+    eyeScale: 1.45
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ReaperSkin
+    label: REAPER
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: a02b9ad4c85f3364eb64479eca40a484, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ReaperHood
+    label: REAPER HOOD
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 8e733f13c25e5a741bf62a74d655d9d6, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SoulScythe
+    label: SOUL SCYTHE
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 453a828da72d8c141b05998f6a4cea3b, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: VoidWalkerSkin
+    label: VOID WALKER
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 72904fce502c47e4090adb4c730a9776, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: OrbitCrown
+    label: ORBIT CROWN
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 39a17c1539c0fb94ba5701b340268298, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlackHole
+    label: BLACK HOLE
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 2a2d36cb96e196e428a486202deaac48, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: DragonSkin
+    label: DRAGON
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 7e76ee37b2354e34a8c4b560fe3eb93a, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: DragonHorns
+    label: DRAGON HORNS
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: a2354165201f65d498dd13f1bb8959d7, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: DragonWings
+    label: DRAGON WINGS
+    slot: 5
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: bd4fe498ccb975347b75d984fdd5b2d7, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: DragonTail
+    label: DRAGON TAIL
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 755ea3f6a123d8f4ea386ee68ae11596, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: OGBadge
+    label: OG BADGE
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 93e6cfe18ff586640bf4d1cb1407e420, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: OGGlasses
+    label: OG GLASSES
+    slot: 1
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 11636277319a7684a8df0ecfc8984ed4, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: OGPuppets
+    label: OG PUPPETS
+    slot: 4
+    price: 1000
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: VIPSuit
+    label: VIP SUIT
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 5a540d9ccb0b2b846bc3930cfbb64207, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: VIPFedora
+    label: VIP FEDORA
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 3d9bc4599556c0a48a979f0dec06fbc0, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: VIPTie
+    label: VIP TIE
+    slot: 3
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 7064127665d77d542b13eb6047e0cde9, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith: VIPSuit
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: VIPCuffs
+    label: VIP CUFFS
+    slot: 4
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: OGMonkey
+    label: OG MONKEY
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: f29c0d27d46b77f40903dc00e584fd13, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: CoconutHat
+    label: COCONUT HAT
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: d39312fd6278f7f4597f735f382cd00e, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Pacifier
+    label: PACIFIER
+    slot: 8
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: bfef4959261ba5640b31c9194ceaeb95, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 1
+    tucksEars: 0
+  - name: Diaper
+    label: DIAPER
+    slot: 3
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 272530335131e164bb63f78325dc44ee, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: VIPEyes
+    label: VIP EYES
+    slot: 2
+    price: 750
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: cdabf134668df0b49a811343503f43d7, type: 3}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 2100000, guid: 6ee00b78df493834ebb1838ad422f948, type: 2}
+    comesWith: VIPSuit
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: HardHat
+    label: HARD HAT
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: c30e4b8e5048ba249aca5e1f0f4d9daa, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: DerpEyes
+    label: DERP EYES
+    slot: 2
+    price: 500
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 2800000, guid: 426c294401ba1344f8a14165b52dc608, type: 3}
+    eyeScale: 1
+    eyeTurn: 40
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SamuraiHat
+    label: SAMURAI HAT
+    slot: 0
+    price: 0
+    prefab: {fileID: 1709254077376921, guid: c0553402fa3655a42aba62f1cd373137, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BucketHat
+    label: BUCKET HAT
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 65ae70841e2c85a46a214f66b423a10b, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 1
+  - name: WatermelonHat
+    label: WATERMELON HAT
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: c88042bc201dec5459862fe0edee3048, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SkiMask
+    label: SHIESTY
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 5588227190506ce4284d09c81a079474, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 1
+    tucksEars: 1
+  - name: IcedShades
+    label: ICED SHADES
+    slot: 1
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 2c1b44ce3464bb24cbf8094628447611, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: IcedChain
+    label: ICED CHAIN
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: f6afa4a1982974e449b065946ffe70e8, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Plunger
+    label: PLUNGER
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: daa4639d0f3b24543a2c64bfa0812e8f, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BuckTeeth
+    label: BUCK TEETH
+    slot: 8
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 945a50d1a9c731e4cb47320ec5e14e4a, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ClownNose
+    label: CLOWN NOSE
+    slot: 1
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 7cf8d9e2fc8503e46b22510a284388be, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: DuckFloat
+    label: DUCK FLOATY
+    slot: 3
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 65e25789c7fe29349a45911d4a332bbe, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: CatEars
+    label: CAT EARS
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 8f912b2cd16fd2743921b17bece6027c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: DogEars
+    label: DOG EARS
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: a21ca1dbf32c69844b627bdc77198f9f, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: OutlawHat
+    label: OUTLAW HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 38e8055195f12a946a70a5239990d562, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Moustache
+    label: MOUSTACHE
+    slot: 8
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 77c46dd4ab1f04143afa1e0ec6e0cde1, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: OutlawVest
+    label: OUTLAW VEST
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 3753fce286eb74d48bc6eb0fb3434af5, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Revolver
+    label: REVOLVER
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 3fd1e59017314ca4cb09233cc0a5897d, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Toothpick
+    label: TOOTHPICK
+    slot: 8
+    price: 250
+    prefab: {fileID: 1709254077376921, guid: b68d90d20f88f28458c2febc2fc807a7, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Tongue
+    label: TONGUE
+    slot: 8
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: ea3b7a867bfcd604c91e1c849b567118, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ChubbyFace
+    label: CHUBBY FACE
+    slot: 8
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 5d143a8c543121c41a96a56395b971e0, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: NerdGlasses
+    label: NERD GLASSES
+    slot: 1
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: fe3b6bb225d6708478d43fd5e11c528d, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Pencil
+    label: PENCIL
+    slot: 5
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 5f260532758ad254f8bc29e809ebfc31, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Apple
+    label: APPLE
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: dad086c7e5a7995409dc3028ebc4e8b6, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: TrafficCone
+    label: TRAFFIC CONE
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 498c7de0d51ea4645beb9be8902e0247, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  bundles:
+  - name: Cowboy
+    label: COWBOY BUNDLE
+    items:
+    - OutlawHat
+    - Moustache
+    - OutlawVest
+    - Revolver
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_cowboy
+    usd: $2.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+  - name: VIP
+    label: VIP
+    items:
+    - VIPSuit
+    - VIPFedora
+    - VIPEyes
+    price: 0
+    coins: 5000
+    realMoney: 1
+    sku: gilla_bundle_vip
+    usd: $4.99
+    tag: VipTag
+    xpBoost: 1
+    dailyCoins: 150
+  - name: Boss
+    label: BOSS BUNDLE
+    items:
+    - SkiMask
+    - IcedShades
+    - IcedChain
+    price: 0
+    coins: 3000
+    realMoney: 1
+    sku: gilla_bundle_boss
+    usd: $2.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+  - name: Nerd
+    label: NERD BUNDLE
+    items:
+    - NerdGlasses
+    - BuckTeeth
+    - Pencil
+    - Apple
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_nerd
+    usd: $3.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+

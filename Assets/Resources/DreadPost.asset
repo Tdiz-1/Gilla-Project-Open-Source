@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7fd9488000d3734a9e00ee676215985, type: 3}
+  m_Name: DreadPost
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 1dec4e19e8c0f544bba690bcebc24afb, type: 2}
+  - {fileID: 11400000, guid: 7892838d358d3d043b935c7e7c8df90c, type: 2}
+  - {fileID: 11400000, guid: 268cfa06cadef4449a4581807556fc16, type: 2}
+  - {fileID: 11400000, guid: deedc601e01ad84468072ab420177e61, type: 2}

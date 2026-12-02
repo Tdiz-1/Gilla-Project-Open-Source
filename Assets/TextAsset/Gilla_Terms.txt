@@ -1,0 +1,134 @@
+// Gilla's terms of service: shown on the loading screen the first time the game starts (GillaTerms), and at gillavr.com/terms
+// (Website/build.py makes that page from this file). "# " starts a heading, "- " a point, an empty line is a gap, and lines
+// starting with // aren't shown. Plain ASCII only (the pixel font has nothing else). The board ends with I AGREE and QUIT:
+// only I AGREE records acceptance, kept on the headset as the version accepted. When a change needs everyone to agree again,
+// raise GillaTerms.Version: the terms come up once more for every player. Then build and upload the site, so it matches.
+Last updated 18 November 2026
+
+These terms are between you and Content Media LLC, operating as Play Gilla ("we", "us" or "our"). They cover Gilla, its online services, gillavr.com and the official Gilla Discord server.
+
+Read these terms before you play. At the end, select I Agree to accept them or Quit to leave the game. You can read them again at gillavr.com/terms.
+
+# 1. WHO CAN PLAY
+
+You must meet Gilla's minimum age where you live. Our minimum is 17 in the United States, 16 in European countries where Gilla has a 16 rating, and 18 in Australia and Germany. Everywhere else, our minimum is 17. A higher local age requirement always applies.
+
+If you meet the minimum age but are under 18 or under the age of adulthood where you live, a parent or legal guardian must read and accept these terms with you. A parent's permission does not lower the minimum age.
+
+You need a Meta account that you are allowed to use. Meta's own terms apply to that account. Keep your login details private. Do not buy, sell, trade or share accounts.
+
+# 2. BEFORE YOU PUT ON THE HEADSET
+
+Gilla is a multiplayer VR horror game. It contains blood, gore, sudden scares, loud sounds, flashing lights and dark spaces. A scare can make you step back, turn or swing your arms without thinking.
+
+- Set your Quest boundary before playing. Leave enough room beyond it that an outstretched arm cannot hit a wall, person, pet or piece of furniture.
+- Secure your controller straps. Stop playing if someone enters your space.
+- Follow the health and safety guidance for your headset. Take regular breaks and stop if you feel dizzy, sick, disoriented or sore.
+- If you or someone in your family has a history of seizures or blackouts, check your headset's safety guidance and speak with a doctor before playing.
+
+# 3. PLAYING GILLA
+
+We give you a personal, limited licence to install and play Gilla for your own entertainment on a supported headset you are allowed to use. You cannot sell or transfer that licence.
+
+We and our licensors keep our rights in Gilla, including its code, characters, monsters, maps, models, textures, animations, artwork, music and sounds.
+
+# 4. VIDEOS, FAN ART AND GAME FILES
+
+You can record, stream and post your Gilla gameplay, earn money from those videos and streams, and make fan art. Make it clear that your work is unofficial. Respect other players' privacy when recording or sharing footage. Our permission only covers rights we can grant.
+
+If you download the official Gilla player model, the GILLA Player Model License provided with the download governs how you can use that model. Read it before using the model in a project. Our fan content guidelines are at gillavr.com/fan-content.
+
+Unless we give you permission or applicable law gives you the right, do not:
+- rip, extract or redistribute game files or assets;
+- use our assets in another game, mod, avatar, app or asset pack;
+- sell our assets, upload them for others to download or claim them as your own;
+- copy Gilla's code, artwork, maps or other protected material to make another game;
+- decompile, reverse engineer, crack or repackage Gilla, or bypass its security or update checks.
+
+# 5. FAIR PLAY
+
+Do not:
+- use cheats, unofficial mod menus, injectors or modified game clients;
+- exploit a bug to gain an unfair advantage, duplicate items or disrupt a room;
+- fake purchases or generate coins or items outside the game's normal systems;
+- interfere with our servers, another player's connection, account or data;
+- evade a mute, kick, suspension or ban, including by switching accounts;
+- spam, flood or attack the game, website or official Discord.
+
+You can use menus and features sold or provided by Play Gilla, such as the Size, OP and Punch menus, in the modes where we turn them on.
+
+If you find a bug, you can report it to support@gillavr.com. Finding a bug during normal play is fine.
+
+# 6. HOW TO TREAT OTHER PLAYERS
+
+These rules apply to voice chat, player names, in-game actions and the official Gilla Discord.
+
+- Do not harass, bully, threaten or stalk anyone.
+- Do not use slurs or attack someone because of their race, nationality, religion, sex, gender, sexuality, disability or age.
+- Do not share sexual content or direct sexual comments at other players. Never seek, create or share sexual content involving a minor.
+- Do not share private information or pressure someone to reveal their name, address, school, contact details or login information.
+- Do not scam players, impersonate staff or other players, or buy, sell or trade accounts, coins or items for real money.
+- Do not spam, advertise without permission, encourage self-harm or violence, or use Gilla for illegal activity.
+
+You can mute a player to stop hearing them and report them through the in-game reporting option. For support or to follow up on a report, email support@gillavr.com. Never include your password.
+
+# 7. VOICE CHAT AND PRIVACY
+
+When your microphone is on, other players in your room can hear you. Avoid saying anything you would not want someone else in the room to hear or capture in gameplay footage.
+
+You keep any rights you have in the content you share. You give us permission to transmit and display it as needed to run Gilla, such as sending your voice to your room or showing your player name. We may review material submitted with a player report to investigate it and enforce these rules.
+
+Our Privacy Policy is available at gillavr.com. It explains what information we and our service providers collect, how it is used and kept, and how to request access or deletion. You can also send privacy requests to support@gillavr.com.
+
+If you send us a suggestion for Gilla, we may use it without owing you payment or credit.
+
+# 8. COINS, COSMETICS AND PURCHASES
+
+Coins and items are for use inside Gilla. Buying one gives you a licence to use it in the game. Coins have no cash value and cannot be cashed out. You cannot sell or trade coins or items for real money.
+
+Paid purchases go through the Meta Horizon Store. Check the item and price before confirming. Only make a purchase if you have permission to use the payment method.
+
+If you were charged and did not receive an item, contact support@gillavr.com. You can also request a refund through Meta. Meta's refund process and any remedies available under applicable law still apply. Nothing in these terms takes away your right to a refund, repair, replacement or other remedy where the law provides one.
+
+# 9. MODERATION AND APPEALS
+
+If we reasonably believe you broke these rules, we may warn, mute, kick, suspend or ban you. We consider what happened, how serious it was and whether it has happened before. We may act immediately to protect players, accounts or the service while we investigate.
+
+We may remove coins, items or progress obtained through cheating or fraud. A permanent ban may prevent you from accessing purchases on that account.
+
+If you think we made a mistake, email support@gillavr.com with your player name, what happened and roughly when. We will review the action and correct it if we got it wrong. Your rights under applicable consumer law still apply.
+
+# 10. UPDATES AND SERVICE AVAILABILITY
+
+We may update Gilla to fix bugs, improve safety, balance gameplay, add content or keep the game working with supported headsets and services. You may need to install an update to keep playing. Maintenance and outages can interrupt access.
+
+If we plan to shut down Gilla or make a change that materially reduces access to paid content, we will give affected players reasonable advance notice where practicable and any notice or remedy required by law. If we announce a shutdown date, we will make it clear in the game before players make further purchases.
+
+# 11. RESPONSIBILITY IF SOMETHING GOES WRONG
+
+We do not guarantee that Gilla will always be online, uninterrupted or free of bugs. Nothing in these terms excludes or limits liability for fraud, for death or personal injury caused by our negligence, or for anything else that cannot legally be excluded or limited.
+
+If you are an Australian consumer, you have rights under the Australian Consumer Law that cannot be excluded. If you live elsewhere, you keep the mandatory consumer protections that apply where you live.
+
+# 12. COPYRIGHT REPORTS
+
+If you believe Gilla or something posted on one of our official services infringes your copyright, email support@gillavr.com. Identify the work, tell us where the material appears and explain whether you own the rights or act for the owner. Include contact details so we can follow up.
+
+We may ask a platform to remove material that infringes rights we own or are authorized to enforce. Our gameplay and fan content permissions are set out in Section 4.
+
+# 13. CHANGES TO THESE TERMS
+
+We may update these terms as Gilla changes or to reflect legal or safety requirements. We will post the current version and its date at gillavr.com/terms. If we make a material change, we will show you the updated terms and ask you to accept them before you continue playing.
+
+You can stop using Gilla at any time. To ask us to delete your data, follow the Privacy Policy or email support@gillavr.com. Uninstalling the game alone does not send us a deletion request.
+
+# 14. CONTACT AND APPLICABLE LAW
+
+Florida law governs these terms, subject to any mandatory protections that apply where you live. Nothing here takes away any right you have to bring a claim in your local courts or contact a consumer regulator.
+
+If a part of these terms cannot be enforced, the rest continues to apply. If you have a problem, you can contact us directly.
+
+Support, reports, privacy requests and ban appeals: support@gillavr.com
+Website: gillavr.com
+
+Select I Agree to accept these terms, or Quit to leave Gilla.

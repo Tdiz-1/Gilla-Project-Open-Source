@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7fd9488000d3734a9e00ee676215985, type: 3}
+  m_Name: SampleSceneProfile
+  m_EditorClassIdentifier:
+  components:
+  - {fileID: 11400000, guid: 9543e06dd135e724f8f165936827a542, type: 2}
+  - {fileID: 11400000, guid: c1de0f18c16aaf349b960a341bdcff87, type: 2}
+  - {fileID: 11400000, guid: 892d96b85da86f2469a07fd1c1cb726f, type: 2}
+  - {fileID: 11400000, guid: f47d9996ba7ec714190dc2a7389b744b, type: 2}

@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5e2a9b08084d9c3a27aaaeb0a1064d8, type: 3}
+  m_Name: GillaGore
+  m_EditorClassIdentifier:
+  wound: {fileID: 2100000, guid: 05a33bcec3d63e4409a06e1d1752d29e, type: 2}
+  bone: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+  pieces:
+  - bone: head
+    section: 0
+    mesh: {fileID: 4300000, guid: d73927e841906ce448ec9b85c99be8d3, type: 2}
+    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    gone: 0.75
+  - bone: neck
+    section: 0
+    mesh: {fileID: 4300000, guid: e481ed58c771c2647a3a41f5e252ea86, type: 2}
+    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    gone: 0.75
+  - bone: spine
+    section: 1
+    mesh: {fileID: 4300000, guid: 9df986d9f39c69d478eaf75d543a8d0f, type: 2}
+    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    gone: 0.58
+  - bone: spine
+    section: 1
+    mesh: {fileID: 4300000, guid: 80083c118caa5084486fab1545ffb3fd, type: 2}
+    material: {fileID: 2100000, guid: d293e9912266eaa4eb906fdef2ac4ffb, type: 2}
+    gone: 0.5
+  - bone: upperarm_L
+    section: 2
+    mesh: {fileID: 4300000, guid: cc656188bf2fcf2499a532eb891d0a79, type: 2}
+    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    gone: 0.5
+  - bone: lowerarm_L
+    section: 2
+    mesh: {fileID: 4300000, guid: 7da73e1c6dd743b449d7f6ee4c8c7203, type: 2}
+    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    gone: 0.5
+  - bone: upperarm_R
+    section: 3
+    mesh: {fileID: 4300000, guid: 7f6186c01e0e61d468becef9a9d47d68, type: 2}
+    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    gone: 0.5
+  - bone: lowerarm_R
+    section: 3
+    mesh: {fileID: 4300000, guid: ad3ab57f09290e04091fbf3561b5f3d5, type: 2}
+    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    gone: 0.5
+  chunk: {fileID: 4300000, guid: fd05230f9cd879e4ca00c8d2af470a68, type: 2}
+  chunkMaterial: {fileID: 2100000, guid: 15f4836740b3f6948ae23f4eea82ee75, type: 2}
+  chipMaterial: {fileID: 2100000, guid: 0a9a099bc2fc50d40b22247ea2cb04fc, type: 2}
+  lump: {fileID: 2100000, guid: 8aa7a179efa74a64f8d79a983a179f77, type: 2}
+  spray: {fileID: 2100000, guid: 57901e997bff7754192a97e21ab4821e, type: 2}
+  strand: {fileID: 2100000, guid: 7448a5852317e264b8a3f46045969cc0, type: 2}
+  splat: {fileID: 2100000, guid: 5320eaecbadb6ef4e9bca35b7dbd6cff, type: 2}
+  stain: {fileID: 2100000, guid: a23cfcb6ff8df344cb6a99ad4b133ca0, type: 2}
+  punchSounds:
+  - {fileID: 8300000, guid: 978f03e6b57a5e543930805d7733bd24, type: 3}
+  - {fileID: 8300000, guid: b69c1f87efaeb754abe6cdeff80aaff8, type: 3}
+  biteSounds:
+  - {fileID: 8300000, guid: 9f7e09d626a87434cab7e919b9c48cac, type: 3}
+  - {fileID: 8300000, guid: 92e7a562d7167b54da3aaee5cd420670, type: 3}
+  - {fileID: 8300000, guid: 615269c4eeb624f4ab70264d577a5345, type: 3}
+  - {fileID: 8300000, guid: 9e223b5aa1a5d0c42b0eac7a00ffdfc7, type: 3}
+  - {fileID: 8300000, guid: fe9d812498f9bb24a859419fe2e01d03, type: 3}
+  - {fileID: 8300000, guid: 9242b9b9f39915147a06ceb5a4cc9bf9, type: 3}
+  - {fileID: 8300000, guid: 760b5f1878a5fbe41b64e261bd4fc8ba, type: 3}
+  - {fileID: 8300000, guid: 00b3844d147128448bc91ca414856de1, type: 3}
+  - {fileID: 8300000, guid: 9a0234dac84d82c4d9bde2286d675ff5, type: 3}
+  chewSounds:
+  - {fileID: 8300000, guid: 91df4bff62605294fa6509d9998f3445, type: 3}
+  - {fileID: 8300000, guid: b5799ae47a2b8bf4591756597950393c, type: 3}
+  ripSounds:
+  - {fileID: 8300000, guid: db843a0dc90e62e43886b5daec59c31c, type: 3}
+

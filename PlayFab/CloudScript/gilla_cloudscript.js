@@ -1,0 +1,531 @@
+// Gilla: PlayFab CloudScript (Legacy). Upload it under Game Manager > Automation > CloudScript (Legacy)
+// > Revisions (see README.md next to it), and deploy that revision.
+//
+// handlers.reportPlayer  a player report from the game (GillaCloud.Reported) -> the moderators' Discord
+// handlers.botReport     something odd the game saw (GillaBotReport)          -> the moderators' Discord
+//
+// handlers.Publish       what a player owns and which staff tags it may wear, for everyone to check (sign-in)
+// handlers.Admin         the owner menu's admin pages (owners, devs): look up, give, ban, unban, menus
+// handlers.ModAct        the staff menu (any staff): mute, kick, ban, kick from room, lift it all
+//
+// Both answer { ok: true } or { ok: false, refused: "...", wait: <ms> }. The game keeps working when
+// these fail or aren't here: it logs it once and goes on.
+
+// >>>>> PASTE YOUR DISCORD WEBHOOK URL HERE (Discord: channel > Edit Channel > Integrations > Webhooks) <<<<<
+var DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/REPLACE_ME";
+// Optional: a second webhook for the bot's reports (empty: the same one).
+var DISCORD_BOT_WEBHOOK_URL = "";
+
+// Rate limits, per reporting player (kept in their internal data, which only the server can see).
+var REPORT_MIN_GAP_MS = 20 * 1000;          // between two reports
+var REPORTS_PER_HOUR = 6;
+var SAME_PLAYER_AGAIN_MS = 10 * 60 * 1000;  // the same reported player, from the same reporter
+var BOT_REPORTS_PER_HOUR = 30;
+var LIMITS_KEY = "Gilla.ReportLimits";
+
+function now() {
+    return new Date().getTime();
+}
+
+function clean(value, most) {
+    var s = (value === undefined || value === null) ? "" : String(value);
+    s = s.replace(/[\u0000-\u001f\u007f]/g, " ");
+    s = s.replace(/@(everyone|here)/gi, "@​$1");     // no mass pings
+    s = s.replace(/`/g, "'");
+    if (s.length > most) s = s.substring(0, most - 1) + "…";
+    return s.trim();
+}
+
+function webhookSet(url) {
+    return url && url.indexOf("REPLACE_ME") < 0 && url.indexOf("https://") === 0;
+}
+
+function readLimits() {
+    try {
+        var r = server.GetUserInternalData({ PlayFabId: currentPlayerId, Keys: [LIMITS_KEY] });
+        if (r && r.Data && r.Data[LIMITS_KEY] && r.Data[LIMITS_KEY].Value) {
+            return JSON.parse(r.Data[LIMITS_KEY].Value);
+        }
+    } catch (e) {
+        log.error("reading report limits: " + e);
+    }
+    return { reports: [], bots: [], last: {} };
+}
+
+function saveLimits(limits) {
+    var data = {};
+    data[LIMITS_KEY] = JSON.stringify(limits);
+    try {
+        server.UpdateUserInternalData({ PlayFabId: currentPlayerId, Data: data });
+    } catch (e) {
+        log.error("saving report limits: " + e);
+    }
+}
+
+function recent(times, within) {
+    var t = now();
+    var kept = [];
+    for (var i = 0; times && i < times.length; i++) {
+        if (t - times[i] < within) kept.push(times[i]);
+    }
+    return kept;
+}
+
+function postToDiscord(url, payload) {
+    try {
+        var answer = http.request(url, "post", JSON.stringify(payload), "application/json");
+        return { ok: true, answer: answer };
+    } catch (e) {
+        log.error("Discord webhook: " + e);
+        return { ok: false, refused: "the webhook didn't take it" };
+    }
+}
+
+handlers.reportPlayer = function (args, context) {
+    args = args || {};
+    if (!webhookSet(DISCORD_WEBHOOK_URL)) {
+        log.info("reportPlayer: no webhook set (DISCORD_WEBHOOK_URL)");
+        return { ok: false, refused: "reports aren't set up on this server" };
+    }
+    var reportedId = clean(args.reportedId, 32);
+    if (!reportedId) return { ok: false, refused: "nobody to report" };
+    if (reportedId === currentPlayerId) return { ok: false, refused: "that's you" };
+
+    var limits = readLimits();
+    var t = now();
+    limits.reports = recent(limits.reports, 60 * 60 * 1000);
+    limits.last = limits.last || {};
+    var lastReport = limits.reports.length > 0 ? limits.reports[limits.reports.length - 1] : 0;
+    if (t - lastReport < REPORT_MIN_GAP_MS) {
+        return { ok: false, refused: "too fast", wait: REPORT_MIN_GAP_MS - (t - lastReport) };
+    }
+    if (limits.reports.length >= REPORTS_PER_HOUR) {
+        return { ok: false, refused: "too many reports this hour", wait: 60 * 60 * 1000 - (t - limits.reports[0]) };
+    }
+    if (limits.last[reportedId] && t - limits.last[reportedId] < SAME_PLAYER_AGAIN_MS) {
+        return { ok: true, refused: "reported them a moment ago" };
+    }
+
+    var reportedName = clean(args.reportedName, 40) || "?";
+    var reason = clean(args.reason, 100) || "NO REASON GIVEN";
+    var comment = clean(args.comment, 900);
+    var room = clean(args.room, 60) || "?";
+    var reporterName = clean(args.reporterName, 40) || "?";
+    var voice = clean(args.voice, 300);   // what was heard of their voice (the game's voice recall), if anything
+    var when = Number(args.time) > 0 ? new Date(Number(args.time)) : new Date(t);
+
+    var payload = {
+        username: "Gilla Reports",
+        allowed_mentions: { parse: [] },
+        embeds: [{
+            title: "Player report: " + reason,
+            color: 15158332,
+            fields: [
+                { name: "Reported", value: reportedName + "\n`" + reportedId + "`", inline: true },
+                { name: "By", value: reporterName + "\n`" + currentPlayerId + "`", inline: true },
+                { name: "Room", value: room, inline: true },
+                { name: "Comment", value: comment || "-", inline: false },
+                { name: "Voice", value: voice || "-", inline: false },
+                { name: "Game version", value: clean(args.version, 30) || "?", inline: true }
+            ],
+            timestamp: when.toISOString()
+        }]
+    };
+    var sent = postToDiscord(DISCORD_WEBHOOK_URL, payload);
+    if (!sent.ok) return sent;
+    limits.reports.push(t);
+    limits.last[reportedId] = t;
+    // forget old per-player marks
+    for (var id in limits.last) {
+        if (limits.last.hasOwnProperty(id) && t - limits.last[id] > SAME_PLAYER_AGAIN_MS) delete limits.last[id];
+    }
+    saveLimits(limits);
+    return { ok: true };
+};
+
+handlers.botReport = function (args, context) {
+    args = args || {};
+    var url = webhookSet(DISCORD_BOT_WEBHOOK_URL) ? DISCORD_BOT_WEBHOOK_URL : DISCORD_WEBHOOK_URL;
+    if (!webhookSet(url)) {
+        return { ok: false, refused: "bot reports aren't set up on this server", wait: 60 * 60 * 1000 };
+    }
+    var limits = readLimits();
+    var t = now();
+    limits.bots = recent(limits.bots, 60 * 60 * 1000);
+    if (limits.bots.length >= BOT_REPORTS_PER_HOUR) {
+        return { ok: false, refused: "too many this hour", wait: 60 * 60 * 1000 - (t - limits.bots[0]) };
+    }
+    var payload = {
+        username: "Gilla Bot",
+        allowed_mentions: { parse: [] },
+        embeds: [{
+            title: clean(args.kind, 40) + ": " + clean(args.what, 180),
+            color: 3447003,
+            fields: [
+                { name: "How", value: clean(args.how, 60) || "-", inline: true },
+                { name: "Times", value: String(Number(args.count) || 1), inline: true },
+                { name: "Room", value: clean(args.room, 60) || "?", inline: true },
+                { name: "By", value: (clean(args.by, 40) || "?") + "\n`" + currentPlayerId + "`", inline: true },
+                { name: "Where in the game", value: clean(args.caller, 120) || "-", inline: false },
+                { name: "Build", value: clean(args.build, 20) + " / " + clean(args.version, 30), inline: true }
+            ],
+            timestamp: new Date(t).toISOString()
+        }]
+    };
+    var sent = postToDiscord(url, payload);
+    if (!sent.ok) return sent;
+    limits.bots.push(t);
+    saveLimits(limits);
+    return { ok: true };
+};
+
+
+// ===================================================================================================
+// Staff: who is what, by PlayFab ID (Game Manager > Players > pick the player > "PlayFab ID").
+//   owner, dev         the OWNER / DEV tags and the owner menu (mods, and its admin pages: players, ban, grant)
+//   admin, moderator   the ADMIN / MODERATOR tags and the staff menu (mute, kick, ban, kick from room)
+// An owner may wear every staff tag. CONTENT CREATOR, BETA and VIP aren't here: they're items an account
+// owns (CreatorTag, BetaTag, VipTag), like cosmetics.
+// Anyone who isn't staff and uses a staff function (or whose game says it has a staff menu switched on)
+// is banned for NOT_STAFF_BAN_HOURS.
+//
+// >>>>> PUT YOUR STAFF HERE (several IDs per role: ["ID1", "ID2"]) <<<<<
+var STAFF = {
+    owner: ["YOUR_PLAYFAB_ID"],
+    dev: [],
+    admin: [],
+    moderator: []
+};
+// More without uploading a new revision: Game Manager > Content > Title Data > Internal Data, key
+// "GillaStaff", value JSON like {"admin":["0123456789ABCDEF"],"moderator":["FEDCBA9876543210"]}
+// (added to the lists above). Owners can also give and take the dev role in game: the owner menu's
+// GRANT page, OWNER toggle.
+var STAFF_KEY = "GillaStaff";
+var NOT_STAFF_BAN_HOURS = 168;   // 7 days
+var ROLE_NAMES = ["owner", "dev", "admin", "moderator"];
+// The items a role shows (what other players' games check a tag against: NameTitles.Items).
+var ROLE_TAGS = {
+    owner: ["OwnerTag", "DevTag", "Moderator", "ModMenu"],
+    dev: ["DevTag"],
+    admin: ["ModMenu"],
+    moderator: ["Moderator"]
+};
+var CATALOG = "Cosmetics";
+var COIN_CODE = "CO";
+var BOLT_CODE = "BO";
+var MENU_ITEMS = { op: "OPMenu", size: "SizeMenu", punch: "PunchMenu" };
+var MOST_GIVEN = 1000000;
+var ROOM_KICK_MINUTES = 30;
+
+function isId(s) {
+    return typeof s === "string" && /^[0-9A-Fa-f]{16}$/.test(s);
+}
+
+function upper(s) {
+    return String(s).toUpperCase();
+}
+
+function listHas(list, id) {
+    for (var i = 0; list && i < list.length; i++) {
+        if (upper(list[i]) === upper(id)) return true;
+    }
+    return false;
+}
+
+function extraStaff() {
+    try {
+        var r = server.GetTitleInternalData({ Keys: [STAFF_KEY] });
+        if (r && r.Data && r.Data[STAFF_KEY]) return JSON.parse(r.Data[STAFF_KEY]) || {};
+    } catch (e) {
+        log.error("reading " + STAFF_KEY + ": " + e);
+    }
+    return {};
+}
+
+// { owner, dev, admin, moderator, ownerMenu, staffMenu, any }
+function rolesOf(id) {
+    var extra = extraStaff();
+    var r = { any: false };
+    for (var i = 0; i < ROLE_NAMES.length; i++) {
+        var role = ROLE_NAMES[i];
+        r[role] = isId(id) && (listHas(STAFF[role], id) || listHas(extra[role], id));
+        if (r[role]) r.any = true;
+    }
+    r.ownerMenu = r.owner || r.dev;
+    r.staffMenu = r.any;
+    return r;
+}
+
+function roleList(r) {
+    var out = [];
+    for (var i = 0; i < ROLE_NAMES.length; i++) if (r[ROLE_NAMES[i]]) out.push(ROLE_NAMES[i]);
+    return out;
+}
+
+function banNotStaff(why) {
+    try {
+        server.BanUsers({ Bans: [{
+            PlayFabId: currentPlayerId,
+            DurationInHours: NOT_STAFF_BAN_HOURS,
+            Reason: "Used a staff menu without being staff (" + clean(why, 60) + ")"
+        }] });
+    } catch (e) {
+        log.error("banning " + currentPlayerId + ": " + e);
+    }
+    if (webhookSet(DISCORD_WEBHOOK_URL)) {
+        postToDiscord(DISCORD_WEBHOOK_URL, {
+            username: "Gilla Staff Guard",
+            allowed_mentions: { parse: [] },
+            content: "Banned `" + currentPlayerId + "` for " + NOT_STAFF_BAN_HOURS + " hours: used a staff menu without being staff (" + clean(why, 60) + ")"
+        });
+    }
+    return { refused: "not staff: banned for 7 days" };
+}
+
+function refuse(text) {
+    var e = new Error(text);
+    e.refused = text;
+    return e;
+}
+
+function readOnly(target, data, isPublic, remove) {
+    var req = { PlayFabId: target, Permission: isPublic ? "Public" : "Private" };
+    if (data) req.Data = data;
+    if (remove) req.KeysToRemove = remove;
+    server.UpdateUserReadOnlyData(req);
+}
+
+// ---- Publish: what this account owns and which staff tags it may wear, written where only the server
+// writes and every player can read (read-only data "Shown"). Other players' games show a cosmetic or a
+// tag on this account only when it's there, so nothing can be forced on by a modded game. Owners and devs
+// show the whole catalog (the game lets them wear everything).
+handlers.Publish = function (args, context) {
+    args = args || {};
+    var r = rolesOf(currentPlayerId);
+    if ((args.ownerMenu === true && !r.ownerMenu) || (args.staffMenu === true && !r.staffMenu)) {
+        var refused = banNotStaff("had it switched on");
+        refused.roles = [];
+        return refused;
+    }
+    var names = [];
+    function add(n) { if (n && names.indexOf(n) < 0) names.push(n); }
+    // staff tags come from the lists above only, never from items an account happens to hold
+    var staffTags = [];
+    for (var s in ROLE_TAGS) for (var st = 0; st < ROLE_TAGS[s].length; st++) staffTags.push(ROLE_TAGS[s][st]);
+    var inv = server.GetUserInventory({ PlayFabId: currentPlayerId });
+    var items = (inv && inv.Inventory) || [];
+    for (var i = 0; i < items.length; i++) {
+        if (staffTags.indexOf(items[i].ItemId) >= 0) continue;
+        if (!items[i].CatalogVersion || items[i].CatalogVersion === CATALOG) add(items[i].ItemId);
+    }
+    if (r.ownerMenu) {
+        try {
+            var cat = server.GetCatalogItems({ CatalogVersion: CATALOG });
+            var all = (cat && cat.Catalog) || [];
+            for (var c = 0; c < all.length; c++) add(all[c].ItemId);
+        } catch (e) {
+            log.error("reading the catalog: " + e);
+        }
+    }
+    var roles = roleList(r);
+    for (var k = 0; k < roles.length; k++) {
+        var tags = ROLE_TAGS[roles[k]] || [];
+        for (var t = 0; t < tags.length; t++) add(tags[t]);
+    }
+    readOnly(currentPlayerId, { Shown: "v1:" + names.join(",") }, true);
+    return { roles: roles, admin: r.ownerMenu, staff: r.staffMenu, root: r.owner };
+};
+
+// ---- Admin: the owner menu's admin pages (owners and devs).
+function accountInfo(target, note) {
+    var inv = server.GetUserInventory({ PlayFabId: target });
+    var vc = (inv && inv.VirtualCurrency) || {};
+    var owned = [];
+    var items = (inv && inv.Inventory) || [];
+    for (var i = 0; i < items.length; i++) {
+        if (owned.indexOf(items[i].ItemId) < 0) owned.push(items[i].ItemId);
+    }
+    if (rolesOf(target).ownerMenu) owned.push("ModMenu");
+    var banned = false;
+    try {
+        var bans = server.GetUserBans({ PlayFabId: target });
+        var list = (bans && bans.BanData) || [];
+        for (var b = 0; b < list.length; b++) {
+            var until = list[b].Expires ? new Date(list[b].Expires).getTime() : 0;
+            if (list[b].Active && (!until || until > now())) banned = true;
+        }
+    } catch (e) {
+        log.error("reading bans: " + e);
+    }
+    // XP is kept on each player's headset, so the server can't read it (0).
+    var reply = { player: target, coins: vc[COIN_CODE] || 0, bolts: vc[BOLT_CODE] || 0, xp: 0, owned: owned, banned: banned };
+    if (note) reply.refused = note;
+    return reply;
+}
+
+function giveCurrency(target, code, amount) {
+    var n = Math.floor(Number(amount) || 0);
+    if (!n) return;
+    if (Math.abs(n) > MOST_GIVEN) throw refuse("that is too much at once");
+    if (n > 0) server.AddUserVirtualCurrency({ PlayFabId: target, VirtualCurrency: code, Amount: n });
+    else server.SubtractUserVirtualCurrency({ PlayFabId: target, VirtualCurrency: code, Amount: -n });
+}
+
+function setRole(target, role, on, me) {
+    if (role === "owner") {
+        // the in-game OWNER toggle: the dev role (the owner menu), given and taken by owners only
+        if (!me.owner) throw refuse("only an owner can change the owner menu");
+        if (listHas(STAFF.owner, target) || listHas(STAFF.dev, target)) throw refuse("that one is set in the CloudScript");
+        var extra = extraStaff();
+        var devs = extra.dev || [];
+        var kept = [];
+        for (var i = 0; i < devs.length; i++) if (isId(devs[i]) && upper(devs[i]) !== upper(target)) kept.push(upper(devs[i]));
+        if (on) kept.push(upper(target));
+        extra.dev = kept;
+        server.SetTitleInternalData({ Key: STAFF_KEY, Value: JSON.stringify(extra) });
+        return;
+    }
+    var item = MENU_ITEMS[role];
+    if (!item) throw refuse("no such menu");
+    var inv = server.GetUserInventory({ PlayFabId: target });
+    var have = [];
+    var items = (inv && inv.Inventory) || [];
+    for (var k = 0; k < items.length; k++) {
+        if (items[k].ItemId === item) have.push({ PlayFabId: target, ItemInstanceId: items[k].ItemInstanceId });
+    }
+    if (on && have.length === 0) server.GrantItemsToUser({ PlayFabId: target, CatalogVersion: CATALOG, ItemIds: [item] });
+    if (!on && have.length > 0) server.RevokeInventoryItems({ Items: have });
+}
+
+handlers.Admin = function (args, context) {
+    args = args || {};
+    var action = String(args.action || "");
+    var me = rolesOf(currentPlayerId);
+    if (!me.ownerMenu) return banNotStaff("admin " + (action || "call"));
+    if (action === "check") return { admin: true, root: me.owner };
+    var target = upper(args.target || "");
+    if (!isId(target)) return { refused: "no such account" };
+    try {
+        if (action === "give") {
+            giveCurrency(target, COIN_CODE, args.coins);
+            giveCurrency(target, BOLT_CODE, args.bolts);
+            if (args.xp) return accountInfo(target, "xp is saved on the player's headset, not here");
+        } else if (action === "ban") {
+            if (rolesOf(target).owner) return { refused: "an owner can't be banned" };
+            var hours = Math.floor(Number(args.hours) || 0);
+            var ban = { PlayFabId: target, Reason: clean(args.reason || "Banned by staff", 120) };
+            if (hours > 0) ban.DurationInHours = hours;
+            server.BanUsers({ Bans: [ban] });
+        } else if (action === "unban") {
+            server.RevokeAllBansForUser({ PlayFabId: target });
+        } else if (action === "role") {
+            setRole(target, String(args.role || ""), args.on === true, me);
+        } else if (action !== "info") {
+            return { refused: "unknown action" };
+        }
+        return accountInfo(target);
+    } catch (e) {
+        if (e && e.refused) return { refused: e.refused };
+        log.error("admin " + action + " on " + target + ": " + JSON.stringify(e));
+        return { refused: "the server couldn't do that" };
+    }
+};
+
+// ---- ModAct: the staff menu (any staff role). What's written is read by the game: the target's own
+// MuteUntil / MuteWhy / KickUntil / KickWhy / RoomKick ("room|until|why"), and everyone's Muted / Banned.
+function rank(r) {
+    return r.owner ? 4 : r.dev ? 3 : r.admin ? 2 : r.moderator ? 1 : 0;
+}
+
+handlers.ModAct = function (args, context) {
+    args = args || {};
+    var action = String(args.action || "");
+    var me = rolesOf(currentPlayerId);
+    if (!me.staffMenu) return banNotStaff("staff " + (action || "call"));
+    var target = upper(args.player || "");
+    if (!isId(target)) return { refused: "no such account" };
+    if (upper(target) === upper(currentPlayerId)) return { refused: "not on yourself" };
+    if (rank(rolesOf(target)) >= rank(me)) return { refused: "they're staff too" };
+    var minutes = Math.floor(Number(args.minutes) || 0);
+    var reason = clean(args.reason || "", 120);
+    var t = now();
+    var until = minutes > 0 ? t + minutes * 60 * 1000 : -1;   // -1: for good
+    var untilText = until < 0 ? "forever" : String(until);
+    try {
+        if (action === "mute") {
+            readOnly(target, { MuteUntil: untilText, MuteWhy: reason }, false);
+            readOnly(target, { Muted: untilText }, true);
+        } else if (action === "kick") {
+            readOnly(target, { KickUntil: untilText, KickWhy: reason }, false);
+        } else if (action === "ban") {
+            var ban = { PlayFabId: target, Reason: reason || "Banned by staff" };
+            if (minutes > 0) ban.DurationInHours = Math.max(1, Math.ceil(minutes / 60));
+            server.BanUsers({ Bans: [ban] });
+            readOnly(target, { Banned: untilText }, true);
+        } else if (action === "roomkick") {
+            var room = clean(args.room || "", 60);
+            if (!room) return { refused: "no room" };
+            until = t + ROOM_KICK_MINUTES * 60 * 1000;
+            readOnly(target, { RoomKick: room + "|" + until + "|" + reason }, false);
+        } else if (action === "clear") {
+            server.RevokeAllBansForUser({ PlayFabId: target });
+            readOnly(target, null, false, ["MuteUntil", "MuteWhy", "KickUntil", "KickWhy", "RoomKick"]);
+            readOnly(target, null, true, ["Muted", "Banned"]);
+            until = 0;
+        } else {
+            return { refused: "unknown action" };
+        }
+    } catch (e) {
+        log.error("staff " + action + " on " + target + ": " + JSON.stringify(e));
+        return { refused: "the server couldn't do that" };
+    }
+    var name = "";
+    try {
+        var p = server.GetPlayerProfile({ PlayFabId: target });
+        name = (p && p.PlayerProfile && p.PlayerProfile.DisplayName) || "";
+    } catch (e) { }
+    return { did: action, name: name, until: until < 0 ? 0 : until };
+};
+
+// ---- SkinDupe: a monster skin that came out of a skin crate (GillaMonsterSkins) when the account had it
+// already. The extra copy is taken back and coins are given for it, by the skin's rarity (its catalog
+// item's CustomData {"monster":..,"rarity":..}). Answers { bought: <skin>, coins: <CO balance> } or
+// { refused: "...", coins }. Uses CATALOG and COIN_CODE from the top of gilla_cloudscript.js.
+// Optional: without it the game keeps the duplicate and says DUPLICATE.
+var SKIN_CLASS = "MonsterSkin";
+var SKIN_DUPE_REFUND = { Common: 100, Rare: 200, Epic: 400, Legendary: 800 };   // GillaMonsterSkins.DupeRefunds
+
+handlers.SkinDupe = function (args, context) {
+    args = args || {};
+    var id = String(args.skin || "");
+    var inv = server.GetUserInventory({ PlayFabId: currentPlayerId });
+    var coins = (inv && inv.VirtualCurrency && inv.VirtualCurrency[COIN_CODE]) || 0;
+    var items = (inv && inv.Inventory) || [];
+    var copies = [];
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it.ItemId === id && it.ItemClass === SKIN_CLASS && (!it.CatalogVersion || it.CatalogVersion === CATALOG)) copies.push(it);
+    }
+    if (copies.length < 2) return { refused: "no extra copy of that skin", coins: coins };
+    var rarity = "";
+    try {
+        var cat = server.GetCatalogItems({ CatalogVersion: CATALOG });
+        var all = (cat && cat.Catalog) || [];
+        for (var c = 0; c < all.length; c++) {
+            if (all[c].ItemId === id) {
+                rarity = (JSON.parse(all[c].CustomData || "{}") || {}).rarity || "";
+                break;
+            }
+        }
+    } catch (e) {
+        log.error("reading " + id + "'s rarity: " + e);
+    }
+    var refund = SKIN_DUPE_REFUND[rarity] || 0;
+    // the copy goes first: a second call for the same copy fails here and gives nothing
+    server.RevokeInventoryItem({ PlayFabId: currentPlayerId, ItemInstanceId: copies[copies.length - 1].ItemInstanceId });
+    if (refund > 0) {
+        var r = server.AddUserVirtualCurrency({ PlayFabId: currentPlayerId, VirtualCurrency: COIN_CODE, Amount: refund });
+        coins = (r && typeof r.Balance === "number") ? r.Balance : coins + refund;
+    }
+    return { bought: id, coins: coins };
+};

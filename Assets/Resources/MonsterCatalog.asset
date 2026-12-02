@@ -1,0 +1,243 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3215a12d6643c92c6196b582ddf653c2, type: 3}
+  m_Name: MonsterCatalog
+  m_EditorClassIdentifier: 
+  monsters:
+  - name: Skull3
+    label: SKULL
+    prefab: {fileID: 1709254077376921, guid: 5906dee298b7d1f4bac66ece53d2d5ef, type: 3}
+    eyeHeight: 1.7079544
+    reach: 1.0892856
+    walkSpeed: 1.45
+    runSpeed: 6.9
+    legs: 1
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: c55bf4d593614bd4abae34e08dbef976, type: 2}
+    palmL: {x: -0.0000011269942, y: 0.009746715, z: 0.99995255}
+    palmR: {x: 0.0000017941766, y: 0.009746075, z: 0.9999524}
+    hangs: 0
+    onArms: 0
+    playedSize: 1
+    choosable: 0
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Stare3
+    label: BITER
+    prefab: {fileID: 1709254077376921, guid: 115a6020f15d5c645aa2bd725c2da7f7, type: 3}
+    eyeHeight: 0.1330384
+    reach: 0.06609428
+    walkSpeed: 0.8
+    runSpeed: 4.6
+    legs: 0
+    grabs: 0
+    firstPersonMesh: {fileID: 4300000, guid: 49bee5a9b68051944a425661c2a374fc, type: 2}
+    palmL: {x: 0.00000015646219, y: 0.016663373, z: 0.99986124}
+    palmR: {x: -0.0000004917383, y: 0.016664386, z: 0.99986124}
+    hangs: 0
+    onArms: 1
+    playedSize: 1
+    choosable: 0
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Weaver
+    label: WEAVER
+    prefab: {fileID: 1709254077376921, guid: a56958c34f2391b44b29e8341e6af268, type: 3}
+    eyeHeight: 0.9203609
+    reach: 0.5961408
+    walkSpeed: 1.2
+    runSpeed: 7
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: ce0ef5faeacf4424ba6435c4b0d8773d, type: 2}
+    palmL: {x: 0, y: 0, z: 0}
+    palmR: {x: 0, y: 0, z: 0}
+    hangs: 0
+    onArms: 0
+    playedSize: 1
+    choosable: 0
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Gullet
+    label: GULLET
+    prefab: {fileID: 1709254077376921, guid: 48525d51faf60094d8e6e77a54ce766b, type: 3}
+    eyeHeight: 0.84356916
+    reach: 0.41663784
+    walkSpeed: 1.2
+    runSpeed: 6.2
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: 7b1e12ed00a4da5459f19592546088c0, type: 2}
+    palmL: {x: 0, y: 0, z: 0}
+    palmR: {x: 0, y: 0, z: 0}
+    hangs: 0
+    onArms: 1
+    playedSize: 1
+    choosable: 0
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Grinner
+    label: GRINNER
+    prefab: {fileID: 1709254077376921, guid: fa0bc129d0ccf404d994431493bb2272, type: 3}
+    eyeHeight: 1.0850004
+    reach: 0.9034826
+    walkSpeed: 1.1
+    runSpeed: 7
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: 4ddadcc1e95dd674a87a4c923d7dd062, type: 2}
+    palmL: {x: 0.45493078, y: -0.0530262, z: -0.8889467}
+    palmR: {x: -0.45492488, y: -0.05302781, z: -0.88894993}
+    hangs: 1
+    onArms: 1
+    playedSize: 0.7
+    choosable: 1
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Mako
+    label: MAKO
+    prefab: {fileID: 1709254077376921, guid: 6480e7804f5865544b393dba9d6b527f, type: 3}
+    eyeHeight: 1.3645185
+    reach: 1.6976072
+    walkSpeed: 1.6
+    runSpeed: 14
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: 7462d3e505988e641a60bf83d8fb3cdb, type: 2}
+    palmL: {x: 0.4549203, y: -0.05302632, z: -0.888952}
+    palmR: {x: -0.45492756, y: -0.053026974, z: -0.8889482}
+    hangs: 0
+    onArms: 1
+    playedSize: 1
+    choosable: 0
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Mannequin
+    label: MANNEQUIN
+    prefab: {fileID: 1709254077376921, guid: f29be015a0ff92c41b7172ed28c7ceac, type: 3}
+    eyeHeight: 2.7239327
+    reach: 0.44444448
+    walkSpeed: 1.2
+    runSpeed: 7.2
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: e46c59c8076183043ab1b4bbd75e6d46, type: 2}
+    palmL: {x: 0, y: 0, z: 0}
+    palmR: {x: 0, y: 0, z: 0}
+    hangs: 0
+    onArms: 0
+    playedSize: 1
+    choosable: 0
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Angel
+    label: ANGEL
+    prefab: {fileID: 1709254077376921, guid: 6831a5317a06b4543a6e8e436c150bca, type: 3}
+    eyeHeight: 1.5500005
+    reach: 1.2906895
+    walkSpeed: 1.1
+    runSpeed: 12
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: b4269d93041d8624b96aff8de8653f02, type: 2}
+    palmL: {x: 0.45493078, y: -0.0530262, z: -0.8889467}
+    palmR: {x: -0.45492488, y: -0.05302781, z: -0.88894993}
+    hangs: 0
+    onArms: 1
+    playedSize: 1
+    choosable: 0
+    hingeArms: 0
+    forearmRoll: 0
+    handScale: 1
+  - name: Robot
+    label: ROBOT
+    prefab: {fileID: 1709254077376921, guid: 65fe32c36b7add041991f3222d5a5572, type: 3}
+    eyeHeight: 1.2390325
+    reach: 0.9035882
+    walkSpeed: 1.1
+    runSpeed: 7
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: f48958b7b86a09148bec392eb20e5d47, type: 2}
+    palmL: {x: 0.7826923, y: 0.000080835074, z: -0.6224085}
+    palmR: {x: -0.86542386, y: -0.0014633557, z: -0.5010382}
+    hangs: 1
+    onArms: 1
+    playedSize: 0.755
+    choosable: 1
+    hingeArms: 1
+    forearmRoll: 0
+    handScale: 1
+  - name: Pickaxe
+    label: PICKAXE
+    prefab: {fileID: 1709254077376921, guid: 26ddfc23a64620d4d881bbd83d30ffca, type: 3}
+    eyeHeight: 1.636967
+    reach: 0.6061268
+    walkSpeed: 1.1
+    runSpeed: 7
+    legs: 1
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: 5e19892fcc045dd41ad4ce78c97c0051, type: 2}
+    palmL: {x: -0.9953151, y: -0.0000013187528, z: -0.096683525}
+    palmR: {x: 0.98724, y: 0.056461666, z: -0.14889279}
+    hangs: 0
+    onArms: 0
+    playedSize: 0.75
+    choosable: 1
+    hingeArms: 1
+    forearmRoll: 0
+    handScale: 1
+  - name: Rot
+    label: ROT
+    prefab: {fileID: 1709254077376921, guid: 80ac324afe90fb14e940e223a22bf443, type: 3}
+    eyeHeight: 1.2580999
+    reach: 0.8505
+    walkSpeed: 1.1
+    runSpeed: 7
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: b81a772cf0aad644c9009851b89859d0, type: 2}
+    palmL: {x: 0.00000014901161, y: 0.016665049, z: 0.99986124}
+    palmR: {x: -0.00000020768493, y: 0.016665109, z: 0.9998611}
+    hangs: 1
+    onArms: 1
+    playedSize: 0.75
+    choosable: 1
+    hingeArms: 1
+    forearmRoll: 0
+    handScale: 0.852
+  - name: Crush
+    label: CRUSH
+    prefab: {fileID: 1709254077376921, guid: 80b5541fe21731341be56f07154ba212, type: 3}
+    eyeHeight: 1.1586646
+    reach: 0.8295835
+    walkSpeed: 1.1
+    runSpeed: 7
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: e62d621d965a4ad4b9eec227f42143fb, type: 2}
+    palmL: {x: 0.26405367, y: -0.020263746, z: -0.9642949}
+    palmR: {x: -0.30211008, y: -0.10499036, z: -0.9474737}
+    hangs: 1
+    onArms: 1
+    playedSize: 0.75
+    choosable: 1
+    hingeArms: 1
+    forearmRoll: 1
+    handScale: 1

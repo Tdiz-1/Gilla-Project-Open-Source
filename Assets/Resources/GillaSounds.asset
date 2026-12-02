@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2feb64fe055faa7dfeb77f34df6f620f, type: 3}
+  m_Name: GillaSounds
+  m_EditorClassIdentifier:
+  surfaces:
+  - kind: 0
+    clips:
+    - {fileID: 8300000, guid: f32283e6b70e3b241a8dc9ded78d9c76, type: 3}
+    - {fileID: 8300000, guid: 01ad009aa78a236428bda0c1ee37b290, type: 3}
+    - {fileID: 8300000, guid: cddfa8d8b4e81d740a3e0d116717d190, type: 3}
+    - {fileID: 8300000, guid: a64df34cc7a8e0c42bbcc9b9f29a15de, type: 3}
+    volume: 1
+  - kind: 1
+    clips:
+    - {fileID: 8300000, guid: b74f545894395324cb099a2dcc3b2a92, type: 3}
+    - {fileID: 8300000, guid: 3953a18ddd0909147b429840a999ab15, type: 3}
+    - {fileID: 8300000, guid: 4573799ab10300940b524e3240197991, type: 3}
+    - {fileID: 8300000, guid: 238594dbdd013c64286a6ad4703d8d34, type: 3}
+    volume: 1
+  - kind: 2
+    clips:
+    - {fileID: 8300000, guid: 95956d6ae734c5344bea6afd404e0b8f, type: 3}
+    - {fileID: 8300000, guid: 34cc3cb5e73dc51408e9faee711d32be, type: 3}
+    - {fileID: 8300000, guid: 12bb12e1e21d75049b91660daada5fee, type: 3}
+    - {fileID: 8300000, guid: ac09268b1ad2cd048a645c47afef451f, type: 3}
+    volume: 1
+  - kind: 3
+    clips:
+    - {fileID: 8300000, guid: 9d5faf706bdacc240a5e3c1a4f44cfd2, type: 3}
+    - {fileID: 8300000, guid: 58e2edf332738cd4fb57bc10ff866d13, type: 3}
+    - {fileID: 8300000, guid: e2266d6e219b5e449addadade72d9526, type: 3}
+    - {fileID: 8300000, guid: bef66682663815a41bbccef5f290772d, type: 3}
+    volume: 1
+  - kind: 4
+    clips:
+    - {fileID: 8300000, guid: fb033ab4178d3dc4481f9d01ee251987, type: 3}
+    - {fileID: 8300000, guid: f2dec5a9779aa9942bb759694520c26c, type: 3}
+    - {fileID: 8300000, guid: b711450a0d97649488c77be63abe319c, type: 3}
+    - {fileID: 8300000, guid: 43ad02eceba8b30498098eda29b3819c, type: 3}
+    volume: 1
+  - kind: 5
+    clips:
+    - {fileID: 8300000, guid: 9ff6379c16940164a8814ab32924ef07, type: 3}
+    - {fileID: 8300000, guid: e84375ceefb00094bab99b49eafeb924, type: 3}
+    - {fileID: 8300000, guid: 50a7489669827044ab38e5b921e89d96, type: 3}
+    - {fileID: 8300000, guid: d19f7777a4cc73b489ca4983bc74ec8a, type: 3}
+    volume: 1
+  - kind: 6
+    clips:
+    - {fileID: 8300000, guid: e9f35ae8db6d61042a0c5442c9cab510, type: 3}
+    - {fileID: 8300000, guid: 320bdf2879481fa4f807c1603bc4625e, type: 3}
+    - {fileID: 8300000, guid: 4cbb26b0701fad64c84c78d327467b96, type: 3}
+    - {fileID: 8300000, guid: a8a61a4611d13f94b951fe838fd77d47, type: 3}
+    volume: 1
+  - kind: 7
+    clips:
+    - {fileID: 8300000, guid: b317782baa9a57542944a7ec11e5e94b, type: 3}
+    - {fileID: 8300000, guid: 172f6209afeba7d45b5c519de3c74d73, type: 3}
+    - {fileID: 8300000, guid: 9ae385cb5b5f1a547853a884457e24c7, type: 3}
+    - {fileID: 8300000, guid: cad4dd15f3e8e994dbc9b4d927e6cebc, type: 3}
+    volume: 1
+  keyPresses:
+  - {fileID: 8300000, guid: 1b318b8b5fdc1974f87105b0f806fb71, type: 3}
+  keyPressVolume: 0.6

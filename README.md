@@ -2,97 +2,58 @@
 
 # Gilla Project Open Source
 
-I reverse engineered Gilla build **479020**, the newest version, and restored it as an editable Unity project. Build 479020 is now the supported build and replaces 462973. I used code from [stripesvr/Gilla-Open-Source](https://github.com/stripesvr/Gilla-Open-Source) as a starting point for a few scripts, updated the gameplay code for build 479020, and fixed shader compilation in Unity 6.
+I'm **Tdiz**. I decrypted **Gilla build 481502 (v70)**, the newest released version of Gilla, and turned it into a fully working Unity project. This is the project's first release on GitHub.
 
-The project runs without the original game's auth: players sign in to PlayFab automatically, and in the editor you open your mod menu with **M**.
+⭐ **If you like it, please star this repository and [follow me on GitHub](https://github.com/Tdiz-1).** I'll keep it updated as new versions of Gilla come out, and starring is how you'll see the updates.
 
-**This repository only holds this README.** The Unity project is kept in a private repository. Access is invite only, and requests for access aren't accepted.
+- **Found a bug?** Report it as an [issue](https://github.com/Tdiz-1/Gilla-Project-Open-Source/issues).
+- **Showing it off?** If anyone asks for the project, send them this link: https://github.com/Tdiz-1/Gilla-Project-Open-Source
+- **Not tested on a headset yet.** It should work on Quest, but there may be issues in VR.
 
-## New in 479020
+## What's in it
 
-- **Sandbox mode.** It has its own lime pod on the yard's west wall, its own lobby and its own leaderboard. The warehouse map is full of things to mess with: dummies, explosives, crates and drums, a split door, and a crusher that snaps the hands and heads it catches. You can also play as the monsters inside the Sandbox.
-- **Be The Monster: the Halls.** A new school map. The map vote now picks from four maps.
-- **New monsters:** **Rot** and **Crush**, alongside Robot and the Pickaxe monster. Monsters unlock as you level up, or you can buy them. The Be The Monster lobby's monster shop now has a stand for each monster.
-- **Monster skins.** Skin crates come in a daily rotation with four rarities: Common, Rare, Epic and Legendary. A duplicate skin turns into Coins.
-- **The big mines update:**
-  - A lift from the dig site takes you down to the new **Deep Mines**.
-  - The cave is bigger, with water, waterfalls and its own sounds.
-  - Two new ores, **Cyanite** and **Emerald**. Giant veins are worth more.
-  - New in the bolt shop: the **Obsidian Pickaxe**, the **Tactical Backpack**, and a **Tablet** that shows a map.
-  - The Pickaxe monster roams the Deep Mines and can throw its pick.
-- **Computer update.** The computer shows the new version (**v65, build 479020**). It has a new **Audio** page for the volume of sounds, music, ambience and voices. The Settings page adds **Menu Punching** (for Punch Menu owners) and a choice of **Shapeshift** button (X or A).
-- **Teleport Menu.** A new mod menu add-on, sold on menu stand 3. It's black and neon green and takes you to **Spawn**, the **Backrooms**, the **Caves** or the **Deep Mines**. It only works in the regular game, and not while you're caught or playing a monster.
-- **Shop update:**
-  - New **Cowboy** and **Nerd** bundles.
-  - Stands for **Rot**, **Crush** and the **Pickaxe** monster.
-  - The figures on the stands move.
-  - The limited room is rearranged with new busts.
-  - New cosmetics and toys, including an apple you can eat and a revolver.
-- **The OG Pack is retired.** It's no longer sold, and players who bought it keep it.
+**Game modes and maps**
+- **Be The Monster:** play as a monster and hunt the other players. Four maps (The Plant, Backrooms, The Caves and Halls) and four modes: 1 Monster, Infection (2+ players), Shapeshifter (3+) and 2 Monsters (4+).
+- **Server Panel** (Be The Monster lobby, private rooms only): a VIP takes control and picks the map, the mode, the game length (1 to 30 minutes), who the monsters are and whether the announcer is on. With nobody in control, rounds go back to voting.
+- **Sandbox:**
+  - A warehouse full of dummies, explosives, crates, drums and a hydraulic press, with a separate room for the dummy pads.
+  - A PvP zone past the red line.
+  - The **Shredder**: throw in props, dummies or bodies, or climb in yourself, and the pieces ride its conveyor belt out.
+  - **Water balloons** from the splash bucket.
+- **Don't Splash.**
 
-## Latest changes
+**Monsters**
+- Grinner, Robot, Pickaxe, Rot, Crush, Mako, Angel and more, with gore: torn-off limbs and heads, wounds and bodies left behind.
+- The Robot's saw cuts on contact, and Crush's fist breaks bodies into chunks.
+- As a monster you can **climb walls**, crouch (right stick click) and jump (left stick click). The Pickaxe monster's pick sticks into walls and can hold and pry apes.
+- **Monster skins** from a daily crate, worn from the Gilla Lab's MONSTERS tab.
 
-- **Saw rework.**
-  - The robot's saw cuts on contact anywhere on an arm, hands and fingers included.
-  - One touch makes one cut. While the blade stays inside a body or a piece, it won't cut again until you pull it out and swing back in.
-  - No more freezing when it cuts: cuts are worked out in the background and run about 50 times faster. A body cut in two no longer hitches either.
-  - No limit on how many pieces you can make, only on how small they get: nothing under 8 cm is cut again, and no cut leaves a sliver.
-- **Crush's fist breaks bodies into chunks** where it lands, instead of blowing them apart and throwing them. Hit the chunks again to break them smaller, down to the same size limit.
-- **Doors tear arms off whole.** An arm the door comes down on falls off as the whole arm. A body across the doorway is still cut in two.
-- **Sandbox PvP zone.** The far half of the warehouse, marked with a red line on the floor, is the PvP zone. A notice by your hand says **PVP ZONE** or **SAFE ZONE** as you cross it.
-  - Players playing a monster can kill apes inside the zone.
-  - Explosions can kill apes inside the zone. Everywhere else in the Sandbox they only knock you back.
-  - Dummies can still be killed anywhere.
-- **Monster skins, reworked.**
-  - The skin crate's screen is laid out like the original **Today's Skin** screen: the skin, its rarity and price, the odds, and a **BUY** button you hold. Crates cost Coins.
-  - Skins are PlayFab items, so they stay on your account.
-  - You wear them in the Gilla Lab: on the **MONSTERS** tab, pick a monster and use the arrows to choose its style. The crate doesn't put skins on.
-- **Owner menu.**
-  - Monsters spawned from the owner menu show up for everyone in the room.
-  - A new **DOORS** admin page (owners and devs only) opens, closes or resets every door. Reset puts doors knocked down by monsters or blasts back in their frames and shuts them all.
-- **Fixes.**
-  - Names over players' heads show again.
-  - Ore broken in the Deep Mines drops properly.
-  - Pieces no longer turn magenta (missing material) after a cut.
-- **Smoother on Quest:**
-  - a cheaper cave rock shader, with the same look;
-  - the biggest monster textures capped at 2048 px on Quest;
-  - skinning done on the GPU.
-- **Paragon and the Hoagie are removed.** They weren't in the original game.
-- **The loading screen** shows **v65, build 479020**.
-- **Project cleanup.** Old one-time editor tools and backup scenes are removed. The **Gilla** menu now has **Build Quest APK**, **Fast Play**, **Lighting** (Faster Bake Setup, Re-place Light Probes) and **PlayFab** (Export Legacy Catalog JSON).
+**Mining**
+- The caves and the **Deep Mines** (down the lift), with copper, silver, gold, cyanite, emerald and giant ore growths.
+- Sell ore in the recycler for **Bolts** and spend them in the bolt shop: the Obsidian Pickaxe, the Tactical Backpack and the Tablet.
 
-## What's included
+**Shop and cosmetics**
+- Cosmetics, skins, toys and bundles bought with **Coins**, including the Cowboy, Nerd, Boss and VIP bundles. The mouth (tongue, teeth, pacifier and more) and hand cosmetics can be worn.
+- Mod menu add-ons: Size, Punch, OP and Teleport menus.
 
-- **Monsters** that hunt, grab, and tear players apart, with gore: torn-off limbs and heads, wounds, and bodies left behind.
-- **Game modes:** **Be The Monster**, where you play as a monster (four maps, now including the Halls), **Don't Splash**, and **Sandbox** (with its PvP zone).
-- **Grabbable objects:**
-  - ore (copper, silver, gold, cyanite, emerald);
-  - pickaxes (including the Obsidian Pickaxe), backpacks (including the Tactical Backpack) and the Tablet;
-  - dynamite, bear traps, eggs, dummies and Sandbox props;
-  - torn-off body parts you can pick up and throw.
-- **Mining and Bolts:** mine ore in the caves and the Deep Mines, sell it and other items in the recycler for **Bolts**, and spend them in the bolt shop. The stash keeps up to 40 items for next time.
-- **Doors** that cut players in two and tear off arms caught under them.
-- **Monster weapons:** the robot's saw cuts limbs and loose pieces, and Crush's fist breaks bodies into chunks.
-- **Staff roles and name tags** checked by the server: owners, devs, admins and moderators get their tags and menus from a PlayFab CloudScript list, and other players only ever see cosmetics and tags an account really owns.
-- **A cosmetics shop** paid for with **Coins**. It sells:
-  - cosmetics, skins and bundles;
-  - the Size Menu, Punch Menu, OP Menu and Teleport Menu add-ons;
-  - the monsters for Be The Monster, and monster skin crates (you wear the skins from the Gilla Lab's MONSTERS tab).
-- **An in-game computer** with pages for joining rooms by code, changing your color, settings (turning, player punching, Punch Menu punching, push to talk, the shapeshift button, LIV cameras), parties, and audio (sounds, music, ambience and voices).
-- **Friends and parties.** Friends are saved with your PlayFab account. A party leader can pull the party into their room.
-- **LIV camera support** (LIV LCK 1.4.7 with streaming).
-- **Desktop controls,** so you can play in the editor without a headset.
+**Everything else**
+- Doors that cut players in two and tear off arms.
+- An in-game computer: rooms by code, colour, settings, parties and audio.
+- Friends and parties.
+- A LIV camera that follows you between lobbies.
+- Staff roles and name tags checked by the server.
+- Desktop controls for playing without a headset.
+- Tuned to run on Quest.
 
 ## Getting started
 
-1. Install Unity **6000.3.21f1**. Include **Android Build Support** if you plan to build for Quest.
-2. Once you've been invited, clone the private project repository and add its folder to Unity Hub. The first import may take a while.
-3. Open `Assets/Scenes/Loading.unity` and press **Play**. It loads `Main` on its own.
+1. Install Unity **6000.3.21f1**. Add **Android Build Support** if you want to build for Quest.
+2. Clone this repository (it's big, about 5 GB) and add the folder to Unity Hub. The first import takes a while.
+3. Open `Assets/Scenes/Loading.unity` and press **Play**.
+
+Out of the box the game connects to **my** servers (my Photon apps and PlayFab title), so you can play right away. To run your own, see [Use your own servers](#use-your-own-servers).
 
 ### Desktop controls
-
-These turn on by themselves when no headset is connected.
 
 | Key | Action |
 | --- | --- |
@@ -104,102 +65,50 @@ These turn on by themselves when no headset is connected.
 | F | Fly (Space / Ctrl to go up and down) |
 | N | Noclip while flying |
 | Z | Click mode: left click presses what's under the cursor |
-| Left mouse | Grip with both hands (outside click mode) |
-| Q / E | Grip left / right hand |
-| Mouse side buttons + scroll | Move the left / right hand by hand |
+| Left mouse | Grip with both hands |
+| Q / E | Grip with the left / right hand |
 | R | Light the dynamite you're holding |
-| M | Open or close the mod menu in front of you (click it with the mouse) |
-| Scroll wheel at a shop screen | Scroll through the cosmetics and tabs |
+| M | Open or close the mod menu |
 
-### Building for Meta Quest
+### Building for Quest
 
-1. Switch the build target to **Android** (**File → Build Profiles**).
-2. The project is already set up for Quest: IL2CPP, ARM64, Vulkan, ASTC textures, 4x MSAA, single-pass multiview, foveated rendering and GPU skinning.
-3. Build a **release** build (not a development build) with the headset plugged in: **Build And Run**. Or use **Gilla → Build Quest APK**, which also turns VR on for Android and applies the lightmap settings before it builds.
+1. Switch the build target to **Android** (**File → Build Profiles**). The project is already set up for Quest.
+2. Plug in the headset and use **Build And Run**, or **Gilla → Build Quest APK**.
 
-## Online setup
+## Use your own servers
 
-Use your own Photon apps and PlayFab title. The original game's backend is not included. Replace the IDs in these files with your own:
+If you don't change anything, you stay connected to my servers. To use your own, replace these IDs:
 
 | Setting | File | Field |
 | --- | --- | --- |
 | Photon Fusion app ID | `Assets/Resources/PhotonAppSettings.asset` | `AppIdFusion` |
 | Photon Voice app ID | `Assets/Resources/PhotonAppSettings.asset` | `AppIdVoice` |
 | PlayFab title ID | `Assets/PlayFabSDK/Shared/Public/Resources/PlayFabSharedSettings.asset` | `TitleId` |
-| LIV tracking ID (optional) | `Assets/Resources/LckSettings.asset` | `TrackingId` |
+| LIV tracking ID (optional, for the LIV camera) | `Assets/Resources/LckSettings.asset` | `TrackingId` |
 
-Players sign in to PlayFab automatically with a device ID. There's no account login screen.
+Create the Photon apps (one **Fusion**, one **Voice**) at [photonengine.com](https://www.photonengine.com/) and the PlayFab title at [playfab.com](https://playfab.com/). Then set up the PlayFab title:
 
-### PlayFab cosmetics and currencies
+1. **Currencies:** in Game Manager, under **Economy (Legacy) → Currencies**, create these two currencies before importing the catalog:
 
-The game uses PlayFab's **legacy** economy. The switch and currency codes are in `Assets/Resources/GillaEconomySettings.asset`. **Use PlayFab Economy** is on, the catalog version is `Cosmetics`, and the currency codes are `CO` and `BO`.
+   | Code | Display name | Initial deposit |
+   | --- | --- | ---: |
+   | `CO` | Coins | 500 |
+   | `BO` | Bolts | 0 |
 
-1. In Game Manager, go to **Economy (Legacy) → Currencies** and create both currencies **before importing the catalog**:
+2. **Catalog:** under **Economy (Legacy) → Catalogs**, create a catalog named **`Cosmetics`** and upload `PlayFab/GillaCatalog_Cosmetics.json`.
+3. **API features:** under **Title settings → API Features**, turn on **Allow client to add virtual currency** and **Allow client to subtract virtual currency**.
+4. **CloudScript:** this runs staff, ownership checks, admin tools and reports.
+   - Open `PlayFab/CloudScript/gilla_cloudscript.js` and put your PlayFab ID in place of `YOUR_PLAYFAB_ID` in the `STAFF` block. Your PlayFab ID is in Game Manager under **Players** after you've pressed Play once.
+   - Optionally, paste a Discord webhook URL into `DISCORD_WEBHOOK_URL` for player reports.
+   - Under **Automation → CloudScript (Legacy) → Revisions**, upload the file and **deploy** it. More details are in `PlayFab/CloudScript/README.md`.
+5. **Your menu:** press **Play** again. Hold **Y** on the left controller (or press **M** in the editor) to open the owner menu.
 
-   | Code | Display name | Initial deposit | Recharge rate | Recharge max |
-   | --- | --- | ---: | ---: | ---: |
-   | `CO` | Coins | 500 | 0 | 0 |
-   | `BO` | Bolts | 0 | 0 | 0 |
+Staff roles go in the same `STAFF` block. Owners and devs get the owner menu; admins and moderators get the staff menu. The CONTENT CREATOR, BETA and VIP tags are items: grant `CreatorTag`, `BetaTag` or `VipTag` in the player's inventory.
 
-2. Go to **Economy (Legacy) → Catalogs**, create a catalog named **`Cosmetics`**, and upload `PlayFab/GillaCatalog_Cosmetics.json`. Items are priced in `CO`. The file also holds the monster skins, the skin crates and their drop tables.
-3. Go to **Title settings → API Features** and turn on **Allow client to add virtual currency** and **Allow client to subtract virtual currency**. The game adds the Coins and Bolts you earn and takes Bolts in the bolt shop from the client. Shop purchases use `PurchaseItem`, which checks the catalog price.
+## Notes
 
-If you change cosmetics or prices, export a new catalog from the Unity menu **Gilla → PlayFab → Export Legacy Catalog JSON**.
+- **Bakery isn't included.** It's a paid Asset Store package. The baked lighting is included and works without it; you only need your own copy of Bakery to rebake the lighting.
+- A few scripts started from code in [stripesvr/Gilla-Open-Source](https://github.com/stripesvr/Gilla-Open-Source).
+- Fan-made and not affiliated with Gilla's developers.
 
-### PlayFab CloudScript (staff, ownership checks, reports)
-
-`PlayFab/CloudScript/gilla_cloudscript.js` runs the server side of the game:
-
-| Function | What it does |
-| --- | --- |
-| `Publish` | When a player signs in or buys something, writes what their account owns and which staff tags they may wear to their read-only data (only the server can write it). Every other player's game checks cosmetics and tags against it. |
-| `Admin` | The owner menu's admin pages: look up a player, give coins or bolts, ban, unban, give or take menus. Owners and devs only. (The **DOORS** page changes the room's doors directly, but it's also only for accounts the server confirms as owners or devs.) |
-| `ModAct` | The staff menu: mute, kick, ban, kick from a room, lift it all. Any staff role. |
-| `SkinDupe` | Trades a duplicate monster skin for Coins, depending on its rarity. |
-| `reportPlayer`, `botReport` | Post player reports and anything odd the game notices to a Discord webhook. |
-
-1. Put your staff in it (next section).
-2. Copy your Discord webhook URL into `DISCORD_WEBHOOK_URL` at the top. You can also set `DISCORD_BOT_WEBHOOK_URL` for the automatic reports. Keep the real URL out of the repository.
-3. In Game Manager, go to **Automation → CloudScript (Legacy) → Revisions**, upload the file as a new revision, and **deploy** it.
-
-Until the CloudScript is deployed, nobody is staff, the admin menu says it isn't on the server, and other players' cosmetics aren't checked. See `PlayFab/CloudScript/README.md` for details.
-
-### Staff, menus and name tags
-
-To get the owner menu and the staff menu on your own account:
-
-1. Sign in once by pressing **Play**, then find your PlayFab ID in Game Manager under **Players**.
-2. Put that ID in the `owner` list in `gilla_cloudscript.js` (below), then upload and deploy the CloudScript.
-3. Press **Play** again. Hold **Y** on the left controller to open your menu, or press **M** in the editor.
-
-Staff roles are lists of PlayFab IDs in the `STAFF` block near the end of `gilla_cloudscript.js`:
-
-```js
-var STAFF = {
-    owner: ["YOUR_PLAYFAB_ID"],
-    dev: [],
-    admin: [],
-    moderator: ["0123456789ABCDEF", "FEDCBA9876543210"]
-};
-```
-
-Replace the owner ID that's there with your own PlayFab ID. A player's PlayFab ID is in Game Manager under **Players** (pick the player, then **PlayFab ID**). In game, it's on the owner menu's DEBUG page. Put several IDs in a role to have several of them. Upload and deploy a new revision after changing it.
-
-To add staff without uploading a new revision, go to Game Manager **Content → Title Data → Internal Data** and add a key `GillaStaff` with a JSON value such as `{"admin":["0123456789ABCDEF"],"moderator":["FEDCBA9876543210"]}`. Those IDs are added to the lists in the file. Owners can also give and take the owner menu in game, on the owner menu's **GRANT** page (the **OWNER** toggle).
-
-| Role | Name tags they may wear | Menu |
-| --- | --- | --- |
-| owner | OWNER, DEV, ADMIN, MODERATOR | Owner menu (mods plus the admin pages), and the staff menu |
-| dev | DEV | Owner menu, and the staff menu |
-| admin | ADMIN | Staff menu |
-| moderator | MODERATOR | Staff menu |
-
-- **CONTENT CREATOR, BETA and VIP** aren't roles. They're items an account owns: grant `CreatorTag`, `BetaTag` or `VipTag` in Game Manager (**Players** → the player → **Inventory**). VIP also comes with the VIP bundle.
-- **A name tag can only be worn if the account really has it.** Other players' games check every tag and cosmetic against the list the server published for that account, so a modded game can't force on something it doesn't own.
-- **Anyone who isn't staff and uses a staff function, or whose game says it has a staff menu switched on, is banned for 7 days.** The ban goes to your Discord webhook too.
-- In the Unity editor you still get the owner menu to test mods, but its admin pages only work for an account on the owner or dev list.
-
-
-## Project notes
-
-This is a hobby restoration. Some scripts are reconstructed from the compiled build rather than original source, some textures and shaders are approximations of the originals, and some systems still need polish. Bug reports, fixes, and ideas are welcome from anyone with access.
+Made by **Tdiz**. ⭐ Star the repo and [follow me](https://github.com/Tdiz-1) for updates.
