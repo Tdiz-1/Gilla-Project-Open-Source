@@ -273,6 +273,13 @@ public class GillaTerms : MonoBehaviour
         {
             return;
         }
+        // The board's object (Terms, under the loading screen's panel) is switched off in the scene: without this the
+        // pointers came up with no board to accept, and a first launch never got past the loading screen.
+        if (!board.gameObject.activeSelf)
+        {
+            board.enabled = false;   // Update brings it up when it's time
+            board.gameObject.SetActive(true);
+        }
         Lay();
         shownAt = Time.time + Mathf.Max(after, 0f);
         acceptedAt = -1f;
