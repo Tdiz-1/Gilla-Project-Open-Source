@@ -9,7 +9,8 @@ using UnityEngine;
 
 public static class GillaBuild
 {
-    public const string Output = "D:/GillaUnity/Build/GillaRedux.apk";
+    // in the project folder (GIllaAPK/ is git-ignored), so it works on any machine
+    public const string Output = "GIllaAPK/Gilla.apk";
 
     [MenuItem("Gilla/Build Quest APK")]
     public static void Apk()
@@ -23,8 +24,7 @@ public static class GillaBuild
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
-        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.gillaredux.stripes");
-        PlayerSettings.productName = "Gilla Redux";
+        // the app's name and package ID stay as the Player settings have them (Claude Plan, com.Tdiz.ClaudePlan)
         EditorUserBuildSettings.buildAppBundle = false;
         GillaXRSetup.Android();
         GillaLightmapSetup.Apply();
