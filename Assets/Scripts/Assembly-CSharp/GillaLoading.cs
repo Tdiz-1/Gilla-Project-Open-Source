@@ -34,13 +34,10 @@ public class GillaLoading : MonoBehaviour
     public string next = "Main";
     [Tooltip("The intro (Assets/Audio/Gilla_LoadingIntro.mp3), played as the head comes up.")]
     public AudioSource intro;
-    [Tooltip("The terms of service (GillaTerms): on a first launch they come up in the head's place, and the lobby waits till they're accepted.")]
-    public GillaTerms terms;
 
     private const float Distance = 3f;
     private const float AskEvery = 2f;
     private const int MostAsks = 3;
-    private const float BackFor = 0.4f;
     private const float Settle = 0.6f;
     private const float ExitTime = 0.9f;
     private const float MinShown = 4.5f;
@@ -73,8 +70,6 @@ public class GillaLoading : MonoBehaviour
     private AsyncOperation load;
     private float started;
     private float exitAt = -1f;
-    private float termsAt = -1f;
-    private float backAt = -1f;
     private float shownProgress;
     private float yaw;
     private float height;
@@ -215,19 +210,8 @@ public class GillaLoading : MonoBehaviour
             exit = exitAt;
         }
 
-        // First launch: the terms come up in the head's place as it goes, and the lobby waits till they're accepted.
-        if (exit >= 0f && termsAt < 0f && backAt < 0f && TermsWanted())
-        {
-            termsAt = t;
-            ShowTerms(ExitTime);
-        }
-        if (termsAt >= 0f && backAt < 0f && TermsDone())
-        {
-            backAt = t;
-        }
-        bool waiting = termsAt >= 0f && (backAt < 0f || t - backAt < BackFor);
-
-        if (exit >= 0f && !going && !waiting && t - exit >= ExitTime && load != null)
+        // No terms screen (a fan project): the lobby goes on as soon as it's loaded.
+        if (exit >= 0f && !going && t - exit >= ExitTime && load != null)
         {
             going = true;
             SceneManager.sceneLoaded -= LobbyIn;
@@ -569,110 +553,6 @@ public class GillaLoading : MonoBehaviour
             return line;
         }
         return line.Substring(0, 39) + "...";
-    }
-
-    // The terms (GillaTerms on this object): wanted on a first launch, till they're accepted.
-    // GillaTerms' own calls (static Accepted, Show(after), Done), found by name: while it has none of them (it's being
-    // written), there's nothing to wait for and the lobby goes on as before.
-    /// <summary>Show the first-launch terms in the Unity editor without a headset too (off: Play goes straight to the lobby).</summary>
-    public static bool TermsInEditor = false;
-
-    private bool TermsWanted()
-    {
-        if (terms == null || !terms.isActiveAndEnabled || !TermsCalls.Ready)
-        {
-            return false;
-        }
-        // Desktop play in the editor (no headset): skip the terms gate so Play loads the lobby right away.
-        // Builds and headset play still show it until it's accepted, as the shipped game does.
-        if (Application.isEditor && !UnityEngine.XR.XRSettings.isDeviceActive && !TermsInEditor)
-        {
-            return false;
-        }
-        return !TermsCalls.Accepted();
-    }
-
-    private void ShowTerms(float after)
-    {
-        if (terms != null && TermsCalls.Ready)
-        {
-            TermsCalls.Show(terms, after);
-        }
-    }
-
-    private bool TermsDone()
-    {
-        if (terms == null || !terms.isActiveAndEnabled || !TermsCalls.Ready)
-        {
-            return true;
-        }
-        return TermsCalls.Accepted() && TermsCalls.Done(terms);
-    }
-
-    private static class TermsCalls
-    {
-        private static bool looked;
-        private static System.Reflection.PropertyInfo accepted;
-        private static System.Reflection.PropertyInfo done;
-        private static System.Reflection.MethodInfo show;
-
-        public static bool Ready
-        {
-            get
-            {
-                if (!looked)
-                {
-                    looked = true;
-                    const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-                    Type t = typeof(GillaTerms);
-                    accepted = t.GetProperty("Accepted", any | System.Reflection.BindingFlags.Static);
-                    done = t.GetProperty("Done", any | System.Reflection.BindingFlags.Instance);
-                    show = t.GetMethod("Show", any | System.Reflection.BindingFlags.Instance, null, new Type[] { typeof(float) }, null);
-                    if (accepted == null || done == null || show == null)
-                    {
-                        accepted = null;
-                    }
-                }
-                return accepted != null;
-            }
-        }
-
-        public static bool Accepted()
-        {
-            try
-            {
-                return (bool)accepted.GetValue(null, null);
-            }
-            catch (Exception)
-            {
-                return true;
-            }
-        }
-
-        public static bool Done(GillaTerms terms)
-        {
-            try
-            {
-                return (bool)done.GetValue(terms, null);
-            }
-            catch (Exception)
-            {
-                return true;
-            }
-        }
-
-        public static void Show(GillaTerms terms, float after)
-        {
-            try
-            {
-                show.Invoke(terms, new object[] { after });
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[GillaLoading] the terms wouldn't show: " + e.Message);
-                accepted = null;   // no waiting on terms that aren't up
-            }
-        }
     }
 
     // What the codes on the CHANGED screen stand for, one word each.
