@@ -96,7 +96,9 @@ Create the Photon apps (one **Fusion**, one **Voice**) at [photonengine.com](htt
    | `BO` | Bolts | 0 |
 
 2. **Catalog:** under **Economy (Legacy) → Catalogs**, create a catalog named **`Cosmetics`** and upload `PlayFab/GillaCatalog_Cosmetics.json`.
-3. **API features:** under **Title settings → API Features**, turn on **Allow client to add virtual currency** and **Allow client to subtract virtual currency**.
+3. **API features:** under **Title settings → API Features**:
+   - **Uncheck Disable player creation using Client/LoginWithCustomId** (under DISABLE PLAYER CREATIONS). New titles have it checked, and then the game can't sign anyone in, so no players show up in your title.
+   - Turn on **Allow client to add virtual currency** and **Allow client to subtract virtual currency**.
 4. **CloudScript:** this runs staff, ownership checks, admin tools and reports.
    - Open `PlayFab/CloudScript/gilla_cloudscript.js` and put your PlayFab ID in place of `YOUR_PLAYFAB_ID` in the `STAFF` block. Your PlayFab ID is in Game Manager under **Players** after you've pressed Play once.
    - Optionally, paste a Discord webhook URL into `DISCORD_WEBHOOK_URL` for player reports.
