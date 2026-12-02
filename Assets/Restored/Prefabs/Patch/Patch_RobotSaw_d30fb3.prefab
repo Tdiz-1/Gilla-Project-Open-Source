@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &31160053617478614
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 230912272020466614}
+  - component: {fileID: 956275931565324911}
+  m_Layer: 0
+  m_Name: Patch RobotSaw
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &230912272020466614
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 31160053617478614}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &956275931565324911
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 31160053617478614}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7fe99f3d1c9d2a1e1bed64ef463ef4c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  deploySound: {fileID: 8300000, guid: 8c047db0bde63f8408e9cab9979bfaf0, type: 3}
+  retractSound: {fileID: 8300000, guid: b0809b0a6dee2844babe3a2ae99d3393, type: 3}
+  motorRun: {fileID: 8300000, guid: 0e3711a261ee29942844f326126a318e, type: 3}
+  motorCut: {fileID: 8300000, guid: 635547dd5e754d4409d96a53362ba818, type: 3}
+  motorAt: 1.1
+  spinUp: 0.25
+  brakeSeconds: 0.2
+  brakePitch: 0.7
+  mechVolume: 0.85
+  motorVolume: 0.85
+  range: 40
+  demoVolume: 0.3
+  demoRange: 8
+  animator: {fileID: 0}
+  deploySeconds: 1.8500001
+  spinSeconds: 0.5
+  retractSeconds: 1.6666667
+  foldBackSpeed: 1.25
+  foldStarts: 0.7
+  foldSeconds: 0.96666676
+  foldFrom: 62
+  deployFrames: 96
+  takeOverAt: 46
+  demo: 0
+  keepOut: 0
+  fingerCurl: 55
+  thumbCurl: 40
+  tipMore: 1.25

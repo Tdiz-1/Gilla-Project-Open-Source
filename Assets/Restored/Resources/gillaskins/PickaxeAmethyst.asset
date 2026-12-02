@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
+  m_Name: PickaxeAmethyst
+  m_EditorClassIdentifier:
+  albedo: {fileID: 2800000, guid: b9e7ff9f7560b5f4496c69381039daba, type: 3}
+  emission: {fileID: 2800000, guid: 2f95fa20131701043a94eccb3260a974, type: 3}
+  emissionColor: {r: 2.4, g: 2.4, b: 2.4, a: 1}
+  parts: {fileID: 0}
+

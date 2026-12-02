@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &956896929781679334
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 125790928246465140}
+  - component: {fileID: 688956897422400889}
+  m_Layer: 0
+  m_Name: Patch MonsterDirector
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &125790928246465140
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 956896929781679334}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &688956897422400889
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 956896929781679334}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b96cd203dbecc3d921a229a1cce6c3f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  spawns:
+  - prefab: {fileID: 1709254077376921, guid: 5906dee298b7d1f4bac66ece53d2d5ef, type: 2}
+    position: {x: 31.5, y: 2.238739, z: 53}
+    yaw: 94.0899
+  - prefab: {fileID: 1709254077376921, guid: 115a6020f15d5c645aa2bd725c2da7f7, type: 2}
+    position: {x: -1, y: -4.3612595, z: 168}
+    yaw: 139.75581
+  - prefab: {fileID: 1709254077376921, guid: fa0bc129d0ccf404d994431493bb2272, type: 2}
+    position: {x: -33.2, y: -4.3612595, z: 94.2}
+    yaw: 271.28488
+  - prefab: {fileID: 1709254077376921, guid: f29be015a0ff92c41b7172ed28c7ceac, type: 2}
+    position: {x: 51, y: -17.961258, z: 135}
+    yaw: 224.99702
+  - prefab: {fileID: 1709254077376921, guid: 6831a5317a06b4543a6e8e436c150bca, type: 2}
+    position: {x: 76.5, y: -4.3612595, z: 170.5}
+    yaw: 319.81537
+  - prefab: {fileID: 1709254077376921, guid: 26ddfc23a64620d4d881bbd83d30ffca, type: 2}
+    position: {x: 72, y: -85.96126, z: -28}
+    yaw: 153.8226
+  backAfter: 120

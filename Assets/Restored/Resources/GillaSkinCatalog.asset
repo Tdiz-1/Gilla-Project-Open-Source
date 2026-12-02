@@ -1,0 +1,176 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fdf78d95317eaee02b424b6ce3eb7b13, type: 3}
+  m_Name: GillaSkinCatalog
+  m_EditorClassIdentifier:
+  skins:
+  - id: GrinnerAsh
+    monster: Grinner
+    label: ASH
+    rarity: 0
+  - id: GrinnerCoal
+    monster: Grinner
+    label: COAL
+    rarity: 0
+  - id: GrinnerMoss
+    monster: Grinner
+    label: MOSS
+    rarity: 0
+  - id: GrinnerRust
+    monster: Grinner
+    label: RUST
+    rarity: 0
+  - id: GrinnerFrostbite
+    monster: Grinner
+    label: FROSTBITE
+    rarity: 1
+  - id: GrinnerCharred
+    monster: Grinner
+    label: CHARRED
+    rarity: 1
+  - id: GrinnerToxic
+    monster: Grinner
+    label: TOXIC
+    rarity: 2
+  - id: GrinnerBoneKing
+    monster: Grinner
+    label: BONE KING
+    rarity: 3
+  - id: RobotCobalt
+    monster: Robot
+    label: COBALT
+    rarity: 0
+  - id: RobotOlive
+    monster: Robot
+    label: OLIVE
+    rarity: 0
+  - id: RobotDesert
+    monster: Robot
+    label: DESERT
+    rarity: 0
+  - id: RobotViolet
+    monster: Robot
+    label: VIOLET
+    rarity: 0
+  - id: RobotRustbucket
+    monster: Robot
+    label: RUSTBUCKET
+    rarity: 1
+  - id: RobotHazard
+    monster: Robot
+    label: HAZARD
+    rarity: 1
+  - id: RobotGlitch
+    monster: Robot
+    label: SHOCKED
+    rarity: 2
+  - id: RobotOverlord
+    monster: Robot
+    label: OVERDRIVE
+    rarity: 3
+  - id: RotPallid
+    monster: Rot
+    label: PALLID
+    rarity: 0
+  - id: RotBruised
+    monster: Rot
+    label: BRUISED
+    rarity: 0
+  - id: RotBog
+    monster: Rot
+    label: BOG
+    rarity: 0
+  - id: RotJaundice
+    monster: Rot
+    label: JAUNDICE
+    rarity: 0
+  - id: RotMummy
+    monster: Rot
+    label: MUMMY
+    rarity: 1
+  - id: RotDrowned
+    monster: Rot
+    label: DROWNED
+    rarity: 1
+  - id: RotSpore
+    monster: Rot
+    label: SPORE
+    rarity: 2
+  - id: RotRotKing
+    monster: Rot
+    label: ROT KING
+    rarity: 3
+  - id: CrushSlate
+    monster: Crush
+    label: SLATE
+    rarity: 0
+  - id: CrushOxblood
+    monster: Crush
+    label: OXBLOOD
+    rarity: 0
+  - id: CrushDune
+    monster: Crush
+    label: DUNE
+    rarity: 0
+  - id: CrushPine
+    monster: Crush
+    label: PINE
+    rarity: 0
+  - id: CrushGranite
+    monster: Crush
+    label: GRANITE
+    rarity: 1
+  - id: CrushMolten
+    monster: Crush
+    label: MOLTEN
+    rarity: 1
+  - id: CrushThunder
+    monster: Crush
+    label: THUNDER
+    rarity: 2
+  - id: CrushExecutioner
+    monster: Crush
+    label: EXECUTIONER
+    rarity: 3
+  - id: PickaxeSnow
+    monster: Pickaxe
+    label: SNOW
+    rarity: 0
+  - id: PickaxeMidnight
+    monster: Pickaxe
+    label: MIDNIGHT
+    rarity: 0
+  - id: PickaxeGrizzly
+    monster: Pickaxe
+    label: GRIZZLY
+    rarity: 0
+  - id: PickaxeGinger
+    monster: Pickaxe
+    label: GINGER
+    rarity: 0
+  - id: PickaxeGoldRush
+    monster: Pickaxe
+    label: GOLD RUSH
+    rarity: 1
+  - id: PickaxeObsidian
+    monster: Pickaxe
+    label: OBSIDIAN
+    rarity: 1
+  - id: PickaxeAmethyst
+    monster: Pickaxe
+    label: AMETHYST
+    rarity: 2
+  - id: PickaxeGeode
+    monster: Pickaxe
+    label: GEODE
+    rarity: 3
+

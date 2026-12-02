@@ -1,0 +1,283 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &535735465371714997
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 274670336093304807}
+  - component: {fileID: 767680323850070908}
+  m_Layer: 0
+  m_Name: Patch GillaAtmosphere
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &274670336093304807
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 535735465371714997}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &767680323850070908
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 535735465371714997}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c2a6ba94b29e1d03f81d56890dfab1c5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  indoors:
+    name: Indoors
+    box:
+      m_Center: {x: 0, y: 0, z: 0}
+      m_Extent: {x: 0, y: 0, z: 0}
+    fog: {r: 0.12, g: 0.125, b: 0.135, a: 1}
+    density: 0.032
+    sky: {r: 0.24, g: 0.24, b: 0.25, a: 1}
+    equator: {r: 0.25, g: 0.25, b: 0.26, a: 1}
+    ground: {r: 0.19, g: 0.19, b: 0.2, a: 1}
+  zones:
+  - name: Courtyard
+    box:
+      m_Center: {x: 17.6, y: 10, z: 0}
+      m_Extent: {x: 7, y: 12, z: 7}
+    fog: {r: 0.48, g: 0.48, b: 0.49, a: 1}
+    density: 0.04
+    sky: {r: 0.5, g: 0.5, b: 0.51, a: 1}
+    equator: {r: 0.47, g: 0.47, b: 0.48, a: 1}
+    ground: {r: 0.31, g: 0.31, b: 0.32, a: 1}
+  - name: Shop
+    box:
+      m_Center: {x: 30.050001, y: 10, z: 0}
+      m_Extent: {x: 5.1499996, y: 12, z: 11.6}
+    fog: {r: 0.16, g: 0.16, b: 0.17, a: 1}
+    density: 0.022
+    sky: {r: 0.24, g: 0.24, b: 0.25, a: 1}
+    equator: {r: 0.25, g: 0.25, b: 0.26, a: 1}
+    ground: {r: 0.18, g: 0.18, b: 0.19, a: 1}
+  - name: Don't splash's rooms
+    box:
+      m_Center: {x: -150, y: 4, z: 36}
+      m_Extent: {x: 12, y: 9, z: 25}
+    fog: {r: 0.6, g: 0.62, b: 0.56, a: 1}
+    density: 0.012
+    sky: {r: 0.46, g: 0.47, b: 0.42, a: 1}
+    equator: {r: 0.44, g: 0.45, b: 0.4, a: 1}
+    ground: {r: 0.34, g: 0.34, b: 0.3, a: 1}
+  - name: Don't splash's dock
+    box:
+      m_Center: {x: -133, y: 4, z: 197.5}
+      m_Extent: {x: 9, y: 9, z: 7}
+    fog: {r: 0.6, g: 0.62, b: 0.56, a: 1}
+    density: 0.012
+    sky: {r: 0.46, g: 0.47, b: 0.42, a: 1}
+    equator: {r: 0.44, g: 0.45, b: 0.4, a: 1}
+    ground: {r: 0.34, g: 0.34, b: 0.3, a: 1}
+  - name: Don't splash's dock
+    box:
+      m_Center: {x: -149, y: 4, z: 341.5}
+      m_Extent: {x: 9, y: 9, z: 7}
+    fog: {r: 0.6, g: 0.62, b: 0.56, a: 1}
+    density: 0.012
+    sky: {r: 0.46, g: 0.47, b: 0.42, a: 1}
+    equator: {r: 0.44, g: 0.45, b: 0.4, a: 1}
+    ground: {r: 0.34, g: 0.34, b: 0.3, a: 1}
+  - name: Don't splash 1
+    box:
+      m_Center: {x: -150, y: 12, z: 128.5}
+      m_Extent: {x: 43, y: 17, z: 71}
+    fog: {r: 0.68, g: 0.87, b: 1, a: 1}
+    density: 0.03
+    sky: {r: 0.5304, g: 0.67859995, b: 0.78, a: 0.78}
+    equator: {r: 0.48960003, g: 0.62640005, b: 0.72, a: 0.72}
+    ground: {r: 0.374, g: 0.4785, b: 0.55, a: 0.55}
+  - name: Don't splash 2
+    box:
+      m_Center: {x: -133, y: 12, z: 272.5}
+      m_Extent: {x: 43, y: 17, z: 71}
+    fog: {r: 0.78, g: 0.84, b: 0.62, a: 1}
+    density: 0.024
+    sky: {r: 0.6083999, g: 0.65519994, b: 0.4836, a: 0.78}
+    equator: {r: 0.5616, g: 0.6048, b: 0.44640002, a: 0.72}
+    ground: {r: 0.429, g: 0.46199998, b: 0.34100002, a: 0.55}
+  - name: Don't splash 3
+    box:
+      m_Center: {x: -149, y: 12, z: 416.5}
+      m_Extent: {x: 43, y: 17, z: 71}
+    fog: {r: 0.47, g: 0.53, b: 0.49, a: 1}
+    density: 0.038
+    sky: {r: 0.36659998, g: 0.41339996, b: 0.3822, a: 0.78}
+    equator: {r: 0.3384, g: 0.3816, b: 0.3528, a: 0.72}
+    ground: {r: 0.2585, g: 0.2915, b: 0.26950002, a: 0.55}
+  - name: Don't splash's finish
+    box:
+      m_Center: {x: -150, y: 4, z: 491}
+      m_Extent: {x: 11, y: 9, z: 8}
+    fog: {r: 0.6, g: 0.62, b: 0.56, a: 1}
+    density: 0.012
+    sky: {r: 0.46, g: 0.47, b: 0.42, a: 1}
+    equator: {r: 0.44, g: 0.45, b: 0.4, a: 1}
+    ground: {r: 0.34, g: 0.34, b: 0.3, a: 1}
+  - name: The backrooms
+    box:
+      m_Center: {x: 2.5, y: -21.75, z: 83}
+      m_Extent: {x: 99.5, y: 10.25, z: 97}
+    fog: {r: 0.2, g: 0.17, b: 0.075, a: 1}
+    density: 0.022
+    sky: {r: 0.34, g: 0.31, b: 0.2, a: 1}
+    equator: {r: 0.34, g: 0.31, b: 0.2, a: 1}
+    ground: {r: 0.3, g: 0.27, b: 0.17, a: 1}
+  - name: BE THE MONSTER's backrooms
+    box:
+      m_Center: {x: 375.39, y: -19.67, z: 121.2}
+      m_Extent: {x: 39.39, y: 8.17, z: 35.199997}
+    fog: {r: 0.2, g: 0.17, b: 0.075, a: 1}
+    density: 0.022
+    sky: {r: 0.34, g: 0.31, b: 0.2, a: 1}
+    equator: {r: 0.34, g: 0.31, b: 0.2, a: 1}
+    ground: {r: 0.3, g: 0.27, b: 0.17, a: 1}
+  - name: BE THE MONSTER's caves
+    box:
+      m_Center: {x: 487, y: 3, z: 97.5}
+      m_Extent: {x: 51, y: 11, z: 36.5}
+    fog: {r: 0.075, g: 0.068, b: 0.06, a: 1}
+    density: 0.03
+    sky: {r: 0.13, g: 0.125, b: 0.12, a: 1}
+    equator: {r: 0.12, g: 0.115, b: 0.11, a: 1}
+    ground: {r: 0.1, g: 0.095, b: 0.09, a: 1}
+  - name: BE THE MONSTER's school
+    box:
+      m_Center: {x: 601.5, y: 1.7999997, z: 93}
+      m_Extent: {x: 51.5, y: 8.4, z: 33}
+    fog: {r: 0.05, g: 0.06, b: 0.08, a: 1}
+    density: 0.012
+    sky: {r: 0.26, g: 0.28, b: 0.32, a: 1}
+    equator: {r: 0.26, g: 0.28, b: 0.32, a: 1}
+    ground: {r: 0.22, g: 0.23, b: 0.25, a: 1}
+  - name: the base's cave
+    box:
+      m_Center: {x: 74.9, y: -2.5, z: 48.5}
+      m_Extent: {x: 21.5, y: 5.8999996, z: 25.5}
+    fog: {r: 0.02, g: 0.018, b: 0.024, a: 1}
+    density: 0.055
+    sky: {r: 0.045, g: 0.042, b: 0.05, a: 1}
+    equator: {r: 0.04, g: 0.038, b: 0.045, a: 1}
+    ground: {r: 0.03, g: 0.028, b: 0.032, a: 1}
+  - name: the base cave's flooded pool
+    box:
+      m_Center: {x: 100.5, y: -3.8999996, z: 37}
+      m_Extent: {x: 4.9000015, y: 7.5, z: 7.799999}
+    fog: {r: 0.008, g: 0.014, b: 0.04, a: 1}
+    density: 0.045
+    sky: {r: 0.03, g: 0.045, b: 0.09, a: 1}
+    equator: {r: 0.025, g: 0.035, b: 0.07, a: 1}
+    ground: {r: 0.02, g: 0.025, b: 0.05, a: 1}
+  - name: the deep pit
+    box:
+      m_Center: {x: 68.8, y: -8.700001, z: 4.700001}
+      m_Extent: {x: 11.6, y: 7.5000005, z: 14.899998}
+    fog: {r: 0.006, g: 0.012, b: 0.032, a: 1}
+    density: 0.07
+    sky: {r: 0.018, g: 0.028, b: 0.07, a: 1}
+    equator: {r: 0.014, g: 0.022, b: 0.055, a: 1}
+    ground: {r: 0.01, g: 0.016, b: 0.04, a: 1}
+  - name: the cave under the flooded pool
+    box:
+      m_Center: {x: 81.7, y: -7.4000006, z: 10.400002}
+      m_Extent: {x: 24.499998, y: 8.8, z: 20.599998}
+    fog: {r: 0.008, g: 0.014, b: 0.04, a: 1}
+    density: 0.045
+    sky: {r: 0.03, g: 0.045, b: 0.09, a: 1}
+    equator: {r: 0.025, g: 0.035, b: 0.07, a: 1}
+    ground: {r: 0.02, g: 0.025, b: 0.05, a: 1}
+  - name: 'the deep mines: warren'
+    box:
+      m_Center: {x: 81, y: -27, z: -32.7}
+      m_Extent: {x: 40, y: 19, z: 22.7}
+    fog: {r: 0.006, g: 0.016, b: 0.015, a: 1}
+    density: 0.032
+    sky: {r: 0.014, g: 0.02, b: 0.02, a: 1}
+    equator: {r: 0.011, g: 0.016, b: 0.016, a: 1}
+    ground: {r: 0.008, g: 0.012, b: 0.012, a: 1}
+  - name: 'the deep mines: rift'
+    box:
+      m_Center: {x: 81, y: -27, z: -70.7}
+      m_Extent: {x: 40, y: 19, z: 15.299999}
+    fog: {r: 0.004, g: 0.007, b: 0.012, a: 1}
+    density: 0.012
+    sky: {r: 0.012, g: 0.016, b: 0.024, a: 1}
+    equator: {r: 0.01, g: 0.013, b: 0.02, a: 1}
+    ground: {r: 0.006, g: 0.008, b: 0.012, a: 1}
+  - name: 'the deep mines: rift'
+    box:
+      m_Center: {x: 62.5, y: -75, z: -69.5}
+      m_Extent: {x: 21.5, y: 29, z: 16.5}
+    fog: {r: 0.004, g: 0.007, b: 0.012, a: 1}
+    density: 0.012
+    sky: {r: 0.012, g: 0.016, b: 0.024, a: 1}
+    equator: {r: 0.01, g: 0.013, b: 0.02, a: 1}
+    ground: {r: 0.006, g: 0.008, b: 0.012, a: 1}
+  - name: 'the deep mines: drowned'
+    box:
+      m_Center: {x: 62.3, y: -75, z: -45.7}
+      m_Extent: {x: 21.3, y: 29, z: 7.299999}
+    fog: {r: 0.003, g: 0.012, b: 0.008, a: 1}
+    density: 0.05
+    sky: {r: 0.008, g: 0.02, b: 0.014, a: 1}
+    equator: {r: 0.006, g: 0.015, b: 0.011, a: 1}
+    ground: {r: 0.004, g: 0.01, b: 0.008, a: 1}
+  - name: 'the deep mines: blackdeep'
+    box:
+      m_Center: {x: 62.3, y: -75, z: -24.2}
+      m_Extent: {x: 21.3, y: 29, z: 14.200001}
+    fog: {r: 0.008, g: 0.003, b: 0.014, a: 1}
+    density: 0.05
+    sky: {r: 0.014, g: 0.008, b: 0.022, a: 1}
+    equator: {r: 0.011, g: 0.006, b: 0.018, a: 1}
+    ground: {r: 0.007, g: 0.004, b: 0.012, a: 1}
+  - name: 'the deep mines: motherlode'
+    box:
+      m_Center: {x: 102.3, y: -75, z: -31.5}
+      m_Extent: {x: 18.7, y: 29, z: 21.5}
+    fog: {r: 0.002, g: 0.009, b: 0.011, a: 1}
+    density: 0.03
+    sky: {r: 0.008, g: 0.022, b: 0.024, a: 1}
+    equator: {r: 0.006, g: 0.018, b: 0.02, a: 1}
+    ground: {r: 0.004, g: 0.012, b: 0.014, a: 1}
+  - name: 'the deep mines: motherlode'
+    box:
+      m_Center: {x: 102.5, y: -75, z: -69.5}
+      m_Extent: {x: 18.5, y: 29, z: 16.5}
+    fog: {r: 0.002, g: 0.009, b: 0.011, a: 1}
+    density: 0.03
+    sky: {r: 0.008, g: 0.022, b: 0.024, a: 1}
+    equator: {r: 0.006, g: 0.018, b: 0.02, a: 1}
+    ground: {r: 0.004, g: 0.012, b: 0.014, a: 1}
+  - name: Sandbox
+    box:
+      m_Center: {x: 0, y: 5, z: -140}
+      m_Extent: {x: 18, y: 6, z: 32}
+    fog: {r: 0.5, g: 0.47, b: 0.43, a: 1}
+    density: 0.004
+    sky: {r: 0.5, g: 0.47, b: 0.43, a: 1}
+    equator: {r: 0.42, g: 0.39, b: 0.36, a: 1}
+    ground: {r: 0.27, g: 0.25, b: 0.22, a: 1}
+  ease: 0.8

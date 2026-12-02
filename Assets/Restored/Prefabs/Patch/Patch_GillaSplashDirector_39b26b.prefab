@@ -1,0 +1,107 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1046060648055508952
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 371361649857662237}
+  - component: {fileID: 109913352086609349}
+  m_Layer: 0
+  m_Name: Patch GillaSplashDirector
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &371361649857662237
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1046060648055508952}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &109913352086609349
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1046060648055508952}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 963daef12e3ed08df622529f7c642f3f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  pools:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  kinds:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  decks:
+  - {fileID: 2100000, guid: 3ecabea31a1beaf45a96ec0200556bf6, type: 2}
+  - {fileID: 2100000, guid: 0c9f7842707611944a6148188701e29a, type: 2}
+  - {fileID: 2100000, guid: 16194578ba00f744fbaf9e3ab04b9957, type: 2}
+  sides:
+  - {fileID: 2100000, guid: 301cae5b889b1b54d8f9201f4a0c2ced, type: 2}
+  - {fileID: 2100000, guid: 23cceab4dfb7e2b409d61eaa5e3d890d, type: 2}
+  - {fileID: 2100000, guid: 52b13fb23c981be42a9c6f569d65698c, type: 2}
+  outline: {fileID: 2100000, guid: a1a789c76760571499f528a399eaa5f7, type: 2}
+  monsterPrefab: {fileID: 1709254077376921, guid: ad347236e827b4b4f912e3ab3d245bef, type: 2}
+  spawn: {fileID: 0}
+  drag: 1.6
+  noiseEvery: 0.25
+  breath: 1
+  splashSounds:
+  - {fileID: 8300000, guid: d66d94c60bcd2724daf196b9f6dbefa3, type: 3}
+  - {fileID: 8300000, guid: 7c5ea6dd286128341af1e8548ba4c098, type: 3}
+  - {fileID: 8300000, guid: 03971e18b5c731947b33a67800bf0dab, type: 3}
+  - {fileID: 8300000, guid: b81b955a2edbf1f438f1753cf8153d05, type: 3}
+  dipSounds:
+  - {fileID: 8300000, guid: 0ad5ab4c7e349a44e87bdce197bb4b54, type: 3}
+  - {fileID: 8300000, guid: 54064700b2921b849aff7ee80b00e68e, type: 3}
+  - {fileID: 8300000, guid: 891c38210642d464ea8e36df42905065, type: 3}
+  wadeSounds:
+  - {fileID: 8300000, guid: 73cb966760e819845866379d6e199f0f, type: 3}
+  - {fileID: 8300000, guid: 66adf2a99c0225546ba592a525f78a42, type: 3}
+  - {fileID: 8300000, guid: afc2cb13c6a8d914b929363d82e42e45, type: 3}
+  - {fileID: 8300000, guid: baf74e5d29a9198488992634e373d7ee, type: 3}

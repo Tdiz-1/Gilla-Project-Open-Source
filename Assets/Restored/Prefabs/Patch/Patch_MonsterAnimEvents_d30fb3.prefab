@@ -1,0 +1,88 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &400157165602609255
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 760568869504673096}
+  - component: {fileID: 211379860467395203}
+  m_Layer: 0
+  m_Name: Patch MonsterAnimEvents
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &760568869504673096
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 400157165602609255}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &211379860467395203
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 400157165602609255}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ea7f35830ef1e980acc15a2791f7aac, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  brain: {fileID: 0}
+  footsteps:
+  - {fileID: 8300000, guid: 09c30873527d68345aad71e0d162efe4, type: 3}
+  - {fileID: 8300000, guid: 6471be3a434d8dc47a09e16e03c290f7, type: 3}
+  - {fileID: 8300000, guid: 39979ae6e324bfc4e81a312d8908d802, type: 3}
+  - {fileID: 8300000, guid: 54159fcc031a5734784569bd8b216d4d, type: 3}
+  hammerSteps: []
+  footstepVolume: 0.8
+  footstepPitch: 1
+  stepPitchLow: 0.88
+  stepPitchHigh: 1.12
+  footstepRange: 45
+  grabSounds:
+  - {fileID: 8300000, guid: e38bf3a5d2d23bd48894f8f99589c341, type: 3}
+  - {fileID: 8300000, guid: fbda49bfc844c3b47bc090d5b9c14c1c, type: 3}
+  - {fileID: 8300000, guid: a31e26dc656cb2440bcf128e7ca4a608, type: 3}
+  - {fileID: 8300000, guid: 9b18e80488ed8c644919e70c0d65613f, type: 3}
+  jumpscareSounds:
+  - {fileID: 8300000, guid: b57a3224343e4784caa2d9caf7bd8037, type: 3}
+  - {fileID: 8300000, guid: 5595531df2037da43b04c2305565333d, type: 3}
+  - {fileID: 8300000, guid: c46b86cc0e5e45740805926f1c89478d, type: 3}
+  jumpscareVolume: 1
+  screamOnCue: 0
+  biteSounds:
+  - {fileID: 8300000, guid: 6ce7f812719775d46a3cb693692b4483, type: 3}
+  - {fileID: 8300000, guid: b6f8890b62b06274ca558e33f9b7eaea, type: 3}
+  - {fileID: 8300000, guid: 19d05dbe36feabc45a5332684aa92206, type: 3}
+  stabSounds:
+  - {fileID: 8300000, guid: 6ce7f812719775d46a3cb693692b4483, type: 3}
+  - {fileID: 8300000, guid: b6f8890b62b06274ca558e33f9b7eaea, type: 3}
+  - {fileID: 8300000, guid: 19d05dbe36feabc45a5332684aa92206, type: 3}
+  landSounds:
+  - {fileID: 8300000, guid: e38bf3a5d2d23bd48894f8f99589c341, type: 3}
+  - {fileID: 8300000, guid: fbda49bfc844c3b47bc090d5b9c14c1c, type: 3}
+  - {fileID: 8300000, guid: a31e26dc656cb2440bcf128e7ca4a608, type: 3}
+  - {fileID: 8300000, guid: 9b18e80488ed8c644919e70c0d65613f, type: 3}
+  clawSounds: []
+  bangSounds: []
+  tearSounds:
+  - {fileID: 8300000, guid: 6ce7f812719775d46a3cb693692b4483, type: 3}
+  - {fileID: 8300000, guid: b6f8890b62b06274ca558e33f9b7eaea, type: 3}
+  - {fileID: 8300000, guid: 19d05dbe36feabc45a5332684aa92206, type: 3}
