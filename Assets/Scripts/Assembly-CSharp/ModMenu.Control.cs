@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The owner menu's CONTROL page (owners and admins only, as the rest of the admin pages): the BE THE
 // MONSTER server panel (GillaServerPanel), only in a BE THE MONSTER room.
 //  - ENABLE SERVER PANEL: the panel shows for you (nobody else) even in a public room, and you may use it

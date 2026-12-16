@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // One of the sandbox room's buttons (GillaSandbox): pushed by a hand (or clicked at the desk) like the
 // mode buttons (GillaModeButton), it does what it's for: turns you into a monster (Be: Monster, by its

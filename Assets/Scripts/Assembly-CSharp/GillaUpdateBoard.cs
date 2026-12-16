@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -143,6 +150,14 @@ public class GillaUpdateBoard : MonoBehaviour
 		{
 			if (lines[lines.Count - 1].Item1.Length != 0) break;
 			lines.RemoveAt(lines.Count - 1);
+		}
+		// a page starts with something to read, never a blank line (the gap between sections that falls on a page's top)
+		for (int i = 18; i < lines.Count; i += 18)
+		{
+			while (i < lines.Count && lines[i].Item1.Length == 0)
+			{
+				lines.RemoveAt(i);
+			}
 		}
 		int pages = Pages;
 		int clamped = page;

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // GillaOneArm: a hand put to rest for a frame. While a hand is busy as something other than a hand
 // (the robot's right hand turned into its saw), whatever moves you by your hands leaves it out:
 // call Rest(hand) every frame it's busy, and Resting(hand) says whether it was rested this frame or

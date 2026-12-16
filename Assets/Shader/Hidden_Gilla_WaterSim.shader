@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Hidden/Gilla/WaterSim" {
 	// One step of the splash-wave height field, run by GillaWaterSim with
 	// Graphics.Blit(front, back, mat): 256 x 256 cells of 1/8 m that follow the camera.

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's fur-texture sharing (ApeColor.kept / madeWith / now / told, Forget, LateUpdate).
 // A tinted fur texture is 1024x1024 with mips (about 5.6 MB): every ape the same colour (most keep the
 // default green) now shares one, made once, and it goes when the last ape wearing it does. The texture

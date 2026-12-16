@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived),
 // updated to the newer build's layout (its apple toy, Cos_Apple, uses it).
 // An eaten toy (a CosmeticToy worn as your Toy cosmetic: the hot dog, the apple): take it, bring its bite

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The sandbox room (the SANDBOX lobby's map, NetworkBootstrap.Lobby.Sandbox): a place to try things.
 // Players can't hurt each other there but in its PvP area (PlayersSafe, InPvp, SafeAt, MayHurt; you're
@@ -77,6 +84,20 @@ public class GillaSandbox : MonoBehaviour
     {
         if (!PlayersSafe) return true;
         return InPvp(from, slack) && InPvp(to, slack);
+    }
+
+    // Leaving the Sandbox: only as a normal ape, never as a monster, while being killed, or while held. Every way
+    // out asks (its lobby buttons, a code typed at the computer, a friend's room); say: tell the player why not.
+    public static bool MayLeave(bool say)
+    {
+        if (!InSandboxRoom) return true;
+        string why = null;
+        if (MonsterPlayer.IsMonster) why = "TURN BACK INTO AN APE FIRST";
+        else if (KillCam.Local != null && KillCam.Local.Busy) why = "NOT WHILE YOU'RE BEING KILLED";
+        else if (NetworkApe.Local != null && NetworkApe.Local.Busy) why = "NOT WHILE YOU'RE BEING HELD";
+        if (why == null) return true;
+        if (say) GillaToast.Show(1, "CAN'T LEAVE THE SANDBOX", why, true);
+        return false;
     }
 
     // In the sandbox lobby's room.

@@ -1,13 +1,22 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (GillaMapVote's members; no method bodies survived).
 // BE THE MONSTER's game modes on the map board, following GillaModeRound's mode API:
-//  - while a mode can be picked (the vote phase, before anyone has voted for a map) the map panels show
-//    the modes; poking one is a vote for it (PickMode -> RPC_ModeVote). The newer build's four panels
-//    (four maps: GillaModeRound.Maps) have a mode each (EveryMode: 1 MONSTER, 2 MONSTERS, INFECTION,
-//    SHAPESHIFTER), a locked one dimmed with how many players it needs (INFECTION 2, SHAPESHIFTER 3,
-//    2 MONSTERS 4); three panels show the open modes (PanelModes / ModeOf), a panel with no mode the
-//    modes still locked and how many players they need (DrawModesCard).
-//    The pick closes ModeSeconds after the first vote (GillaModeRound.ModeEnds), or nobody picks within
-//    ModeSeconds: then the panels are the maps again.
+//  - the map vote: the first three panels show the three maps on offer (GillaModeRound.OfferedNow: three
+//    of the four, drawn by the room's roll, the same for everyone; OnPanels / MapOnPanel), the fourth the
+//    MODES board (DrawModesBoard: 1 MONSTER, 2 MONSTERS, SHAPESHIFTER, INFECTION, "PICK AFTER THE MAP"),
+//    only to read: poking it does nothing.
+//  - once the map's picked (GillaModeRound.ModeTime) the panels show the modes; poking one is a vote for
+//    it (PickMode -> RPC_ModeVote). The four panels have a mode each, in this order (EveryMode: 1 MONSTER,
+//    2 MONSTERS, SHAPESHIFTER, INFECTION), a locked one dimmed with how many players it needs (INFECTION 2,
+//    SHAPESHIFTER 3, 2 MONSTERS 4); with three panels, the open modes (PanelModes / ModeOf), a panel with
+//    no mode the modes still locked and how many players they need (DrawModesCard).
+//    The pick closes ModeSeconds after it opens (GillaModeRound.ModeEnds) or once everyone's picked.
 //  - more than one monster (TWO MONSTERS, INFECTION): every hunter goes in as a monster; the first at
 //    the map's monster spawn, the others beside it (MonsterStart).
 //  - INFECTION: an ape that's caught joins the hunt as a monster (Infect).
@@ -34,11 +43,22 @@ public partial class GillaMapVote
         new byte[] { GillaModeRound.TwoMonsters, GillaModeRound.Infection, GillaModeRound.Mimic },
     };
 
-    // Four panels or more: a mode on each, in this order, whether it's open or not.
+    // Four panels or more: a mode on each, in this order, whether it's open or not (the shipped build's:
+    // 1 MONSTER, 2 MONSTERS, SHAPESHIFTER, INFECTION). The MODES board lists them in the same order.
     private static readonly byte[] EveryMode = new byte[]
     {
-        GillaModeRound.OneMonster, GillaModeRound.TwoMonsters, GillaModeRound.Infection, GillaModeRound.Mimic,
+        GillaModeRound.OneMonster, GillaModeRound.TwoMonsters, GillaModeRound.Mimic, GillaModeRound.Infection,
     };
+
+    // The MODES board (the fourth panel during the map vote): where its list starts and the room per line,
+    // and its foot.
+    private const int ModesTop = 50;
+    private const int ModesPitch = 29;
+    private const int ModesFoot = 185;
+    public const string ModesFootLine = "PICK AFTER THE MAP";
+
+    // The map on each panel (OnPanels), kept and filled again each pass.
+    private int[] onPanels = new int[0];
 
     // One figure in a mode panel's picture: a monster (red) or a gilla (white), how big, the room before it.
     private struct PanelFigure
@@ -563,6 +583,65 @@ public partial class GillaMapVote
         }
         string bottom = !open ? "NEED " + PlayersFor(mode) + " PLAYERS" : (mine ? "YOUR VOTE" : "POKE TO VOTE");
         c.Text(text, PW / 2, 186, bottom, !open ? DimText : (mine ? PickedText : WhiteText), 2, true);
+    }
+
+    // The map on each panel outside the mode pick (-1: the MODES board): the maps on offer for the hunt
+    // (GillaModeRound.OfferedNow, the same for everyone), then the MODES board on the next panel. The map
+    // that's going to be played (the server panel's while voting, the one picked after) takes the last
+    // map's place when it isn't one of them. No round: the first maps. Filled into onPanels (no garbage).
+    private int[] OnPanels(GillaModeRound round)
+    {
+        int n = Mathf.Max(panels != null ? panels.Length : 0, panelScreens != null ? panelScreens.Length : 0);
+        if (onPanels.Length != n) onPanels = new int[n];
+        bool live = round != null && round.Live && round.Runner != null;
+        int[] offered = live ? round.OfferedNow : null;
+        int count = offered != null ? offered.Length : Mathf.Min(GillaModeRound.OfferCount, GillaModeRound.MapsHere);
+        count = Mathf.Min(count, n);
+        for (int i = 0; i < n; i++)
+        {
+            onPanels[i] = i < count ? (offered != null ? offered[i] : i) : -1;
+        }
+        if (live && count > 0)
+        {
+            int must = round.Phase == GillaModeRound.Vote ? round.PanelMapNow : round.Map;
+            if (must >= 0 && must < GillaModeRound.Maps && Array.IndexOf(onPanels, must, 0, count) < 0)
+            {
+                onPanels[count - 1] = must;
+            }
+        }
+        return onPanels;
+    }
+
+    // The map a panel shows now (-1: the MODES board, or the panels show the modes).
+    public int MapOnPanel(int panel)
+    {
+        GillaModeRound round = GillaModeRound.Current;
+        if (round != null && !round.Live) round = null;
+        if (round != null && ShowsModes(round)) return -1;
+        int[] on = OnPanels(round);
+        return panel >= 0 && panel < on.Length ? on[panel] : -1;
+    }
+
+    // The MODES board (the panel after the maps on offer, as the shipped build has it): MODES at the top,
+    // the four modes down the middle (a mode the room hasn't the players for dimmed; during the hunt the one
+    // being played lit), and PICK AFTER THE MAP along the foot, on the boards' dark ground in a dotted frame.
+    private void DrawModesBoard(Canvas c, GillaModeRound round)
+    {
+        if (c == null) return;
+        c.Board();
+        c.Text(title, 12, 9, "MODES", HeadText, 2, false);
+        bool live = round != null && round.Live && round.Runner != null;
+        bool playing = live && round.Phase != GillaModeRound.Vote;
+        int players = live ? PlayersIn(round) : 0;
+        for (int k = 0; k < EveryMode.Length; k++)
+        {
+            int mode = EveryMode[k];
+            Color32[] ink;
+            if (playing) ink = mode == round.Mode ? HeadText : DimText;
+            else ink = !live || GillaModeRound.ModeAllowed(mode, players) ? WhiteText : DimText;
+            c.Text(text, PW / 2, ModesTop + ModesPitch * k, ModeLabel(mode), ink, 2, true);
+        }
+        c.Text(text, PW / 2, ModesFoot, ModesFootLine, DimText, 2, true);
     }
 
     // A chance in words: "45% CHANCE" (never 0 or 100 unless it is).

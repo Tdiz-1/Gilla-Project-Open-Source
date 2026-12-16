@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // Sanity checks for what other players send: how often a player may do a kind of thing (a budget
 // that refills), whether a player was near enough to have done it, who the room's master client is,

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's torn pieces bleed: whoever tears or cuts a piece off tells it where it came off
 // (BleedsFrom, the cut end, world), and for a while drops fall from there (GillaSplatter.Drip: seen
 // falling, and a drop where each lands), fewer and smaller as it bleeds out. All: the pieces about now.
@@ -32,6 +39,9 @@ public partial class TornPiece
         {
             All.Add(this);
         }
+        // counted in the gore budget from now (its age, how many lie about, its physics)
+        cameAt = Time.time;
+        GillaGoreBudget.Came(this);
     }
 
     private void OnDisable()

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // The shipped build's later GillaSticks (rebuilt from its metadata: no method bodies survived): the
 // sticks, read from every controller of a hand, are gated per hand against drift and false input:
@@ -129,6 +136,72 @@ public static class GillaSticks
 			restAt[k] = 0f;
 		}
 		ForgetTouch();
+		deadzonePercent = -1;
+	}
+
+	// The computer's STICK DEADZONE (SETTINGS page): how far a stick has to go before it counts, in
+	// percent, kept on the device. 15% is how the sticks were always read (MonsterPlayer's walking, and the
+	// least of the smooth turn's own 20%), so nothing changes until it's changed.
+	private const string DeadzoneKey = "Gilla.StickDeadzone";
+	public const int DeadzoneNormal = 15;
+	public const int DeadzoneMost = 50;
+	private static int deadzonePercent = -1;
+
+	public static int DeadzonePercent
+	{
+		get
+		{
+			if (deadzonePercent < 0) deadzonePercent = Mathf.Clamp(PlayerPrefs.GetInt(DeadzoneKey, DeadzoneNormal), 0, DeadzoneMost);
+			return deadzonePercent;
+		}
+		set
+		{
+			int p = Mathf.Clamp(value, 0, DeadzoneMost);
+			deadzonePercent = p;
+			PlayerPrefs.SetInt(DeadzoneKey, p);
+			PlayerPrefs.Save();
+		}
+	}
+
+	public static float Deadzone { get { return DeadzonePercent / 100f; } }
+
+	public static bool DeadzoneIsNormal { get { return DeadzonePercent == DeadzoneNormal; } }
+
+	// The computer's RESET STICKS: forgets everything learnt about the sticks (where each rests, a stick in
+	// doubt, pushes and spring-backs, whether the controllers feel the thumb) and looks the controllers up
+	// again, so a stick that was taken for drifting is believed again at once.
+	public static void ResetSticks()
+	{
+		for (int h = 0; h < 2; h++)
+		{
+			controllers[h].Clear();
+			listedAt[h] = -1;
+			controls[h].Clear();
+			controlsOf[h] = null;
+			doubted[h] = false;
+			doubtAt[h] = Vector2.zero;
+			middleAt[h] = Vector2.zero;
+			settledFrom[h] = 0f;
+			toldAt[h] = -100f;
+			holding[h] = false;
+			holdBase[h] = Vector2.zero;
+			squeezedAt[h] = -10f;
+			letGoAt[h] = -10f;
+			nearAt[h] = 0f;
+			smallNearAt[h] = 0f;
+			pushing[h] = false;
+			pushPeak[h] = 0f;
+			pushWay[h] = Vector2.zero;
+			pushEnd[h] = -10f;
+			pushOverAt[h] = -10f;
+		}
+		for (int k = 0; k < rest.Length; k++)
+		{
+			rest[k] = Vector2.zero;
+			restAt[k] = 0f;
+		}
+		ForgetTouch();
+		Debug.Log("[GillaSticks] reset: what was learnt about the sticks is forgotten");
 	}
 
 	// Forgets that the controllers feel the thumb (new controllers: they'll say so again).

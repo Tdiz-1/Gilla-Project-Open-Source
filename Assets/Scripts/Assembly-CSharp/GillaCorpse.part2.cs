@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -13,10 +20,9 @@ public partial class GillaCorpse : MonoBehaviour
         box.size = Vector3.Max(bounds.extents * 2f * 0.85f, Vector3.one * 0.15f);
         Rigidbody rb = gameObject.AddComponent<Rigidbody>();
         rb.mass = 12f;
-        rb.solverIterations = 20;
-        rb.solverVelocityIterations = 8;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        // the gore budget's body physics: enough solver steps for its joints, speculative (not continuous)
+        GillaGoreBudget.BodyPhysics(rb);
         rb.maxDepenetrationVelocity = 3f;
         rb.linearVelocity = velocity;
         rb.angularVelocity = spin;

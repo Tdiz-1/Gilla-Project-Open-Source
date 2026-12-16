@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Ore" {
 	// Mineable ore (GillaOre's mineral / crystal views and the carried ore items).
 	// The ore meshes are low-poly and flat shaded, with the parts painted in the vertex colour:

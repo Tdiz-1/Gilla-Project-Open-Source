@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -234,13 +241,23 @@ public partial class NetworkApe : NetworkBehaviour
         }
     }
 
+    private NetworkString<_32> idSeen;
+    private string idText = "";
+
     public string AccountId
     {
         get
         {
             if (Live)
             {
-                return CloudId.Value;
+                // the string's made once per change, not every frame (WeighProof reads it every frame)
+                NetworkString<_32> id = CloudId;
+                if (!id.Equals(idSeen))
+                {
+                    idSeen = id;
+                    idText = id.Value;
+                }
+                return idText;
             }
             return "";
         }
@@ -344,6 +361,7 @@ public partial class NetworkApe : NetworkBehaviour
         All.Remove(this);
         KillCam.Died -= Healed;
         GillaBanHammer.Gone(this);
+        XmasGone();
         if (Local != this && !extra) GillaPeerCheck.Left(ownerRef);
         if (livCam != null || !extra)
         {
@@ -382,6 +400,12 @@ public partial class NetworkApe : NetworkBehaviour
             }
             if (!InBudget(info.Source) || !Near(info.Source, 2.5f)) return;
         }
+        TakeGrab(holder, rightHand, eyesFromHand);
+    }
+
+    // Held by a monster's hand (RPC_Grab) or blade (RPC_Skewer), once it's checked who's asking.
+    private void TakeGrab(PlayerRef holder, NetworkBool rightHand, Vector3 eyesFromHand)
+    {
         NetworkApe holderApe = Find(holder);
         if (holderApe == null) return;
         if (KillCam.Local == null) return;

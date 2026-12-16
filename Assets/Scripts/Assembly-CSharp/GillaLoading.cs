@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections;
@@ -34,6 +41,14 @@ public class GillaLoading : MonoBehaviour
     public string next = "Main";
     [Tooltip("The intro (Assets/Audio/Gilla_LoadingIntro.mp3), played as the head comes up.")]
     public AudioSource intro;
+    [Tooltip("The Christmas loading screen (the Christmas build's LoadingChristmas): the title red, the bar green, snow falling on the Snow quad, and the Christmas head and intro below. Only while the map's dressed for Christmas (GillaSeason).")]
+    public bool christmas;
+    [Tooltip("The quad the snow is drawn on (Gilla/Dither), just in front of the head; shown only at Christmas.")]
+    public Renderer snow;
+    [Tooltip("The head at Christmas (Gilla_LoadingHeadXmas), in place of the picture's own material.")]
+    public Material christmasPicture;
+    [Tooltip("The intro at Christmas (Gilla_LoadingIntroXmas), in place of the intro's own clip. Played once, as the head comes up, like the usual one.")]
+    public AudioClip christmasIntro;
 
     private const float Distance = 3f;
     private const float AskEvery = 2f;
@@ -57,6 +72,16 @@ public class GillaLoading : MonoBehaviour
     private static readonly Color32[] Grey = new Color32[] { C(150, 148, 155), C(120, 118, 125) };
     private static readonly Color32 BarOff = new Color32(28, 36, 52, 255);
     private static readonly Color32 Clear = new Color32(0, 0, 0, 0);
+    // Christmas: the title red, the bar and version green.
+    private static readonly Color32[] XmasRed = new Color32[] { C(255, 130, 120), C(205, 25, 35) };
+    private static readonly Color32[] XmasGreen = new Color32[] { C(170, 255, 170), C(35, 170, 70) };
+    private static readonly Color32 XmasShadow = new Color32(70, 0, 8, 255);
+    private static readonly Color32 XmasBarOff = new Color32(22, 44, 30, 255);
+    // The snow: a small pixel picture of its own (point filtered, like the words), redrawn ~30 times a second.
+    private const int SnowW = 192;
+    private const int SnowH = 160;
+    private const int Flakes = 110;
+    private const float SnowEvery = 1f / 30f;
     private static readonly int CellsId = Shader.PropertyToID("_Cells");
     private static readonly int LodId = Shader.PropertyToID("_Lod");
     private static readonly int LevelsId = Shader.PropertyToID("_Levels");
@@ -79,8 +104,18 @@ public class GillaLoading : MonoBehaviour
     private double introAt;
     private Material pictureMat;
     private Material wordsMat;
+    private Material snowMat;
     private Texture2D tex;
+    private Texture2D snowTex;
     private Color32[] px;
+    private Color32[] snowPx;
+    private float[] flakeX;
+    private float[] flakeY;
+    private float[] flakeFall;
+    private float[] flakeSway;
+    private byte[] flakeSize;
+    private float snowDrawnAt = -1f;
+    private bool xmas;
     private ScreenFont title;
     private ScreenFont text;
     private string drawn;
@@ -100,6 +135,7 @@ public class GillaLoading : MonoBehaviour
     {
         current = this;
         started = Time.unscaledTime;
+        Season();
         GillaIntegrity.Begin();
         // A couple of frames first: the head's placed and drawn before the lobby's load takes the main thread.
         for (int i = 0; i < 2; i++)
@@ -306,6 +342,93 @@ public class GillaLoading : MonoBehaviour
         Show(t, exitAt, w);
     }
 
+    // Christmas or not (set once, before anything's drawn or played): the Christmas head and intro in place of
+    // the usual ones, and the snow quad shown only then.
+    private void Season()
+    {
+        xmas = christmas && GillaSeason.IsChristmas(next);
+        if (xmas)
+        {
+            if (christmasPicture != null && picture != null) picture.sharedMaterial = christmasPicture;
+            if (christmasIntro != null && intro != null && !intro.isPlaying) intro.clip = christmasIntro;
+        }
+        if (snow != null) snow.enabled = xmas;
+    }
+
+    // The snow, falling (drawn into its own picture; its gain follows the words', so it comes and goes with them).
+    private void Snow(float shown, float glitch, float bandX, float bandY)
+    {
+        if (!xmas || snow == null) return;
+        if (snowTex == null)
+        {
+            snowTex = new Texture2D(SnowW, SnowH, TextureFormat.RGBA32, false);
+            snowTex.filterMode = FilterMode.Point;
+            snowTex.wrapMode = TextureWrapMode.Clamp;
+            snowTex.hideFlags = HideFlags.DontSave;
+            snowTex.name = "GillaLoadingSnow";
+            snowPx = new Color32[SnowW * SnowH];
+            flakeX = new float[Flakes];
+            flakeY = new float[Flakes];
+            flakeFall = new float[Flakes];
+            flakeSway = new float[Flakes];
+            flakeSize = new byte[Flakes];
+            for (int i = 0; i < Flakes; i++)
+            {
+                flakeX[i] = Hash(i * 3.1f + 1f) * SnowW;
+                flakeY[i] = Hash(i * 5.7f + 2f) * SnowH;
+                flakeFall[i] = 9f + Hash(i * 7.3f + 3f) * 16f;   // pixels a second: the near ones faster
+                flakeSway[i] = Hash(i * 11.9f + 4f) * 6.2832f;
+                flakeSize[i] = (byte)(flakeFall[i] > 20f ? 2 : 1);
+            }
+        }
+        float now = Time.unscaledTime;
+        if (snowDrawnAt < 0f || now - snowDrawnAt >= SnowEvery)
+        {
+            float dt = snowDrawnAt < 0f ? 0f : Mathf.Min(now - snowDrawnAt, 0.1f);
+            snowDrawnAt = now;
+            for (int i = 0; i < snowPx.Length; i++) snowPx[i] = Clear;
+            for (int i = 0; i < Flakes; i++)
+            {
+                flakeY[i] -= flakeFall[i] * dt;
+                if (flakeY[i] < -2f)
+                {
+                    flakeY[i] += SnowH + 4f;
+                    flakeX[i] = Hash(i * 3.1f + now) * SnowW;
+                }
+                float x = flakeX[i] + Mathf.Sin(now * 0.9f + flakeSway[i]) * 3f;
+                int px0 = Mathf.RoundToInt(x);
+                int py0 = Mathf.RoundToInt(flakeY[i]);
+                byte a = (byte)(flakeSize[i] == 2 ? 255 : 190);
+                Color32 c = new Color32(255, 255, 255, a);
+                for (int dy = 0; dy < flakeSize[i]; dy++)
+                {
+                    for (int dx = 0; dx < flakeSize[i]; dx++)
+                    {
+                        int xx = ((px0 + dx) % SnowW + SnowW) % SnowW;
+                        int yy = py0 + dy;
+                        if (yy < 0 || yy >= SnowH) continue;
+                        snowPx[yy * SnowW + xx] = c;
+                    }
+                }
+            }
+            snowTex.SetPixels32(snowPx);
+            snowTex.Apply(false);
+        }
+        Material sm = Mat(snow, ref snowMat);
+        if (sm != null)
+        {
+            if (sm.GetTexture(MainTexId) != snowTex) sm.SetTexture(MainTexId, snowTex);
+            sm.SetVector(CellsId, new Vector4(SnowW, SnowH, 0f, 0f));
+            sm.SetFloat(LodId, 0f);
+            sm.SetFloat(LevelsId, 6f);
+            sm.SetFloat(GainId, shown);
+            sm.SetFloat(RevealId, 1.5f);
+            sm.SetFloat(GlitchId, glitch * SnowW * 0.5f);
+            sm.SetVector(BandId, new Vector4(bandX, bandY, 0f, 0f));
+            sm.SetColor(TintId, new Color(1f, 1f, 1f, 1f));
+        }
+    }
+
     private void Show(float t, float exitAt, GillaLoading.Words w)
     {
         Draw(w);
@@ -397,6 +520,7 @@ public class GillaLoading : MonoBehaviour
             wm.SetVector(BandId, new Vector4(bandX, bandY, 0f, 0f));
             wm.SetColor(TintId, new Color(1f, 1f, 1f, 1f));
         }
+        if (Application.isPlaying) Snow(gain, glitch, bandX, bandY);   // the snow comes and goes with the head
     }
 
     private static Material Mat(Renderer r, ref Material own)
@@ -460,7 +584,12 @@ public class GillaLoading : MonoBehaviour
         ScreenFont.Style ts = new ScreenFont.Style();
         ts.scale = 3;
         ts.slant = 0.25f;
-        if (!bad)
+        if (!bad && xmas)
+        {
+            ts.colours = XmasRed;
+            ts.shadow = XmasShadow;
+        }
+        else if (!bad)
         {
             ts.colours = Blue;
             ts.shadow = new Color32(0, 40, 90, 255);
@@ -470,11 +599,11 @@ public class GillaLoading : MonoBehaviour
             ts.colours = Red;
             ts.shadow = new Color32(70, 0, 0, 255);
         }
-        if (title != null && title.Measure("CLAUDE'S PLAN", ts.scale) > W - 8)
+        if (title != null && title.Measure("GILLA", ts.scale) > W - 8)
         {
             ts.scale = 2;   // Redux: the longer name has to fit the screen
         }
-        Line(title, 128, 2, "CLAUDE'S PLAN", ts);
+        Line(title, 128, 2, "GILLA", ts);
 
         string ver = "editor";
         if (w.build > 0)
@@ -527,11 +656,11 @@ public class GillaLoading : MonoBehaviour
                         Color32 c;
                         if (i < bars)
                         {
-                            c = ScreenFont.Gradient(Blue, (r - 47) / 4f);
+                            c = ScreenFont.Gradient(xmas ? XmasGreen : Blue, (r - 47) / 4f);
                         }
                         else
                         {
-                            c = BarOff;
+                            c = xmas ? XmasBarOff : BarOff;
                         }
                         px[(H - 1 - r) * W + 23 + i * 7 + k] = c;
                     }
@@ -539,9 +668,9 @@ public class GillaLoading : MonoBehaviour
             }
         }
 
-        // the game's version (the rooms' too: NetworkBootstrap.NetVersion, 70) and the build (GillaBuildStamp: 481502)
-        Line(text, 128, 66, NetworkBootstrap.MarkLine, new ScreenFont.Style { scale = 1, slant = 0f, colours = Blue });
-        Line(text, 128, 78, "v" + NetworkBootstrap.NetVersion.ToString() + "  " + ver, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey });
+        // the game's version as shown (GillaComputer.Version, 82) and the build (GillaBuildStamp: 487427)
+        Line(text, 128, 66, NetworkBootstrap.MarkLine, new ScreenFont.Style { scale = 1, slant = 0f, colours = xmas ? XmasGreen : Blue });
+        Line(text, 128, 78, "v" + GillaComputer.Version.ToString() + "  " + ver, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey });
         tex.SetPixels32(px);
         tex.Apply(false);
     }
@@ -643,6 +772,14 @@ public class GillaLoading : MonoBehaviour
         if (wordsMat != null)
         {
             Destroy(wordsMat);
+        }
+        if (snowMat != null)
+        {
+            Destroy(snowMat);
+        }
+        if (snowTex != null)
+        {
+            Destroy(snowTex);
         }
     }
 }

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // A monster on the network: its state authority runs its MonsterBrain and writes what everyone else's
 // copy (a puppet) shows. Updated to the shipped build: who it's after (Prey) and catches claimed by
@@ -461,10 +468,18 @@ public class MonsterNet : NetworkBehaviour
 			ok = MapShortOf() || MapHasRoom();
 			if (!ok)
 			{
-				if (MenuStaff(by) == null && judgeAgainBy == 0f)
+				bool? staff = MenuStaff(by);
+				if (staff == null && judgeAgainBy == 0f)
 				{
 					// Not known yet whether they're staff: kept in sight for now, judged again when it is.
 					judgeAgainBy = Time.unscaledTime + StaffWait;
+					return;
+				}
+				if (staff == null)
+				{
+					// Still can't tell (their list couldn't be read, or was never published): kept, so an owner
+					// menu's spawn isn't hidden from everyone but its spawner.
+					Debug.Log(string.Format("[MonsterNet] kept player {0}'s {1}: couldn't tell whether they have the owner menu", by.PlayerId, MonsterDirector.KindOf(this)));
 					return;
 				}
 				why = string.Format("player {0} spawned more {1} than the map has room for", by.PlayerId, MonsterDirector.KindOf(this));
@@ -489,21 +504,15 @@ public class MonsterNet : NetworkBehaviour
 		return by.IsMasterClient ? GillaNetGuard.Master(Runner) : by;
 	}
 
-	// Whether a player may spawn monsters from the owner menu (their account's published titles hold the
-	// owner's or a dev's tag; only the server writes those): null while their titles haven't come.
+	// Whether a player may spawn monsters from the owner menu: their account's published list (only the server
+	// writes it) holds "ModMenu", the owner's tag or a dev's tag. Admins have the owner menu too but only
+	// "ModMenu", so checking the two tags alone hid an admin's spawns on everyone else's headset. Null while
+	// their list hasn't come (or was never published).
 	private static bool? MenuStaff(PlayerRef p)
 	{
 		NetworkApe ape = NetworkApe.Find(p);
 		if (ape == null) return null;
-		string account = ape.AccountId;
-		if (string.IsNullOrEmpty(account)) return null;
-		HashSet<string> known = GillaOwned.Known(account);
-		if (known == null)
-		{
-			GillaOwned.Look(account);   // nothing else may have asked for theirs yet (no cosmetics, no tag on)
-			return null;
-		}
-		return known.Contains(NameTitles.Items[NameTitles.Owner - 1]) || known.Contains(NameTitles.Items[NameTitles.Dev - 1]);
+		return GillaOwned.OwnerMenu(ape.AccountId);
 	}
 
 	// Refused here: out of sight and out of the game on this headset.

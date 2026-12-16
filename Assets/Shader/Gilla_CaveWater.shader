@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/CaveWater" {
 	// A cave's still water (GillaCaveWater's pools and lakes): see-through, dark looking down into it
 	// and more solid looking along it, showing what's round it (the reflection probe) by Fresnel. Its

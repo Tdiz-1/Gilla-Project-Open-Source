@@ -1,10 +1,20 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The poses of someone else's head and hands as they came in, tick by tick, and a steady playhead through
 // them (GillaPoseSmoothing feeds it from their NetworkTransforms and draws what it plays). Fusion's own
 // render time for another player jumps about a little whenever their packets come in unevenly; this
 // playhead moves on at the tick rate every frame and only eases toward Fusion's time, so the poses
-// it draws move evenly. It never plays past the newest pose it has (it waits there: Late says how
-// long), and never draws between two poses across a teleport (their keys differ: a cut).
+// it draws move evenly. It never draws between two poses across a teleport (their keys differ: a cut).
+// When it runs out of poses (one came in late) it doesn't stop dead on the newest and then trail behind:
+// it carries on a little past it along the way it was going (at most MostAhead), and keeps a little further
+// behind Fusion's time for a while (Margin, eased back out over some seconds), so the next late one doesn't
+// catch it. Late still says how far past the newest pose it wanted to go.
 using UnityEngine;
 
 public sealed class GillaPoseBuffer
@@ -15,6 +25,14 @@ public sealed class GillaPoseBuffer
     private const float Pull = 0.06f;
     // Further than this from Fusion's time (ticks), the playhead jumps there.
     private const float JumpTicks = 12f;
+    // How far past the newest pose it may go, on the way the last two were going (ticks).
+    private const float MostAhead = 1f;
+    // Poses further apart than this (ticks) say nothing about the way it's going: it holds the newest.
+    private const int GuessFrom = 6;
+    // The most it keeps behind Fusion's time after running out (ticks), and how fast that eases back out
+    // (ticks per tick: a quarter tick a second at 64 ticks a second).
+    private const float MostMargin = 4f;
+    private const float MarginEase = 0.25f / 64f;
 
     private struct Snap
     {
@@ -30,6 +48,7 @@ public sealed class GillaPoseBuffer
     private readonly int[] newest;
     private float play = -1f;
     private float late;
+    private float margin;
 
     // How far behind the newest pose the playhead is (ticks).
     public float Trail { get; private set; }
@@ -39,6 +58,9 @@ public sealed class GillaPoseBuffer
 
     // Where the playhead is (ticks; negative before the first pose).
     public float Moment { get { return play; } }
+
+    // How much further behind Fusion's time it keeps since it last ran out of poses (ticks).
+    public float Margin { get { return margin; } }
 
     public GillaPoseBuffer()
     {
@@ -61,6 +83,7 @@ public sealed class GillaPoseBuffer
         }
         play = -1f;
         late = 0f;
+        margin = 0f;
         Trail = 0f;
     }
 
@@ -123,17 +146,28 @@ public sealed class GillaPoseBuffer
         if (top < 0 || float.IsNaN(render) || float.IsInfinity(render)) return;
         if (frame < 0f || float.IsNaN(frame)) frame = 0f;
         frame = Mathf.Min(frame, JumpTicks);
-        if (play < 0f || Mathf.Abs(render - play) > JumpTicks)
+        float target = render - margin;
+        if (play < 0f || Mathf.Abs(target - play) > JumpTicks)
         {
-            play = render;
+            play = target;
         }
         else
         {
             play += frame;
-            play += (render - play) * Mathf.Clamp01(frame * Pull);
+            play += (target - play) * Mathf.Clamp01(frame * Pull);
         }
         late = Mathf.Max(0f, play - top);
-        if (late > 0f) play = top;
+        if (late > 0f)
+        {
+            // Out of poses: keep that much further behind from now on (it eases back out below), and go on
+            // past the newest only a little (Pose carries it on), holding there if it's later still.
+            margin = Mathf.Min(MostMargin, margin + late);
+            if (late > MostAhead) play = top + MostAhead;
+        }
+        else
+        {
+            margin = Mathf.Max(0f, margin - frame * MarginEase);
+        }
         Trail = Mathf.Max(0f, top - play);
     }
 
@@ -152,6 +186,20 @@ public sealed class GillaPoseBuffer
         int n = count[part];
         int at = newest[part];
         Snap later = ring[at];
+        if (tick > later.tick && n > 1 && !later.cut)
+        {
+            // Past the newest: on a little the way the last two were going (not across a cut, not from
+            // two far apart).
+            Snap before = ring[((at - 1) % Kept + Kept) % Kept];
+            int gap = later.tick - before.tick;
+            if (gap > 0 && gap <= GuessFrom)
+            {
+                float f = 1f + Mathf.Min(tick - later.tick, MostAhead) / gap;
+                pos = Vector3.LerpUnclamped(before.pos, later.pos, f);
+                rot = Nlerp(before.rot, later.rot, f);
+                return true;
+            }
+        }
         if (tick >= later.tick || n == 1)
         {
             pos = later.pos;

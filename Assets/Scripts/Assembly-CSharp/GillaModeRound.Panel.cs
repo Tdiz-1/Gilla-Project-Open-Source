@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (GillaModeRound's panel members; no method bodies survived).
 // The server panel's side of the round (GillaServerPanel is the panel itself): in a private BE THE
 // MONSTER room one player at a time holds the panel (PanelBy) and sets up the rounds on it:
@@ -10,6 +17,9 @@
 //    place of the mode vote; only one the room has the players for), how long the hunt is (PanelMinutes,
 //    1 to 30), who the monsters are (PanelMonsters, in place of the random draw, as many as the mode has)
 //    and the announcer off (PanelQuiet: no sonar pings, no hunt clock on the HUD).
+//  - START THE HUNT NOW (AskStart, the shipped build's StartNow): while the room votes, the vote's cut
+//    short and the hunt starts at once: the map's the panel's (else the most voted on offer, else one on
+//    offer at random), the mode the panel's (else the most picked so far, else 1 MONSTER).
 //  - all of it only while someone holds the panel (PanelOn): FREE, the round's the usual one. Whatever
 //    was set goes when control changes hands.
 // Everything's asked of the round's state authority (RPC_Panel) and checked there: the sender holds the
@@ -30,6 +40,7 @@ public partial class GillaModeRound
     public const byte AskDraw = 5;      // the usual random draw (every pick off)
     public const byte AskQuiet = 6;     // value 1: the announcer off
     public const byte AskForce = 7;     // staff only: take control from whoever has it
+    public const byte AskStart = 8;     // value 1: start the hunt now (StartNow)
     public const byte NoChoice = 255;
     // Chose: how the holder came by the panel.
     public const byte ChoseNone = 0;     // given by itself (the first VIP in the room), or nobody's had it
@@ -304,7 +315,25 @@ public partial class GillaModeRound
             case AskQuiet:
                 PanelQuiet = value != 0 ? (byte)1 : (byte)0;
                 break;
+            case AskStart:
+                if (value != 0) StartNow();
+                break;
         }
+    }
+
+    // START THE HUNT NOW: while the room votes (with players enough), the rest of the vote's skipped: the map
+    // (MapChosen: the panel's, else the most voted on offer, else one on offer at random) unless the mode
+    // vote's already on, the mode (SettleMode: the panel's, else the most picked, else 1 MONSTER), the hunt.
+    private void StartNow()
+    {
+        if (Phase != Vote || !Enough) return;
+        if (!ModeTime)
+        {
+            MapChosen();
+        }
+        SettleMode();
+        ModeTime = false;
+        Begin();
     }
 
     // Whether whoever sent it is staff (the owner's menu): yourself on the server's admin list, anyone

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // GillaReviewBoard: the lobby board that asks for a review. Its screen says LEAVE US A 5 STAR
 // REVIEW over five stars that fill in one after another; the plate under it says HOLD TO RATE US,
 // beside the star button (a GillaLinkButton: held, it opens Gilla's page on the store). As the
@@ -40,7 +47,11 @@ public class GillaReviewBoard : MonoBehaviour
     private MaterialPropertyBlock block;
     private ScreenFont title;
     private ScreenFont text;
-    private string shown;
+    // What was last drawn (compared as numbers: no key string built every frame); stale forces a redraw.
+    private bool stale = true;
+    private bool shownThanking;
+    private int shownFilled = -1;
+    private int shownBar = -1;
     private float thanksUntil;
     private float start;
     private GillaLinkButton heard;
@@ -105,13 +116,18 @@ public class GillaReviewBoard : MonoBehaviour
     {
         // The button's bar, as it fills (how far it's been held, 0 to 1).
         BarShown = heard != null ? Mathf.Clamp01(heard.Held) : 0f;
+        // nothing to redraw while no camera sees it: it catches up the frame it's seen again
+        if (screen != null && !screen.isVisible)
+        {
+            return;
+        }
         Redraw(false);
     }
 
     private void Thanked()
     {
         thanksUntil = Time.time + ThanksFor;
-        shown = null;
+        stale = true;
     }
 
     private void Redraw(bool force)
@@ -123,12 +139,15 @@ public class GillaReviewBoard : MonoBehaviour
         bool thanking = Time.time < thanksUntil;
         int filled = thanking ? 5 : Mathf.Clamp((int)(((Time.time - start) % (StarEvery * 9f)) / StarEvery), 0, 5);
         int barPx = Mathf.RoundToInt(BarShown * (W - 48));
-        string key = (thanking ? "T" : "A") + filled + "|" + barPx + "|" + (thanking ? (int)(Time.time * 4f) % 2 : 0);
-        if (!force && key == shown)
+        // (the old key also held a 4 Hz flip while thanking, but nothing drawn uses it: same picture, not redrawn)
+        if (!force && !stale && thanking == shownThanking && filled == shownFilled && barPx == shownBar)
         {
             return;
         }
-        shown = key;
+        stale = false;
+        shownThanking = thanking;
+        shownFilled = filled;
+        shownBar = barPx;
         Filled = filled;
         GillaBoardLook.Clear(px, W, H);
         GillaBoardLook.Frame(px, W, H, 3);

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's saws on players and bodies, door cuts, slices of pieces, pieces held and let go,
 // and bodies fed to the recycler: the RPCs (all checked: real numbers, near enough, not too often) and,
 // for the owner, which parts a saw took off and where (SawnParts, SawHead/ArmL/ArmR) so everyone shows
@@ -97,7 +104,10 @@ public partial class NetworkApe
     }
 
     // The saw's gone through the section along its plane: the part comes off (cut there); through the
-    // body, they die cut in two along it.
+    // body, they die cut in two along it. The plane's in the body's own space (rest pose: dot(normal, p) ==
+    // off, as GillaWounds.BodyPoint / BodyWay give them; gore overhaul, 2026-12): each headset cuts its copy
+    // of the body where the saw met it on the saw's headset, wherever its copy of them is (a world plane
+    // missed the part on a copy that lagged behind). A part sawn off before is sawn again (its stump).
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_SawThrough(byte section, Vector3 normal, float off, RpcInfo info = default)
     {
@@ -105,21 +115,27 @@ public partial class NetworkApe
         SawBogs(info.Source);
         Vector3 n = normal.normalized;
         float d = off / Mathf.Max(normal.magnitude, 1e-6f);
-        Vector4 plane = new Vector4(n.x, n.y, n.z, d);
+        GillaRip.Along along = GillaRip.Along.Across(n, d);
         ApePart part;
         bool isPart = PartOfSection((GoreSection)section, out part);
         if (Object != null && Object.HasStateAuthority)
         {
-            KillCam cam = KillCam.Local;
             if (MonsterPlayer.IsMonster) return;
             if (!isPart)
             {
-                SawnDeadHere(GillaRip.Along.Across(n, d));
+                // the body's plane in the world by your own copy's middle (KillCam cuts the world's)
+                Dismemberment mine = BodyHereCopy();
+                GillaWounds mw = mine != null ? GillaWounds.On(mine) : null;
+                Vector3 wn;
+                float woff;
+                if (mw == null || !mw.WorldPlane("spine", along, out wn, out woff)) return;
+                SawnDeadHere(GillaRip.Along.Across(wn, woff));
                 return;
             }
             NetworkBootstrap rig = NetworkBootstrap.Instance;
             if (rig == null || rig.tearing == null) return;
             sawnHereAt[(int)part] = Time.time;
+            rig.tearing.MarkOff(part);   // that hand's out of use now, not once the cut's worked out
             GillaWounds.ThenAll(() =>
             {
                 Dismemberment[] copies = rig.tearing.copies;
@@ -134,7 +150,7 @@ public partial class NetworkApe
                 };
                 for (int i = 0; i < copies.Length; i++)
                 {
-                    PartOff(copies[i], part, true, plane, Fling(part), one);
+                    PartOffAlong(copies[i], part, along, Fling(part), one);
                 }
                 one();
             });
@@ -147,8 +163,22 @@ public partial class NetworkApe
         GillaWounds.ThenAll(() =>
         {
             if (this == null || tearing == null) return;
-            PartOff(tearing, part, true, plane, Fling(part));
+            PartOffAlong(tearing, part, along, Fling(part));
         });
+    }
+
+    // A part off a copy sawn along a plane in the body's own space (RPC_SawThrough's): each copy cuts it
+    // where that is on it. A copy with no wounds to cut with: off at its joint, as a saw with no plane.
+    // then: run once it's off (or couldn't be).
+    private static void PartOffAlong(Dismemberment copy, ApePart part, GillaRip.Along along, Vector3 fling, Action then = null)
+    {
+        if (copy == null || GillaWounds.On(copy) == null)
+        {
+            PartOff(copy, part, true, Vector4.zero, fling, then);
+            return;
+        }
+        // (a part torn off whole isn't cut; one with a cut on its way waits for it: CutPart)
+        GillaSaw.CutPart(copy, part, along, fling, then);
     }
 
     // The saw that player runs bogs down in flesh (RobotSaw.Bit: its motor's cut sound).
@@ -355,6 +385,11 @@ public partial class NetworkApe
         if (!info.IsInvokeLocal && !MeshWithin(info.Source)) return;
         if (point.sqrMagnitude > 16f || normal.sqrMagnitude < 1e-6f) return;   // the frame's space: on the piece
         SawBogs(Owner);
+        // The saw's own headset cut it already (GillaSawHits sends this once its slice is made), and RPCs are
+        // invoked on the caller too: the piece cut is still about till the frame's end (Destroy), so it was found
+        // by its key and cut a second time here, two of each half lying in each other on the sawing player's
+        // headset, pushing each other apart.
+        if (info.IsInvokeLocal) return;
         Vector3 near = HandOf(true) != null ? HandOf(true).position : (head != null ? head.position : transform.position);
         GillaSlice.Apply(new PieceKey(kind, id, part, path), frame, point, normal, near, 2.5f * Mathf.Max(1f, SizeNow));
     }
@@ -413,6 +448,10 @@ public partial class NetworkApe
         if (this == null || Object == null) return;
         bodyHereAt = Time.time;
         GillaCorpse c = BodyHere(torn, Vector3.zero, false);
+        // knocked down just before (a punch as the fist swung): the body's made as it lay (above), and the limp
+        // let go of, as BodyNow does, so nothing's left driving the hidden copy or lying about unseen
+        if (limp != null && limp.IsDown) limp.End(false);
+        // burst into its parts there and then, broken into chunks as they fly (GillaChunks)
         if (c != null) GillaChunks.BreakBody(c, at, push, seed);
         if (Object.HasStateAuthority)
         {
@@ -444,7 +483,9 @@ public partial class NetworkApe
         GillaPieceId p = GillaSlice.Find(new PieceKey(kind, id, part, path));
         if (p == null) p = GillaSlice.NearestFree(at, 0.4f);
         if (p == null) return;
-        GillaChunks.BreakPiece(p, at, Vector3.ClampMagnitude(push, 14f), seed);
+        push = Vector3.ClampMagnitude(push, 14f);
+        // as small as they go (or just made): knocked where it was hit instead (gore overhaul)
+        if (!GillaChunks.BreakPiece(p, at, push, seed)) GillaChunks.Knock(p, at, push);
     }
 
     // ---- door cuts -----------------------------------------------------------------------------------------

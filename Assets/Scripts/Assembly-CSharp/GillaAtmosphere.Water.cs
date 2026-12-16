@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The build's GillaAtmosphere also carried the air under water: a static `Underwater` air that the
 // cave water sets while your head is under (null when it isn't), and `Dry()`, which forgets it on
 // load (fast enter-play-mode keeps statics). While it's set, LateUpdate eases into it instead of the

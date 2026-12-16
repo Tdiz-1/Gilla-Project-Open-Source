@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (GillaCloud's members; no method bodies survived).
 //  - Bans as the account has them (Ban / Unban, BanUntil, BanForever, BanWhy): out of the room, kept out.
 //    Only PlayFab's own AccountBanned (or a moderator's word through ModAct's server) sets them.

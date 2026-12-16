@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/LampDust" {
 	// Dust motes in your lamp's beam (GillaLampDust's particles). Additive soft dots, each lit by your
 	// headlamp from the globals GillaLampDust sets: _GillaLampPos (xyz where, w range), _GillaLampDir

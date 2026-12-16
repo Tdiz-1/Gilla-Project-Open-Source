@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System.Collections.Generic;
 using UnityEngine;
@@ -153,6 +160,7 @@ public partial class GillaDoor : MonoBehaviour
         src.rolloffMode = AudioRolloffMode.Logarithmic;
         src.dopplerLevel = 0f;
         src.Play();
+        GillaAudioVolume.Watch(src);   // the volume settings on it at once
         Destroy(go, clip.length + 0.2f);
     }
 
@@ -261,6 +269,7 @@ public partial class GillaDoor : MonoBehaviour
         src.rolloffMode = AudioRolloffMode.Logarithmic;
         src.dopplerLevel = 0f;
         src.Play();
+        GillaAudioVolume.Watch(src);   // the volume settings on it at once
         Destroy(go, clip.length + 0.1f);
     }
 }

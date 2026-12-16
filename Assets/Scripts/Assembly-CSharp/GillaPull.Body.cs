@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's later GillaPull (rebuilt from its metadata): a body (GillaCorpse) pulled apart at
 // its middle, as an ape's can be (MineMiddle with the body; OfBodyMiddle: its spine stretches across,
 // and the end of it nearer the pulling hand is drawn away with it: PoseAway); and a body's pulls

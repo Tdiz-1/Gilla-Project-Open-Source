@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -391,6 +398,11 @@ public partial class GillaDummy : NetworkBehaviour
         {
             return;
         }
+        if (mode != Mode.Held && bladeHold != null)
+        {
+            bladeHold = null;
+            if (Driver != null) Driver.rigid = false;
+        }
         if (mode == Mode.Held)
         {
             if (!Hold())
@@ -428,6 +440,95 @@ public partial class GillaDummy : NetworkBehaviour
         }
     }
 
+    // on a SKEWER blade: the hold point it's fixed to, and where its eyes are and how it and its body are turned
+    // against it; its head and paws hang limp (limpHead, paw*: as if it were dead, though it isn't)
+    private Transform bladeHold;
+    private Vector3 bladeEyes;
+    private Quaternion bladeTurn = Quaternion.identity;
+    private Quaternion bladeBody = Quaternion.identity;
+    private Quaternion limpHead = Quaternion.identity;
+    private readonly Vector3[] pawAt = new Vector3[2];
+    private readonly Vector3[] pawGoing = new Vector3[2];
+    private const float LimpArm = 0.55f;
+    private const float LimpHeadMost = 70f;
+
+    // On a SKEWER blade (the shipped game): its body's fixed to the blade where it went in, turned as it was then,
+    // and turns with it (upside down on a tipped blade); it hangs limp as if it were dead (it isn't): its head
+    // flops over with gravity and its arms swing from its shoulders.
+    private void BladeHang(Transform hold)
+    {
+        ApeAvatarDriver drv = Driver;
+        if (bladeHold != hold)
+        {
+            bladeHold = hold;
+            Quaternion inv = Quaternion.Inverse(hold.rotation);
+            bladeEyes = inv * (head.position - hold.position);
+            bladeTurn = inv * head.rotation;
+            bladeBody = inv * (drv != null ? drv.transform.rotation : head.rotation);
+            limpHead = head.rotation;
+            pawAt[0] = leftHand.position;
+            pawAt[1] = rightHand.position;
+            pawGoing[0] = pawGoing[1] = Vector3.zero;
+        }
+        float dt = Mathf.Clamp(Time.deltaTime, 0.0001f, 0.05f);
+        Quaternion body = hold.rotation * bladeBody;
+        Vector3 eyes = hold.position + hold.rotation * bladeEyes;
+        if (drv != null)
+        {
+            drv.rigid = true;
+            drv.rigidTurn = body;
+        }
+        // the head flops over with gravity (forward when it's upright), up to LimpHeadMost from how it went in
+        Quaternion rest = hold.rotation * bladeTurn;
+        Vector3 up = body * Vector3.up;
+        Vector3 flop = up + Vector3.down * 1.2f + (body * Vector3.forward) * 0.3f;
+        Quaternion sag = Quaternion.identity;
+        if (flop.sqrMagnitude > 1e-4f)
+        {
+            sag = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(up, flop.normalized), LimpHeadMost);
+        }
+        limpHead = Quaternion.Slerp(limpHead, sag * rest, 1f - Mathf.Exp(-7f * dt));
+        head.SetPositionAndRotation(eyes, limpHead);
+        // the arms: pendulums from the shoulders (swung by the blade's moves, pulled down by gravity)
+        Vector3 down = body * Vector3.down;
+        for (int i = 0; i < 2; i++)
+        {
+            Vector3 shoulder = eyes + body * new Vector3(i == 0 ? -0.22f : 0.22f, -0.32f, 0f);
+            Vector3 v = pawGoing[i] + Physics.gravity * dt;
+            Vector3 p = pawAt[i] + v * dt;
+            Vector3 arm = p - shoulder;
+            float len = arm.magnitude;
+            if (len > LimpArm)
+            {
+                Vector3 dir = arm / len;
+                p = shoulder + dir * LimpArm;
+                float outward = Vector3.Dot(v, dir);
+                if (outward > 0f) v -= dir * outward;
+            }
+            v *= Mathf.Exp(-1.2f * dt);
+            pawGoing[i] = Vector3.ClampMagnitude(v, 8f);
+            pawAt[i] = p;
+            Vector3 hang = p - shoulder;
+            Quaternion swing = hang.sqrMagnitude > 1e-6f ? Quaternion.FromToRotation(down, hang.normalized) : Quaternion.identity;
+            (i == 0 ? leftHand : rightHand).SetPositionAndRotation(p, swing * body);
+        }
+    }
+    private ApeAvatarDriver driverFound;
+    private bool driverLooked;
+
+    private ApeAvatarDriver Driver
+    {
+        get
+        {
+            if (!driverLooked)
+            {
+                driverLooked = true;
+                driverFound = GetComponentInChildren<ApeAvatarDriver>(true);
+            }
+            return driverFound;
+        }
+    }
+
     private bool Hold()
     {
         Transform hand;
@@ -449,6 +550,13 @@ public partial class GillaDummy : NetworkBehaviour
             }
         }
         bool missing = hand == null;
+        if (!missing && SkewerBlades.Riding(hand))
+        {
+            BladeHang(hand);
+            return true;
+        }
+        bladeHold = null;
+        if (Driver != null) Driver.rigid = false;
         if (!missing)
         {
             Vector3 eyes = hand.position + heldEyes;

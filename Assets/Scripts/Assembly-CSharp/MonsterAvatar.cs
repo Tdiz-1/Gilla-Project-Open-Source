@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using UnityEngine;
@@ -203,7 +210,36 @@ public partial class MonsterAvatar : MonoBehaviour
 
     public Transform Grip(bool right)
     {
-        return right ? gripR : gripL;
+        Transform g = right ? gripR : gripL;
+        // the SKEWER: what's on a blade hangs off the blade's point, not the hand (SkewerBlades)
+        SkewerBlades b = Blades;
+        if (b != null && b.Ready)
+        {
+            return b.HoldPoint(right, g);
+        }
+        return g;
+    }
+
+    private SkewerBlades blades;
+    private bool bladesLooked;
+
+    // The SKEWER's blades, if this is one.
+    public SkewerBlades Blades
+    {
+        get
+        {
+            if (!bladesLooked && model != null)
+            {
+                bladesLooked = true;
+                blades = model.GetComponent<SkewerBlades>();
+                if (blades != null)
+                {
+                    blades.SetGrip(false, gripL);
+                    blades.SetGrip(true, gripR);
+                }
+            }
+            return blades;
+        }
     }
 
     public void CloseFingers(bool right, float k)

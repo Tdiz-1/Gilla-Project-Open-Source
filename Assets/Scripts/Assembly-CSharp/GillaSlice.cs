@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // GillaSlice: loose pieces of bodies (a head on the floor, a chunk) cut in two by a saw's blade.
 //
 //  * PieceKey: which piece it is, the same on every headset: its kind (an ape's, a body's, one of
@@ -8,7 +15,11 @@
 //    on it split into the two sides, the cut capped with raw flesh (the loops it leaves, ear-clipped),
 //    each side a piece of its own that falls apart from the other. Slice() also gives the plane in
 //    the piece's own frame, so another headset can make the same cut (Apply) on its own copy.
-// A piece in several jointed bodies (a torn arm) isn't cut: only whole, single-bodied pieces are.
+// A piece in several jointed bodies (a torn arm) is made one whole piece first (MadeWhole: baked as it's
+// posed), and a body's half loose pieces, a part each (GillaCorpse.LoosenHalf), so anything loose can be cut,
+// and its halves cut again: a saw held in a piece keeps cutting it (its own pace, GillaSawHits), down to
+// LeastToCut. Skins are baked at their own size (BakeMesh useScale false: Read), so what's cut stays the size
+// it was.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -150,14 +161,23 @@ public class GillaPieceId : MonoBehaviour
         }
     }
 
+    // Its drawn parts' bounds (the list kept, not made again each time a saw or a fist looks it over).
+    private static readonly List<Renderer> boundsOf = new List<Renderer>();
+
     public Bounds Bounds
     {
         get
         {
             Bounds b = new Bounds(transform.position, Vector3.zero);
             bool any = false;
-            foreach (Renderer r in GetComponentsInChildren<Renderer>())
+            boundsOf.Clear();
+            GetComponentsInChildren(false, boundsOf);
+            foreach (Renderer r in boundsOf)
             {
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer)
+                {
+                    continue;   // the gore pool's blood and the like on it aren't it
+                }
                 if (!any)
                 {
                     b = r.bounds;
@@ -168,6 +188,7 @@ public class GillaPieceId : MonoBehaviour
                     b.Encapsulate(r.bounds);
                 }
             }
+            boundsOf.Clear();
             return b;
         }
     }
@@ -267,12 +288,14 @@ public static class GillaSlice
     private const int FramesApart = 1;
     // No limit on how many pieces (the user, 2026-12-01: "remove the cut piece limit so make a limit on how
     // small they can go"): only how small (LeastToCut, LeastSide below). MostDepth only keeps a piece's key
-    // (its path of cuts, an int) from running over; one cut a CutEvery, a new piece resting NewFor first.
+    // (its path of cuts, an int) from running over. How often a saw cuts is the saw's (GillaSawHits: per
+    // piece, and its own bite pace), not a global wait here; how many lie about is the gore budget's.
     private const int MostDepth = 12;
-    private const float CutEvery = 0.1f;
-    private static float lastCutAt = -10f;
-    private const int MostTriangles = 24000;
-    private const float NewFor = 0.25f;
+    // The most triangles a piece may have to be cut (each cut is on the main thread): fewer on Quest.
+    private static int MostTriangles
+    {
+        get { return Application.platform == RuntimePlatform.Android ? 8000 : 24000; }
+    }
     // Never too small (the user, 2026-12-01: "there can be tiny pieces just not so tiny"): a piece under
     // LeastToCut (its longest side, m) isn't cut, and a cut that would leave a side thinner than LeastSide
     // (m, along the blade's normal) isn't made.
@@ -300,7 +323,6 @@ public static class GillaSlice
         LastOpen = 0f;
         WorstOpen = 0f;
         lastCutFrame = -10;
-        lastCutAt = -10f;
         counted = 0;
         countedAt = -1;
         hereIds = 1;
@@ -460,18 +482,13 @@ public static class GillaSlice
     // Whether this piece may be cut now.
     public static bool Ready(GillaPieceId p)
     {
-        if (!Sliceable(p))
+        if (p == null || (!Sliceable(p) && !Jointed(p)))
         {
             return false;
         }
-        if (Time.time - p.bornAt < NewFor)
+        if (Time.frameCount - lastCutFrame < FramesApart)
         {
-            LastRefused = "too new";
-            return false;
-        }
-        if (Time.frameCount - lastCutFrame < FramesApart || Time.time - lastCutAt < CutEvery)
-        {
-            LastRefused = "a cut a moment ago";
+            LastRefused = "a cut this frame";
             return false;
         }
         return true;
@@ -512,9 +529,13 @@ public static class GillaSlice
         return true;
     }
 
+    // What's within reach of a blade or a fist this frame (kept, not made again every frame).
+    private static readonly Collider[] near = new Collider[128];
+
     // The pieces within reach of the segment back-tip: those already named, and loose torn pieces
     // (named here, as this headset's own, the first time they're touched). all: held ones too.
-    public static void Touching(Vector3 back, Vector3 tip, float reach, List<GillaPieceId> found, bool all, Vector3? back0 = null, Vector3? tip0 = null)
+    // halves: given, the bodies' halves within reach too (a saw slices them as pieces: GillaCorpse.LoosenHalf).
+    public static void Touching(Vector3 back, Vector3 tip, float reach, List<GillaPieceId> found, bool all, Vector3? back0 = null, Vector3? tip0 = null, List<GillaCorpse> halves = null)
     {
         if (found == null)
         {
@@ -525,9 +546,11 @@ public static class GillaSlice
             countedAt = Time.frameCount;
             counted = 0;
         }
-        Collider[] near = Physics.OverlapCapsule(back, tip, reach, ~0, QueryTriggerInteraction.Ignore);
-        foreach (Collider c in near)
+        int n = Physics.OverlapCapsuleNonAlloc(back, tip, reach, near, ~0, QueryTriggerInteraction.Ignore);
+        for (int k = 0; k < n; k++)
         {
+            Collider c = near[k];
+            near[k] = null;
             if (c == null)
             {
                 continue;
@@ -538,11 +561,19 @@ public static class GillaSlice
                 TornPiece torn = c.GetComponentInParent<TornPiece>();
                 if (torn == null || torn.GetComponent<Rigidbody>() == null)
                 {
+                    if (halves != null)
+                    {
+                        GillaCorpse body = c.GetComponentInParent<GillaCorpse>();
+                        if (body != null && body.SlicedAsPiece && !halves.Contains(body))
+                        {
+                            halves.Add(body);
+                        }
+                    }
                     continue;
                 }
                 Name(torn.gameObject, new PieceKey(PieceKey.Here, hereIds++, 0, 0), null);
                 p = torn.GetComponent<GillaPieceId>();
-                p.bornAt = Time.time - NewFor;
+                p.bornAt = Time.time - 10f;   // it's no new piece: cut at once
             }
             if (p == null || found.Contains(p) || (!all && p.Held))
             {
@@ -564,13 +595,19 @@ public static class GillaSlice
         {
             return false;
         }
-        Transform root = FrameOf(piece, point, out frame);
-        localPoint = root.InverseTransformPoint(point);
-        localNormal = root.InverseTransformDirection(normal).normalized;
         if (!Ready(piece))
         {
             return false;
         }
+        // jointed (a torn arm): made one whole piece first, everywhere alike (Apply does the same)
+        piece = MadeWhole(piece);
+        if (piece == null)
+        {
+            return false;
+        }
+        Transform root = FrameOf(piece, point, out frame);
+        localPoint = root.InverseTransformPoint(point);
+        localNormal = root.InverseTransformDirection(normal).normalized;
         return Cut(piece, point, normal.normalized);
     }
 
@@ -579,10 +616,26 @@ public static class GillaSlice
     public static bool Apply(PieceKey key, byte frame, Vector3 localPoint, Vector3 localNormal, Vector3 near, float most)
     {
         GillaPieceId p = Find(key);
+        if (p == null && key.kind == PieceKey.Body && (key.part == GillaCorpse.HalfPart || GillaChunks.IsPartKey(key.part)))
+        {
+            // a body's half, not loose pieces here yet: made them as the saw's headset made them (a part each),
+            // and the one cut is the part the key names
+            GillaCorpse half = GillaCorpse.Find(key.id);
+            if (half != null && half.SlicedAsPiece)
+            {
+                GillaCorpse.LoosenHalf(half);
+                p = Find(key);
+                if (p == null)
+                {
+                    return false;   // the half's still a body here (held): not some other piece near it cut instead
+                }
+            }
+        }
         if (p == null)
         {
             p = NearestFree(near, most);
         }
+        p = MadeWhole(p);
         if (p == null || !Sliceable(p))
         {
             return false;
@@ -627,6 +680,75 @@ public static class GillaSlice
         return Sliceable(p);
     }
 
+    // In several jointed bodies (a torn arm), so made whole before it's cut.
+    private static bool Jointed(GillaPieceId p)
+    {
+        if (p == null || !p.isActiveAndEnabled || p.key.Depth >= MostDepth)
+        {
+            return false;
+        }
+        return p.GetComponentInChildren<Joint>() != null || p.GetComponentInParent<TornArm>() != null || p.GetComponentInChildren<TornArm>() != null
+            || p.GetComponentsInChildren<Rigidbody>().Length > 1;
+    }
+
+    // The piece as one whole, single-bodied piece a cut can be made in: itself when it is one; a jointed one
+    // (a torn arm) baked as it's posed into one (GillaChunks.Flatten), with its key, its body, its blood and
+    // how it was going, the jointed one gone. Null when it can't be.
+    public static GillaPieceId MadeWhole(GillaPieceId piece)
+    {
+        if (piece == null || !Jointed(piece))
+        {
+            return piece;
+        }
+        TornArm arm = piece.GetComponentInParent<TornArm>();
+        GameObject was = arm != null ? arm.gameObject : piece.gameObject;
+        if (piece.Held)
+        {
+            LastRefused = "jointed, in a hand";
+            return null;
+        }
+        Rigidbody wasRb = piece.GetComponentInChildren<Rigidbody>();
+        Vector3 going = wasRb != null ? wasRb.linearVelocity : Vector3.zero;
+        Vector3 spin = wasRb != null ? wasRb.angularVelocity : Vector3.zero;
+        GillaPieceId flat = GillaChunks.Flatten(was, was.name, piece.blood);
+        if (flat == null)
+        {
+            LastRefused = "jointed, nothing to make whole";
+            return null;
+        }
+        PieceKey key = piece.key;
+        GillaCorpse body = piece.body;
+        Material blood = piece.blood;
+        TornPiece source = piece.GetComponentInParent<TornPiece>();
+        TornPiece made = flat.GetComponent<TornPiece>();
+        if (source != null && made != null)
+        {
+            made.dropSounds = source.dropSounds;
+            made.hardHitSpeed = source.hardHitSpeed;
+            made.minSpeed = source.minSpeed;
+        }
+        // the jointed one's meshes go with the whole one (it shares them): not destroyed with the jointed one
+        GillaChunks.HandOver(was, flat);
+        if (body != null && key.kind == PieceKey.Body && key.path == 0 && key.part >= 1 && key.part <= 3)
+        {
+            body.Sliced(key.part);   // not the body's part any more
+        }
+        was.SetActive(false);
+        UnityEngine.Object.Destroy(was);
+        Name(flat.gameObject, key, body);
+        flat.blood = blood;
+        flat.bornAt = Time.time - 10f;
+        Rigidbody rb = flat.GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            rb.mass = 3f;
+            rb.isKinematic = false;
+            rb.linearVelocity = going;
+            rb.angularVelocity = spin;
+        }
+        return flat;
+    }
+
     // Cuts the piece in two along the plane (world) now, whatever the saws' pace: the halves (either may be
     // null), the piece itself gone at the frame's end. False when it isn't cut (LastRefused says why).
     public static bool CutInTwo(GillaPieceId piece, Vector3 point, Vector3 normal, out GameObject a, out GameObject b)
@@ -638,6 +760,12 @@ public static class GillaSlice
             return false;
         }
         normal = normal.normalized;
+        // too big to cut here: said before its meshes are baked and read (a saw held in one tries each frame)
+        if (Triangles(piece) > MostTriangles)
+        {
+            LastRefused = "too many triangles";
+            return false;
+        }
         float started = Time.realtimeSinceStartup;
         Transform root = piece.transform;
         Vector3 p = root.InverseTransformPoint(point);
@@ -654,7 +782,6 @@ public static class GillaSlice
             return false;
         }
         lastCutFrame = Time.frameCount;
-        lastCutAt = Time.time;
         List<Side> plus = new List<Side>();
         List<Side> minus = new List<Side>();
         List<(Vector3 a, Vector3 b)> segments = new List<(Vector3, Vector3)>();
@@ -674,7 +801,11 @@ public static class GillaSlice
         Vector3 spin = rb != null ? rb.angularVelocity : Vector3.zero;
         Bounds whole = Whole(sources);
         float volume = Mathf.Max(WholeVolume(plus, whole) + WholeVolume(minus, whole), 1e-6f);
-        GillaGoreAssets gore = Resources.Load<GillaGoreAssets>("GillaGore");
+        if (fleshFrom == null)
+        {
+            fleshFrom = Resources.Load<GillaGoreAssets>("GillaGore");   // loaded once, not each cut
+        }
+        GillaGoreAssets gore = fleshFrom;
         TornPiece source = piece.GetComponent<TornPiece>();
         a = Build(piece, piece.key.Child(0), root, sources, plus, capAt, capTris, capLip, -n, n, gore, source, piece.body, mass * WholeVolume(plus, whole) / volume, going + root.TransformDirection(n) * 0.6f, spin);
         b = Build(piece, piece.key.Child(1), root, sources, minus, capAt, capTris, capLip, n, n, gore, source, piece.body, mass * WholeVolume(minus, whole) / volume, going - root.TransformDirection(n) * 0.6f, spin);
@@ -684,6 +815,14 @@ public static class GillaSlice
             return false;
         }
         Made++;
+        // a body's own part (off it, path 0) cut: not the body's part any more
+        if (piece.body != null && piece.key.kind == PieceKey.Body && piece.key.path == 0 && piece.key.part >= 1 && piece.key.part <= 3)
+        {
+            piece.body.Sliced(piece.key.part);
+        }
+        // gone now, not only at the frame's end: its key no longer finds it (Find), and nothing cuts it again
+        // this frame (it was, by the saw's own RPC: two of each half)
+        piece.enabled = false;
         UnityEngine.Object.Destroy(piece.gameObject);
         LastOpen = (Time.realtimeSinceStartup - started) * 1000f;
         WorstOpen = Mathf.Max(WorstOpen, LastOpen);
@@ -715,6 +854,40 @@ public static class GillaSlice
         return most > 1e-4f && least < -1e-4f;
     }
 
+    // How many triangles the piece draws (its meshes' own counts: nothing baked or read).
+    private static readonly List<Renderer> countOf = new List<Renderer>();
+
+    private static int Triangles(GillaPieceId piece)
+    {
+        int n = 0;
+        countOf.Clear();
+        piece.GetComponentsInChildren(false, countOf);
+        for (int i = 0; i < countOf.Count; i++)
+        {
+            Renderer r = countOf[i];
+            Mesh mesh = null;
+            if (r is SkinnedMeshRenderer smr)
+            {
+                mesh = smr.sharedMesh;
+            }
+            else if (r is MeshRenderer)
+            {
+                MeshFilter f = r.GetComponent<MeshFilter>();
+                mesh = f != null ? f.sharedMesh : null;
+            }
+            if (mesh == null)
+            {
+                continue;
+            }
+            for (int sm = 0; sm < mesh.subMeshCount; sm++)
+            {
+                n += (int)(mesh.GetIndexCount(sm) / 3);
+            }
+        }
+        countOf.Clear();
+        return n;
+    }
+
     // The piece's meshes, as they're posed now, in the root's space.
     private static List<Source> Read(GillaPieceId piece, Transform root, out int triangles)
     {
@@ -733,7 +906,11 @@ public static class GillaSlice
                     continue;
                 }
                 mesh = new Mesh();
-                smr.BakeMesh(mesh, true);
+                // baked as it's drawn, its size and all (useScale false: the skin's scale is in the vertices,
+                // so it's placed by its position and turn alone). Baked with true it came out in the skin's
+                // unscaled space, put down at scale 1: an ape's (Gilla is 1.8 under the ape) 0.56 of its
+                // size, pulled toward its feet: the saw's pieces shrank and jumped as they were cut
+                smr.BakeMesh(mesh, false);
                 baked = true;
                 m = toRoot * Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
             }
@@ -780,7 +957,10 @@ public static class GillaSlice
                 int[] t = mesh.GetTriangles(sm);
                 triangles += t.Length / 3;
                 s.tris.Add(t);
-                s.materials.Add(sm < mats.Length ? mats[sm] : (mats.Length > 0 ? mats[mats.Length - 1] : null));
+                // a submesh with no material of its own (a cut's hidden flesh cap past the renderer's list) or an
+                // empty slot is flesh, never the last material again or nothing (pink)
+                Material slot = sm < mats.Length ? mats[sm] : null;
+                s.materials.Add(slot != null ? slot : FleshLook());
             }
             Bounds b = new Bounds(s.at.Count > 0 ? s.at[0] : Vector3.zero, Vector3.zero);
             foreach (Vector3 v in s.at)
@@ -1246,8 +1426,7 @@ public static class GillaSlice
                     t.Add(b);
                 }
             }
-            Material flesh = Dismemberment.Flesh != null ? Dismemberment.Flesh : (gore != null ? gore.lump : null);
-            mats.Add(flesh);
+            mats.Add(FleshLook());
             subs.Add(t);
         }
         Mesh mesh = new Mesh();
@@ -1282,6 +1461,10 @@ public static class GillaSlice
         Rigidbody rb = go.AddComponent<Rigidbody>();
         rb.mass = Mathf.Max(mass, 0.05f);
         rb.interpolation = RigidbodyInterpolation.Interpolate;
+        // speculative till the gore budget looks it over (the newest few continuous, the rest discrete)
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+        rb.solverIterations = GillaGoreBudget.PieceSolver;
+        rb.solverVelocityIterations = GillaGoreBudget.PieceVelocitySolver;
         rb.linearVelocity = going;
         rb.angularVelocity = spin;
         go.AddComponent<GillaSliceMade>().mesh = mesh;
@@ -1310,14 +1493,9 @@ public static class GillaSlice
         {
             tp.BleedsFrom(r.bounds.center);
         }
-        if (!float.IsInfinity(tp.life) && tp.life > 0f)
-        {
-            UnityEngine.Object.Destroy(go, Mathf.Max(tp.life, 5f));
-        }
-        else
-        {
-            UnityEngine.Object.Destroy(go, 60f);
-        }
+        // gone when its life's out (TornPiece: the gore budget's, never longer than GillaGoreBudget.PieceLife),
+        // not while it's in someone's hand
+        tp.life = Mathf.Max(5f, Mathf.Min(tp.life, GillaGoreBudget.PieceLife));
         GillaPieceId id = go.AddComponent<GillaPieceId>();
         id.made = true;
         id.Set(key, body);
@@ -1335,6 +1513,23 @@ public static class GillaSlice
             }
         }
         return go;
+    }
+
+    // What a cut's flesh (and a slot with no material) is drawn with: the saw's opened flesh, the gore's
+    // crater flesh, else the plain particle material: never nothing (pink).
+    private static GillaGoreAssets fleshFrom;
+
+    private static Material FleshLook()
+    {
+        if (Dismemberment.Flesh != null)
+        {
+            return Dismemberment.Flesh;
+        }
+        if (fleshFrom == null)
+        {
+            fleshFrom = Resources.Load<GillaGoreAssets>("GillaGore");
+        }
+        return GillaParticleMaterial.Or(fleshFrom != null ? fleshFrom.lump : null);
     }
 
     // The share of the whole a side's points take up (by their bounds' volume).

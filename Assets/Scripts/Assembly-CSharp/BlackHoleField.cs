@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -63,6 +70,7 @@ public class BlackHoleField : MonoBehaviour
     {
         float dt = Time.deltaTime;
         t += dt;
+        Gather(dt);
         float s;
         if (t < Grow)
         {
@@ -112,9 +120,19 @@ public class BlackHoleField : MonoBehaviour
         }
     }
 
-    private void FixedUpdate()
+    // Torn pieces round it, looked for in the whole scene 5 times a second (it was every fixed step):
+    // a piece torn off meanwhile is caught on the next look.
+    private const float FindPiecesEvery = 0.2f;
+    private TornPiece[] pieces = new TornPiece[0];
+    private float findPiecesAt;
+
+    // The pull, every frame, as the physics steps every frame (MovementFeel: Physics.simulationMode = Update).
+    // It ran in FixedUpdate, 50 times a second, so some frames' steps had it and some didn't (a jitter,
+    // and a pull whose strength went with the headset's refresh rate); it blends by the frame's time instead,
+    // as fast per second as before.
+    private void Gather(float dt)
     {
-        if (t < 0.15f || burst)
+        if (t < 0.15f || burst || dt <= 0f)
         {
             return;
         }
@@ -135,10 +153,15 @@ public class BlackHoleField : MonoBehaviour
                 }
             }
         }
-        TornPiece[] pieces = UnityEngine.Object.FindObjectsByType<TornPiece>(FindObjectsSortMode.None);
+        if (Time.time >= findPiecesAt)
+        {
+            findPiecesAt = Time.time + FindPiecesEvery;
+            pieces = UnityEngine.Object.FindObjectsByType<TornPiece>(FindObjectsSortMode.None);
+        }
         for (int i = 0; i < pieces.Length; i++)
         {
             TornPiece piece = pieces[i];
+            if (piece == null || !piece.gameObject.activeInHierarchy) continue;   // gone (or put away) since the look
             Rigidbody rb = piece.GetComponent<Rigidbody>();
             if (rb == null) continue;
             if ((rb.position - center).sqrMagnitude < Radius * Radius)
@@ -150,7 +173,9 @@ public class BlackHoleField : MonoBehaviour
                 caught.Add(rb);
             }
         }
-        float k = Mathf.Clamp01(1f - Mathf.Exp(Time.fixedDeltaTime * -5f));
+        float k = Mathf.Clamp01(1f - Mathf.Exp(dt * -5f));
+        // The spin's 5% a fixed step (50 a second), as a share of this frame.
+        float stir = Mathf.Clamp01(1f - Mathf.Pow(0.95f, dt * 50f));
         foreach (Rigidbody rb in caught)
         {
             if (rb == null) continue;
@@ -182,7 +207,7 @@ public class BlackHoleField : MonoBehaviour
             Vector3 v = rb.linearVelocity;
             rb.linearVelocity = v + (target - v) * k;
             Vector3 av = rb.angularVelocity;
-            rb.angularVelocity = av + (UnityEngine.Random.insideUnitSphere * 8f - av) * 0.05f;
+            rb.angularVelocity = av + (UnityEngine.Random.insideUnitSphere * 8f - av) * stir;
             rb.WakeUp();
         }
     }

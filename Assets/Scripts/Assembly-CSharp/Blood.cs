@@ -1,6 +1,15 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Every burst, spray and punch takes its particle systems from GillaGorePool (used again, not made and
+// destroyed each hit), with its curves made once; a missing material draws the plain particle one, never pink.
 using System;
-using System.Reflection;
+using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -68,18 +77,68 @@ public static partial class Blood
         return (short)Mathf.Max(Mathf.RoundToInt(n), 1);
     }
 
-    private static MethodInfo s_chunks;
-
+    // Chunks of gore (GillaWounds' pooled chunk bursts: called directly, not looked up by reflection each time).
     private static void WoundChunks(Vector3 at, Vector3 dir, Mesh mesh, Material mat, int count, float minSize, float maxSize, float speed, float spread)
     {
-        if (s_chunks == null)
+        if (count < 1 || mesh == null)
         {
-            s_chunks = typeof(GillaWounds).GetMethod("Chunks", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null,
-                new Type[] { typeof(Vector3), typeof(Vector3), typeof(Mesh), typeof(Material), typeof(int), typeof(float), typeof(float), typeof(float), typeof(float) }, null);
+            return;
         }
-        if (s_chunks != null)
+        GillaWounds.Chunks(at, dir, mesh, mat, count, minSize, maxSize, speed, spread);
+    }
+
+    // The curves a spray pulses by, made once for each number of pulses (and their halves: its slowest drops).
+    private static readonly Dictionary<int, AnimationCurve> pulsesMade = new Dictionary<int, AnimationCurve>();
+    private static readonly Dictionary<int, AnimationCurve> halvesMade = new Dictionary<int, AnimationCurve>();
+
+    private static AnimationCurve PulsesOnce(int count, out AnimationCurve half)
+    {
+        AnimationCurve pulse;
+        if (!pulsesMade.TryGetValue(count, out pulse) || !halvesMade.TryGetValue(count, out half))
         {
-            s_chunks.Invoke(null, new object[] { at, dir, mesh, mat, count, minSize, maxSize, speed, spread });
+            pulse = Pulses(count);
+            half = new AnimationCurve();
+            Keyframe[] keys = pulse.keys;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                half.AddKey(new Keyframe(keys[i].time, keys[i].value * 0.5f));
+            }
+            pulsesMade[count] = pulse;
+            halvesMade[count] = half;
+        }
+        return pulse;
+    }
+
+    private static readonly AnimationCurve PunchMost = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.1f, 1f), new Keyframe(0.28f, 0.1f), new Keyframe(1f, 0.05f));
+    private static readonly AnimationCurve PunchLeast = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.1f, 0.3f), new Keyframe(0.28f, 0.03f), new Keyframe(1f, 0.02f));
+    private static readonly AnimationCurve PunchRate = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.12f, 0f), new Keyframe(0.2f, 1f), new Keyframe(1f, 0f));
+
+    // Drops that land: the world's colliders (not the players', not triggers), a little bounce.
+    private static void Lands(ParticleSystem ps, ParticleSystemCollisionQuality quality)
+    {
+        ParticleSystem.CollisionModule collision = ps.collision;
+        collision.enabled = true;
+        collision.type = ParticleSystemCollisionType.World;
+        collision.mode = ParticleSystemCollisionMode.Collision3D;
+        collision.quality = quality;
+        collision.collidesWith = ~IgnoreLayers;
+        collision.enableDynamicColliders = false;
+        collision.dampen = 0.9f;
+        collision.bounce = 0.05f;
+        collision.lifetimeLoss = 0f;
+        collision.radiusScale = 0.5f;
+    }
+
+    // A burst's bursts: one or two (the second a moment later), set on the system without a new array.
+    private static void Bursts(ParticleSystem ps, short first, float secondAt, short second)
+    {
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.burstCount = second > 0 ? 2 : 1;
+        emission.SetBurst(0, new ParticleSystem.Burst(0f, first));
+        if (second > 0)
+        {
+            emission.SetBurst(1, new ParticleSystem.Burst(secondAt, second));
         }
     }
 
@@ -87,26 +146,26 @@ public static partial class Blood
     {
         using (BloodMark.Auto())
         {
+            if (at == null)
+            {
+                return;
+            }
             float duration = Mathf.Max(seconds, 0.2f);
             float want = Mathf.Min(duration * fine * 140f * fine + burst, 600f);
             float share = Share(want);
-            GameObject obj = new GameObject("Blood");
-            obj.transform.SetParent(at, false);
             Vector3 forward = dir.sqrMagnitude <= 1e-06f ? Vector3.up : dir;
-            obj.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
-            ParticleSystem ps = obj.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            // on what it spurts from (it moves with it), for as long as it spurts and its drops fall
+            ParticleSystem ps = GillaGorePool.Take("Blood", at, at.position, Quaternion.LookRotation(forward, Vector3.up), duration + 2f, RoomLit(mat), Drop());
+            if (ps == null)
+            {
+                return;
+            }
             if (pulses < 2)
             {
                 pulses = 1;
             }
-            AnimationCurve pulse = Pulses(pulses);
-            AnimationCurve half = new AnimationCurve();
-            Keyframe[] keys = pulse.keys;
-            for (int i = 0; i < keys.Length; i++)
-            {
-                half.AddKey(new Keyframe(keys[i].time, keys[i].value * 0.5f));
-            }
+            AnimationCurve half;
+            AnimationCurve pulse = PulsesOnce(pulses, out half);
             ParticleSystem.MainModule main = ps.main;
             main.duration = duration;
             main.loop = false;
@@ -122,45 +181,19 @@ public static partial class Blood
             main.maxParticles = Some(share * 600f);
             ParticleSystem.EmissionModule emission = ps.emission;
             emission.rateOverTime = new ParticleSystem.MinMaxCurve(fine * 280f * fine * share, pulse);
-            emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, Some(share * burst)) });
+            emission.burstCount = 1;
+            emission.SetBurst(0, new ParticleSystem.Burst(0f, Some(share * burst)));
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 18f;
             shape.radius = 0.025f;
             ParticleSystem.SizeOverLifetimeModule sol = ps.sizeOverLifetime;
             sol.enabled = true;
-            AnimationCurve shrink = new AnimationCurve(new Keyframe[]
-            {
-                new Keyframe(0f, 1f),
-                new Keyframe(0.7f, 1f),
-                new Keyframe(1f, 0f)
-            });
-            sol.size = new ParticleSystem.MinMaxCurve(1f, shrink);
-            ParticleSystem.CollisionModule collision = ps.collision;
-            collision.enabled = true;
-            collision.type = ParticleSystemCollisionType.World;
-            collision.mode = ParticleSystemCollisionMode.Collision3D;
-            collision.quality = ParticleSystemCollisionQuality.Medium;
-            collision.collidesWith = ~IgnoreLayers;
-            collision.enableDynamicColliders = false;
-            if (share < 1f)
-            {
-                collision.quality = ParticleSystemCollisionQuality.Low;
-            }
-            collision.dampen = 0.9f;
-            collision.bounce = 0.05f;
-            collision.lifetimeLoss = 0f;
-            collision.radiusScale = 0.5f;
-            ParticleSystemRenderer renderer = obj.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Mesh;
+            sol.size = GillaGorePool.ShrinkCurve;
+            Lands(ps, share < 1f ? ParticleSystemCollisionQuality.Low : ParticleSystemCollisionQuality.Medium);
+            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
             renderer.alignment = ParticleSystemRenderSpace.Velocity;
-            renderer.mesh = Drop();
-            renderer.sharedMaterial = RoomLit(mat);
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
-            renderer.enableGPUInstancing = false;
             ps.Play();
-            UnityEngine.Object.Destroy(obj, duration + 2f);
         }
     }
 
@@ -178,12 +211,12 @@ public static partial class Blood
                 dir = Vector3.up;
             }
             float share = Share(size * 335f);
-            GameObject go = new GameObject("BloodBurst");
-            Transform t = go.transform;
-            t.position = at;
-            UnityEngine.Object.Destroy(t.gameObject, 5f);
             float amount = share * size;
-            ParticleSystem ps = Particles("Blood", t, dir, m, 0.4f, Mathf.RoundToInt(amount * 240f));
+            ParticleSystem ps = Particles("Blood", at, null, dir, m, 0.4f, Mathf.RoundToInt(amount * 240f));
+            if (ps == null)
+            {
+                return;
+            }
             ParticleSystem.MainModule main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 7f);
@@ -192,34 +225,22 @@ public static partial class Blood
             main.startSizeX = thick;
             main.startSizeZ = new ParticleSystem.MinMaxCurve(0.008f, 0.032f);
             main.gravityModifier = 1.2f;
-            ParticleSystem.EmissionModule emission = ps.emission;
-            emission.rateOverTime = 0f;
-            emission.SetBursts(new ParticleSystem.Burst[]
-            {
-                new ParticleSystem.Burst(0f, Some(amount * 190f)),
-                new ParticleSystem.Burst(0.05f, Some(amount * 45f))
-            });
+            Bursts(ps, Some(amount * 190f), 0.05f, Some(amount * 45f));
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 62f;
             shape.radius = 0.06f;
-            ParticleSystem.CollisionModule collision = ps.collision;
-            collision.enabled = true;
-            collision.type = ParticleSystemCollisionType.World;
-            collision.mode = ParticleSystemCollisionMode.Collision3D;
-            collision.quality = ParticleSystemCollisionQuality.Low;
-            collision.collidesWith = ~IgnoreLayers;
-            collision.enableDynamicColliders = false;
-            collision.dampen = 0.9f;
-            collision.bounce = 0.05f;
-            collision.lifetimeLoss = 0f;
-            collision.radiusScale = 0.5f;
+            Lands(ps, ParticleSystemCollisionQuality.Low);
             ps.Play();
             if (share < Thin)
             {
                 return;
             }
-            ps = Particles("Blood", t, dir, m, 0.1f, Mathf.RoundToInt(amount * 100f));
+            ps = Particles("Blood", at, null, dir, m, 0.1f, Mathf.RoundToInt(amount * 100f));
+            if (ps == null)
+            {
+                return;
+            }
             main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.5f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 4f);
@@ -228,9 +249,7 @@ public static partial class Blood
             main.startSizeX = fineSize;
             main.startSizeZ = new ParticleSystem.MinMaxCurve(0.002f, 0.007f);
             main.gravityModifier = 0.5f;
-            emission = ps.emission;
-            emission.rateOverTime = 0f;
-            emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, (short)Mathf.RoundToInt(amount * 100f)) });
+            Bursts(ps, Some(amount * 100f), 0f, 0);
             shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 75f;
@@ -249,6 +268,52 @@ public static partial class Blood
         }
     }
 
+    // A hard blow's dust of bits (a sledge landing): pale grit and dark flecks thrown out flat from where it
+    // landed, no blood of its own (Burst's is with it). size about 1.
+    public static void Impact(Vector3 at, Vector3 dir, float size = 1f)
+    {
+        using (BloodMark.Auto())
+        {
+            if (dir.sqrMagnitude < 1e-06f)
+            {
+                dir = Vector3.up;
+            }
+            float share = Share(size * 90f);
+            if (share < Least + 0.01f)
+            {
+                return;
+            }
+            int n = Mathf.Max(4, Mathf.RoundToInt(share * size * 36f));
+            ParticleSystem ps = GillaGorePool.Take("Impact", null, at, Quaternion.LookRotation(dir, Vector3.up), 1.4f, GillaParticleMaterial.Get(), Drop());
+            if (ps == null)
+            {
+                return;
+            }
+            ParticleSystem.MainModule main = ps.main;
+            main.duration = 0.1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.7f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 3.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.004f * size, 0.012f * size);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.36f, 0.32f, 1f), new Color(0.16f, 0.05f, 0.05f, 1f));
+            main.gravityModifier = 0.9f;
+            main.maxParticles = n;
+            Bursts(ps, (short)n, 0f, 0);
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 80f;
+            shape.radius = 0.05f;
+            ParticleSystem.SizeOverLifetimeModule sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = GillaGorePool.ShrinkCurve;
+            Lands(ps, ParticleSystemCollisionQuality.Low);
+            ps.Play();
+            if (Gore != null && Gore.chunk != null && Gore.chipMaterial != null)
+            {
+                WoundChunks(at, dir, Gore.chunk, Gore.chipMaterial, Mathf.RoundToInt(share * size * 8f), 0.004f, 0.012f, 1.2f, 75f);
+            }
+        }
+    }
+
     public static void Yolk(Vector3 at, Vector3 dir)
     {
         using (BloodMark.Auto())
@@ -260,11 +325,11 @@ public static partial class Blood
                 {
                     dir = Vector3.up;
                 }
-                GameObject go = new GameObject("EggBurst");
-                Transform t = go.transform;
-                t.position = at;
-                UnityEngine.Object.Destroy(t.gameObject, 3f);
-                ParticleSystem ps = Particles("Yolk", t, dir, mat, 0.2f, 40);
+                ParticleSystem ps = Particles("Yolk", at, null, dir, mat, 0.2f, 40);
+                if (ps == null)
+                {
+                    return;
+                }
                 ParticleSystem.MainModule main = ps.main;
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.95f, 0.6f, 0.08f, 1f), new Color(0.98f, 0.93f, 0.72f, 1f));
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.9f);
@@ -274,9 +339,7 @@ public static partial class Blood
                 main.startSizeX = xy;
                 main.startSizeZ = new ParticleSystem.MinMaxCurve(0.008f, 0.024f);
                 main.gravityModifier = 1.2f;
-                ParticleSystem.EmissionModule emission = ps.emission;
-                emission.rateOverTime = 0f;
-                emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, 34) });
+                Bursts(ps, 34, 0f, 0);
                 ParticleSystem.ShapeModule shape = ps.shape;
                 shape.shapeType = ParticleSystemShapeType.Cone;
                 shape.angle = 60f;
@@ -290,63 +353,45 @@ public static partial class Blood
     {
         using (BloodMark.Auto())
         {
+            if (at == null)
+            {
+                return;
+            }
             if (dir.sqrMagnitude < 1e-06f)
             {
                 dir = Vector3.up;
             }
             float share = Share(135f);
-            AnimationCurve maxCurve = new AnimationCurve(new Keyframe[]
-            {
-                new Keyframe(0f, 1f),
-                new Keyframe(0.1f, 1f),
-                new Keyframe(0.28f, 0.1f),
-                new Keyframe(1f, 0.05f)
-            });
-            AnimationCurve minCurve = new AnimationCurve(new Keyframe[]
-            {
-                new Keyframe(0f, 0.3f),
-                new Keyframe(0.1f, 0.3f),
-                new Keyframe(0.28f, 0.03f),
-                new Keyframe(1f, 0.02f)
-            });
             ParticleSystem ps = Particles("Blood", at, dir, mat, 0.7f, Some(share * 90f));
+            if (ps == null)
+            {
+                return;
+            }
             ParticleSystem.MainModule main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.3f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(4.8f, minCurve, maxCurve);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(4.8f, PunchLeast, PunchMost);
             ParticleSystem.MinMaxCurve xy = new ParticleSystem.MinMaxCurve(0.003f, 0.0085f);
             main.startSizeY = xy;
             main.startSizeX = xy;
             main.startSizeZ = new ParticleSystem.MinMaxCurve(0.007f, 0.024f);
             main.gravityModifier = 1.2f;
             ParticleSystem.EmissionModule emission = ps.emission;
-            AnimationCurve rate = new AnimationCurve(new Keyframe[]
-            {
-                new Keyframe(0f, 0f),
-                new Keyframe(0.12f, 0f),
-                new Keyframe(0.2f, 1f),
-                new Keyframe(1f, 0f)
-            });
-            emission.rateOverTime = new ParticleSystem.MinMaxCurve(share * 36f, rate);
-            emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, Some(share * 62f)) });
+            emission.rateOverTime = new ParticleSystem.MinMaxCurve(share * 36f, PunchRate);
+            emission.burstCount = 1;
+            emission.SetBurst(0, new ParticleSystem.Burst(0f, Some(share * 62f)));
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 32f;
             shape.radius = 0.03f;
-            ParticleSystem.CollisionModule collision = ps.collision;
-            collision.enabled = true;
-            collision.type = ParticleSystemCollisionType.World;
-            collision.mode = ParticleSystemCollisionMode.Collision3D;
-            collision.quality = ParticleSystemCollisionQuality.Low;
-            collision.collidesWith = ~IgnoreLayers;
-            collision.enableDynamicColliders = false;
-            collision.dampen = 0.9f;
-            collision.bounce = 0.05f;
-            collision.lifetimeLoss = 0f;
-            collision.radiusScale = 0.5f;
+            Lands(ps, ParticleSystemCollisionQuality.Low);
             ps.Play();
             if (share >= Thin)
             {
                 ps = Particles("Blood", at, dir, mat, 0.1f, 45);
+                if (ps == null)
+                {
+                    return;
+                }
                 main = ps.main;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.8f);
@@ -355,9 +400,7 @@ public static partial class Blood
                 main.startSizeX = fineSize;
                 main.startSizeZ = new ParticleSystem.MinMaxCurve(0.002f, 0.006f);
                 main.gravityModifier = 0.5f;
-                emission = ps.emission;
-                emission.rateOverTime = 0f;
-                emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, Some(share * 45f)) });
+                Bursts(ps, Some(share * 45f), 0f, 0);
                 shape = ps.shape;
                 shape.shapeType = ParticleSystemShapeType.Cone;
                 shape.angle = 58f;

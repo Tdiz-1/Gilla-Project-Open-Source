@@ -68,10 +68,10 @@ MonoBehaviour:
   maxSpin: 1440
   idleSpin: 0
   spinDown: 1.2
-  swayStiffness: 70
-  swayDamping: 3.5
-  swayPerAccel: 2.6
-  maxSway: 30
+  swayStiffness: 140
+  swayDamping: 19
+  swayPerAccel: 0.5
+  maxSway: 8
 --- !u!4 &4703437598541787
 Transform:
   serializedVersion: 2

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's player identity and moderation on NetworkApe, the LIV camera others see, the
 // sandbox's and the monsters' asks, and the name and title over their head.
 //

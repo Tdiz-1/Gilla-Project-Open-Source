@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // SlideOrb: an orb you grab (grip, near it) and drag along a straight track to its end: the shop
 // stands' slide-to-buy orb, made a thing of its own. It ticks as it goes, snaps at the end, and
 // springs back home when you let go; whoever made it is told (Dropped) and answers with Pop() (it
@@ -32,6 +39,8 @@ public class SlideOrb : MonoBehaviour
     private static int gripFrame = -1;
     private static readonly bool[] gripNow = new bool[2];
     private static readonly bool[] gripDown = new bool[2];
+    private static readonly int[] nearestFrame = new int[] { -1, -1 };
+    private static readonly SlideOrb[] nearestOrb = new SlideOrb[2];
     private const float EndAt = 0.92f;
     private Vector3 rest;
     private int hand = -1;
@@ -196,9 +205,19 @@ public class SlideOrb : MonoBehaviour
         }
         Vector3 p = Vector3.Lerp(from, to, Mathf.Clamp01(x)) + off + shakeBy;
         Vector3 world = frame != null ? frame.TransformPoint(p) : p;
-        transform.position = world;
+        // Only written when it moved: an orb at rest (most of them, most of the time) would otherwise move
+        // its transform, and its collider with it, every frame for nothing.
+        Transform self = transform;
+        if ((self.position - world).sqrMagnitude > 1e-12f)
+        {
+            self.position = world;
+        }
         Spring(ref swell, ref swellV, hand >= 0 ? 1f : 0f, 22f, 0.55f, dt);
-        transform.localScale = restScale * (appear * (1f + 0.18f * swell));
+        Vector3 scale = restScale * (appear * (1f + 0.18f * swell));
+        if ((self.localScale - scale).sqrMagnitude > 1e-14f)
+        {
+            self.localScale = scale;
+        }
         ShowRing(dt);
     }
 
@@ -356,28 +375,30 @@ public class SlideOrb : MonoBehaviour
         }
     }
 
+    // The orb a hand would take: worked out once per hand per frame for all the orbs (every orb working it out
+    // again, each time checking every orb against every orb, made a grip near a shop of dozens of orbs slow),
+    // and again only when a grab since then has taken that orb or that hand.
     private static SlideOrb Nearest(Vector3 at, int h)
     {
+        SlideOrb cached = nearestOrb[h];
+        if (nearestFrame[h] == Time.frameCount && (cached == null || cached.Free) && !Taken(h))
+        {
+            return cached;
+        }
+        nearestFrame[h] = Time.frameCount;
+        nearestOrb[h] = null;
+        if (Taken(h))
+        {
+            return null;
+        }
         SlideOrb best = null;
         float bestD = float.MaxValue;
-        foreach (SlideOrb s in all)
+        for (int i = 0; i < all.Count; i++)
         {
-            if (s == null || s.Locked || s.hand >= 0 || s.popT >= 0f)
+            SlideOrb s = all[i];
+            if (s == null || !s.Free)
             {
                 continue;
-            }
-            bool taken = false;
-            foreach (SlideOrb o in all)
-            {
-                if (o != null && o.hand == h)
-                {
-                    taken = true;
-                    break;
-                }
-            }
-            if (taken)
-            {
-                return null;
             }
             float d = (s.transform.position - at).sqrMagnitude;
             float r = s.reach;
@@ -387,7 +408,28 @@ public class SlideOrb : MonoBehaviour
                 best = s;
             }
         }
+        nearestOrb[h] = best;
         return best;
+    }
+
+    // Whether it could be taken now.
+    private bool Free
+    {
+        get { return !Locked && hand < 0 && popT < 0f; }
+    }
+
+    // Whether this hand already has an orb.
+    private static bool Taken(int h)
+    {
+        for (int i = 0; i < all.Count; i++)
+        {
+            SlideOrb o = all[i];
+            if (o != null && o.hand == h)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void ReadGrips()

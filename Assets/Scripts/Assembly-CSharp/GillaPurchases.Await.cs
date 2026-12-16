@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Shipped-build additions to GillaPurchases: Meta-store purchases still on their way.
 // When Meta's checkout says something was bought (or its answer never came, and Meta's list of
 // what you've bought has it), the server is asked to put it on your account; until it shows up

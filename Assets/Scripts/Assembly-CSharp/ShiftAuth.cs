@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Anti-cheat removed for the Gilla Redux test build.
 // The original ShiftAuth (about 1,500 lines) logged in to the original game's auth server,
 // attested the device with a hardware key, scanned for hooks and mod loaders, locked out and

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections;
@@ -168,11 +175,24 @@ public partial class GillaWarmUp : MonoBehaviour
         yield return dyn.blast /* ? */.gameObject;
     }
 
+    // The materials kept loose in the Resources folders (by name: a name loads only that file, from each Resources
+    // folder that has one). Resources.LoadAll<Material>("") read in every asset in every Resources folder to pick
+    // these out: the update's lighting, the catalogs, the gore bones, the sounds, all of it, on the headset at every
+    // load, and it tripped on one asset there (a scripted object of another layout) with an error each time.
+    private static readonly string[] Loose =
+    {
+        "DreadOverlay", "GillaKillFade", "GillaParticleUnlit", "GillaSoonDots", "GillaStainOverlay", "Gilla_Debris",
+        "Gilla_PickSpark", "Gilla_Spark", "MonsterWoundSkin", "Gilla_EyeVeins",
+    };
+
     private static IEnumerable<Material> Others()
     {
-        foreach (Material m in Resources.LoadAll<Material>(""))
+        foreach (string name in Loose)
         {
-            yield return m;
+            foreach (Material m in Resources.LoadAll<Material>(name))
+            {
+                yield return m;
+            }
         }
         GillaGoreAssets gore = Resources.Load<GillaGoreAssets>("GillaGore");
         if (gore == null)

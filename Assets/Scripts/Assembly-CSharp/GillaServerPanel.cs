@@ -1,16 +1,26 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (GillaServerPanel's members; no method bodies survived).
 // The server panel (ServerPanelFit/ServerPanel) in the BE THE MONSTER lobby: in a private room, whoever
 // holds it (GillaModeRound.PanelBy: by itself the first VIP bundle owner in the room, the master client
-// first) sets up the rounds on its pixel screen, poked with a fingertip (or clicked, at a desk):
-//  - the top: SERVER PANEL, who has control (FREE: POKE CONTROL / YOU HAVE CONTROL / NAME HAS CONTROL)
-//    and whether the announcer's on.
+// first) sets up the rounds on its pixel screen, poked with a fingertip (or clicked, at a desk). It's laid
+// out as the shipped panel, in the boards' look (GillaBoardLook: a dark ground in a dotted frame):
+//  - the top: SERVER PANEL big, at its right who has control (YOU HAVE CONTROL / PANEL FREE / PANEL IN
+//    USE, and NAME HAS CONTROL along the foot) and whether the announcer's on; a dotted rule under them.
 //  - four tabs: MAP (PLAYERS VOTE, or a map), MODE (PLAYERS PICK, or a mode the room has the players
-//    for), LENGTH (a slider from 1 to 30 minutes, dragged along with a finger) and MONSTERS (RANDOM DRAW,
-//    or players picked, as many as the mode has). The row that's set is a grey bar marked SET; a long
-//    list scrolls with the arrows.
+//    for), LENGTH (a slider from 1 to 30 minutes, dragged along with a finger, and USUAL LENGTH) and
+//    MONSTERS (RANDOM DRAW, or players picked, as many as the mode has). The list's rows are striped,
+//    the one that's set marked SET at its end; a long list scrolls with the arrows.
 //  - the buttons: ANNOUNCER (off: no sonar pings, no hunt clock on the HUD), CONTROL (take it when it's
-//    FREE, poke it again to give it up) and the list's up and down arrows.
-//  - under them what the next round will be (NEXT: ...) and the last thing the panel said.
+//    FREE, poke it again to give it up), the list's up and down arrows, and under them the wide START THE
+//    HUNT NOW (the vote's cut short: GillaModeRound.StartNow).
+//  - under a dotted rule what the next round will be (NEXT: ...), and the last thing the panel said or
+//    how it's used (POKE ONE TO SET IT).
 // Only VIP bundle owners may use it (IsVip: what their game says, NetworkApe.Vip.cs, or the server's
 // published list where there is one); anyone else is told VIP ONLY. Every change is asked of the round's
 // state authority (GillaModeRound.RPC_Panel), which checks it again. It never shows in a public room nor
@@ -52,29 +62,58 @@ public class GillaServerPanel : MonoBehaviour
         public int normalMinutes;
         public int picked;
         public int players;
+        public int slots = 1;           // monsters the next round has
+        public bool canStart;           // START THE HUNT NOW does something: yours, the vote's on, players enough
+        public bool huntOn;             // the hunt's on (or just over)
+        public byte phase;
         public readonly List<string> names = new List<string>();
         public readonly List<bool> picks = new List<bool>();
     }
 
     public static readonly string[] TabNames = new string[] { "MAP", "MODE", "LENGTH", "MONSTERS" };
 
-    // The screen (320 x 240, from its top left).
+    // The MODE tab's modes, in the vote boards' order: 1 MONSTER, 2 MONSTERS, SHAPESHIFTER, INFECTION.
+    private static readonly byte[] ModeRows = new byte[] { GillaModeRound.OneMonster, GillaModeRound.TwoMonsters, GillaModeRound.Mimic, GillaModeRound.Infection };
+
+    private static int RowMode(int k)
+    {
+        return k >= 0 && k < ModeRows.Length ? ModeRows[k] : k;
+    }
+
+    // The screen (320 x 240, from its top left), as the shipped panel's picture has it.
     private const int W = 320;
     private const int H = 240;
+    private const int FrameInset = 2;     // the dotted frame
+    private const int TitleLeft = 12;
+    private const int TitleTop = 7;
+    private const int StatusRight = 308;  // YOU HAVE CONTROL / ANNOUNCER ON, ending here
+    private const int ControlLine = 6;
+    private const int AnnouncerLine = 17;
+    private const int HeadRule = 29;      // the dotted rule under the top
+    private const int TabLeft = 8;
+    private const int TabTop = 33;
+    private const int TabWidth = 74;
+    private const int TabPitch = 76;
+    private const int TabHeight = 18;
     private const int ListLeft = 8;
-    private const int ListTop = 50;
-    private const int ListWidth = 300;
-    private const int RowHeight = 18;
-    private const int RowPitch = 20;
+    private const int ListTop = 57;
+    private const int ListWidth = 304;
+    private const int RowHeight = 17;
+    private const int RowPitch = 18;
     private const int VisibleRows = 6;
     private const int ScrollBy = 3;
     private const int SliderLeft = 22;
     private const int SliderRight = 298;
     private const int SliderLine = 124;
-    private static readonly RectInt AnnouncerRect = new RectInt(8, 174, 112, 18);
-    private static readonly RectInt ControlRect = new RectInt(126, 174, 86, 18);
-    private static readonly RectInt UpRect = new RectInt(218, 174, 44, 18);
-    private static readonly RectInt DownRect = new RectInt(268, 174, 44, 18);
+    private const int FootRule = 216;     // the dotted rule over the foot
+    private const int NextLine = 219;
+    private const int HintLine = 229;
+    private static readonly RectInt AnnouncerRect = new RectInt(8, 170, 97, 22);
+    private static readonly RectInt ControlRect = new RectInt(109, 170, 99, 22);
+    private static readonly RectInt UpRect = new RectInt(213, 170, 48, 22);
+    private static readonly RectInt DownRect = new RectInt(264, 170, 48, 22);
+    private static readonly RectInt StartRect = new RectInt(8, 196, 304, 18);
+    private static readonly RectInt NormalRect = new RectInt(110, 146, 100, 16);
     private static readonly RectInt SliderRect = new RectInt(SliderLeft - 10, SliderLine - 28, SliderRight - SliderLeft + 20, 42);
 
     private const float FadeIn = 0.7f;        // s to burn in
@@ -94,6 +133,8 @@ public class GillaServerPanel : MonoBehaviour
     private const string ThingUp = "up";
     private const string ThingDown = "down";
     private const string ThingSlider = "slider";
+    private const string ThingStart = "start";
+    private const string ThingNormal = "normal";
     private static readonly string[] TabThings = new string[] { "tab:0", "tab:1", "tab:2", "tab:3" };
     private static readonly string[] RowThings = new string[] { "row:0", "row:1", "row:2", "row:3", "row:4", "row:5" };
 
@@ -120,20 +161,19 @@ public class GillaServerPanel : MonoBehaviour
     private static readonly int PanelFade = Shader.PropertyToID("_PanelFade");
     private static readonly System.Comparison<PlayerRef> ByNumber = (a, b) => a.PlayerId.CompareTo(b.PlayerId);
 
-    // The look: a dark screen, white and greys.
-    private static readonly Color32 Back = new Color32(8, 8, 10, 255);
-    private static readonly Color32 Band = new Color32(22, 22, 26, 255);
-    private static readonly Color32 BandLit = new Color32(36, 36, 42, 255);
-    private static readonly Color32 SetBar = new Color32(84, 84, 90, 255);
-    private static readonly Color32 TabOn = new Color32(78, 78, 84, 255);
-    private static readonly Color32 TabOff = new Color32(16, 16, 19, 255);
-    private static readonly Color32 Rule = new Color32(96, 96, 100, 255);
-    private static readonly Color32 Dark = new Color32(24, 24, 28, 255);
-    private static readonly Color32 Solid = new Color32(255, 255, 255, 255);
-    private static readonly Color32 Greyed = new Color32(110, 110, 114, 255);
-    private static readonly Color32[] Ink = new Color32[] { new Color32(255, 255, 255, 255), new Color32(228, 228, 228, 255) };
-    private static readonly Color32[] Soft = new Color32[] { new Color32(170, 170, 174, 255), new Color32(140, 140, 144, 255) };
-    private static readonly Color32[] Faint = new Color32[] { new Color32(104, 104, 108, 255), new Color32(84, 84, 88, 255) };
+    // The look: the boards' (GillaBoardLook): a dark ground, rows striped in two near-blacks, the tab that's
+    // on a grey one, boxes with crossed corners, white and greys.
+    private static readonly Color32 Band = GillaBoardLook.Band;
+    private static readonly Color32 OtherBand = GillaBoardLook.OtherBand;
+    private static readonly Color32 BandLit = new Color32(34, 34, 34, 255);
+    private static readonly Color32 TabOn = GillaBoardLook.PickedBand;
+    private static readonly Color32 Edge = GillaBoardLook.Edge;
+    private static readonly Color32 Dots = GillaBoardLook.Dots;
+    private static readonly Color32 Solid = GillaBoardLook.Solid;
+    private static readonly Color32 Greyed = new Color32(84, 84, 84, 255);
+    private static readonly Color32[] Ink = GillaBoardLook.White;
+    private static readonly Color32[] Soft = GillaBoardLook.Soft;
+    private static readonly Color32[] Faint = GillaBoardLook.Dim;
     private static readonly Color32[] Black = new Color32[] { new Color32(0, 0, 0, 255), new Color32(20, 20, 20, 255) };
 
     private static bool vip;
@@ -158,6 +198,7 @@ public class GillaServerPanel : MonoBehaviour
     private readonly bool[] down = new bool[3];   // the left and right fingertips, the mouse
     private Texture2D tex;
     private Color32[] px;
+    private Color32[] ground;   // the dark ground, made once (Ground)
     private MaterialPropertyBlock block;
     private ScreenFont title;
     private ScreenFont text;
@@ -239,7 +280,7 @@ public class GillaServerPanel : MonoBehaviour
         if (!Application.isPlaying)
         {
             // the editor: a made-up room, so it can be seen
-            Preview(0, true, false, 2, false, SampleNames, SamplePicks);
+            Preview(0, true, false, 2, false, SampleNames, SamplePicks, null, -1, -1, null, null, true);
         }
     }
 
@@ -741,8 +782,10 @@ public class GillaServerPanel : MonoBehaviour
         if (Inside(ControlRect, at)) return ThingControl;
         if (Inside(UpRect, at)) return ThingUp;
         if (Inside(DownRect, at)) return ThingDown;
+        if (Inside(StartRect, at)) return ThingStart;
         if (tab == Tab.Length)
         {
+            if (Inside(NormalRect, at)) return ThingNormal;
             return Inside(SliderRect, at) ? ThingSlider : null;
         }
         int rows = Rows(ListCount());
@@ -755,7 +798,7 @@ public class GillaServerPanel : MonoBehaviour
 
     private static RectInt TabRect(int i)
     {
-        return new RectInt(8 + i * 77, 28, 72, 17);
+        return new RectInt(TabLeft + i * TabPitch, TabTop, TabWidth, TabHeight);
     }
 
     private static RectInt RowRect(int k)
@@ -810,6 +853,16 @@ public class GillaServerPanel : MonoBehaviour
             OnAnnouncer(round);
             return;
         }
+        if (thing == ThingStart)
+        {
+            OnStart(round);
+            return;
+        }
+        if (thing == ThingNormal)
+        {
+            OnNormal(round);
+            return;
+        }
         int k = System.Array.IndexOf(RowThings, thing);
         if (k < 0) return;
         int row = top + k;
@@ -842,7 +895,7 @@ public class GillaServerPanel : MonoBehaviour
                 Play(doneSound, 0.5f);
                 return;
             }
-            int mode = row - 1;
+            int mode = RowMode(row - 1);
             if (!GillaModeRound.ModeAllowed(mode, view.players))
             {
                 Say(GillaMapVote.ModeLabel(mode) + " NEEDS " + Least(mode) + " PLAYERS");
@@ -922,6 +975,42 @@ public class GillaServerPanel : MonoBehaviour
     {
         if (Refused(round) || !Holding(round)) return;
         Send(round, GillaModeRound.AskQuiet, round.AnnouncerOff ? (byte)0 : (byte)1);
+        Play(doneSound, 0.5f);
+    }
+
+    // START THE HUNT NOW: while the room votes, the round's state authority cuts the vote short and starts
+    // the hunt (GillaModeRound.StartNow: the map and mode set here, else the votes so far).
+    private void OnStart(GillaModeRound round)
+    {
+        if (Refused(round) || !Holding(round)) return;
+        if (round.Phase != GillaModeRound.Vote)
+        {
+            Say(round.Phase == GillaModeRound.Hunt ? "THE HUNT'S ALREADY ON" : "THE HUNT'S JUST ENDED");
+            Play(nopeSound, 0.5f);
+            return;
+        }
+        if (view.players < GillaModeRound.LeastPlayers)
+        {
+            Say("THE HUNT NEEDS " + GillaModeRound.LeastPlayers + " PLAYERS");
+            Play(nopeSound, 0.5f);
+            return;
+        }
+        Send(round, GillaModeRound.AskStart, 1);
+        Say("STARTING THE HUNT");
+        saidBold = true;
+        Play(doneSound, 0.6f);
+    }
+
+    // USUAL LENGTH (the LENGTH tab): the hunt's length back to the usual for the room.
+    private void OnNormal(GillaModeRound round)
+    {
+        if (Refused(round) || !Holding(round)) return;
+        sliding = -1;
+        slidAt = -99f;
+        slideValue = NormalMinutes(view.players);
+        lastSent = slideValue;
+        Send(round, GillaModeRound.AskMinutes, 0);
+        Say("THE HUNT: THE USUAL LENGTH");
         Play(doneSound, 0.5f);
     }
 
@@ -1110,6 +1199,8 @@ public class GillaServerPanel : MonoBehaviour
         if (changed) namesVersion++;
         holderRef = round.PanelBy;
         holderName = holderRef.IsNone ? null : NameOf(round, holderRef);
+        // the next round's monsters (it counts the mode votes: looked at here, not every frame)
+        view.slots = round.PanelSlots;
     }
 
     private View ViewOf(GillaModeRound round)
@@ -1134,6 +1225,9 @@ public class GillaServerPanel : MonoBehaviour
         v.normalMinutes = NormalMinutes(v.players);
         v.minutesSet = round.PanelMinutesNow > 0 || sliding >= 0 || Time.unscaledTime - slidAt < SlideHold;
         v.minutes = Minutes(round);
+        v.phase = round.Phase;
+        v.huntOn = round.Phase != GillaModeRound.Vote;
+        v.canStart = v.mine && v.can && round.Phase == GillaModeRound.Vote && v.players >= GillaModeRound.LeastPlayers;
         v.picked = 0;
         List<bool> picks = v.picks;
         for (int i = 0; i < players.Count; i++)
@@ -1163,6 +1257,8 @@ public class GillaServerPanel : MonoBehaviour
             h = h * 31 + v.normalMinutes;
             h = h * 31 + v.players;
             h = h * 31 + v.picked;
+            h = h * 31 + v.slots;
+            h = h * 31 + v.phase + (v.canStart ? 8 : 0) + (v.huntOn ? 16 : 0);
             h = h * 31 + namesVersion;
             for (int i = 0; i < v.picks.Count; i++)
             {
@@ -1193,8 +1289,9 @@ public class GillaServerPanel : MonoBehaviour
     }
 
     // Draws a made-up room (the editor, tests): which tab, yours or someone's (holder), the announcer,
-    // the minutes, who's in it and who's picked, the map and mode set, what's under a finger, a message.
-    public void Preview(int tabIndex, bool mine, bool announcerOff, int minutes, bool minutesSet, string[] names, bool[] picks, string holder = null, int mapSet = -1, int modeSet = -1, string hover = null, string saying = null)
+    // the minutes, who's in it and who's picked, the map and mode set, what's under a finger, a message,
+    // whether START THE HUNT NOW can be poked and whether the hunt's on.
+    public void Preview(int tabIndex, bool mine, bool announcerOff, int minutes, bool minutesSet, string[] names, bool[] picks, string holder = null, int mapSet = -1, int modeSet = -1, string hover = null, string saying = null, bool canStart = false, bool huntOn = false)
     {
         if (tex == null) MakeScreen();
         if (title == null && titleFont != null) title = new ScreenFont(titleFont.text);
@@ -1227,6 +1324,10 @@ public class GillaServerPanel : MonoBehaviour
         }
         v.players = v.names.Count;
         v.normalMinutes = NormalMinutes(v.players);
+        v.slots = Mathf.Clamp(GillaModeRound.MonstersFor(modeSet >= 0 ? (byte)modeSet : GillaModeRound.Classic, v.players), 1, Mathf.Max(1, v.players - 1));
+        v.canStart = canStart;
+        v.huntOn = huntOn;
+        v.phase = huntOn ? GillaModeRound.Hunt : GillaModeRound.Vote;
         hovered = hover;
         said = saying;
         saidBold = false;
@@ -1245,15 +1346,7 @@ public class GillaServerPanel : MonoBehaviour
     private void Draw(View v, bool saying)
     {
         Begin();
-        int titleW = Line(title, 8, 8, "SERVER PANEL", new ScreenFont.Style { scale = 2, colours = Ink }, false);
-        // top right: who has control, and the announcer
-        int room = W - 8 - (8 + titleW + 6);
-        string control;
-        if (v.mine) control = "YOU HAVE CONTROL";
-        else if (v.free) control = "FREE: POKE CONTROL";
-        else control = Cut(v.holder ?? "SOMEONE", room - Measure(text, " HAS CONTROL", 1)) + " HAS CONTROL";
-        RightLine(control, W - 8, 8, new ScreenFont.Style { scale = 1, bold = v.mine, colours = v.mine || v.free ? Ink : Soft });
-        RightLine(v.announcerOff ? "ANNOUNCER OFF" : "ANNOUNCER ON", W - 8, 18, new ScreenFont.Style { scale = 1, colours = Soft });
+        Header(v);
         for (int i = 0; i < TabNames.Length; i++)
         {
             DrawTab(i);
@@ -1264,54 +1357,93 @@ public class GillaServerPanel : MonoBehaviour
         Button(ControlRect, "CONTROL", v.mine, hovered == ThingControl, !v.can);
         Arrow(UpRect, true, CanScroll(-1));
         Arrow(DownRect, false, CanScroll(1));
-        // what the next round will be
+        // START THE HUNT NOW: white while it can be poked; dark while the hunt's on, or it isn't yours
+        string start = !v.huntOn ? "START THE HUNT NOW" : (v.phase == GillaModeRound.Hunt ? "THE HUNT IS ON" : "THE HUNT IS OVER");
+        Button(StartRect, start, v.canStart, v.canStart && hovered == ThingStart, !v.canStart);
+        GillaBoardLook.Rule(px, W, H, FrameInset + 5, W - FrameInset - 6, FootRule);
+        // what the next round will be: NEXT: BACKROOMS, 1 MONSTER, 2 MIN, 2 MONSTERS
         int minutes = v.minutesSet ? v.minutes : v.normalMinutes;
-        string next = "NEXT: " + (v.mapSet >= 0 ? MapName(v.mapSet) : "VOTED MAP") + ", "
-            + (v.modeSet >= 0 ? GillaMapVote.ModeLabel(v.modeSet) : "PICKED MODE") + ", "
-            + minutes + " MIN, " + (v.picked > 0 ? "CHOSEN" : "DRAWN");
-        Line(text, 8, 200, Cut(next, W - 16), new ScreenFont.Style { scale = 1, colours = Soft }, false);
+        string next = "NEXT: " + (v.mapSet >= 0 ? MapName(v.mapSet) : "MAP VOTE") + ", "
+            + (v.modeSet >= 0 ? GillaMapVote.ModeLabel(v.modeSet) : "MODE VOTE") + ", "
+            + minutes + " MIN, " + (v.picked > 0 ? v.picked + " PICKED" : v.slots + (v.slots == 1 ? " MONSTER" : " MONSTERS"));
+        Line(text, W / 2, NextLine, Cut(next, W - 16), new ScreenFont.Style { scale = 1, colours = Ink }, true);
         // the last thing it said, else how it's used
         if (saying && said != null)
         {
-            Line(text, 8, 214, Cut(said, W - 16), new ScreenFont.Style { scale = 1, bold = saidBold, colours = Ink }, false);
+            Line(text, W / 2, HintLine, Cut(said, W - 16), new ScreenFont.Style { scale = 1, bold = saidBold, colours = Ink }, true);
         }
         else
         {
-            string hint = v.can ? "POKE CONTROL TO USE IT, AGAIN TO GIVE IT UP" : "ONLY VIP BUNDLE OWNERS CAN USE IT";
-            Line(text, 8, 214, Cut(hint, W - 16), new ScreenFont.Style { scale = 1, colours = Faint }, false);
+            Line(text, W / 2, HintLine, Cut(Hint(v), W - 16), new ScreenFont.Style { scale = 1, colours = Faint }, true);
         }
         Show();
+    }
+
+    // SERVER PANEL big at the top left; at the right who has control and whether the announcer's on; a
+    // dotted rule under them.
+    private void Header(View v)
+    {
+        Line(title, TitleLeft, TitleTop, "SERVER PANEL", new ScreenFont.Style { scale = 2, colours = Ink }, false);
+        // (who else has it is said along the foot: there's room for their name there)
+        string control;
+        if (v.mine) control = "YOU HAVE CONTROL";
+        else if (v.free) control = "PANEL FREE";
+        else control = "PANEL IN USE";
+        RightLine(control, StatusRight, ControlLine, new ScreenFont.Style { scale = 1, bold = v.mine || v.free, colours = v.mine || v.free ? Ink : Soft });
+        RightLine(v.announcerOff ? "ANNOUNCER OFF" : "ANNOUNCER ON", StatusRight, AnnouncerLine, new ScreenFont.Style { scale = 1, colours = Faint });
+        GillaBoardLook.Rule(px, W, H, FrameInset + 5, W - FrameInset - 6, HeadRule);
+    }
+
+    // How the panel's used, under NEXT (when it's said nothing lately).
+    private string Hint(View v)
+    {
+        if (!v.can) return "ONLY VIP BUNDLE OWNERS CAN USE IT";
+        if (v.free) return "POKE CONTROL TO USE IT";
+        if (!v.mine) return (v.holder ?? "SOMEONE") + " HAS CONTROL";
+        if (tab == Tab.Length) return "DRAG ALONG IT TO SET IT";
+        return "POKE ONE TO SET IT";
     }
 
     // No round to set up yet (it's being made, or you're joining).
     private void DrawIdle()
     {
         Begin();
-        Line(title, 8, 8, "SERVER PANEL", new ScreenFont.Style { scale = 2, colours = Ink }, false);
+        Line(title, TitleLeft, TitleTop, "SERVER PANEL", new ScreenFont.Style { scale = 2, colours = Ink }, false);
+        GillaBoardLook.Rule(px, W, H, FrameInset + 5, W - FrameInset - 6, HeadRule);
         Line(text, W / 2, 104, "WAITING FOR THE ROUND", new ScreenFont.Style { scale = 2, colours = Soft }, true);
         Line(text, W / 2, 128, YouAreVip || OwnerOn ? "YOU CAN USE IT ONCE IT'S HERE" : "ONLY VIP BUNDLE OWNERS CAN USE IT", new ScreenFont.Style { scale = 1, colours = Faint }, true);
         Show();
     }
 
-    // The screen blank: dark, a dashed white line round its edge.
+    // The screen blank: the boards' dark ground, a dotted frame round it.
     private void Begin()
     {
         if (px == null) return;
-        for (int i = 0; i < px.Length; i++) px[i] = Back;
-        const int dash = 4;
-        const int gap = 3;
-        for (int x = 2; x < W - 2; x += dash + gap)
+        Ground(px, W, H, ref ground);
+        GillaBoardLook.Frame(px, W, H, FrameInset);
+    }
+
+    // The boards' dark ground (GillaBoardLook.Clear's, lighter at the middle), kept by each screen in cache:
+    // GillaBoardLook keeps one size only, and boards of other sizes drawing between would make it again.
+    internal static void Ground(Color32[] px, int w, int h, ref Color32[] cache)
+    {
+        if (px == null) return;
+        if (cache == null || cache.Length != px.Length)
         {
-            int len = Mathf.Min(dash, W - 2 - x);
-            Fill(x, 2, len, 1, Solid);
-            Fill(x, H - 3, len, 1, Solid);
+            cache = new Color32[px.Length];
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y - h * 0.55f) / (h / 2f);
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x - w / 2f) / (w / 2f);
+                    float t = Mathf.Clamp01((dy * dy + dx * dx) * 0.75f);
+                    byte v = (byte)Mathf.RoundToInt(24f - 15f * t);
+                    cache[y * w + x] = new Color32(v, v, v, 255);
+                }
+            }
         }
-        for (int y = 2; y < H - 2; y += dash + gap)
-        {
-            int len = Mathf.Min(dash, H - 2 - y);
-            Fill(2, y, 1, len, Solid);
-            Fill(W - 3, y, 1, len, Solid);
-        }
+        System.Array.Copy(cache, px, px.Length);
     }
 
     // The pixels to the screen.
@@ -1339,37 +1471,33 @@ public class GillaServerPanel : MonoBehaviour
         px = new Color32[W * H];
     }
 
-    // A tab: the picked one a lighter box with a white line round it and bold white words; the others
-    // dark with grey words, two thin lines between each.
+    // A tab: the one that's on a grey box in a light frame with bold white words; the others near-black in
+    // grey frames with grey words (the frames' crossed corners make the double lines between them).
     private void DrawTab(int i)
     {
         RectInt r = TabRect(i);
         bool on = (int)tab == i;
         bool hover = hovered == TabThings[i];
-        Fill(r.x, r.y, r.width, r.height, on ? TabOn : (hover ? BandLit : TabOff));
-        if (on) Outline(r, Solid);
-        Line(text, r.x + r.width / 2, r.y + 5, TabNames[i], new ScreenFont.Style { scale = 1, bold = on, colours = on ? Ink : Soft }, true);
-        if (i < TabNames.Length - 1)
-        {
-            Fill(r.xMax + 1, r.y, 1, r.height, Rule);
-            Fill(r.xMax + 3, r.y, 1, r.height, Rule);
-        }
+        Fill(r.x, r.y, r.width, r.height, on ? TabOn : (hover ? BandLit : Band));
+        Box(r, on || hover ? Dots : Edge);
+        Line(text, r.x + r.width / 2, r.y + (r.height - 7) / 2 + 1, TabNames[i], new ScreenFont.Style { scale = 1, bold = on, colours = on ? Ink : (hover ? Soft : Faint) }, true);
     }
 
-    // A button: lit, white with black words; else dark with white (grey: you can't use it).
+    // A button: lit, white with black words; else near-black in a grey frame with grey words (dim: you
+    // can't use it).
     private void Button(RectInt r, string label, bool lit, bool hover, bool dim = false)
     {
-        Fill(r.x, r.y, r.width, r.height, lit ? Solid : (hover ? BandLit : Dark));
-        Outline(r, hover || lit ? Solid : Rule);
-        Line(text, r.x + r.width / 2, r.y + 6, label, new ScreenFont.Style { scale = 1, bold = true, colours = lit ? Black : (dim ? Faint : Ink) }, true);
+        Fill(r.x, r.y, r.width, r.height, lit ? Solid : (hover ? BandLit : Band));
+        Box(r, hover || lit ? Solid : Edge);
+        Line(text, r.x + r.width / 2, r.y + (r.height - 7) / 2, label, new ScreenFont.Style { scale = 1, bold = true, colours = lit ? Black : (dim ? Faint : Soft) }, true);
     }
 
     // A scroll arrow: white when the list can go that way, grey when it can't.
     private void Arrow(RectInt r, bool up, bool on)
     {
         bool hover = on && hovered == (up ? ThingUp : ThingDown);
-        Fill(r.x, r.y, r.width, r.height, hover ? BandLit : Dark);
-        Outline(r, hover ? Solid : Rule);
+        Fill(r.x, r.y, r.width, r.height, hover ? BandLit : Band);
+        Box(r, hover ? Solid : Edge);
         Color32 c = on ? Solid : Greyed;
         int cx = r.x + r.width / 2;
         int cy = r.y + r.height / 2;
@@ -1380,8 +1508,8 @@ public class GillaServerPanel : MonoBehaviour
         }
     }
 
-    // MAP, MODE or MONSTERS: a band behind each row, the set ones a grey bar with a white line round it
-    // and SET at their end; a thin bar at the right when there's more than fits.
+    // MAP, MODE or MONSTERS: the rows striped (two near-blacks in turn), small words at their left, the set
+    // ones white with SET at their end; a thin bar at the right when there's more than fits.
     private void DrawList(View v)
     {
         int count = ListCount();
@@ -1392,8 +1520,7 @@ public class GillaServerPanel : MonoBehaviour
             RectInt r = RowRect(k);
             bool set = RowSet(v, i);
             bool hover = hovered == RowThings[k];
-            Fill(r.x, r.y, r.width, r.height, set ? SetBar : (hover ? BandLit : Band));
-            if (set) Outline(r, Solid);
+            Fill(r.x, r.y, r.width, r.height, hover ? BandLit : ((i & 1) == 0 ? OtherBand : Band));
             string label;
             string extra = null;
             Color32[] ink = set ? Ink : Soft;
@@ -1403,37 +1530,39 @@ public class GillaServerPanel : MonoBehaviour
             }
             else if (tab == Tab.Mode)
             {
-                label = i == 0 ? "PLAYERS PICK" : GillaMapVote.ModeLabel(i - 1);
-                if (i > 0 && !GillaModeRound.ModeAllowed(i - 1, v.players))
+                label = i == 0 ? "PLAYERS PICK" : GillaMapVote.ModeLabel(RowMode(i - 1));
+                if (i > 0 && !GillaModeRound.ModeAllowed(RowMode(i - 1), v.players))
                 {
                     ink = Faint;
-                    extra = "(" + Least(i - 1) + "+ PLAYERS)";
+                    extra = "(" + Least(RowMode(i - 1)) + "+ PLAYERS)";
                 }
             }
             else
             {
                 label = i == 0 ? "RANDOM DRAW" : (i - 1 < v.names.Count ? v.names[i - 1] : "");
             }
+            int textY = r.y + (r.height - 7) / 2;
             int room = r.width - 12 - (set ? 28 : 0) - (extra != null ? Measure(text, extra, 1) + 6 : 0);
-            int w = Line(text, r.x + 6, r.y + 2, Cut2(label, room), new ScreenFont.Style { scale = 2, bold = set, colours = ink }, false);
+            int w = Line(text, r.x + 6, textY, Cut(label, room), new ScreenFont.Style { scale = 1, colours = ink }, false);
             if (extra != null)
             {
-                Line(text, r.x + 6 + w + 6, r.y + 6, extra, new ScreenFont.Style { scale = 1, colours = Faint }, false);
+                Line(text, r.x + 6 + w + 6, textY, extra, new ScreenFont.Style { scale = 1, colours = Faint }, false);
             }
             if (set)
             {
                 int sw = Measure(text, "SET", 1);
-                Line(text, r.xMax - 6 - sw, r.y + 6, "SET", new ScreenFont.Style { scale = 1, bold = true, colours = Ink }, false);
+                Line(text, r.xMax - 6 - sw, textY, "SET", new ScreenFont.Style { scale = 1, bold = true, colours = Ink }, false);
             }
         }
         if (count > VisibleRows)
         {
             int trackY = ListTop;
             int trackH = VisibleRows * RowPitch - (RowPitch - RowHeight);
-            Fill(ListLeft + ListWidth + 3, trackY, 2, trackH, Band);
+            int trackX = ListLeft + ListWidth + 1;
+            Fill(trackX, trackY, 2, trackH, Edge);
             int thumbH = Mathf.Max(8, trackH * VisibleRows / count);
             int thumbY = trackY + (trackH - thumbH) * top / Mathf.Max(1, count - VisibleRows);
-            Fill(ListLeft + ListWidth + 3, thumbY, 2, thumbH, Solid);
+            Fill(trackX, thumbY, 2, thumbH, Solid);
         }
     }
 
@@ -1443,21 +1572,22 @@ public class GillaServerPanel : MonoBehaviour
         switch (tab)
         {
             case Tab.Map: return i == 0 ? v.mapSet < 0 : v.mapSet == i - 1;
-            case Tab.Mode: return i == 0 ? v.modeSet < 0 : v.modeSet == i - 1;
+            case Tab.Mode: return i == 0 ? v.modeSet < 0 : v.modeSet == RowMode(i - 1);
             case Tab.Monsters: return i == 0 ? v.picked == 0 : (i - 1 < v.picks.Count && v.picks[i - 1]);
         }
         return false;
     }
 
     // LENGTH: the minutes big across the middle, under them a tick for each minute from 1 to 30 (a
-    // taller one every 5) with a white handle at the minutes.
+    // taller one every 5) with a white handle at the minutes, and USUAL LENGTH (lit while it's the usual).
     private void DrawLength(View v)
     {
         int m = v.minutesSet ? v.minutes : v.normalMinutes;
-        Line(title, W / 2, 58, m == 1 ? "1 MINUTE" : m + " MINUTES", new ScreenFont.Style { scale = 3, colours = Ink }, true);
+        Line(title, W / 2, 66, m == 1 ? "1 MINUTE" : m + " MINUTES", new ScreenFont.Style { scale = 3, colours = Ink }, true);
+        Button(NormalRect, "USUAL LENGTH", !v.minutesSet, v.minutesSet && hovered == ThingNormal, false);
         int least = GillaModeRound.PanelLeastMinutes;
         int most = GillaModeRound.PanelMostMinutes;
-        Fill(SliderLeft, SliderLine, SliderRight - SliderLeft + 1, 1, Rule);
+        Fill(SliderLeft, SliderLine, SliderRight - SliderLeft + 1, 1, Edge);
         for (int t = least; t <= most; t++)
         {
             int x = TickX(t);
@@ -1469,10 +1599,6 @@ public class GillaServerPanel : MonoBehaviour
         Line(text, SliderLeft, SliderLine + 8, least.ToString(), new ScreenFont.Style { scale = 1, colours = Soft }, false);
         string last = most.ToString();
         Line(text, SliderRight + 1 - Measure(text, last, 1), SliderLine + 8, last, new ScreenFont.Style { scale = 1, colours = Soft }, false);
-        if (!v.minutesSet)
-        {
-            Line(text, W / 2, SliderLine + 22, "THE USUAL LENGTH: DRAG TO SET IT", new ScreenFont.Style { scale = 1, colours = Faint }, true);
-        }
     }
 
     // Where a minute's tick is across the slider.
@@ -1493,12 +1619,6 @@ public class GillaServerPanel : MonoBehaviour
     private string Cut(string s, int width)
     {
         return CutAt(s, width, 1);
-    }
-
-    // The same at the list's size (twice the text font's).
-    private string Cut2(string s, int width)
-    {
-        return CutAt(s, width, 2);
     }
 
     private string CutAt(string s, int width, int scale)
@@ -1534,6 +1654,13 @@ public class GillaServerPanel : MonoBehaviour
     {
         if (px == null) return;
         PixelFont.Fill(px, W, H, x, y, w, h, colour);
+    }
+
+    // A frame round r with crossed corners (the boards' box: its lines run on two pixels past each corner).
+    private void Box(RectInt r, Color32 c)
+    {
+        if (px == null) return;
+        GillaBoardLook.Box(px, W, H, r.x, r.y, r.width, r.height, c);
     }
 
     private void Outline(RectInt r, Color32 c)

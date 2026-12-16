@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -23,6 +30,7 @@ public class GillaMonsterCam : MonoBehaviour
 	private static float drawnAt = float.NegativeInfinity;
 	private const int LW = 256;
 	private const int LH = 24;
+	private const float MostFps = 10f;
 	private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
 	private static readonly Color32 Black = new Color32(6, 6, 6, 255);
 	private static readonly Color32 Scan = new Color32(13, 13, 13, 255);
@@ -131,9 +139,17 @@ public class GillaMonsterCam : MonoBehaviour
 					{
 						return;
 					}
+					// Not in any camera's view last frame (behind a wall, off to the side): a whole extra
+					// render of the map for nobody. It draws again as soon as it's seen.
+					if (!screen.isVisible)
+					{
+						return;
+					}
 				}
 				float now = Time.unscaledTime;
-				next = now + 1f / Mathf.Max(1f, fps);
+				// The picture is a whole second render of the map, done on the spot: at most MostFps a second
+				// (whatever fps says), which still looks live on a small screen.
+				next = now + 1f / Mathf.Clamp(fps, 1f, MostFps);
 				Render(ape.head);
 			}
 			return;

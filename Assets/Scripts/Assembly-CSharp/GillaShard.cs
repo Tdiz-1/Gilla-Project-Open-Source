@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's GillaShard: one shard of a part blown to bits (GillaShatter). It owns its mesh;
 // gone, it lets its set know (the set's materials go with the last of them).
 using UnityEngine;

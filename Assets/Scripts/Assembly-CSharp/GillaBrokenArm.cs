@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's broken arms (rebuilt from its metadata: no method bodies survived): your own
 // arms that something heavy came down on without taking them off (a door's slab grazing one: GillaDoor
 // MeetYou). An arm stays broken till you're whole again (HealAll: a respawn); Snap is the crack of it.

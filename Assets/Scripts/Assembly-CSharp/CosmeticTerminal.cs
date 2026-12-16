@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -19,6 +26,10 @@ public partial class CosmeticTerminal : MonoBehaviour
         // A saved outfit's index (GillaOutfits), -1 for none; a monster's number (MonsterCatalog), 0 for none.
         public int outfit = -1;
         public int monster;
+        // On M. SKINS, the skin the tile is for (a GillaMonsterSkins number; its monster comes from the skin,
+        // `monster` stays 0), and the skin its monster model has on (a MONSTERS tile's: the one it wears).
+        public int skin;
+        public int wearing;
         public float pop;
         public Vector2 at;
         public Vector2 to;
@@ -71,7 +82,9 @@ public partial class CosmeticTerminal : MonoBehaviour
     private const CosmeticSlot TitleSlot = (CosmeticSlot)254;
     private const CosmeticSlot SavedSlot = (CosmeticSlot)253;
     private const CosmeticSlot MonsterSlot = (CosmeticSlot)252;
-    private static readonly (string label, CosmeticSlot slot)[] Categories = new[] { ("BUNDLES", (CosmeticSlot)255), ("SAVED", (CosmeticSlot)253), ("SKINS", (CosmeticSlot)6), ("TOYS", (CosmeticSlot)7), ("HATS", (CosmeticSlot)0), ("FACE", (CosmeticSlot)1), ("EYES", (CosmeticSlot)2), ("CLOTHING", (CosmeticSlot)3), ("BACK", (CosmeticSlot)5), ("NAME TAG", (CosmeticSlot)254), ("MONSTERS", (CosmeticSlot)252) };
+    // The newer build's M. SKINS tab (its MonsterSkinSlot): a tile for each monster skin you own.
+    private const CosmeticSlot MonsterSkinSlot = (CosmeticSlot)251;
+    private static readonly (string label, CosmeticSlot slot)[] Categories = new[] { ("BUNDLES", (CosmeticSlot)255), ("SAVED", (CosmeticSlot)253), ("SKINS", (CosmeticSlot)6), ("TOYS", (CosmeticSlot)7), ("HATS", (CosmeticSlot)0), ("FACE", (CosmeticSlot)1), ("EYES", (CosmeticSlot)2), ("CLOTHING", (CosmeticSlot)3), ("BACK", (CosmeticSlot)5), ("NAME TAG", (CosmeticSlot)254), ("MONSTERS", (CosmeticSlot)252), ("M. SKINS", (CosmeticSlot)251) };
     private static readonly string[] Filters = new[] { "SHOW: ALL", "SHOW: OWNED", "SHOW: SHOP" };
     private static readonly RectInt ShowRect = new RectInt(150, 4, 120, 18);
     private const int CatX = 12;
@@ -154,6 +167,16 @@ public partial class CosmeticTerminal : MonoBehaviour
     private readonly string[] downOn = new[] { "", "" };
     private bool mouseDown;
     private bool dirty = true;
+    // Only an animation moved (a glide, a spring, the boot, a flash, the hold bar): drawn at most
+    // AnimDrawEvery apart, where dirty (a real change) draws at once. Stays set till it's drawn.
+    private bool animDirty;
+    private float drawnAt = -1f;
+    private const float AnimDrawEvery = 0.03f;
+    private Color32[] darkTitle;
+    // The tile hovered ("tile<n>" or its "del<n>", -1: none), worked out once each time hovered changes
+    // rather than building both strings for every tile every frame (TileSprings).
+    private string hoverSeen;
+    private int hoverTile = -1;
     private int lastBalance = -1;
     // Where the finger (or mouse) over the screen is, in its space.
     private Vector3 overAt;
@@ -222,7 +245,8 @@ public partial class CosmeticTerminal : MonoBehaviour
 
         if (Application.isPlaying) return;
         if (screen == null) return;
-        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, true);
+        // No mip chain: it's redrawn on the CPU (Draw), and mips were rebuilt on every Apply.
+        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, false);
         t.filterMode = FilterMode.Point;
         t.wrapMode = TextureWrapMode.Clamp;
         t.name = "GillaLab";
@@ -238,7 +262,7 @@ public partial class CosmeticTerminal : MonoBehaviour
     private void Start()
     {
         if (!Application.isPlaying) return;
-        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, true);
+        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, false);
         t.filterMode = FilterMode.Point;
         t.wrapMode = TextureWrapMode.Clamp;
         t.name = "GillaLab";
@@ -250,6 +274,8 @@ public partial class CosmeticTerminal : MonoBehaviour
         {
             tiles[i] = MakeTile(i);
         }
+        skinsSeen = GillaMonsterSkins.Version;
+        skinsKnown = GillaMonsterSkins.Known;
         Coins.Changed += OnCoins;
         OpenOn();
         Refill();
@@ -303,7 +329,12 @@ public partial class CosmeticTerminal : MonoBehaviour
 
         float before = awake;
         awake = Mathf.MoveTowards(awake, target, dt / seconds);
-        if (awake != before) dirty = true;
+        // fully on or off: drawn at once (asleep it stops drawing); on the way, as an animation
+        if (awake != before)
+        {
+            if (awake <= 0f || awake >= 1f) dirty = true;
+            else animDirty = true;
+        }
 
         if (awake <= 0f && before <= 0f)
         {
@@ -335,13 +366,13 @@ public partial class CosmeticTerminal : MonoBehaviour
         }
         if (reboot >= 0f)
         {
-            dirty = true;
+            animDirty = true;
             reboot += dt / 0.7f;
             if (reboot >= 1f) reboot = -1f;
         }
         if (pressFlash > 0f)
         {
-            dirty = true;
+            animDirty = true;
             pressFlash -= dt;
         }
         if (deleteArmed >= 0 && Time.time - armedAt > 3f)
@@ -354,10 +385,17 @@ public partial class CosmeticTerminal : MonoBehaviour
             lastBalance = Coins.Balance;
             dirty = true;
         }
+        if (GillaMonsterSkins.Version != skinsSeen || GillaMonsterSkins.Known != skinsKnown)
+        {
+            SkinsChanged();
+        }
         GlideTabs(dt);
         Tabs(dt);
         ShowTiles(awake, dt);
-        if (!dirty) return;
+        if (!dirty)
+        {
+            if (!animDirty || Time.unscaledTime - drawnAt < AnimDrawEvery) return;
+        }
         Draw();
     }
 
@@ -426,7 +464,7 @@ public partial class CosmeticTerminal : MonoBehaviour
 
         if (!down[0] && !down[1] && !mouseDown && holdFill > 0f)
         {
-            dirty = true;
+            animDirty = true;
             holdFill = Mathf.MoveTowards(holdFill, 0f, dt * 3f);
         }
 
@@ -439,6 +477,24 @@ public partial class CosmeticTerminal : MonoBehaviour
             hovered = hover;
             dirty = true;
         }
+    }
+
+    private int HoverTile()
+    {
+        if (!ReferenceEquals(hovered, hoverSeen))
+        {
+            hoverSeen = hovered;
+            hoverTile = -1;
+            for (int j = 0; j < tiles.Length; j++)
+            {
+                if (hovered == "tile" + j.ToString() || hovered == "del" + j.ToString())
+                {
+                    hoverTile = j;
+                    break;
+                }
+            }
+        }
+        return hoverTile;
     }
 
     private string Hit(Vector2Int at, Vector3 p)
@@ -459,11 +515,6 @@ public partial class CosmeticTerminal : MonoBehaviour
                 if (t.outfit >= 0 && Inside(DeleteRect(TileRect(i)), at))
                 {
                     return "del" + i.ToString();
-                }
-                if (t.monster > 0 && HasStyles(t))
-                {
-                    if (Inside(StyleLeftRect(TileRect(i)), at)) return "styL" + i.ToString();
-                    if (Inside(StyleRightRect(TileRect(i)), at)) return "styR" + i.ToString();
                 }
                 return "tile" + i.ToString();
             }
@@ -503,13 +554,6 @@ public partial class CosmeticTerminal : MonoBehaviour
             SelectCategory(c, false, 0);
             return;
         }
-        if (thing.StartsWith("styL") || thing.StartsWith("styR"))
-        {
-            Tile st = tiles[int.Parse(thing.Substring(4))];
-            st.kV -= 3f;
-            StepStyle(st, thing.StartsWith("styR") ? 1 : -1);
-            return;
-        }
         if (thing.StartsWith("del"))
         {
             Tile d = tiles[int.Parse(thing.Substring(3))];
@@ -547,6 +591,11 @@ public partial class CosmeticTerminal : MonoBehaviour
             if (t.outfit >= 0)
             {
                 PickOutfit(t.outfit);
+                return;
+            }
+            if (t.skin > 0)
+            {
+                PickSkin(t.skin);
                 return;
             }
             if (t.monster > 0)
@@ -604,6 +653,7 @@ public partial class CosmeticTerminal : MonoBehaviour
         pickedTitle = 0;
         pickedOutfit = -1;
         pickedMonster = 0;
+        pickedSkin = 0;
         deleteArmed = -1;
         Array.Clear(cart, 0, cart.Length);
     }
@@ -666,13 +716,13 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (catAt != cat)
         {
             catAt = Mathf.Abs(catAt - cat) < 0.01f ? cat : Mathf.Lerp(catAt, cat, k);
-            dirty = true;
+            animDirty = true;
         }
         float first = catFirst;
         if (firstAt != first)
         {
             firstAt = Mathf.Abs(firstAt - first) < 0.01f ? first : Mathf.Lerp(firstAt, first, k);
-            dirty = true;
+            animDirty = true;
         }
         float bar;
         if (drum != null && drum.max > 0f)
@@ -690,7 +740,7 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (Mathf.Abs(bar - barAt) > 0.001f)
         {
             barAt = bar;
-            dirty = true;
+            animDirty = true;
         }
     }
 
@@ -704,6 +754,10 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (slot == MonsterSlot)
         {
             return Choosable().Count;
+        }
+        if (slot == MonsterSkinSlot)
+        {
+            return OwnedSkins().Count;
         }
         if (slot == BundleSlot)
         {
@@ -899,7 +953,7 @@ public partial class CosmeticTerminal : MonoBehaviour
             UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(finger != 0 ? XRNode.RightHand : XRNode.LeftHand);
             device.SendHapticImpulse(0, holdFill * 0.3f + 0.1f, dt * 1.5f);
         }
-        dirty = true;
+        animDirty = true;
         if (before < 1f && holdFill >= 1f)
         {
             Act(action);
@@ -917,6 +971,10 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (IsMonsters(category))
         {
             return MonsterAction(out ok);
+        }
+        if (IsMonsterSkins(category))
+        {
+            return SkinAction(out ok);
         }
         if (pickedTitle < 1)
         {
@@ -951,7 +1009,7 @@ public partial class CosmeticTerminal : MonoBehaviour
     private bool WearingHere()
     {
         CosmeticSlot slot = Categories[category].Item2;
-        if (slot == BundleSlot || slot == SavedSlot || slot == MonsterSlot) return false;
+        if (slot == BundleSlot || slot == SavedSlot || slot == MonsterSlot || slot == MonsterSkinSlot) return false;
         if (slot == TitleSlot) return NameTitles.Worn != 0;
         return WornInTab(slot);
     }

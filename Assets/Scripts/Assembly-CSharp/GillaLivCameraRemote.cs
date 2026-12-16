@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // Someone else's LIV camera, as you see it: a copy of the camera's looks (the local camera's mesh
 // and materials), in their hand or where they left it, its screen saying whose it is and whether
@@ -282,10 +289,10 @@ public class GillaLivCameraRemote : MonoBehaviour
         bool live = (state & Live) != 0;
         bool awake = (state & Awake) != 0;
         string top = whose.Length > 0 ? whose + "'S" : "SOMEONE'S";
-        string mid = "LIV CAMERA";
+        string mid = "GillaCAM";
         string low = live ? "LIVE" : rec ? "REC" : awake ? "ON" : "STANDBY";
         Line(titleFont, 52, top, new ScreenFont.Style { scale = 2, colours = Silver, shadow = Shadow });
-        Line(textFont, 104, mid, new ScreenFont.Style { scale = 2, colours = Orange, shadow = Shadow });
+        Line(titleFont, 100, mid, new ScreenFont.Style { scale = 2, slant = 0.25f, colours = Silver, shadow = Shadow });
         Line(titleFont, 140, low, new ScreenFont.Style { scale = 2, colours = live ? Red : rec ? Red : awake ? Lime : Silver, shadow = Shadow });
         if (rec || live)
         {

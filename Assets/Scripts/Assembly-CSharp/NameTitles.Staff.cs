@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Shipped-build additions to NameTitles: the staff titles.
 // MODERATOR comes with the server's moderator item, ADMIN with the owner menu the server granted;
 // the owner may wear the staff titles too. Like VIP, each is put on by itself once, the first time

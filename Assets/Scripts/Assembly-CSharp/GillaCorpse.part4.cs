@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -126,10 +133,9 @@ public partial class GillaCorpse : MonoBehaviour
             half.box.size = Vector3.Max(local.size * 0.85f, Vector3.one * 0.1f);
             Rigidbody rb = go.AddComponent<Rigidbody>();
             rb.mass = 7f;
-            rb.solverIterations = 20;
-            rb.solverVelocityIterations = 8;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            // the gore budget's body physics: enough solver steps for its joints, speculative (not continuous)
+            GillaGoreBudget.BodyPhysics(rb);
             rb.maxDepenetrationVelocity = 3f;
             Vector3 vel = velocity - outOfDoor * into;
             rb.linearVelocity = vel;
@@ -251,9 +257,8 @@ public partial class GillaCorpse : MonoBehaviour
         Material m;
         if (!copies.TryGetValue(from, out m))
         {
-            m = new Material(from); /* ? */
-            Shader wounded = Shader.Find("Gilla/ApeWounded"); /* ? */
-            if (wounded != null) m.shader = wounded; /* ? */
+            // the wound shader from the gore asset (Shader.Find can come back null, or stripped, on Quest)
+            m = GillaWounds.WoundedLike(from);
             copies[from] = m;
         }
         return m;

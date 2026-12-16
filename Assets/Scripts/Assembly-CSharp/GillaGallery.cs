@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // Puts the LIV camera's pictures and videos where the headset's gallery (or the PC's Videos and
 // Pictures folders) shows them, in the game's album, one at a time and never over another file:

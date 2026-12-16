@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // Dust in your lamp's beam: while your head is in one of Where's boxes (the deep mines, in the space of
 // this object's parent: the cave's own) and your headlamp (GillaHeadlamp) is on, this particle system

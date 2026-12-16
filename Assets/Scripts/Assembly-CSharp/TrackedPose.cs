@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // A head or hand of the rig, put where the headset says it is. A hand whose controller loses tracking
 // stays put for a moment (it often comes back), then rests in front of the chest (Rest, eased in from
@@ -66,6 +73,12 @@ public class TrackedPose : MonoBehaviour
 		if (isHand && GillaStumps.Off(which) && GillaStumps.Stump(which, out stump))
 		{
 			transform.position = stump;
+			return;
+		}
+		// On a SKEWER blade: your hands stay where they were when it went in, on your body (the rig carries them
+		// along the blade); only your head moves.
+		if (isHand && KillCam.Local != null && SkewerBlades.Riding(KillCam.Local.HeldBy))
+		{
 			return;
 		}
 		// No XR at all (desktop / editor without a headset): the desktop controls (GorillaSim) move the

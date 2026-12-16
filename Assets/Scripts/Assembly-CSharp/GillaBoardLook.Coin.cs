@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The build's board look also had the coin colours: a gold and a red text pair (like White/Soft/Dim:
 // light, then shade), the coin icon's four tones and a gold band for a coin price tag (picked: lit).
 // Coin() draws the pixel coin (7x7 cells, each `scale` px) with its top-left at (x, y), y down.

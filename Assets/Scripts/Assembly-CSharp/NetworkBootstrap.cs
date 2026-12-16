@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source), brought up to the shipped
 // build's members. The room connection: which lobby you're in (Kind), joining rooms (public by Photon's
 // matchmaking, or by a code), your ape in the room, voice, and what happens when a room goes wrong.
@@ -41,7 +48,7 @@ public partial class NetworkBootstrap : MonoBehaviour
     public NetworkObject apePrefab;
     [Tooltip("What every room's name starts with: this, the version, the kind of lobby and the code.")]
     public string roomName = "Gilla";
-    public const int NetVersion = 70;   // the newer build's (481502)
+    public const int NetVersion = 82;   // v82 build 487427 (Christmas update: SKEWER, Christmas state and saw cuts changed what goes over the network, so v70 rooms stay apart)
     public const int PublicCodeLength = 5;
     public const string CodeChars = "BCDFGHJKLMNPQRSTVWXZ23456789";
     public static int TestRoomSize;
@@ -97,6 +104,8 @@ public partial class NetworkBootstrap : MonoBehaviour
     public static FusionAppSettings TestAppSettings;
     public static int TestStartWait;
     public static bool TestJoinThrows;
+    // Editor tests only (GillaSkewerVideoTest): the editor never joins a room, so a test can't land in a real one.
+    public static bool TestStayOffline;
 
     // No auth server for this project: rooms never wait for a sign-in.
     public static bool ShiftAuthNeeded
@@ -525,6 +534,11 @@ public partial class NetworkBootstrap : MonoBehaviour
                 return;
             }
         }
+        // out of the Sandbox's room (to another lobby, or another room) only as a normal ape
+        if (Runner != null && Runner.IsRunning && (kind != Lobby.Sandbox || code.Length > 0) && !GillaSandbox.MayLeave(true))
+        {
+            return;
+        }
         rejoining = false;
         freshPublic = false;
         if (typed && PartyJoin(kind, code))
@@ -538,6 +552,11 @@ public partial class NetworkBootstrap : MonoBehaviour
     private async void Join(Lobby kind, string code, Look look)
     {
         if (code == null) code = "";
+        if (TestStayOffline && Application.isEditor)
+        {
+            Debug.Log("[Network] editor test: staying offline");
+            return;
+        }
         if (ShiftAuthNeeded && !ShiftAuth.IsLoggedIn)
         {
             pendingCode = code;

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (GillaWarmUp's members; no method bodies survived).
 //  - A material is warmed once per way it's drawn (Signature: its shader, keywords, render queue, and
 //    whether it's skinned / lightmapped), not once per material, and never again this session (Warmed).

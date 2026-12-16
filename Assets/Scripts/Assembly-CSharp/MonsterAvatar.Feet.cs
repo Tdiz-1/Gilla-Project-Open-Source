@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // A monster on its legs plants its feet (the newer build's): standing still on uneven ground (a stair,
 // a slope, a rock) each foot goes onto the ground under it, not onto the flat floor its body stands on.

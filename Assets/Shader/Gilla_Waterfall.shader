@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Waterfall" {
 	// The fall down the Well (Gilla_DeepFall's mesh): a sheet of water pouring off a lake's lip, lit from
 	// behind. Its mesh: uv0.x across it (0..1), uv0.y the seconds of falling (under 0 still on the lip,

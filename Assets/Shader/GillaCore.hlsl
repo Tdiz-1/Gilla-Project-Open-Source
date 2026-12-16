@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 #ifndef GILLA_CORE_INCLUDED
 #define GILLA_CORE_INCLUDED
 
@@ -333,12 +340,24 @@ GillaStain GillaStainDecode(half3 mask, half smoothness)
     s.premul = half3(0.85h, 0.42h, 0.02h) * aYolk + s.premul * (1.0h - aYolk);
     s.alpha = aYolk + s.alpha * (1.0h - aYolk);
     // Thick blood darkens towards the middle of a blot.
-    half3 bloodCol = lerp(half3(0.36h, 0.025h, 0.02h), half3(0.18h, 0.01h, 0.01h), saturate(mask.r * 1.5h - 0.5h));
+    half3 bloodCol = lerp(half3(0.27h, 0.018h, 0.015h), half3(0.135h, 0.0075h, 0.0075h), saturate(mask.r * 1.5h - 0.5h));   // a little darker (Christmas update)
     s.premul = bloodCol * aBlood + s.premul * (1.0h - aBlood);
     s.alpha = aBlood + s.alpha * (1.0h - aBlood);
     // Fresh egg is wetter than blood that has soaked in.
     s.smoothness = saturate(smoothness + 0.35h * max(cover.g, cover.b));
     return s;
+}
+
+// The wound photo (Gilla_WoundFlesh: pale raw muscle, about sRGB 212,134,133 on average) as dark red meat, the way
+// the shipped wounds look (its shaders' code didn't survive the rip; drawn raw the photo came out salmon pink). Its
+// brightness is kept as the mottling, its colour goes to blood red (sRGB about 107,23,23 on average, before light);
+// only its very brightest streaks stay a little paler (fat). Linear colours, as the shaders work in.
+half3 GillaRawMeat(half3 photo)
+{
+    half lc = dot(photo, half3(0.299h, 0.587h, 0.114h));
+    half3 meat = half3(0.20h, 0.012h, 0.012h) * (0.3h + 1.2h * lc);
+    half3 fat = photo * half3(0.45h, 0.12h, 0.10h);
+    return lerp(meat, fat, smoothstep(0.7h, 0.9h, lc));
 }
 
 // Lit surfaces: lay the stain over the albedo and smoothness before lighting them.

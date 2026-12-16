@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System.Collections.Generic;
 using Fusion;
@@ -161,9 +168,8 @@ public partial class GillaPickaxe : NetworkBehaviour
             Dismemberment apeBody = a.GetComponentInChildren<Dismemberment>() /* ? */;
             if (apeBody == null) continue;
             if (a.head /* ? */ == null) continue;
-            System.Reflection.FieldInfo punchesField = typeof(NetworkApe).GetField("punches", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public) /* ? */;
-            int apePunches = punchesField != null ? System.Convert.ToInt32(punchesField.GetValue(a)) : 0 /* ? */;
-            if (punchesToKill <= apePunches) continue;
+            // (its own count, not read by reflection: this runs every frame of a fast swing, and boxed it)
+            if (punchesToKill <= a.Punches) continue;
             if ((a.head /* ? */.position - at).sqrMagnitude > 9f) continue;
             GoreSection s;
             Vector3 p;
@@ -381,15 +387,22 @@ public partial class GillaPickaxe : NetworkBehaviour
                     was = wounds.WorldOn(section, fromBody);
                 }
                 float moved = (s.world - was).magnitude;
-                if (moved < 0.025f)
+                if (moved < ScratchStep)
+                {
+                    return;
+                }
+                // drawn on from where the last line ended, at most ScratchesASecond lines a second (each goes
+                // to everyone, inside the scratch budget their headsets keep): a quick stroke's one line still
+                if (Time.time < scratchAt && moved <= ScratchJump)
                 {
                     return;
                 }
                 scrapedFrom[e] = s;
-                if (moved > 0.25f)
+                if (moved > ScratchJump)
                 {
                     return;
                 }
+                scratchAt = Time.time + 1f / ScratchesASecond;
                 if (Live)
                 {
                     RPC_Scratch((byte)s.into, s.id, s.thing, (byte)s.section, fromBody, s.body);

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using UnityEngine;
@@ -6,6 +13,9 @@ using UnityEngine;
 [DefaultExecutionOrder(300)]
 public partial class GillaComputer : MonoBehaviour
 {
+    // Added to the real number of players online where the screen shows it (shown only: nothing else uses it).
+    public const int ShownOnlineExtra = 32359;
+
     public Renderer screen;
     [Tooltip("The local player's apes to paint (first-person and mirror copies).")]
     public ApeColor[] targets;
@@ -74,6 +84,8 @@ public partial class GillaComputer : MonoBehaviour
         {
             loaded = true;
         }
+        // each computer's refresh on its own beat, not all of them in the same frame
+        nextRefresh = Time.time + (GetInstanceID() & 7) * 0.1f;
         Redraw(true);
         if (keys != null)
         {
@@ -140,6 +152,11 @@ public partial class GillaComputer : MonoBehaviour
         {
             // only drawn often for someone near enough to read it
             nextRefresh = Time.time + (Near ? 1f : 4f);
+            // and not looked over at all while no camera sees it (a key or a change still redraws it at once)
+            if (screen != null && !screen.isVisible)
+            {
+                return;
+            }
             Redraw(false);
             return;
         }
@@ -374,7 +391,7 @@ public partial class GillaComputer : MonoBehaviour
     {
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         int players = boot != null ? boot.PlayerCount : 0;
-        int total = GillaOnline.Total;
+        int total = GillaOnline.Total + ShownOnlineExtra;
         string kind = boot != null ? boot.KindLabel : "REGULAR";
         string room;
         if (boot != null)
@@ -403,7 +420,7 @@ public partial class GillaComputer : MonoBehaviour
         shown = state;
         if (tex == null)
         {
-            Texture2D t = new Texture2D(320, 240, (TextureFormat)4, true);
+            Texture2D t = new Texture2D(320, 240, (TextureFormat)4, false);   // no mips: building them on the CPU each redraw costs more than it gives
             t.filterMode = FilterMode.Point;
             t.wrapMode = TextureWrapMode.Clamp;
             t.hideFlags = (HideFlags)0x34;
@@ -470,11 +487,10 @@ public partial class GillaComputer : MonoBehaviour
         Line(text, 160, 198, "Players in Room: " + players.ToString(), new ScreenFont.Style { scale = 1, slant = 0f, colours = Lime }, true);
         Line(text, 160, 206, "Online Players: " + total.ToString(), new ScreenFont.Style { scale = 1, slant = 0f, colours = Lime }, true);
         Line(text, 160, 214, NetworkBootstrap.PlayerId, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey }, true);
-        int version = NetworkBootstrap.NetVersion;
-        Line(text, 160, 222, "v" + version.ToString() + " build " + Build, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey }, true);
+        Line(text, 160, 222, "v" + Version.ToString() + " build " + Build, new ScreenFont.Style { scale = 1, slant = 0f, colours = Grey }, true);
         Line(text, 160, 231, NetworkBootstrap.MarkLine, new ScreenFont.Style { scale = 1, slant = 0f, colours = Silver }, true);
         tex.SetPixels32(px);
-        tex.Apply(true);
+        tex.Apply(false);   // made without mips: nothing to rebuild on the CPU
         if (screen == null)
         {
             return;

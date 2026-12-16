@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's GillaWornOff: something a body wore (a hat, glasses) knocked off it
 // (GillaCorpse.KnockOff: a crush, a saw, a blow). It falls and lies about as a thing of its own (its
 // skinned parts baked where they were: baked), never bumping the body it came off, and goes with that

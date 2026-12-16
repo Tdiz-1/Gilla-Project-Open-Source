@@ -37,7 +37,7 @@ namespace GorillaLocomotion
         {
             velocityIndex = (velocityIndex + 1) % velocityHistorySize;
             Vector3 oldestVelocity = velocityHistory[velocityIndex];
-            currentVelocity = (transform.position - lastPosition) / Time.deltaTime;
+            currentVelocity = (transform.position - lastPosition) / stepDt;
             denormalizedVelocityAverage += (currentVelocity - oldestVelocity) / (float)velocityHistorySize;
             velocityHistory[velocityIndex] = currentVelocity;
             lastPosition = transform.position;

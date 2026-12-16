@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the newer build's metadata (no method bodies survived).
 // The Pickaxe monster's kill with its pick (on Monster_Pickaxe; MonsterBrain adds one to a Pickaxe prefab
 // without). Its kill (MonsterBrain.PlayKill: Started) has it bring the pick down (its kill clip's bite:
@@ -386,7 +393,11 @@ public class MonsterPickKill : MonoBehaviour
 		Blood.Spray(t, -way, mat, big ? 2.6f : 1.6f, big ? 24 : 10, big ? 4 : 2, 0.45f);
 	}
 
-	private void FixedUpdate()
+	// The body held on the spike: pulled every frame, as the physics steps every frame (MovementFeel:
+	// Physics.simulationMode = Update). In FixedUpdate (50 a second) some frames' steps had the pull and
+	// some didn't, which shook the body on the spike. The force is per second (ForceMode.Force), so the
+	// step's own time scales it.
+	private void Update()
 	{
 		if (hung == null)
 		{

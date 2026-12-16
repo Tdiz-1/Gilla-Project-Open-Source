@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // The LIV camera's lens: a hidden Unity Camera that LIV (LCK 1.4.7) renders the video through. It is
 // its own ILckCamera, registered with LIV's LckMediator, so LIV turns it on for the frames it wants

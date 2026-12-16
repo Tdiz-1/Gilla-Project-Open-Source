@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // The Pickaxe monster's pick in someone (the newer build's fierce pick), on top of the pickaxe's own going in:
 //  - its stab (HarmsFierce, NetworkApe.RPC_PickStab): in the head it kills; anywhere else it counts
@@ -99,12 +106,13 @@ public partial class GillaPickaxe
     }
 
     // Its stab in someone, as a fierce pick: the head, it kills; elsewhere it counts (unless it's the
-    // third quick hit: they burst).
-    private void HarmsFierce()
+    // third quick hit: they burst). In hard, its wound's a monster's punch's (HoleSize). True when it left
+    // its wound in them.
+    private bool HarmsFierce()
     {
-        if (!MayHarm(ape)) return;
-        if (ThirdQuickHit() && BurstsThem()) return;
-        float radius = end != 0 ? chiselRadius : holeRadius;
+        if (!MayHarm(ape)) return false;
+        if (ThirdQuickHit() && BurstsThem()) return false;
+        float radius = HoleSize();
         Vector3 going = transform.rotation * Along(end);
         byte does = section == GoreSection.Head ? Kills : Counts;
         ape.RPC_PickStab((byte)section, point, radius, does, NetworkApe.PickIn, going);
@@ -113,6 +121,7 @@ public partial class GillaPickaxe
             killed = true;
             Buzz(1f, 0.2f);
         }
+        return true;
     }
 
     // Whether this landing's the third on them inside QuickHits (the landings are kept as they come).

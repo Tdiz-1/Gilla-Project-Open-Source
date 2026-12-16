@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source); the newer build's cave added.
 // Splash waves: a 256 x 256 height field of 1/8 m cells round the camera (Hidden/Gilla/WaterSim), stepped
 // 72 times a second while there's water near you to ring: a splash pool's (GillaSplashPool, its foam map

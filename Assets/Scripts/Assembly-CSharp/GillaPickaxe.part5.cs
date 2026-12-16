@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System.Collections.Generic;
 using Fusion;
@@ -153,13 +160,14 @@ public partial class GillaPickaxe : NetworkBehaviour
         {
             return;   // only in a monster's hand (picked up by an ape it's a pickaxe like any other)
         }
-        float radius = end != 0 ? chiselRadius : holeRadius;
+        float radius = HoleSize();
         if (into == Into.Player)
         {
             return;   // a player: its stab's judged as it lands (HarmsFierce: the head kills, the rest holds)
         }
         if (into == Into.Dummy && dummy != null)
         {
+            GillaMonsterKills.Struck(dummy);
             dummy.Stab(section, point, radius, Kills);
             Buzz(1f, 0.2f);
         }

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using UnityEngine;
 using UnityEngine.XR;
@@ -75,7 +82,12 @@ public partial class TryOnTube : MonoBehaviour
             if (!float.IsNaN(lastAngle))
             {
                 float delta = Mathf.DeltaAngle(lastAngle, angle);
-                spin += (delta / dt - spin) * 0.5f;
+                // the finger's speed, smoothed by time rather than by frame (the same feel at any frame
+                // rate: about half of it each 1/72 s); no frame time, no speed to measure
+                if (dt > 0f)
+                {
+                    spin += (delta / dt - spin) * (1f - Mathf.Exp(-dt * 50f));
+                }
                 Turn(delta);
                 if (Mathf.Abs(delta) > 0.5f)
                 {

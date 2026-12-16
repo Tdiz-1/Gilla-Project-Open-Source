@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -144,6 +151,8 @@ public partial class NetworkApe : NetworkBehaviour
         {
             wearer.HoldToy(ToyHeld, leftHand, rightHand);
         }
+        ShowXmasState();
+        ShowSkewer();
 
         if (appliedMonster != Monster)
         {
@@ -457,6 +466,7 @@ public partial class NetworkApe : NetworkBehaviour
             level = 65535;
         }
         LevelNow = (ushort)Mathf.Max(level, 0);
+        SendKills();   // what you've killed as a monster, beside it (NetworkApe.Kills: the sandbox's board)
 
         Doors = GillaDoor.Mask;
         DoorsVersion = GillaDoor.Version;
@@ -500,6 +510,8 @@ public partial class NetworkApe : NetworkBehaviour
         CosToy = bare ? (byte)0 : Cosmetics.In(CosmeticSlot.Toy);
         CosMouth = bare ? (byte)0 : Cosmetics.In(CosmeticSlot.Mouth);
         ToyHeld = GillaToys.NetState;
+        CopyXmasState();
+        CopySkewer();
         NoPunches = !GillaPlayerPunching.On;
     }
 

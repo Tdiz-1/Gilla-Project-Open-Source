@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // MonsterDisplay: a monster to look at (GILLA-LAB's try-on tube, MONSTERS tab): its model alone,
 // out of its catalog prefab, with no brain, network or colliders; its Animator idles. Shown off,
 // it holds its right arm up in front of it so its hand is seen (the robot's turns into its saw over

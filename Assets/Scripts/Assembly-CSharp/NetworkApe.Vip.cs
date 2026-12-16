@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // For the server panel (GillaServerPanel): whether this player owns the VIP bundle, as their own game
 // says (NameTitles.OwnsVip: the bundle's pieces in their account, or its name tag), sent like their title
 // and cosmetics are, so the round's state authority can tell who may hold the panel and give it to the

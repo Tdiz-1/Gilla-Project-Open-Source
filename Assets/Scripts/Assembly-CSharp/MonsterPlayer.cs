@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections;
@@ -500,6 +507,7 @@ public partial class MonsterPlayer : MonoBehaviour
             {
                 if (!Squashing_Meets(dm.Middle, out way, ref s)) continue;
             }
+            GillaMonsterKills.Struck(dm);   // yours if it dies (the sandbox's board)
             NetworkApe.Crushed(dm.head.position, way);
             GillaBlast.CrushDummy(dm, dm.head.position + Vector3.up * 0.3f, way * 2.5f + Vector3.up);
             Buzz(XRNode.LeftHand, 1f, 0.3f);

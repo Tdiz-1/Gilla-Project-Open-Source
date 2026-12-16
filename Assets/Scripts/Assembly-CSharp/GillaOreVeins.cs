@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The cave's ore: the places on its walls where ore can sit (nodes, each on a vein, linked to the places
 // beside it), the rules that grow it back (a kind, at most so many at once, so many more every so often,
@@ -207,32 +214,37 @@ public class GillaOreVeins : MonoBehaviour
         }
         if (field == null && !online) RunHere();
         int n = Mathf.Min(ores.Length, nodes.Length);
+        // The field's clock, read once for all the places (it's the same for each).
+        float fieldNow = field != null ? field.Now : 0f;
         for (int i = 0; i < n; i++)
         {
             GillaOre ore = ores[i];
             if (ore == null) continue;
             GillaOre.Kind k;
             int d;
-            float age;
             if (field != null)
             {
                 k = (GillaOre.Kind)field.KindAt(i);
                 d = field.DamageAt(i);
-                age = field.Now - field.ChangedAt(i);
             }
             else if (!online)
             {
                 k = (GillaOre.Kind)kinds[i];
                 d = damage[i];
-                age = Time.time - changed[i];
             }
             else
             {
                 // In a room whose ore field hasn't come yet: nothing's known to be there.
                 k = GillaOre.Kind.None;
                 d = 0;
-                age = 100f;
             }
+            // It already shows this, and has no strike of its own waiting on the count: telling it again
+            // would change nothing, so it isn't told (this ran for every place, every frame).
+            if (seen[i] && ore.Shown == k && ore.Counted == d && !ore.Waiting) continue;
+            float age;
+            if (field != null) age = fieldNow - field.ChangedAt(i);
+            else if (!online) age = Time.time - changed[i];
+            else age = 100f;
             ore.Show(k, d, seen[i] && age < FreshFor);
             seen[i] = true;
         }

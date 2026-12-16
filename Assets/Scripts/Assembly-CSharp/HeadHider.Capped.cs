@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's later HeadHider (rebuilt from its metadata): the first-person body without its
 // head, the hole left at the neck capped over (each hole's rim fanned in to its middle), so looking
 // down you don't see into the body. The cap's skinned as the rim's least cut vertex is.

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's door cuts (rebuilt from its metadata: no method bodies survived). A door's slab
 // coming down doesn't just crush the head under it: what its edge comes down through is judged by the
 // body's own shapes (GillaWounds), and by whether the door's plane goes through that part's mesh:
@@ -226,7 +233,7 @@ public partial class GillaDoor
             cutBake.name = "GillaDoor.Cut";
             cutBake.MarkDynamic();
         }
-        skin.BakeMesh(cutBake, true);
+        skin.BakeMesh(cutBake, false); // world size: the extents are measured against world positions
         Transform t = skin.transform;
         Vector3 ln = Quaternion.Inverse(t.rotation) * n;
         float lo;

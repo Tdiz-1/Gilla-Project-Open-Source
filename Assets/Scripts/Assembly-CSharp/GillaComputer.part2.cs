@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using UnityEngine;
@@ -71,7 +78,11 @@ public partial class GillaComputer : MonoBehaviour
         return font;
     }
 
-    // The build's number from its stamp (Resources/GillaBuildStamp.json, "code": 481502), as the newer
+    // The game's version as it's shown (the computer's footer, the loading screen): v82. The rooms' own
+    // version, which keeps different builds apart, is NetworkBootstrap.NetVersion.
+    public const int Version = 82;
+
+    // The build's number from its stamp (Resources/GillaBuildStamp.json, "code": 487427), as the newer
     // build's computer shows it; else the start of the player build's GUID, or "editor".
     private static string buildCode;
 

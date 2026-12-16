@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // Your toy cosmetic (the Toy slot), on your own first-person body: it rides on your back (or your
 // forearm while your back's taken: GillaToys.Hands.cs), a hand takes it, letting go sends it home (or
@@ -20,6 +27,7 @@ public partial class GillaToys : MonoBehaviour
     private Transform spine;
     private Transform forearm;
     private Quaternion rest;
+    private Vector3 restPos;   // where it rests at home (CosmeticToy.RestPose on the spine; zero on the forearm)
     private int hand = -1;
     private int layer;
     private bool away;
@@ -300,9 +308,15 @@ public partial class GillaToys : MonoBehaviour
         }
         t.SetParent(to, true);
         rest = RestOn(body, to);
+        restPos = Vector3.zero;
+        if (to == spine)
+        {
+            CosmeticToy.RestPose(toy.gameObject, out restPos, out Quaternion turn);
+            rest = rest * turn;
+        }
         if (popIn)
         {
-            t.localPosition = Vector3.zero;
+            t.localPosition = restPos;
             t.localRotation = rest;
             home = 1f;
             pop = 0f;
@@ -345,8 +359,9 @@ public partial class GillaToys : MonoBehaviour
         toy.onArm = false;
         dog = go.GetComponent<GillaHotDog>();
         go.transform.SetParent(spine, false);
-        go.transform.localPosition = Vector3.zero;
-        rest = RestOn(body, spine);
+        CosmeticToy.RestPose(go, out restPos, out Quaternion turn);
+        go.transform.localPosition = restPos;
+        rest = RestOn(body, spine) * turn;
         go.transform.localRotation = rest;
         go.transform.localScale = Vector3.one;
         Transform[] all = go.GetComponentsInChildren<Transform>(true);

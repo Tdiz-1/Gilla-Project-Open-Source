@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The deep mines' lift car: a mesh cage with a plank floor that waits at the bottom landing (GillaElevator,
 // in the mother lode's wall) with its front door and the landing's gate up. Walk in and stay Board For

@@ -1,6 +1,12 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using UnityEngine;
-using UnityEngine.Rendering;
 using Unity.Profiling;
 
 public static partial class Blood
@@ -12,37 +18,39 @@ public static partial class Blood
         Bright = new Color(0.612f, 0.094f, 0.075f, 1f);
     }
 
+    // Drops for `seconds` from the transform (moving with it), set up as every blood burst's are; null when
+    // there's nothing to put them on.
     public static ParticleSystem Particles(string name, Transform at, Vector3 dir, Material mat, float seconds, int most)
     {
-        GameObject obj = new GameObject(name);
-        obj.transform.SetParent(at, false);
-        obj.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
-        ParticleSystem ps = obj.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        if (at == null)
+        {
+            return null;
+        }
+        return Particles(name, at.position, at, dir, mat, seconds, most);
+    }
+
+    // The same at a point (on parent if given, else loose in the world): a pooled system (GillaGorePool),
+    // busy for its seconds and its drops' fall.
+    public static ParticleSystem Particles(string name, Vector3 at, Transform parent, Vector3 dir, Material mat, float seconds, int most)
+    {
+        Vector3 forward = dir.sqrMagnitude > 1e-8f ? dir : Vector3.up;
+        ParticleSystem ps = GillaGorePool.Take(name, parent, at, Quaternion.LookRotation(forward, Vector3.up), seconds + 2f, mat, Drop());
+        if (ps == null)
+        {
+            return null;
+        }
         ParticleSystem.MainModule main = ps.main;
         main.duration = seconds;
         main.loop = false;
         main.startSize3D = true;
         main.startColor = new ParticleSystem.MinMaxGradient(Dark, Bright);
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = most;
+        main.maxParticles = Mathf.Max(most, 1);
         ParticleSystem.SizeOverLifetimeModule sol = ps.sizeOverLifetime;
         sol.enabled = true;
-        Keyframe[] keys = new Keyframe[3];
-        keys[0] = new Keyframe(0f, 1f);
-        keys[1] = new Keyframe(0.7f, 1f);
-        keys[2] = new Keyframe(1f, 0f);
-        AnimationCurve curve = new AnimationCurve(keys);
-        sol.size = new ParticleSystem.MinMaxCurve(1f, curve);
-        ParticleSystemRenderer renderer = obj.GetComponent<ParticleSystemRenderer>();
-        renderer.renderMode = ParticleSystemRenderMode.Mesh;
+        sol.size = GillaGorePool.ShrinkCurve;
+        ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
         renderer.alignment = ParticleSystemRenderSpace.Velocity;
-        renderer.mesh = Drop();
-        renderer.sharedMaterial = mat;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
-        renderer.enableGPUInstancing = false;
-        Object.Destroy(obj, seconds + 2f);
         return ps;
     }
 
@@ -100,11 +108,18 @@ public static partial class Blood
         {
             colors[i] = new Color32(255, 255, 255, 255);
         }
+        // a disc's coordinates across it (the drop shaders draw a round drop from them; with none, nothing)
+        Vector2[] uvs = new Vector2[verts.Length];
+        for (int i = 0; i < uvs.Length; i++)
+        {
+            uvs[i] = new Vector2(verts[i].x + 0.5f, verts[i].y + 0.5f);
+        }
         Mesh mesh = new Mesh();
         mesh.name = "BloodDrop";
         mesh.vertices = verts;
         mesh.triangles = tris;
         mesh.colors32 = colors;
+        mesh.uv = uvs;
         s_drop = mesh;
         s_drop.RecalculateNormals();
         return s_drop;

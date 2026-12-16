@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's saw planes as GillaRip's cut frames (rebuilt from its metadata): a plane sent as a
 // Vector4 (xyz the normal, w the offset: dot(normal, p) == w) made an Along (SawPlane), the owner's cut
 // of a part as one (SawnAlong), and dying here sawn through the middle (SawnDeadHere: your saw slots

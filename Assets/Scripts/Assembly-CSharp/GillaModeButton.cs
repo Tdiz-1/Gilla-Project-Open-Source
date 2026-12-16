@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using UnityEngine;
@@ -196,6 +203,11 @@ public partial class GillaModeButton : MonoBehaviour
 	private void Push(int hand)
 	{
 		nextPush = Time.time + 1.5f;
+		// out of the Sandbox only as a normal ape (GillaSandbox.MayLeave says why not, and you stay put)
+		if (NetworkBootstrap.KindOf(room) != NetworkBootstrap.Lobby.Sandbox && !GillaSandbox.MayLeave(true))
+		{
+			return;
+		}
 		Sfx.Play(clickSounds, transform.position, 0.8f, 0.95f, 1.05f);
 		if (hand >= 0)
 		{

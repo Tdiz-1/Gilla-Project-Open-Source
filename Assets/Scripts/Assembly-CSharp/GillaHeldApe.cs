@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using UnityEngine;
 
@@ -20,6 +27,9 @@ public class GillaHeldApe : MonoBehaviour
     private Transform yourHand;
     private float yourHandTill;
     private Vector3 yourEyes = Vector3.up * 0.36f;
+    private Transform bladeHand;
+    private Vector3 bladeEyes;
+    private Quaternion bladeBody = Quaternion.identity;
     private int state;
     private bool started;
     private bool falling;
@@ -153,9 +163,33 @@ public class GillaHeldApe : MonoBehaviour
         }
         tookAgain = false;
 
-        Vector3 target = fromHolder ? who.EyesFromHolder : yourEyes;
-        if (held)
+        if (!held)
         {
+            bladeHand = null;
+            if (driver != null) driver.rigid = false;
+        }
+        Vector3 target = fromHolder ? who.EyesFromHolder : yourEyes;
+        if (held && SkewerBlades.Riding(hand))
+        {
+            // on a SKEWER blade: where it went in, swung round with the blade, the body fixed to it (turned as it
+            // was then, turning with the blade); their head still looks about
+            if (bladeHand != hand)
+            {
+                bladeHand = hand;
+                bladeEyes = Quaternion.Inverse(hand.rotation) * target;
+                bladeBody = Quaternion.Inverse(hand.rotation) * (driver != null ? driver.transform.rotation : Quaternion.identity);
+            }
+            target = hand.position + hand.rotation * bladeEyes;
+            if (driver != null)
+            {
+                driver.rigid = true;
+                driver.rigidTurn = hand.rotation * bladeBody;
+            }
+        }
+        else if (held)
+        {
+            bladeHand = null;
+            if (driver != null) driver.rigid = false;
             if (driver != null)
             {
                 float d = Mathf.DeltaAngle(yawTook, driver.transform.eulerAngles.y /* ? */);

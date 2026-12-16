@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Redux addition (not in the original game): the shop jukebox is an item, picked up, carried and
 // thrown exactly like gold bars and bolts (GillaItem + GillaHands). It is a physics object that
 // lands on floors and walls but never collides with players. Whoever holds or threw it last sends
@@ -86,40 +93,74 @@ public class GillaBoomboxGrab : MonoBehaviour
     {
         if (item.Hand >= 0) return;   // I'm holding it
         moving = false;
+        restSendsLeft = 0;            // someone else has it now: my resting place is old news
         rb.isKinematic = true;
         remotePos = pos;
         remoteRot = rot;
         remote = true;
     }
 
+    // The message is unreliable (NetworkApe.RPC_BoomboxAt): while it moves it's sent at most 15 times a second
+    // and only when it has moved since the last one (or half a second has gone by, in case that one was
+    // lost); where it comes to rest is sent RestSends times, so one lost doesn't leave it wrong for everyone.
+    private const float MovedFar = 0.005f;
+    private const float TurnedFar = 1f;
+    private const float SendAnyway = 0.5f;
+    private const int RestSends = 3;
+    private const float RestSendEvery = 0.2f;
+    private Vector3 sentPos;
+    private Quaternion sentRot = Quaternion.identity;
+    private float sentAt = float.NegativeInfinity;
+    private int restSendsLeft;
+    private float nextRestSend;
+
     private void Update()
     {
+        float now = Time.unscaledTime;
         bool held = item.Hand >= 0;
         if (held || (!rb.isKinematic && !rb.IsSleeping()))
         {
             moving = true;
             remote = false;
-            if (Time.unscaledTime >= nextSend)
+            restSendsLeft = 0;
+            if (now >= nextSend)
             {
-                nextSend = Time.unscaledTime + SendEvery;
-                Send();
+                nextSend = now + SendEvery;
+                if (Moved() || now - sentAt >= SendAnyway)
+                {
+                    Send();
+                }
             }
         }
         else if (moving)
         {
-            moving = false;   // came to rest: one last update
+            moving = false;   // came to rest: one last update (and again a few times)
             if (transform.position.y < homePos.y - 25f)
             {
                 rb.isKinematic = true;
                 transform.SetPositionAndRotation(homePos, homeRot);   // fell out of the map
             }
             Send();
+            restSendsLeft = RestSends - 1;
+            nextRestSend = now + RestSendEvery;
         }
         else if (remote)
         {
             float k = 1f - Mathf.Exp(-Time.deltaTime * 15f);
             transform.SetPositionAndRotation(Vector3.Lerp(transform.position, remotePos, k), Quaternion.Slerp(transform.rotation, remoteRot, k));
         }
+        if (!moving && restSendsLeft > 0 && now >= nextRestSend)
+        {
+            restSendsLeft--;
+            nextRestSend = now + RestSendEvery;
+            Send();
+        }
+    }
+
+    private bool Moved()
+    {
+        return (transform.position - sentPos).sqrMagnitude > MovedFar * MovedFar
+            || Quaternion.Angle(transform.rotation, sentRot) > TurnedFar;
     }
 
     private void Send()
@@ -128,6 +169,9 @@ public class GillaBoomboxGrab : MonoBehaviour
         if (me != null && me.Object != null && me.Object.IsValid && me.Runner != null && me.Runner.IsRunning)
         {
             me.RPC_BoomboxAt(transform.position, transform.rotation);
+            sentPos = transform.position;
+            sentRot = transform.rotation;
+            sentAt = Time.unscaledTime;
         }
     }
 }

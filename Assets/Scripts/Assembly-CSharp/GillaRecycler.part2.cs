@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -93,7 +100,7 @@ public partial class GillaRecycler : MonoBehaviour
         }
         else
         {
-            Text(title, 256, 116, "GILLA-RECYCLE", new Color32[] { Dark, Dark }, 3, true);
+            Text(title, 256, 116, "GILLA-RECYCLE", DarkText, 3, true);
             if (0f < awake)
             {
                 int lines = Mathf.RoundToInt(Mathf.SmoothStep(0f, 1f, awake) * 256f);
@@ -110,7 +117,7 @@ public partial class GillaRecycler : MonoBehaviour
             }
         }
         tex.SetPixels32(px);
-        tex.Apply(true);
+        tex.Apply(false);   // made without mips: nothing to rebuild on the CPU
         if (block == null)
         {
             block = new MaterialPropertyBlock();
@@ -301,18 +308,22 @@ public partial class GillaRecycler : MonoBehaviour
         }
     }
 
+    // The bolt's picture and the dark title's colours: made once, not on every redraw.
+    private static readonly string[] BoltRows = new string[]
+    {
+        "..###..",
+        ".#####.",
+        "##LLL##",
+        "#LL.LL#",
+        "##LLL##",
+        ".#####.",
+        "..###.."
+    };
+    private static readonly Color32[] DarkText = new Color32[] { new Color32(8, 40, 20, 255), new Color32(8, 40, 20, 255) };
+
     private void BoltIcon(int x, int y, int scale)
     {
-        string[] rows = new string[]
-        {
-            "..###..",
-            ".#####.",
-            "##LLL##",
-            "#LL.LL#",
-            "##LLL##",
-            ".#####.",
-            "..###.."
-        };
+        string[] rows = BoltRows;
         for (int row = 0; row < 7; row++)
         {
             for (int i = 0; i < 7; i++)

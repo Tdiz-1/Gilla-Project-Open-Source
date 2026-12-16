@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System.Collections.Generic;
 using UnityEngine;
@@ -16,6 +23,9 @@ public class CosmeticMotion : MonoBehaviour
         public Vector3 acc;
         public Vector3 angle;
         public Vector3 speed;
+        // It hangs from its pivot (a cape, a scarf's end, a tongue, floppy ears) rather than standing up
+        // from it: its tip is its lowest point, and it swings the other way round.
+        public bool hangs;
     }
 
     [Tooltip("Degrees a propeller turns per metre the cosmetic travels.")]
@@ -62,8 +72,11 @@ public class CosmeticMotion : MonoBehaviour
                     height = 0.1f;
                     if (mf.sharedMesh != null)
                     {
+                        // the far end from the pivot: the top of a part that stands up, the bottom of one
+                        // that hangs (most of it below the pivot)
                         Bounds b = mf.sharedMesh.bounds;
-                        height = b.center.y + b.extents.y;
+                        part.hangs = b.center.y < 0f;
+                        height = part.hangs ? b.center.y - b.extents.y : b.center.y + b.extents.y;
                     }
                 }
                 Vector3 pos = tr.localPosition;
@@ -134,13 +147,28 @@ public class CosmeticMotion : MonoBehaviour
             p.acc = p.acc + ((p.vel - p.lastVel) / dt - p.acc) * ka;
             p.lastVel = p.vel;
 
-            Vector3 up = p.rest * Vector3.up;
+            // pivot to tip: the tip lags behind as the head speeds up (a hanging part's swings back
+            // under it, not forward over it)
+            Vector3 up = p.rest * (p.hangs ? Vector3.down : Vector3.up);
             Vector3 local = parent.InverseTransformDirection(p.acc);
             Vector3 targetAngle = Vector3.ClampMagnitude(Vector3.Cross(local, up) * swayPerAccel, maxSway);
             for (int i = steps; i != 0; i--)
             {
                 p.speed = p.speed + ((targetAngle - p.angle) * swayStiffness - p.speed * swayDamping) * h;
-                p.angle = Vector3.ClampMagnitude(p.angle + p.speed * h, maxSway);
+                p.angle = p.angle + p.speed * h;
+                float out_ = p.angle.magnitude;
+                if (out_ > maxSway)
+                {
+                    // at the stop: no further, and no speed left pushing out (else it sticks there,
+                    // then snaps back)
+                    Vector3 way = p.angle / out_;
+                    p.angle = way * maxSway;
+                    float push = Vector3.Dot(p.speed, way);
+                    if (push > 0f)
+                    {
+                        p.speed -= way * push;
+                    }
+                }
             }
 
             float mag = p.angle.magnitude;

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Reflection;
@@ -218,7 +225,9 @@ public partial class MonsterAvatar : MonoBehaviour
         Stretch(up, lo, end, target, restUp, restLo, axisUp, axisLo, w, 0.98f, 1.33f);
     }
 
-    private static void Reach(Transform up, Transform lo, Transform end, Vector3 target, Vector3 side, Vector3 back, float w)
+    // Internal so MonsterStoop can bend the legs with it directly (it used to look it up by name, which
+    // failed: there are two Reach methods).
+    internal static void Reach(Transform up, Transform lo, Transform end, Vector3 target, Vector3 side, Vector3 back, float w)
     {
         if (up == null) return;
         if (lo == null) return;

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's broken props: a prop that breaks (GillaSandboxProp's shatter) bursts into
 // chunks of itself, boxes cut from its own box (middle: prop space, size: world) in its look, thrown
 // along `way`, that tumble, settle, then shrink away. Each chunk is one of these; `now` counts them, so

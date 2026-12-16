@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // The bolt shop on the recycler's front: a touch screen in the Gilla boards' look (black, thin light outlines, white
 // pixel letters). BOLT SHOP / GILLA-RECYCLE, the page ("1 OF 2") and NEXT PAGE along the top, your bolts top right;
@@ -158,6 +165,15 @@ public class GillaBoltShop : MonoBehaviour
     private bool wanted;
     private bool mouseDown;
     private bool dirty = true;
+    // Only an animation moved (waking, a tile popping, the flash, the hold bar): drawn at most
+    // AnimDrawEvery apart, where dirty (a real change) draws at once. Stays set till it's drawn.
+    private bool animDirty;
+    private float drawnAt = -1f;
+    private const float AnimDrawEvery = 0.03f;
+    private Color32[] darkTitle;
+    // The tile hovered (its place in Catalog, -1: none), worked out once each time hovered changes.
+    private string hoverSeen;
+    private int hoverTile = -1;
     private string banner = "";
     private string hovered = "";
     private string pressedThing = "";
@@ -349,12 +365,12 @@ public class GillaBoltShop : MonoBehaviour
         if (pressFlash > 0f)
         {
             pressFlash -= dt;
-            dirty = true;
+            animDirty = true;
         }
         if (Coins.Bolts != shownBolts)
             dirty = true;
         ShowTiles(dt);
-        if (dirty)
+        if (dirty || (animDirty && Time.unscaledTime - drawnAt >= AnimDrawEvery))
             Draw();
     }
 
@@ -381,8 +397,14 @@ public class GillaBoltShop : MonoBehaviour
         float target = want ? 1f : 0f;
         float b = awake;
         awake = Mathf.MoveTowards(awake, target, dt / (want ? 0.6f : 0.3f));
+        // fully on or off: drawn at once (asleep it stops drawing); on the way, as an animation
         if (awake != b)
-            dirty = true;
+        {
+            if (awake <= 0f || awake >= 1f)
+                dirty = true;
+            else
+                animDirty = true;
+        }
     }
 
     private void PopPage()
@@ -469,7 +491,7 @@ public class GillaBoltShop : MonoBehaviour
         if (!holding && holdFill > 0f)
         {
             holdFill = Mathf.MoveTowards(holdFill, 0f, dt * 3f);
-            dirty = true;
+            animDirty = true;
         }
 
         if (hover != hovered)
@@ -574,7 +596,7 @@ public class GillaBoltShop : MonoBehaviour
                 Play(denySound, 0.7f);
             }
             holdFill = 0.001f;
-            dirty = true;
+            animDirty = true;
             return;
         }
         holdFill = Mathf.Min(before + dt / FillSeconds, 1f);
@@ -585,7 +607,7 @@ public class GillaBoltShop : MonoBehaviour
             UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(finger != 0 ? XRNode.RightHand : XRNode.LeftHand);
             device.SendHapticImpulse(0, holdFill * 0.3f + 0.1f, dt * 1.5f);
         }
-        dirty = true;
+        animDirty = true;
         if (holdFill >= 1f && nextBuy <= Time.time)
             Buy();
     }
@@ -949,8 +971,28 @@ public class GillaBoltShop : MonoBehaviour
             SetLayer(c.gameObject, layer);
     }
 
+    // The tile under a finger: "tile<n>" read back to n, only when hovered is a new string (not every frame).
+    private int HoverTile()
+    {
+        if (!ReferenceEquals(hovered, hoverSeen))
+        {
+            hoverSeen = hovered;
+            hoverTile = -1;
+            for (int j = 0; j < tiles.Count; j++)
+            {
+                if (hovered == "tile" + j.ToString())
+                {
+                    hoverTile = j;
+                    break;
+                }
+            }
+        }
+        return hoverTile;
+    }
+
     private void ShowTiles(float dt)
     {
+        int hovering = HoverTile();
         for (int i = 0; i < tiles.Count; i++)
         {
             Tile t = tiles[i];
@@ -962,11 +1004,11 @@ public class GillaBoltShop : MonoBehaviour
             if (!show)
                 continue;
             if (t.pop < 1f)
-                dirty = true;
+                animDirty = true;
             t.pop = Mathf.Min(t.pop + dt / PopSeconds, 1f);
             int slot = i % PerPage;
             bool sel = i == selected;
-            bool hover = hovered == "tile" + i.ToString();
+            bool hover = i == hovering;
             Spring(ref t.k, ref t.kV, sel ? 1f : (hover ? 0.5f : 0f), 18f, 0.45f, dt);
             Vector2 lean = Vector2.zero;
             if (hover)
@@ -1023,12 +1065,15 @@ public class GillaBoltShop : MonoBehaviour
     private void Draw()
     {
         dirty = false;
+        animDirty = false;
+        drawnAt = Time.unscaledTime;
         shownBolts = Coins.Bolts;
         if (screen == null)
             return;
         if (tex == null)
         {
-            tex = new Texture2D(W, H, TextureFormat.RGBA32, true);
+            // No mip chain: it's redrawn on the CPU, and mips were rebuilt on every Apply.
+            tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.hideFlags = HideFlags.DontSave;
@@ -1042,7 +1087,9 @@ public class GillaBoltShop : MonoBehaviour
         }
         else
         {
-            Text(title, W / 2, H / 2 - 8, "BOLT SHOP", new Color32[] { Dark, Dark }, 3, true);
+            if (darkTitle == null)
+                darkTitle = new Color32[] { Dark, Dark };
+            Text(title, W / 2, H / 2 - 8, "BOLT SHOP", darkTitle, 3, true);
             if (awake > 0f)
             {
                 int top = Mathf.RoundToInt(Mathf.SmoothStep(0f, 1f, awake) * H);
@@ -1058,7 +1105,7 @@ public class GillaBoltShop : MonoBehaviour
             }
         }
         tex.SetPixels32(px);
-        tex.Apply(true);
+        tex.Apply(false);
         if (block == null)
             block = new MaterialPropertyBlock();
         screen.GetPropertyBlock(block);

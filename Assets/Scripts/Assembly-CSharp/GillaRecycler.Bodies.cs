@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The build's recycler also eats bodies (GillaCorpse) and the parts torn off them: one dropped or
 // thrown in its mouth (or on its lip) is told to the room once (SwallowBodies: by whoever threw it,
 // else the room's master client; offline, here) as NetworkApe.RPC_RecycleCorpse, and every copy eats

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's GillaShatter (rebuilt from its metadata: no method bodies survived): a part blown
 // to bits (a blast, a crush) breaks into shards of itself, not into lumps. Its skin is baked where it is
 // (Read, on the main thread), cut into `many` pieces along jagged seams (Split: a seeded, weighted
@@ -25,7 +32,7 @@ using Debug = UnityEngine.Debug;
 
 public static class GillaShatter
 {
-    private const int MostAbout = 160;        // shards lying about at once: the oldest go first
+    private const int MostAbout = 48; // (was 160: GillaGoreBudget culls shards past 48 anyway)        // shards lying about at once: the oldest go first
     private const int MostPieces = 24;
     private const float SprayEvery = 0.05f;
     private const float Weld = 1000f;         // positions this close (1 mm) are one point
@@ -152,7 +159,9 @@ public static class GillaShatter
             bakeInto.name = "GillaShatter.Bake";
             bakeInto.MarkDynamic();
         }
-        skin.BakeMesh(bakeInto, true);
+        // as it's drawn, its size and all (useScale false: placed by the skin's position and turn alone,
+        // below). With true the shards came out at the skin's unscaled size (an ape's 0.56), toward its feet.
+        skin.BakeMesh(bakeInto, false);
         bakeInto.GetVertices(readAt);
         bakeInto.GetNormals(readFaces);
         bakeInto.GetUVs(0, readPhoto);

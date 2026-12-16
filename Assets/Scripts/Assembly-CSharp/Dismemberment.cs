@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // Updated to the shipped build's layout: Part.sawn / Part.sawPlane (saw cuts), pieceOwner, Shatter
 // (a part blown apart rather than torn off), Sawn / Saw (a part cut off by a saw: the piece and the
@@ -685,7 +692,7 @@ public partial class Dismemberment : MonoBehaviour
             rb = go.AddComponent<Rigidbody>();
             rb.mass = p.id != ApePart.Head ? 2f : 3f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;   // (was ContinuousDynamic: cheaper, and the budget's own)
             rb.linearVelocity = impulse;
             rb.angularVelocity = Random.insideUnitSphere * spin;
         }

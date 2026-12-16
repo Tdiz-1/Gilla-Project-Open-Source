@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (GillaWaterBalloon's members; no method bodies survived).
 // A water balloon (Gilla_Item_WaterBalloon) from SANDBOX's splash bucket (GillaBalloonBucket): one of its
 // colours (the same on everyone's screen, picked from its network id), held and thrown like any item.

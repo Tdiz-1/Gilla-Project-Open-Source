@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // The shipped build's later additions (rebuilt from its metadata): how it sits in its holder's hand
 // (sent, and glued to the holder's hand on everyone else's screen just before it's drawn), stashes

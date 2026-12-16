@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // A party's leader at the computer takes the party along (GillaParty has the party and its messages):
 //  - nothing typed (a public room): GillaOnline looks through the lobby's public rooms for one with places
 //    for everyone; there's none (or the list can't be had), a new public room. The members by the

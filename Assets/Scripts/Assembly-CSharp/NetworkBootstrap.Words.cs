@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (NetworkBootstrap's members; no method bodies survived).
 // Room codes and words: a private room carried to another lobby (Carried / CarriedTo), codes as shown
 // and said, and why you're not in a room, in words for the computer and the HUD (OfflineWhy,

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -23,6 +30,11 @@ public class HandPoser : MonoBehaviour
         public Vector3[] axis;
         public float value;
         public float vel;
+        // What its bones were last set to, and for which curl: a still finger isn't set again (see Apply).
+        public Quaternion[] written;
+        public float writtenValue = float.NaN;
+        public float writtenDegrees = float.NaN;
+        public float writtenKnuckle = float.NaN;
     }
 
     public XRNode node = XRNode.RightHand;
@@ -332,16 +344,35 @@ public class HandPoser : MonoBehaviour
         float damp = 1f - o * 0.6f;
         c.vel += (k * k * (target - c.value) - k * (damp + damp) * c.vel) * dt;
         c.value = Mathf.Clamp(c.value + c.vel * dt, -0.25f, 1.25f);
+        // Come to rest on its pose (a hundredth of a degree off): it stops there, so a still finger
+        // stops changing.
+        if (Mathf.Abs(target - c.value) < 1e-4f && Mathf.Abs(c.vel) < 1e-3f)
+        {
+            c.value = target;
+            c.vel = 0f;
+        }
 
+        // The same curl as last frame: each bone is only set again if something else moved it since (so a
+        // still hand, most of them most of the time, costs no bone writes, and nothing else's pose is kept).
+        bool same = c.written != null && c.value == c.writtenValue && degrees == c.writtenDegrees && knuckleWeight == c.writtenKnuckle;
+        if (c.written == null)
+            c.written = new Quaternion[c.bones.Length];
         for (int i = 0; i < c.bones.Length; i++)
         {
+            if (same && c.bones[i].localRotation == c.written[i])
+                continue;
             float w;
             if (weights == null || weights.Length == 0)
                 w = i == 0 ? knuckleWeight : 1f;
             else
                 w = weights[Mathf.Min(i, weights.Length - 1)];
-            c.bones[i].localRotation = c.rest[i] * Quaternion.AngleAxis(w * degrees * c.value, c.axis[i]);
+            Quaternion q = c.rest[i] * Quaternion.AngleAxis(w * degrees * c.value, c.axis[i]);
+            c.bones[i].localRotation = q;
+            c.written[i] = q;
         }
+        c.writtenValue = c.value;
+        c.writtenDegrees = degrees;
+        c.writtenKnuckle = knuckleWeight;
     }
 
     // How the fingers stand now (trigger, grip, thumb): what the buttons say (or the network, for

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only tool (not part of the game). Gets Main ready for a quicker Bakery bake:
 //  1. Bakery's settings (on the scene's ftLightmapsStorage): 20 texels per unit, 2 bounces, 20 GI samples,
 //     GPU priority very high. (Was 35 / 4 / 45 / high: ~4 hours for the base alone.)

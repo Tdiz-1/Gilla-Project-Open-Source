@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's later GillaDoor networking (rebuilt from its metadata: no method bodies
 // survived). The doors' states still travel as before (every ape's NetworkApe Doors / ModeShut ...,
 // the newest version wins: Offer, OfferMode), but what another player offers is looked at first

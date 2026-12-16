@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's stains on what a body wears: a worn cosmetic's own shader knows nothing of
 // GillaStains, so what lands on it is painted on a sheet of its own (one per worn item, by name, on
 // the painting copy: its UVs aren't the body's) and drawn over it with Gilla/StainOverlay

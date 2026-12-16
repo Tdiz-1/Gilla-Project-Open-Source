@@ -1,7 +1,16 @@
-// GillaLevelPanel: the lobby's level board. Its screen shows your level, how far into it you are,
-// and one of two tabs (the keys under it): REWARDS, what each level gives (the monsters you get by
-// reaching them: MonsterChoice.LevelRewards), and BUY, XP for bolts: the rest of the way to the next
-// level, +10 XP or +100 XP, a key beside each row (shown only on that tab).
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
+// GillaLevelPanel: the lobby's level board, laid out as the shipped game's (160 x 240, its tab boxes along
+// the foot). Its screen shows one of two tabs (the keys under it, and the boxes along the screen's foot):
+// "Rewards", what each level gives (the monsters you get by reaching them: MonsterChoice.LevelRewards,
+// LEVEL n / UNLOCKED), and "YOU'RE LEVEL n"; and "Buy Levels", XP for bolts: the rest of the way to the
+// next level, +10 XP or +100 XP, each row a BUY box, with a key beside it (shown only on that tab).
+// Both start with your bolts under the title.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -24,28 +33,34 @@ public class GillaLevelPanel : MonoBehaviour
     public AudioClip levelUpSound;
     public AudioClip tabSound;
 
-    private const int W = 128;
-    private const int H = 192;
+    private const int W = 160;
+    private const int H = 240;
     // The BUY rows' middles (px from the top), level with the keys beside the screen.
-    private static readonly int[] RowTops = new int[] { 50, 92, 134 };
+    private static readonly int[] RowTops = new int[] { 63, 115, 167 };
+    private const int RowHeight = 44;
+    // The tab boxes along the foot: REWARDS, BUY.
+    private const int TabTop = 214;
+    private const int TabHeight = 20;
+    private const int TabLeft = 8;
+    private const int TabWidth = 70;
+    private const int TabGap = 4;
     // What each BUY row gives (0: the rest of the way to the next level).
     private static readonly int[] RowXp = new int[] { 0, 10, 100 };
     private const int XpPerBolt = 2;
     // Tests: buy with no server to tell.
     public static bool NoServerForTest;
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    private static readonly Color32 Bolt = new Color32(150, 205, 255, 255);
-    private static readonly Color32 BoltDark = new Color32(70, 110, 160, 255);
     private static readonly Color32 Good = new Color32(120, 255, 140, 255);
     private static readonly Color32 Bad = new Color32(255, 90, 80, 255);
-    private static readonly Color32 BarBack = new Color32(40, 40, 40, 255);
-    private static readonly Color32 BarFill = new Color32(236, 236, 236, 255);
     private Texture2D tex;
     private Color32[] px;
     private MaterialPropertyBlock block;
     private ScreenFont title;
     private ScreenFont text;
     private string shown;
+    private int shownTab;
+    private int shownXp;
+    private int shownBolts;
     private string said = "";
     private float sayUntil;
     private bool sayBad;
@@ -274,26 +289,32 @@ public class GillaLevelPanel : MonoBehaviour
         {
             return;
         }
-        string key = tab + "|" + GillaLevel.Xp + "|" + Coins.Bolts + "|" + said;
-        if (!force && key == shown)
+        // What's drawn comes from these (compared as they are: building a text of them every frame to compare
+        // made garbage). shown = null still asks for a redraw.
+        int xp = GillaLevel.Xp;
+        int boltCount = Coins.Bolts;
+        if (!force && shown != null && tab == shownTab && xp == shownXp && boltCount == shownBolts && said == shown)
         {
             return;
         }
-        shown = key;
+        shown = said;
+        shownTab = tab;
+        shownXp = xp;
+        shownBolts = boltCount;
         GillaBoardLook.Clear(px, W, H);
         GillaBoardLook.Frame(px, W, H, 3);
 
-        // Your level, and the bar to the next.
+        // The title, your bolts under it, and a line.
         int level = GillaLevel.Level;
-        Line(title, W / 2, 6, "LEVEL " + level, Style(GillaBoardLook.White, 1), true);
-        int into = GillaLevel.IntoLevel;
-        int need = Mathf.Max(GillaLevel.ForNext, 1);
-        int barX = 10;
-        int barW = W - 20;
-        Fill(barX, 17, barW, 4, BarBack);
-        Fill(barX, 17, Mathf.Clamp(Mathf.RoundToInt(barW * (float)into / need), 0, barW), 4, BarFill);
-        Line(text, W / 2, 24, into + " / " + need + " XP", Style(GillaBoardLook.Dim, 1), true);
-        GillaBoardLook.Rule(px, W, H, 6, W - 7, 34);
+        string heading = tab == 0 ? "Rewards" : "Buy Levels";
+        // big, as the shipped board's (it runs up to the frame when it's long: "Buy Levels")
+        int bigW = Measure(title, heading, 2);
+        int big = bigW <= W - 10 ? 2 : 1;
+        Line(title, big == 2 ? Mathf.Min(8, W - 6 - bigW) : 8, 6, heading, Style(GillaBoardLook.White, big), false);
+        string bolts = Coins.BoltsText + " BOLTS";
+        BoltIcon(9, 27, GillaBoardLook.Soft[0], GillaBoardLook.Dim[1]);
+        Line(text, 19, 26, bolts, Style(GillaBoardLook.Soft, 1), false);
+        GillaBoardLook.Rule(px, W, H, 6, W - 7, 37);
 
         if (tab == 0)
         {
@@ -304,17 +325,12 @@ public class GillaLevelPanel : MonoBehaviour
             Buying();
         }
 
-        // Your bolts, and what was just said.
-        GillaBoardLook.Rule(px, W, H, 6, W - 7, H - 24);
-        string bolts = Coins.BoltsText;
-        int bw = Measure(text, bolts, 1);
-        int bx = (W - (bw + 9)) / 2;
-        BoltIcon(bx, H - 18);
-        Line(text, bx + 9, H - 18, bolts, Style(new[] { Bolt, Bolt }, 1), false);
+        // What was just said, over the tabs.
         if (said.Length > 0)
         {
-            Line(text, W / 2, H - 34, said, Style(sayBad ? new[] { Bad, Bad } : new[] { Good, Good }, 1), true);
+            Line(text, W / 2, TabTop - 15, said, Style(sayBad ? new[] { Bad, Bad } : new[] { Good, Good }, 1), true);
         }
+        Tabs();
         tex.SetPixels32(px);
         tex.Apply(false);
         if (block == null)
@@ -326,50 +342,62 @@ public class GillaLevelPanel : MonoBehaviour
         screen.SetPropertyBlock(block);
     }
 
+    // The two tab boxes along the foot: the one showing outlined white, the other grey.
+    private void Tabs()
+    {
+        string[] names = { "REWARDS", "BUY" };
+        for (int i = 0; i < 2; i++)
+        {
+            bool on = i == tab;
+            int x = TabLeft + i * (TabWidth + TabGap);
+            GillaBoardLook.Box(px, W, H, x, TabTop, TabWidth, TabHeight, on ? GillaBoardLook.Solid : GillaBoardLook.Edge);
+            Line(text, x + TabWidth / 2, TabTop + 6, names[i], Style(on ? GillaBoardLook.White : GillaBoardLook.Dim, 1), true);
+        }
+    }
+
+    // LEVEL n  MONSTER / UNLOCKED, one under the other, then which level you are.
     private void Rewards(int level)
     {
-        Line(title, W / 2, 39, "REWARDS", Style(GillaBoardLook.Soft, 1), true);
         IReadOnlyList<KeyValuePair<int, string>> rewards = MonsterChoice.LevelRewards;
-        int y = 54;
+        int y = 45;
         if (rewards.Count == 0)
         {
             Line(text, W / 2, y, "NONE YET", Style(GillaBoardLook.Dim, 1), true);
-            return;
         }
+        int nameX = 10 + Measure(text, "LEVEL 000  ", 1);
         foreach (KeyValuePair<int, string> r in rewards)
         {
-            if (y > H - 50)
+            if (y > TabTop - 46)
             {
                 break;
             }
             bool got = level >= r.Key || MonsterChoice.Given(r.Value);
             Color32[] look = got ? GillaBoardLook.White : GillaBoardLook.Dim;
-            Line(text, 10, y, "LV " + r.Key, Style(look, 1), false);
-            Line(text, W - 10 - Measure(text, Label(r.Value), 1), y, Label(r.Value), Style(look, 1), false);
-            string state = got ? "YOURS" : (r.Key - level) + " TO GO";
-            Line(text, W - 10 - Measure(text, state, 1), y + 10, state, Style(got ? new[] { Good, Good } : GillaBoardLook.Dim, 1), false);
+            Line(text, 10, y, "LEVEL " + r.Key, Style(look, 1), false);
+            Line(text, nameX, y, Label(r.Value), Style(look, 1), false);
+            Line(text, 10, y + 10, got ? "UNLOCKED" : (r.Key - level) + " TO GO", Style(got ? GillaBoardLook.Soft : GillaBoardLook.Dim, 1), false);
             y += 24;
+        }
+        if (said.Length == 0)
+        {
+            Line(text, W / 2, Mathf.Min(y + 2, TabTop - 15), "YOU'RE LEVEL " + level, Style(GillaBoardLook.Soft, 1), true);
         }
     }
 
+    // A row a BUY key: a BUY box (grey while you're short of bolts), what it gives and its price.
     private void Buying()
     {
         for (int row = 0; row < RowTops.Length; row++)
         {
             int mid = RowTops[row];
-            string what = RowXp[row] <= 0 ? "NEXT LEVEL" : "+" + RowXp[row] + " XP";
+            Fill(8, mid - RowHeight / 2 + 2, W - 16, RowHeight - 4, GillaBoardLook.Band);
+            string what = RowXp[row] <= 0 ? "LEVEL " + (GillaLevel.Level + 1) : "+" + RowXp[row] + " XP";
             int price = RowBolts(row);
             bool can = Coins.Bolts >= price;
-            Line(text, 10, mid - 8, what, Style(GillaBoardLook.White, 1), false);
-            if (RowXp[row] <= 0)
-            {
-                Line(text, 10, mid + 2, ToNextLevel + " XP", Style(GillaBoardLook.Dim, 1), false);
-            }
-            string p = price.ToString();
-            int pw = Measure(text, p, 1);
-            int x = W - 10 - pw;
-            BoltIcon(x - 9, mid + 2);
-            Line(text, x, mid + 2, p, Style(can ? new[] { Bolt, Bolt } : new[] { Bad, Bad }, 1), false);
+            GillaBoardLook.Box(px, W, H, 14, mid - 10, 34, 20, can ? GillaBoardLook.Solid : GillaBoardLook.Edge);
+            Line(text, 31, mid - 4, "BUY", Style(can ? GillaBoardLook.White : GillaBoardLook.Dim, 1), true);
+            Line(title, 56, mid - 11, what, Style(can ? GillaBoardLook.White : GillaBoardLook.Soft, 1), false);
+            Line(text, 56, mid + 3, price.ToString("N0") + " BOLTS", Style(can ? GillaBoardLook.Soft : GillaBoardLook.Dim, 1), false);
         }
     }
 
@@ -424,16 +452,16 @@ public class GillaLevelPanel : MonoBehaviour
         PixelFont.Fill(px, W, H, x, y, w, h, colour);
     }
 
-    // A little hex bolt head, 7 px.
-    private void BoltIcon(int x, int y)
+    // A little round bolt head, 7 px (grey, as the shipped board's).
+    private void BoltIcon(int x, int y, Color32 face, Color32 dark)
     {
-        Fill(x + 2, y, 3, 1, Bolt);
-        Fill(x + 1, y + 1, 5, 1, Bolt);
-        Fill(x, y + 2, 7, 3, Bolt);
-        Fill(x + 1, y + 5, 5, 1, Bolt);
-        Fill(x + 2, y + 6, 3, 1, Bolt);
-        Fill(x + 3, y + 2, 1, 3, BoltDark);
-        Fill(x + 2, y + 3, 3, 1, BoltDark);
+        Fill(x + 2, y, 3, 1, face);
+        Fill(x + 1, y + 1, 5, 1, face);
+        Fill(x, y + 2, 7, 3, face);
+        Fill(x + 1, y + 5, 5, 1, face);
+        Fill(x + 2, y + 6, 3, 1, face);
+        Fill(x + 3, y + 2, 1, 3, dark);
+        Fill(x + 2, y + 3, 3, 1, dark);
     }
 
     private void Play(AudioClip clip, float volume)

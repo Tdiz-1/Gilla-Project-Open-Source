@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -29,6 +36,7 @@ public partial class GillaMapVote : MonoBehaviour
         private readonly int h;
         private readonly Texture2D tex;
         private readonly Color32[] px;
+        private Color32[] ground;
         private readonly Renderer screen;
         private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
 
@@ -37,7 +45,8 @@ public partial class GillaMapVote : MonoBehaviour
             screen = r;
             w = width;
             h = height;
-            Texture2D t = new Texture2D(width, height, (TextureFormat)4, true);
+            // No mip chain: it's redrawn on the CPU, and building mips on every Apply was most of a redraw's cost.
+            Texture2D t = new Texture2D(width, height, (TextureFormat)4, false);
             t.filterMode = FilterMode.Point;
             t.wrapMode = TextureWrapMode.Clamp;
             t.name = "GillaMapVote";
@@ -56,6 +65,13 @@ public partial class GillaMapVote : MonoBehaviour
                     px[x + y * w] = c;
                 }
             }
+        }
+
+        // The boards' look (GillaBoardLook): the dark ground (kept by this canvas), a dotted frame round it.
+        public void Board()
+        {
+            GillaServerPanel.Ground(px, w, h, ref ground);
+            GillaBoardLook.Frame(px, w, h, 3);
         }
 
         public void Set(int x, int y, Color32 c)
@@ -137,7 +153,7 @@ public partial class GillaMapVote : MonoBehaviour
         public Texture2D Bake()
         {
             tex.SetPixels32(px);
-            tex.Apply(true);
+            tex.Apply(false);
             return tex;
         }
 
@@ -148,7 +164,7 @@ public partial class GillaMapVote : MonoBehaviour
                 return;
             }
             tex.SetPixels32(px);
-            tex.Apply(true);
+            tex.Apply(false);
             screen.GetPropertyBlock(block);
             block.SetTexture(BaseMap, tex);
             screen.SetPropertyBlock(block);
@@ -157,7 +173,7 @@ public partial class GillaMapVote : MonoBehaviour
 
     [Header("Parts (GillaSetup.MapVote builds them)")]
     public MapEntry[] maps = new GillaMapVote.MapEntry[0];
-    [Tooltip("Poke one to vote for its map (the same order as the maps).")]
+    [Tooltip("Poke one to vote for the map on it: the first three show the maps on offer (three of the four, the same for everyone), the fourth the modes, picked after the map.")]
     public PressKey[] panels = new PressKey[0];
     public Renderer[] panelScreens = new Renderer[0];
     [Tooltip("Each panel's cover: a quad over its screen's picture (the same order).")]
@@ -425,12 +441,13 @@ public partial class GillaMapVote : MonoBehaviour
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         if (round == null || !round.Live || round.Phase != GillaModeRound.Vote || round.Runner == null) return;
         if (boot == null || boot.Kind != NetworkBootstrap.Lobby.Monster) return;
-        if (map < 0 || map >= GillaModeRound.Maps) return;
+        if (map < 0 || map >= GillaModeRound.Maps || !round.OnOfferNow(map)) return;
         round.RPC_Vote((byte)map, default(RpcInfo));
         GillaRoundCheck.SawVote(round, round.Runner.LocalPlayer, (byte)map, false);
     }
 
-    // A panel poked: while the panels show the modes it's a mode pick, else a vote for its map.
+    // A panel poked: while the panels show the modes it's a mode pick, else a vote for the map on it (the
+    // MODES board after the maps is only to read).
     private void OnPanel(PressKey key)
     {
         int index = Array.IndexOf(panels, key);
@@ -445,7 +462,11 @@ public partial class GillaMapVote : MonoBehaviour
             }
             return;
         }
-        VoteFor(index);
+        int map = MapOnPanel(index);
+        if (map >= 0)
+        {
+            VoteFor(map);
+        }
     }
 
     private void Follow(GillaModeRound round)

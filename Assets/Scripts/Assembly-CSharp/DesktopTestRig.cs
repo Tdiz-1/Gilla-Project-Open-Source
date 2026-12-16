@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Desktop controls for testing without a headset.
 // The original build had a small editor-only rig here (WASD slid the player around at a fixed
 // height). This Redux version replaces it with Roblox-style keyboard and mouse movement.

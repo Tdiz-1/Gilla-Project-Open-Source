@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // A blowout (the newer build's GillaWounds.Blowout): gore thrown out of a hole all at once, as the
 // Pickaxe monster's pick tears out of someone. Blood out along the way it came, a cloud of it, chunks

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's wounds, the rest of what it kept (rebuilt from its metadata): where the skin is
 // drawn right now (DrawnSkin: the skin's points posed as the bones are this frame, PoseOf, cached a frame;
 // ForgetPoses), whether a point's already wounded (Has / Had), and a wound picked to bleed from (WoundNow).

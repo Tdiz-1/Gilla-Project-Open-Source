@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The shop's ATM (GillaSetup.Atm builds it): coin packs for real money, one row each on its screen with
 // an orb on a track. Grab a row's orb and slide it all the way along to buy that pack: the store's
@@ -75,6 +82,9 @@ public class GillaAtm : MonoBehaviour
     private bool[] atEnd = new bool[0];
     private float[] ticked = new float[0];
     private readonly bool[] gripWas = new bool[2];
+    // This frame's grips and hands (kept, not made new every frame); both are filled in fully each frame.
+    private readonly bool[] gripNow = new bool[2];
+    private readonly Vector3[] handNow = new Vector3[2];
     private float message;
     private string messageText;
     private bool messageBad;
@@ -263,8 +273,8 @@ public class GillaAtm : MonoBehaviour
     {
         if (orbs == null || trackFrame == null) return;
         Player gt = Player.Instance;
-        bool[] grip = new bool[2];
-        Vector3[] hand = new Vector3[2];
+        bool[] grip = gripNow;
+        Vector3[] hand = handNow;
         for (int h = 0; h < 2; h++)
         {
             Transform t = gt != null ? (h == 0 ? gt.leftHandFollower : gt.rightHandFollower) : null;

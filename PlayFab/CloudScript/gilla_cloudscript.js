@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Gilla: PlayFab CloudScript (Legacy). Upload it under Game Manager > Automation > CloudScript (Legacy)
 // > Revisions (see README.md next to it), and deploy that revision.
 //
@@ -8,6 +15,8 @@
 // handlers.Admin         the owner menu's admin pages (owners, devs): look up, give, ban, unban, menus
 // handlers.ModAct        the staff menu (any staff): mute, kick, ban, kick from room, lift it all
 // handlers.Economy       Economy v2 only: the starting coins, and coins/bolts earned or spent in play
+// handlers.Poll          the poll board: the question (from POLL_URL), the YES / NO counts and your vote
+// handlers.PollVote      the poll board: vote YES or NO, or switch your vote
 //
 // Both answer { ok: true } or { ok: false, refused: "...", wait: <ms> }. The game keeps working when
 // these fail or aren't here: it logs it once and goes on.
@@ -741,4 +750,154 @@ handlers.SkinDupe = function (args, context) {
         coins = (r && typeof r.Balance === "number") ? r.Balance : coins + refund;
     }
     return { bought: id, coins: coins };
+};
+
+// ===================================================================================================
+// The poll board (GillaPoll). The question is whatever POLL_URL says: edit that paste to ask something new
+// (an empty paste: no poll). Every player has one vote, YES or NO, and can switch it; a new question starts
+// the count afresh. The votes are kept in Title Internal Data, split 16 ways by the last letter of the
+// voter's PlayFab id ("Gilla.PollVotes.0" .. "Gilla.PollVotes.F"), each { poll, votes: { <id>: "y" | "n" } }.
+// The voter's own vote is also kept in their internal data, so one lost to two votes landing at once is
+// put back the next time they look.
+// Both answer { poll, question, yes, no, mine, ends: 0 (no end), next: 0, now, changed } or { refused }.
+var POLL_URL = "https://pastebin.com/raw/5kjiCh5U";
+var POLL_READ_EVERY_MS = 60 * 1000;   // the paste is read at most this often; the last copy is kept
+var POLL_VOTE_GAP_MS = 2000;          // between two votes from one player
+var POLL_QUESTION_KEY = "Gilla.PollQuestion";
+var POLL_VOTES_KEY = "Gilla.PollVotes.";
+var POLL_MINE_KEY = "Gilla.PollVote";
+var POLL_SHARDS = "0123456789ABCDEF";
+var POLL_MOST = 200;                  // the question's most characters
+
+function pollParse(s, fallback) {
+    try {
+        return s ? (JSON.parse(s) || fallback) : fallback;
+    } catch (e) {
+        return fallback;
+    }
+}
+
+// A question's poll number: the same text is the same poll.
+function pollId(question) {
+    var h = 5381;
+    for (var i = 0; i < question.length; i++) h = ((h * 33) ^ question.charCodeAt(i)) | 0;
+    h = h & 0x7fffffff;
+    return h === 0 ? 1 : h;
+}
+
+function pollShardKey(id) {
+    var c = upper(String(id || "")).slice(-1);
+    return POLL_VOTES_KEY + (c !== "" && POLL_SHARDS.indexOf(c) >= 0 ? c : "0");
+}
+
+function pollRead() {
+    var keys = [POLL_QUESTION_KEY];
+    for (var i = 0; i < POLL_SHARDS.length; i++) keys.push(POLL_VOTES_KEY + POLL_SHARDS.charAt(i));
+    var r = server.GetTitleInternalData({ Keys: keys });
+    return (r && r.Data) || {};
+}
+
+// The question now: the kept copy, or POLL_URL read again when that copy is old.
+function pollQuestion(data) {
+    var kept = pollParse(data[POLL_QUESTION_KEY], {});
+    var q = typeof kept.q === "string" ? kept.q : "";
+    if (now() - (kept.at || 0) < POLL_READ_EVERY_MS) return q;
+    try {
+        var raw = String(http.request(POLL_URL, "get", "", "text/plain", { "User-Agent": "GillaPoll/1.0" }) || "");
+        if (/<html|<!doctype/i.test(raw)) throw new Error("got a web page, not the paste");
+        q = clean(raw.replace(/\s+/g, " "), POLL_MOST);
+    } catch (e) {
+        log.error("reading the poll question from " + POLL_URL + ": " + e);   // keeps the last copy
+    }
+    try {
+        server.SetTitleInternalData({ Key: POLL_QUESTION_KEY, Value: JSON.stringify({ q: q, at: now() }) });
+    } catch (e) {
+        log.error("keeping the poll question: " + e);
+    }
+    return q;
+}
+
+// This player's vote on this poll, as the vote lists have it: "yes", "no" or "".
+function pollTheirs(data, poll) {
+    var shard = pollParse(data[pollShardKey(currentPlayerId)], null);
+    if (!shard || shard.poll !== poll || !shard.votes) return "";
+    var c = shard.votes[upper(currentPlayerId)];
+    return c === "y" ? "yes" : (c === "n" ? "no" : "");
+}
+
+// Puts this player's vote in their list (and in data, to count it).
+function pollPut(data, poll, choice) {
+    var key = pollShardKey(currentPlayerId);
+    var shard = pollParse(data[key], null);
+    if (!shard || shard.poll !== poll || !shard.votes) shard = { poll: poll, votes: {} };
+    shard.votes[upper(currentPlayerId)] = choice === "yes" ? "y" : "n";
+    data[key] = JSON.stringify(shard);
+    server.SetTitleInternalData({ Key: key, Value: data[key] });
+}
+
+function pollMine() {
+    try {
+        var r = server.GetUserInternalData({ PlayFabId: currentPlayerId, Keys: [POLL_MINE_KEY] });
+        if (r && r.Data && r.Data[POLL_MINE_KEY]) return pollParse(r.Data[POLL_MINE_KEY].Value, {});
+    } catch (e) {
+        log.error("reading " + currentPlayerId + "'s poll vote: " + e);
+    }
+    return {};
+}
+
+function pollAnswer(data, question, mine, changed) {
+    var poll = question ? pollId(question) : 0;
+    var yes = 0, no = 0;
+    for (var i = 0; poll && i < POLL_SHARDS.length; i++) {
+        var shard = pollParse(data[POLL_VOTES_KEY + POLL_SHARDS.charAt(i)], null);
+        if (!shard || shard.poll !== poll || !shard.votes) continue;
+        for (var id in shard.votes) {
+            if (!shard.votes.hasOwnProperty(id)) continue;
+            if (shard.votes[id] === "y") yes++;
+            else if (shard.votes[id] === "n") no++;
+        }
+    }
+    return { poll: poll, question: question, yes: yes, no: no, mine: mine || "", ends: 0, next: 0, now: now(), changed: !!changed };
+}
+
+handlers.Poll = function (args, context) {
+    var data = pollRead();
+    var question = pollQuestion(data);
+    var poll = question ? pollId(question) : 0;
+    var mine = poll ? pollTheirs(data, poll) : "";
+    if (poll && !mine) {
+        var own = pollMine();
+        if (own.poll === poll && (own.choice === "yes" || own.choice === "no")) {
+            try {
+                pollPut(data, poll, own.choice);   // lost to two votes at once: put it back
+                mine = own.choice;
+            } catch (e) {
+                log.error("putting back " + currentPlayerId + "'s poll vote: " + e);
+            }
+        }
+    }
+    return pollAnswer(data, question, mine, false);
+};
+
+// args: { poll, choice: "yes" | "no" }. Voting the other way switches the vote.
+handlers.PollVote = function (args, context) {
+    args = args || {};
+    var choice = String(args.choice || "");
+    if (choice !== "yes" && choice !== "no") return { refused: "VOTE YES OR NO" };
+    var own = pollMine();
+    if (own.at && now() - own.at < POLL_VOTE_GAP_MS) return { refused: "WAIT A MOMENT" };
+    var data = pollRead();
+    var question = pollQuestion(data);
+    var poll = question ? pollId(question) : 0;
+    if (!poll) return { refused: "NO POLL RIGHT NOW" };
+    if (Number(args.poll) !== poll) return pollAnswer(data, question, pollTheirs(data, poll), true);
+    if (pollTheirs(data, poll) !== choice) pollPut(data, poll, choice);
+    var mine = {};
+    mine[POLL_MINE_KEY] = JSON.stringify({ poll: poll, choice: choice, at: now() });
+    try {
+        server.UpdateUserInternalData({ PlayFabId: currentPlayerId, Data: mine });
+    } catch (e) {
+        log.error("keeping " + currentPlayerId + "'s poll vote: " + e);
+    }
+    return pollAnswer(data, question, choice, false);
 };

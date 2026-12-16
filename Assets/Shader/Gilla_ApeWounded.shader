@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/ApeWounded" {
 	Properties {
 		[MainTexture] _BaseMap ("Fur Texture (UV-mapped skin, as Gilla/ApeFur)", 2D) = "white" {}
@@ -366,7 +373,7 @@ Shader "Gilla/ApeWounded" {
 				half woundH = half(max(max(wound, rip), kerfLip));
 				half spotH = half(spot);
 
-				half3 flesh = FleshTri(po, bw);
+				half3 flesh = GillaRawMeat(FleshTri(po, bw));   // dark red, not the photo's salmon
 				half3 albedo = fur;
 				albedo = lerp(albedo, flesh * 0.45h, spotH * 0.7h);
 				albedo = lerp(albedo, flesh, woundH);

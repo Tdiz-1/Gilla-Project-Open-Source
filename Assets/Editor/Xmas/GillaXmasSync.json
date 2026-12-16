@@ -1,0 +1,7418 @@
+{
+ "moves": [
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Plate",
+   "at": [
+    -18.7,
+    0.0,
+    47.2
+   ],
+   "pos": [
+    -18.7,
+    0.0,
+    50.2
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Plate",
+   "at": [
+    -13.8,
+    0.0,
+    44.04
+   ],
+   "pos": [
+    -13.8,
+    0.0,
+    45.54
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Plate",
+   "at": [
+    -23.6,
+    0.0,
+    44.185
+   ],
+   "pos": [
+    -23.6,
+    0.0,
+    45.685
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_ShopPlanter",
+   "at": [
+    -14.3,
+    0.0,
+    46.7
+   ],
+   "pos": [
+    -14.3,
+    0.0,
+    49.7
+   ],
+   "rot": [
+    0.0,
+    -0.96856,
+    0.0,
+    0.24878
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_PlantPot",
+   "at": [
+    -14.3,
+    0.46,
+    46.7
+   ],
+   "pos": [
+    -14.3,
+    0.46,
+    49.7
+   ],
+   "rot": [
+    0.0,
+    -0.04527,
+    0.0,
+    0.99897
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_ShopPlanter",
+   "at": [
+    -23.1,
+    0.0,
+    46.7
+   ],
+   "pos": [
+    -23.1,
+    0.0,
+    49.7
+   ],
+   "rot": [
+    0.0,
+    0.96856,
+    0.0,
+    0.24878
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_PlantPot",
+   "at": [
+    -23.1,
+    0.46,
+    46.7
+   ],
+   "pos": [
+    -23.1,
+    0.46,
+    49.7
+   ],
+   "rot": [
+    0.0,
+    0.2454,
+    0.0,
+    -0.96942
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    35.787
+   ],
+   "pos": [
+    -21.4,
+    0.0,
+    35.8
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin BowTie",
+   "at": [
+    -20.33299,
+    0.31344,
+    40.60013
+   ],
+   "pos": [
+    -21.36702,
+    0.31344,
+    35.79987
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    34.774
+   ],
+   "pos": [
+    -21.4,
+    0.0,
+    34.9
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Necktie",
+   "at": [
+    -20.33299,
+    0.31344,
+    41.72013
+   ],
+   "pos": [
+    -21.36702,
+    0.31344,
+    34.89987
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    33.761
+   ],
+   "pos": [
+    -21.4,
+    0.0,
+    34.0
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin GoldChain",
+   "at": [
+    -20.33299,
+    0.31344,
+    42.84013
+   ],
+   "pos": [
+    -21.36702,
+    0.31344,
+    33.99987
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    33.761
+   ],
+   "pos": [
+    -21.4,
+    0.0,
+    33.1
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Scarf",
+   "at": [
+    -20.33299,
+    0.31344,
+    43.96013
+   ],
+   "pos": [
+    -21.36702,
+    0.31344,
+    33.09987
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    34.774
+   ],
+   "pos": [
+    -21.4,
+    0.0,
+    32.2
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Bandana",
+   "at": [
+    -20.33299,
+    0.31344,
+    45.08013
+   ],
+   "pos": [
+    -21.36702,
+    0.31344,
+    32.19987
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    35.787
+   ],
+   "pos": [
+    -21.4,
+    0.0,
+    31.3
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal/Front",
+   "at": [
+    -18.1,
+    0.3,
+    33.761
+   ],
+   "pos": [
+    -22.4,
+    0.3,
+    31.3
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Backpack",
+   "at": [
+    -20.33299,
+    0.31344,
+    46.20013
+   ],
+   "pos": [
+    -21.36702,
+    0.31344,
+    31.29987
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    35.787
+   ],
+   "pos": [
+    -16.0,
+    0.0,
+    35.8
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin AngelWings",
+   "at": [
+    -17.06702,
+    0.31344,
+    40.59987
+   ],
+   "pos": [
+    -16.03299,
+    0.31344,
+    35.80013
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    34.774
+   ],
+   "pos": [
+    -16.0,
+    0.0,
+    34.9
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin BatWings",
+   "at": [
+    -17.06702,
+    0.31344,
+    41.71987
+   ],
+   "pos": [
+    -16.03299,
+    0.31344,
+    34.90013
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    33.761
+   ],
+   "pos": [
+    -16.0,
+    0.0,
+    34.0
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Cape",
+   "at": [
+    -17.06702,
+    0.31344,
+    42.83987
+   ],
+   "pos": [
+    -16.03299,
+    0.31344,
+    34.00013
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    33.761
+   ],
+   "pos": [
+    -16.0,
+    0.0,
+    33.1
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal/Front",
+   "at": [
+    -18.1,
+    0.3,
+    34.774
+   ],
+   "pos": [
+    -15.0,
+    0.3,
+    33.1
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Jetpack",
+   "at": [
+    -17.06702,
+    0.31344,
+    43.95987
+   ],
+   "pos": [
+    -16.03299,
+    0.31344,
+    33.10013
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    34.774
+   ],
+   "pos": [
+    -16.0,
+    0.0,
+    32.2
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal/Front",
+   "at": [
+    -18.1,
+    0.3,
+    35.787
+   ],
+   "pos": [
+    -15.0,
+    0.3,
+    32.2
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin TurtleShell",
+   "at": [
+    -17.06702,
+    0.31344,
+    45.07987
+   ],
+   "pos": [
+    -16.03299,
+    0.31344,
+    32.20013
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.05203,
+    1.05203,
+    1.05203
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    36.8
+   ],
+   "pos": [
+    -20.3,
+    0.0,
+    35.787
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    35.787
+   ],
+   "pos": [
+    -20.3,
+    0.0,
+    34.774
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal/Front",
+   "at": [
+    -19.3,
+    0.3,
+    36.8
+   ],
+   "pos": [
+    -19.3,
+    0.3,
+    34.774
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    36.8
+   ],
+   "pos": [
+    -20.3,
+    0.0,
+    33.761
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    40.6
+   ],
+   "pos": [
+    -17.1,
+    0.0,
+    35.787
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    40.6
+   ],
+   "pos": [
+    -17.1,
+    0.0,
+    34.774
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    41.72
+   ],
+   "pos": [
+    -17.1,
+    0.0,
+    33.761
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    41.72
+   ],
+   "pos": [
+    -20.3,
+    0.0,
+    40.6
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    42.84
+   ],
+   "pos": [
+    -20.3,
+    0.0,
+    41.8
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    43.96
+   ],
+   "pos": [
+    -20.3,
+    0.0,
+    43.0
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    45.08
+   ],
+   "pos": [
+    -20.3,
+    0.0,
+    44.2
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -19.8,
+    3.15,
+    41.832
+   ],
+   "pos": [
+    -19.8,
+    3.15,
+    41.392
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -19.8,
+    3.15,
+    44.968
+   ],
+   "pos": [
+    -19.8,
+    3.15,
+    43.408
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    42.84
+   ],
+   "pos": [
+    -17.1,
+    0.0,
+    40.6
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    43.96
+   ],
+   "pos": [
+    -17.1,
+    0.0,
+    41.8
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -17.1,
+    0.0,
+    45.08
+   ],
+   "pos": [
+    -17.1,
+    0.0,
+    43.0
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_CosmeticPedestal",
+   "at": [
+    -20.3,
+    0.0,
+    46.2
+   ],
+   "pos": [
+    -17.1,
+    0.0,
+    44.2
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -17.6,
+    3.15,
+    41.5856
+   ],
+   "pos": [
+    -17.6,
+    3.15,
+    41.392
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -17.6,
+    3.15,
+    44.0944
+   ],
+   "pos": [
+    -17.6,
+    3.15,
+    43.408
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/RugAisleBinding",
+   "at": [
+    -18.7,
+    0.004,
+    43.15
+   ],
+   "pos": [
+    -18.7,
+    0.004,
+    42.503
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/RugAisle",
+   "at": [
+    -18.7,
+    0.0085,
+    43.15
+   ],
+   "pos": [
+    -18.7,
+    0.0085,
+    42.503
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    0.95294,
+    1.0,
+    0.98645
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangA",
+   "at": [
+    -21.44793,
+    3.98,
+    46.793
+   ],
+   "pos": [
+    -21.44793,
+    3.98,
+    49.793
+   ],
+   "rot": [
+    0.0,
+    0.80739,
+    0.0,
+    0.59002
+   ],
+   "scale": [
+    1.19606,
+    1.34462,
+    1.19606
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC",
+   "at": [
+    -19.26504,
+    3.98,
+    46.95299
+   ],
+   "pos": [
+    -19.26504,
+    3.98,
+    49.95299
+   ],
+   "rot": [
+    0.0,
+    0.97677,
+    0.0,
+    -0.21428
+   ],
+   "scale": [
+    -1.0063,
+    0.83488,
+    1.0063
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineCorner",
+   "at": [
+    -17.29227,
+    3.98,
+    47.13
+   ],
+   "pos": [
+    -17.29227,
+    3.98,
+    50.13
+   ],
+   "rot": [
+    0.0,
+    0.99997,
+    0.0,
+    0.00791
+   ],
+   "scale": [
+    0.99894,
+    1.32769,
+    0.99894
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangA",
+   "at": [
+    -15.84553,
+    3.98,
+    46.93535
+   ],
+   "pos": [
+    -15.84553,
+    3.98,
+    49.93535
+   ],
+   "rot": [
+    0.0,
+    0.4052,
+    0.0,
+    -0.91423
+   ],
+   "scale": [
+    1.06094,
+    1.01192,
+    1.06094
+   ]
+  },
+  {
+   "path": "ShopFit/Bust29",
+   "at": [
+    -19.89,
+    0.505,
+    40.6
+   ],
+   "pos": [
+    -21.81,
+    0.505,
+    35.8
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust30",
+   "at": [
+    -19.89,
+    0.505,
+    41.72
+   ],
+   "pos": [
+    -21.81,
+    0.505,
+    34.9
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust31",
+   "at": [
+    -19.89,
+    0.505,
+    42.84
+   ],
+   "pos": [
+    -21.81,
+    0.505,
+    34.0
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust32",
+   "at": [
+    -19.89,
+    0.505,
+    43.96
+   ],
+   "pos": [
+    -21.81,
+    0.505,
+    33.1
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust33",
+   "at": [
+    -19.89,
+    0.505,
+    45.08
+   ],
+   "pos": [
+    -21.81,
+    0.505,
+    32.2
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust34",
+   "at": [
+    -19.89,
+    0.505,
+    46.2
+   ],
+   "pos": [
+    -21.81,
+    0.505,
+    31.3
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust35",
+   "at": [
+    -17.51,
+    0.505,
+    40.6
+   ],
+   "pos": [
+    -15.59,
+    0.505,
+    35.8
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust36",
+   "at": [
+    -17.51,
+    0.505,
+    41.72
+   ],
+   "pos": [
+    -15.59,
+    0.505,
+    34.9
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust37",
+   "at": [
+    -17.51,
+    0.505,
+    42.84
+   ],
+   "pos": [
+    -15.59,
+    0.505,
+    34.0
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust38",
+   "at": [
+    -17.51,
+    0.505,
+    43.96
+   ],
+   "pos": [
+    -15.59,
+    0.505,
+    33.1
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "ShopFit/Bust39",
+   "at": [
+    -17.51,
+    0.505,
+    45.08
+   ],
+   "pos": [
+    -15.59,
+    0.505,
+    32.2
+   ],
+   "rot": [
+    -0.0,
+    0.70711,
+    0.0,
+    -0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Stand Robot",
+   "at": [
+    125.4,
+    0.0,
+    66.95
+   ],
+   "pos": [
+    126.63204,
+    0.0,
+    68.19713
+   ],
+   "rot": [
+    0.0,
+    0.9593,
+    0.0,
+    -0.2824
+   ],
+   "scale": [
+    1.55,
+    1.55,
+    1.55
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Stand Robot/Spot",
+   "at": [
+    125.4,
+    3.472,
+    66.95
+   ],
+   "pos": [
+    126.63204,
+    3.472,
+    68.19713
+   ],
+   "rot": [
+    0.70711,
+    0.0,
+    -0.0,
+    0.70711
+   ],
+   "scale": [
+    1.55,
+    1.55,
+    1.55
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/BundleScreen 100",
+   "at": [
+    126.27575,
+    0.37975,
+    66.95
+   ],
+   "pos": [
+    127.10653,
+    0.37975,
+    68.9332
+   ],
+   "rot": [
+    0.0,
+    0.9593,
+    0.0,
+    -0.2824
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Stand Rot",
+   "at": [
+    125.4,
+    0.0,
+    69.125
+   ],
+   "pos": [
+    125.4,
+    0.0,
+    69.95
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.55,
+    1.55,
+    1.55
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/BundleScreen 101",
+   "at": [
+    126.27575,
+    0.37975,
+    69.125
+   ],
+   "pos": [
+    126.27575,
+    0.37975,
+    69.95
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Stand Crush",
+   "at": [
+    125.4,
+    0.0,
+    71.29999
+   ],
+   "pos": [
+    125.4,
+    0.0,
+    72.55
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.55,
+    1.55,
+    1.55
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/BundleScreen 102",
+   "at": [
+    126.27575,
+    0.37975,
+    71.29999
+   ],
+   "pos": [
+    126.27575,
+    0.37975,
+    72.55
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Stand Pickaxe",
+   "at": [
+    125.4,
+    0.0,
+    73.475
+   ],
+   "pos": [
+    126.62405,
+    0.0,
+    74.34557
+   ],
+   "rot": [
+    0.0,
+    -0.28025,
+    0.0,
+    0.95993
+   ],
+   "scale": [
+    1.55,
+    1.55,
+    1.55
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Stand Pickaxe/Spot",
+   "at": [
+    125.4,
+    3.472,
+    73.475
+   ],
+   "pos": [
+    126.62405,
+    3.472,
+    74.34557
+   ],
+   "rot": [
+    0.70711,
+    -0.0,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.55,
+    1.55,
+    1.55
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/BundleScreen 103",
+   "at": [
+    126.27575,
+    0.37975,
+    73.475
+   ],
+   "pos": [
+    127.09525,
+    0.37975,
+    73.60738
+   ],
+   "rot": [
+    0.0,
+    -0.28025,
+    0.0,
+    0.95993
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Xmas_MonsterShop_StandSkewer",
+   "at": [
+    125.4,
+    0.0,
+    75.606
+   ],
+   "pos": [
+    128.6,
+    0.0,
+    67.35
+   ],
+   "rot": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.55,
+    1.55,
+    1.55
+   ]
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Xmas_MonsterShop_BundleScreen104",
+   "at": [
+    126.27575,
+    0.37975,
+    75.606
+   ],
+   "pos": [
+    128.6,
+    0.37975,
+    68.22575
+   ],
+   "rot": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/HubDressing/YardProps/Gilla_Drum/Drum",
+   "at": [
+    -8.6,
+    0.0,
+    48.7
+   ],
+   "pos": [
+    -8.92578,
+    0.0,
+    48.66746
+   ],
+   "rot": [
+    0.0,
+    -0.98481,
+    0.0,
+    0.17365
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/ModeLobby/LobbyProps/Gilla_Drum/Drum",
+   "at": [
+    133.336,
+    0.3005,
+    76.448
+   ],
+   "pos": [
+    134.8306,
+    0.3005,
+    77.8958
+   ],
+   "rot": [
+    0.67082,
+    0.22361,
+    -0.22361,
+    0.67082
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/DummyPads/Pad 1/Spot",
+   "at": [
+    28.0,
+    0.08,
+    -164.0
+   ],
+   "pos": [
+    28.0,
+    0.08,
+    -164.0
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/DummyPads/Pad 2/Spot",
+   "at": [
+    28.0,
+    0.08,
+    -157.0
+   ],
+   "pos": [
+    28.0,
+    0.08,
+    -157.0
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/DummyPads/Pad 3/Spot",
+   "at": [
+    28.0,
+    0.08,
+    -150.0
+   ],
+   "pos": [
+    28.0,
+    0.08,
+    -150.0
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/DummyPads/Pad 4/Spot",
+   "at": [
+    28.0,
+    0.08,
+    -143.0
+   ],
+   "pos": [
+    28.0,
+    0.08,
+    -143.0
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/MonsterStands/Stand GRINNER",
+   "at": [
+    -13.5,
+    0.0,
+    -159.8
+   ],
+   "pos": [
+    -13.5,
+    0.0,
+    -160.5
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/MonsterStands/Stand ROBOT",
+   "at": [
+    -13.5,
+    0.0,
+    -155.6
+   ],
+   "pos": [
+    -13.5,
+    0.0,
+    -157.0
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/MonsterStands/Stand ROT",
+   "at": [
+    -13.5,
+    0.0,
+    -151.4
+   ],
+   "pos": [
+    -13.5,
+    0.0,
+    -153.5
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/MonsterStands/Stand CRUSH",
+   "at": [
+    -13.5,
+    0.0,
+    -147.2
+   ],
+   "pos": [
+    -13.5,
+    0.0,
+    -150.0
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/MonsterStands/Stand PICKAXE",
+   "at": [
+    -13.5,
+    0.0,
+    -143.0
+   ],
+   "pos": [
+    -13.5,
+    0.0,
+    -146.5
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    61.0,
+    0.8,
+    160.1
+   ],
+   "pos": [
+    61.0,
+    2.1,
+    159.6
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    72.5,
+    0.8,
+    160.1
+   ],
+   "pos": [
+    72.0,
+    2.1,
+    159.6
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    80.0,
+    0.8,
+    160.1
+   ],
+   "pos": [
+    81.0,
+    2.1,
+    159.6
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    87.0,
+    0.8,
+    160.1
+   ],
+   "pos": [
+    88.0,
+    2.1,
+    159.6
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    61.0,
+    0.8,
+    179.1
+   ],
+   "pos": [
+    61.0,
+    2.1,
+    180.25
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    68.0,
+    0.8,
+    179.1
+   ],
+   "pos": [
+    68.0,
+    2.1,
+    180.25
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    80.0,
+    0.8,
+    179.1
+   ],
+   "pos": [
+    81.0,
+    2.1,
+    180.25
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    87.0,
+    0.8,
+    179.1
+   ],
+   "pos": [
+    88.0,
+    2.1,
+    180.25
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_BigFan",
+   "at": [
+    111.84,
+    -4.4,
+    164.5
+   ],
+   "pos": [
+    111.84,
+    -4.4,
+    163.0
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_BigFan",
+   "at": [
+    111.84,
+    -4.4,
+    177.5
+   ],
+   "pos": [
+    111.84,
+    -4.4,
+    179.0
+   ],
+   "rot": [
+    0.0,
+    -0.70711,
+    0.0,
+    0.70711
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    60.0,
+    -4.2,
+    130.7
+   ],
+   "pos": [
+    60.0,
+    1.1,
+    131.25
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    68.0,
+    -4.2,
+    130.7
+   ],
+   "pos": [
+    68.0,
+    1.1,
+    131.25
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    72.0,
+    -4.2,
+    130.7
+   ],
+   "pos": [
+    76.0,
+    1.1,
+    131.25
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/ModeCave/ModeCaveProps/Gilla_WoodCrate/WoodCrate",
+   "at": [
+    465.96,
+    -1.975,
+    70.028
+   ],
+   "pos": [
+    465.96,
+    -2.069,
+    70.028
+   ],
+   "rot": [
+    0.0,
+    0.30071,
+    0.0,
+    0.95372
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  }
+ ],
+ "hides": [
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_ShopPlanter",
+   "at": [
+    2.8,
+    0.0,
+    32.15
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_PlantPot",
+   "at": [
+    2.8,
+    0.46,
+    32.15
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_ShopPlanter",
+   "at": [
+    -10.3,
+    0.0,
+    32.15
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_PlantPot",
+   "at": [
+    -10.3,
+    0.46,
+    32.15
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Island/Gilla_ShopCoinPile",
+   "at": [
+    -3.75,
+    0.14,
+    38.7
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Island/Gilla_ShopCoinStacks",
+   "at": [
+    -3.17597,
+    0.14,
+    40.08582
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Island/Gilla_ShopCoinStacks",
+   "at": [
+    -2.36418,
+    0.14,
+    38.12597
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Island/Gilla_ShopCoinStacks",
+   "at": [
+    -4.32403,
+    0.14,
+    37.31418
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Island/Gilla_ShopCoinStacks",
+   "at": [
+    -5.13582,
+    0.14,
+    39.27403
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Island/VipCoins",
+   "at": [
+    -3.75,
+    1.84,
+    38.7
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_ShopPlanter",
+   "at": [
+    -9.25,
+    0.0,
+    32.07
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_PlantPot",
+   "at": [
+    -9.25,
+    0.46,
+    32.07
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA",
+   "at": [
+    -7.9116,
+    3.98,
+    32.057
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangC",
+   "at": [
+    -8.84713,
+    3.98,
+    31.89701
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineCorner",
+   "at": [
+    -9.7926,
+    3.98,
+    31.72
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA",
+   "at": [
+    -10.26263,
+    3.98,
+    31.91465
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_ShopPlanter",
+   "at": [
+    1.75,
+    0.0,
+    32.07
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_PlantPot",
+   "at": [
+    1.75,
+    0.46,
+    32.07
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangB",
+   "at": [
+    0.51885,
+    3.98,
+    32.04815
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangB",
+   "at": [
+    1.32993,
+    3.98,
+    32.09451
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA",
+   "at": [
+    2.17975,
+    3.98,
+    32.07154
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA",
+   "at": [
+    2.8932,
+    3.98,
+    32.03995
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner",
+   "at": [
+    16.99468,
+    3.98,
+    46.13
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangC",
+   "at": [
+    16.27481,
+    3.98,
+    45.96314
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner",
+   "at": [
+    15.66958,
+    3.98,
+    46.13
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangC",
+   "at": [
+    16.98909,
+    3.98,
+    31.46667
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner",
+   "at": [
+    16.28754,
+    3.98,
+    31.27
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangB",
+   "at": [
+    15.71085,
+    3.98,
+    31.55383
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangB",
+   "at": [
+    6.98757,
+    3.98,
+    45.82661
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner",
+   "at": [
+    7.97079,
+    3.98,
+    46.13
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangC",
+   "at": [
+    7.13084,
+    3.98,
+    31.43012
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangA",
+   "at": [
+    8.14477,
+    3.98,
+    31.63558
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangA",
+   "at": [
+    -21.44793,
+    3.98,
+    46.793
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC",
+   "at": [
+    -19.26504,
+    3.98,
+    46.95299
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineCorner",
+   "at": [
+    -17.29227,
+    3.98,
+    47.13
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangA",
+   "at": [
+    -15.84553,
+    3.98,
+    46.93535
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangB",
+   "at": [
+    -21.73021,
+    3.98,
+    30.53684
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC",
+   "at": [
+    -20.93558,
+    3.98,
+    30.52594
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC",
+   "at": [
+    -16.60161,
+    3.98,
+    30.46372
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC",
+   "at": [
+    -15.68017,
+    3.98,
+    30.58737
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangC",
+   "at": [
+    -10.55414,
+    4.98,
+    7.11372
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangC",
+   "at": [
+    -9.54495,
+    4.98,
+    7.23736
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangA",
+   "at": [
+    -8.21747,
+    4.98,
+    7.14948
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineCorner",
+   "at": [
+    1.97572,
+    4.98,
+    6.92
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangB",
+   "at": [
+    3.13223,
+    4.98,
+    7.30138
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangB",
+   "at": [
+    -7.0351,
+    4.98,
+    7.29387
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineCorner",
+   "at": [
+    -0.34505,
+    4.98,
+    6.92
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineCorner",
+   "at": [
+    0.49707,
+    4.98,
+    6.92
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "Gilla_NewBase/Props/Gilla_WallLantern",
+   "at": [
+    -6.1,
+    2.2,
+    46.1
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "Gilla_NewBase/Props/Gilla_WallLantern",
+   "at": [
+    -1.4,
+    2.2,
+    46.1
+   ],
+   "why": "off in the update"
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Props/Gilla_VendingMachine",
+   "at": [
+    2.88,
+    0.0,
+    34.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -19.8,
+    3.15,
+    34.42959
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -19.8,
+    3.15,
+    36.13142
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -17.6,
+    3.15,
+    34.42959
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Gilla_ShopLampSmall",
+   "at": [
+    -17.6,
+    3.15,
+    36.13142
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC",
+   "at": [
+    -16.60161,
+    3.98,
+    30.46372
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC",
+   "at": [
+    -15.68017,
+    3.98,
+    30.58737
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy",
+   "at": [
+    -0.15,
+    0.45,
+    19.5
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/HubDressing/YardProps/SquareLight",
+   "at": [
+    -3.75,
+    7.5,
+    48.3
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/HubDressing/YardProps/SquareLight",
+   "at": [
+    -3.75,
+    7.5,
+    52.7
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    209.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    210.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    211.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    212.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60Flange",
+   "at": [
+    212.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    213.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    214.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60Flange",
+   "at": [
+    215.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    215.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60Flange",
+   "at": [
+    218.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    216.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60",
+   "at": [
+    217.0,
+    6.4,
+    115.4
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60Bracket",
+   "at": [
+    212.5,
+    6.4,
+    116.0
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60Bracket",
+   "at": [
+    215.0,
+    6.4,
+    116.0
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60Bracket",
+   "at": [
+    217.5,
+    6.4,
+    116.0
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/ModeMap/Props/Gilla_Pipe60Bracket",
+   "at": [
+    220.0,
+    6.4,
+    116.0
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    60.0,
+    -5.4,
+    130.7
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    64.0,
+    -5.4,
+    130.7
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    68.0,
+    -5.4,
+    130.7
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    72.0,
+    -5.4,
+    130.7
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_CableTray",
+   "at": [
+    64.0,
+    -4.2,
+    130.7
+   ],
+   "why": "not in the update"
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 8",
+   "at": [
+    -7.35,
+    0.45,
+    13.05
+   ],
+   "why": "Coming Soon where the update has Paragon / Snare",
+   "show": true
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 10",
+   "at": [
+    -7.35,
+    0.45,
+    10.9
+   ],
+   "why": "Coming Soon where the update has Paragon / Snare",
+   "show": true
+  },
+  {
+   "path": "ShopFit/BundleScreen 8",
+   "at": [
+    -6.47425,
+    0.82975,
+    13.05
+   ],
+   "why": "Coming Soon where the update has Paragon / Snare",
+   "show": true
+  },
+  {
+   "path": "ShopFit/BundleScreen 10",
+   "at": [
+    -6.47425,
+    0.82975,
+    10.9
+   ],
+   "why": "Coming Soon where the update has Paragon / Snare",
+   "show": true
+  }
+ ],
+ "swaps": [
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_ShopPlanter/Soil",
+   "at": [
+    -10.3,
+    0.0,
+    32.15
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/ChangerBay/Gilla_ShopTitleChanger/ShopTitleChanger",
+   "at": [
+    16.58,
+    2.47,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/ChangerBay/Gilla_ShopTitleFitting/ShopTitleFitting",
+   "at": [
+    16.58,
+    2.47,
+    41.6
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/VaultBay/Gilla_ShopTitleVault/ShopTitleVault",
+   "at": [
+    -22.38,
+    2.47,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Gilla_Torso",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SantaFurBright.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Gilla_Head",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SantaFurBright.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Gilla_ArmL",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SantaFurBright.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Gilla_ArmR",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SantaFurBright.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA/VineHangA",
+   "at": [
+    -7.9116,
+    3.98,
+    32.057
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangC/VineHangC",
+   "at": [
+    -8.84713,
+    3.98,
+    31.89701
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineCorner/VineCorner",
+   "at": [
+    -9.7926,
+    3.98,
+    31.72
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_ShopPlanter/Soil",
+   "at": [
+    1.75,
+    0.0,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangB/VineHangB",
+   "at": [
+    0.51885,
+    3.98,
+    32.04815
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/ToCosmetics/Gilla_ShopTitleCosmetics/ShopTitleCosmetics",
+   "at": [
+    3.016,
+    3.51,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/ToLimited/Gilla_ShopTitleLimited/ShopTitleLimited",
+   "at": [
+    -10.516,
+    3.51,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/ToBundles/Gilla_ShopTitleBundles/ShopTitleBundles",
+   "at": [
+    -3.75,
+    3.51,
+    31.934
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugNorth235Binding",
+   "at": [
+    11.25,
+    0.004,
+    40.05
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugRedEdge.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/SkinCrate/PreviewSpot/Grinner/Model/Monster_Grinner",
+   "at": [
+    -18.71574,
+    1.36427,
+    30.69565
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Grinner_BodyStand.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Robot/Monster Robot/Robot/Model/Robot",
+   "at": [
+    -7.41019,
+    1.50747,
+    21.65004
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Robot_BodyStand.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Rot/Monster Rot/Rot/Model/Rot",
+   "at": [
+    -7.41851,
+    1.44327,
+    19.5
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Rot_BodyStand.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Lamp",
+   "at": [
+    -0.15,
+    3.9499,
+    15.2
+   ],
+   "mats": [
+    "Assets/Xmas/Material/BundleLamp_Snowman.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Glow",
+   "at": [
+    -0.15,
+    1.26375,
+    15.2
+   ],
+   "mats": [
+    "Assets/Xmas/Material/BundleRise_Snowman.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Bundle Nerd/Nerd/Gilla/Gilla_Torso",
+   "at": [
+    -0.04349,
+    1.82569,
+    15.2
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Bundle Nerd/Nerd/Gilla/Gilla_Head",
+   "at": [
+    -0.04349,
+    1.82569,
+    15.2
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Bundle Nerd/Nerd/Gilla/Gilla_ArmL",
+   "at": [
+    -0.04349,
+    1.82569,
+    15.2
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Bundle Nerd/Nerd/Gilla/Gilla_ArmR",
+   "at": [
+    -0.04349,
+    1.82569,
+    15.2
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Crush/Monster Crush/Crush/Model/Crush",
+   "at": [
+    -7.38242,
+    1.5786,
+    17.37971
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Crush_BodyStand.mat",
+    "Assets/Restored/Material/Crush_EyeWhite.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Lamp",
+   "at": [
+    -0.15,
+    3.9499,
+    19.5
+   ],
+   "mats": [
+    "Assets/Material/BundleLamp_Boss.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_Torso",
+   "at": [
+    -0.04349,
+    1.82569,
+    19.5
+   ],
+   "mats": [
+    "Assets/Material/Shop_BossFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_ArmL",
+   "at": [
+    -0.04349,
+    1.82569,
+    19.5
+   ],
+   "mats": [
+    "Assets/Material/Shop_BossFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_ArmR",
+   "at": [
+    -0.04349,
+    1.82569,
+    19.5
+   ],
+   "mats": [
+    "Assets/Material/Shop_BossFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Pickaxe/Monster Pickaxe/Pickaxe/Model/Monster_Pickaxe",
+   "at": [
+    -7.68722,
+    1.39756,
+    15.21421
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Pickaxe_BodyStand.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Lamp",
+   "at": [
+    -0.15,
+    3.9499,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/BundleLamp_Nerd.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Bundle Boss/Boss/Gilla/Gilla_Torso",
+   "at": [
+    -0.04349,
+    1.82569,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/Shop_NerdFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Bundle Boss/Boss/Gilla/Gilla_ArmL",
+   "at": [
+    -0.04349,
+    1.82569,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/Shop_NerdFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Bundle Boss/Boss/Gilla/Gilla_ArmR",
+   "at": [
+    -0.04349,
+    1.82569,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/Shop_NerdFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 9/Coming Soon/Dots/Gilla/Gilla_Torso",
+   "at": [
+    -0.04349,
+    1.82569,
+    13.05
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_ElfFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 9/Coming Soon/Dots/Gilla/BludApe_Armature/spine/neck/BoneEnd_Head",
+   "at": [
+    -0.08906,
+    2.59043,
+    13.05
+   ],
+   "mats": [
+    "Assets/Material/Bone.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 9/Coming Soon/Dots/Gilla/BludApe_Armature/spine/shoulder_L/BoneEnd_ArmL",
+   "at": [
+    -0.00316,
+    2.38392,
+    12.82017
+   ],
+   "mats": [
+    "Assets/Material/Bone.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 9/Coming Soon/Dots/Gilla/BludApe_Armature/spine/shoulder_R/BoneEnd_ArmR",
+   "at": [
+    -0.00316,
+    2.38392,
+    13.27983
+   ],
+   "mats": [
+    "Assets/Material/Bone.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 9/Coming Soon/Dots/Gilla/Gilla_Head",
+   "at": [
+    -0.04349,
+    1.82569,
+    13.05
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_ElfFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 9/Coming Soon/Dots/Gilla/Gilla_ArmL",
+   "at": [
+    -0.04349,
+    1.82569,
+    13.05
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_ElfFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 9/Coming Soon/Dots/Gilla/Gilla_ArmR",
+   "at": [
+    -0.04349,
+    1.82569,
+    13.05
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_ElfFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Terminal/CheekGlow",
+   "at": [
+    17.49,
+    0.63,
+    39.735
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Terminal/CheekGlow",
+   "at": [
+    17.49,
+    0.63,
+    37.665
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Terminal/BackGlow",
+   "at": [
+    17.69,
+    1.75,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/ShopMirror/StepGlow",
+   "at": [
+    16.858,
+    0.081,
+    41.6
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/ShopMirror/Line",
+   "at": [
+    17.724,
+    2.23,
+    41.6
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_Torso",
+   "at": [
+    -22.87215,
+    1.19092,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_Head",
+   "at": [
+    -22.87215,
+    1.19092,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_ArmL",
+   "at": [
+    -22.87215,
+    1.19092,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_ArmR",
+   "at": [
+    -22.87215,
+    1.19092,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_SnowmanFur.mat",
+    "Assets/Material/Gilla_Eye.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_VipCornerScreen/ScreenBack",
+   "at": [
+    0.73175,
+    0.472,
+    34.21826
+   ],
+   "mats": [
+    "Assets/Material/Gilla_VoteFrame.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_VipCornerScreen/ScreenPost",
+   "at": [
+    0.78559,
+    0.24,
+    34.16441
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_DaisBust0/Arm",
+   "at": [
+    -18.7,
+    0.505,
+    45.805
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_DaisBust1/Arm",
+   "at": [
+    -20.095,
+    0.505,
+    47.2
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_DaisBust3/Arm",
+   "at": [
+    -17.305,
+    0.505,
+    47.2
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_Bust65/Arm",
+   "at": [
+    -19.9655,
+    0.505,
+    41.8
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_Bust66/Arm",
+   "at": [
+    -19.9655,
+    0.505,
+    43.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_Bust67/Arm",
+   "at": [
+    -19.9655,
+    0.505,
+    44.2
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_Bust69/Arm",
+   "at": [
+    -17.4345,
+    0.505,
+    41.8
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_Bust70/Arm",
+   "at": [
+    -17.4345,
+    0.505,
+    43.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Xmas_ShopFit_Bust71/Arm",
+   "at": [
+    -17.4345,
+    0.505,
+    44.2
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "SpawnFit/Planters/Gilla_ShopPlanter/Soil",
+   "at": [
+    -6.56,
+    0.0,
+    67.46999
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "SpawnFit/Planters/Gilla_PlantPot/PlantPot",
+   "at": [
+    -6.56,
+    0.46,
+    67.46999
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "SpawnFit/Planters/Gilla_ShopPlanter/Soil",
+   "at": [
+    3.87999,
+    0.0,
+    67.46999
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "SpawnFit/Planters/Gilla_PlantPot/PlantPot",
+   "at": [
+    3.87999,
+    0.46,
+    67.46999
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Plate/PanelLine",
+   "at": [
+    -8.275,
+    2.292,
+    45.687
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Plate/PanelLine",
+   "at": [
+    0.775,
+    2.292,
+    45.687
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Plate/PanelLine",
+   "at": [
+    3.237,
+    2.292,
+    34.085
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Plate/PanelLine",
+   "at": [
+    3.237,
+    2.292,
+    43.315
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Plate/PanelLine",
+   "at": [
+    -10.737,
+    2.292,
+    34.085
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Plate/PanelLine",
+   "at": [
+    -10.737,
+    2.292,
+    43.315
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_ShopPlanter/Soil",
+   "at": [
+    2.8,
+    0.0,
+    45.25
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_PlantPot/PlantPot",
+   "at": [
+    2.8,
+    0.46,
+    45.25
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_ShopPlanter/Soil",
+   "at": [
+    -10.3,
+    0.0,
+    45.25
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_PlantPot/PlantPot",
+   "at": [
+    -10.3,
+    0.46,
+    45.25
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_ShopPlanter/Soil",
+   "at": [
+    2.8,
+    0.0,
+    32.15
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_PlantPot/PlantPot",
+   "at": [
+    2.8,
+    0.46,
+    32.15
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Shell/Gilla_PlantPot/PlantPot",
+   "at": [
+    -10.3,
+    0.46,
+    32.15
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/ChangerBay/Gilla_ShopFin/ShopFin",
+   "at": [
+    17.8,
+    0.0,
+    35.65
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/YellowPaint_12.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/ChangerBay/Gilla_ShopFin/ShopFin",
+   "at": [
+    17.8,
+    0.0,
+    43.45
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/YellowPaint_12.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/ChangerBay/Gilla_ShopCanopyLong/ShopCanopyLong",
+   "at": [
+    17.8,
+    2.35,
+    39.55
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/YellowPaint_11.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/VaultBay/Gilla_ShopFin/ShopFin",
+   "at": [
+    -23.6,
+    0.0,
+    36.25
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/YellowPaint_12.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/VaultBay/Gilla_ShopFin/ShopFin",
+   "at": [
+    -23.6,
+    0.0,
+    41.15
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/YellowPaint_12.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/VaultBay/Gilla_ShopCanopyShort/ShopCanopyShort",
+   "at": [
+    -23.6,
+    2.35,
+    38.7
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/YellowPaint_21.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/VaultBay/RiserLine",
+   "at": [
+    -22.277,
+    0.106,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/Gilla_ShopIsland/ShopIsland",
+   "at": [
+    -3.75,
+    0.0,
+    38.7
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Suit_Gilla_Torso",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_Cos_SantaJacket.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Suit_Gilla_ArmL",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_Cos_SantaJacket.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Suit_Gilla_ArmR",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_Cos_SantaJacket.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BackWall/PanelLine",
+   "at": [
+    0.995,
+    2.292,
+    31.713
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BackWall/PanelLine",
+   "at": [
+    -8.495,
+    2.292,
+    31.713
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BackWall/Gilla_ShopWordGilla/ShopWordGilla",
+   "at": [
+    -0.65,
+    2.62,
+    31.65
+   ],
+   "mats": [
+    "Assets/Restored/Material/DarkSteel_53.mat",
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BackWall/Gilla_ShopWordShop/ShopWordShop",
+   "at": [
+    -6.85,
+    2.62,
+    31.65
+   ],
+   "mats": [
+    "Assets/Restored/Material/DarkSteel_53.mat",
+    "Assets/Xmas/Material/Shop_TitleBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_ShopPlanter/Soil",
+   "at": [
+    -7.35,
+    0.0,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_PlantPot/PlantPot",
+   "at": [
+    -7.35,
+    0.46,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_ShopPlanter/Soil",
+   "at": [
+    -9.25,
+    0.0,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_PlantPot/PlantPot",
+   "at": [
+    -9.25,
+    0.46,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA/VineHangA",
+   "at": [
+    -10.26263,
+    3.98,
+    31.91465
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_ShopPlanter/Soil",
+   "at": [
+    -0.15,
+    0.0,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_PlantPot/PlantPot",
+   "at": [
+    -0.15,
+    0.46,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_PlantPot/PlantPot",
+   "at": [
+    1.75,
+    0.46,
+    32.07
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangB/VineHangB",
+   "at": [
+    1.32993,
+    3.98,
+    32.09451
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA/VineHangA",
+   "at": [
+    2.17975,
+    3.98,
+    32.07154
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/OnShow/Gilla_VineHangA/VineHangA",
+   "at": [
+    2.8932,
+    3.98,
+    32.03995
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Runner",
+   "at": [
+    -3.75,
+    0.0,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRunnerRug.mat",
+    "Assets/Xmas/Material/Gilla_WinterRunnerBinding.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/ToCosmetics/HeaderLine",
+   "at": [
+    3.116,
+    3.184,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/ToLimited/HeaderLine",
+   "at": [
+    -10.616,
+    3.184,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/ToBundles/HeaderLine",
+   "at": [
+    -3.75,
+    3.184,
+    31.834
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/IntoCosmetics/HeaderLine",
+   "at": [
+    6.484,
+    3.184,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/IntoLimited/HeaderLine",
+   "at": [
+    -13.984,
+    3.184,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/IntoBundles/HeaderLine",
+   "at": [
+    -3.75,
+    3.184,
+    26.966
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_ShopPlanter/Soil",
+   "at": [
+    2.85,
+    0.0,
+    35.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_PlantPot/PlantPot",
+   "at": [
+    2.85,
+    0.46,
+    35.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_ShopPlanter/Soil",
+   "at": [
+    2.85,
+    0.0,
+    41.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_PlantPot/PlantPot",
+   "at": [
+    2.85,
+    0.46,
+    41.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_ShopPlanter/Soil",
+   "at": [
+    -10.35,
+    0.0,
+    35.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_PlantPot/PlantPot",
+   "at": [
+    -10.35,
+    0.46,
+    35.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_ShopPlanter/Soil",
+   "at": [
+    -10.35,
+    0.0,
+    41.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Doorways/Gilla_PlantPot/PlantPot",
+   "at": [
+    -10.35,
+    0.46,
+    41.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Walkways/RunCosmetics",
+   "at": [
+    3.3,
+    0.0,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRunnerRug.mat",
+    "Assets/Xmas/Material/Gilla_WinterRunnerBinding.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Walkways/RunLimited",
+   "at": [
+    -10.8,
+    0.0,
+    38.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRunnerRug.mat",
+    "Assets/Xmas/Material/Gilla_WinterRunnerBinding.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/Walkways/RunBundles",
+   "at": [
+    -3.75,
+    0.0,
+    31.65
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRunnerRug.mat",
+    "Assets/Xmas/Material/Gilla_WinterRunnerBinding.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Plate/PanelLine",
+   "at": [
+    12.05,
+    2.292,
+    46.137
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Plate/PanelLine",
+   "at": [
+    12.05,
+    2.292,
+    31.263
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Plate/PanelLine",
+   "at": [
+    17.737,
+    2.292,
+    33.415
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Plate/PanelLine",
+   "at": [
+    17.737,
+    2.292,
+    44.835
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Plate/PanelLine",
+   "at": [
+    6.363,
+    2.292,
+    33.86
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Plate/PanelLine",
+   "at": [
+    6.363,
+    2.292,
+    43.54
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    17.3,
+    0.0,
+    45.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    17.3,
+    0.46,
+    45.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    6.8,
+    0.0,
+    45.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    6.8,
+    0.46,
+    45.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    17.3,
+    0.0,
+    31.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    17.3,
+    0.46,
+    31.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    6.8,
+    0.0,
+    31.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    6.8,
+    0.46,
+    31.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugNorth235",
+   "at": [
+    11.25,
+    0.0085,
+    40.05
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugSnow.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugSouth235Binding",
+   "at": [
+    11.25,
+    0.004,
+    37.35
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugRedEdge.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugSouth235",
+   "at": [
+    11.25,
+    0.0085,
+    37.35
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugSnow.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugNorth415Binding",
+   "at": [
+    11.25,
+    0.004,
+    43.85
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugRedEdge.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugNorth415",
+   "at": [
+    11.25,
+    0.0085,
+    43.85
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugSnow.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugSouth415Binding",
+   "at": [
+    11.25,
+    0.004,
+    33.55
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugRedEdge.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Rows/RugSouth415",
+   "at": [
+    11.25,
+    0.0085,
+    33.55
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugSnow.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner/VineCorner",
+   "at": [
+    16.99468,
+    3.98,
+    46.13
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    16.27481,
+    3.98,
+    45.96314
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner/VineCorner",
+   "at": [
+    15.66958,
+    3.98,
+    46.13
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    16.98909,
+    3.98,
+    31.46667
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner/VineCorner",
+   "at": [
+    16.28754,
+    3.98,
+    31.27
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangB/VineHangB",
+   "at": [
+    15.71085,
+    3.98,
+    31.55383
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangB/VineHangB",
+   "at": [
+    6.98757,
+    3.98,
+    45.82661
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineCorner/VineCorner",
+   "at": [
+    7.97079,
+    3.98,
+    46.13
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    7.13084,
+    3.98,
+    31.43012
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/CosmeticsRoom/Gilla_VineHangA/VineHangA",
+   "at": [
+    8.14477,
+    3.98,
+    31.63558
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Plate/PanelLine",
+   "at": [
+    -18.7,
+    2.292,
+    30.263
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Plate/PanelLine",
+   "at": [
+    -13.863,
+    2.292,
+    33.36
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Plate/PanelLine",
+   "at": [
+    -23.537,
+    2.292,
+    33.215
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -14.3,
+    0.0,
+    30.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -14.3,
+    0.46,
+    30.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -23.1,
+    0.0,
+    30.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -23.1,
+    0.46,
+    30.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/RugAisleSouthBinding",
+   "at": [
+    -18.7,
+    0.004,
+    35.5305
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugRedEdge.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/RugAisleSouth",
+   "at": [
+    -18.7,
+    0.0085,
+    35.5305
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterRugSnow.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/SkinCrate/ShopSkinCrate",
+   "at": [
+    -18.7,
+    0.0,
+    31.461
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat",
+    "Assets/Material/YellowPaint_5.mat",
+    "Assets/Material/BlackSteel_10.mat",
+    "Assets/Material/ShopLamp_0.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangB/VineHangB",
+   "at": [
+    -21.73021,
+    3.98,
+    30.53684
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    -20.93558,
+    3.98,
+    30.52594
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    -16.60161,
+    3.98,
+    30.46372
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    -15.68017,
+    3.98,
+    30.58737
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Foot",
+   "at": [
+    -23.1,
+    0.0125,
+    46.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Pole",
+   "at": [
+    -23.1,
+    0.45,
+    46.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Cap",
+   "at": [
+    -23.1,
+    0.92,
+    46.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Foot",
+   "at": [
+    -23.1,
+    0.0125,
+    47.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Pole",
+   "at": [
+    -23.1,
+    0.45,
+    47.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Cap",
+   "at": [
+    -23.1,
+    0.92,
+    47.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Foot",
+   "at": [
+    -23.1,
+    0.0125,
+    48.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Pole",
+   "at": [
+    -23.1,
+    0.45,
+    48.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Cap",
+   "at": [
+    -23.1,
+    0.92,
+    48.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Foot",
+   "at": [
+    -14.3,
+    0.0125,
+    46.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Pole",
+   "at": [
+    -14.3,
+    0.45,
+    46.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Cap",
+   "at": [
+    -14.3,
+    0.92,
+    46.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Foot",
+   "at": [
+    -14.3,
+    0.0125,
+    47.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Pole",
+   "at": [
+    -14.3,
+    0.45,
+    47.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Cap",
+   "at": [
+    -14.3,
+    0.92,
+    47.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Foot",
+   "at": [
+    -14.3,
+    0.0125,
+    48.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Pole",
+   "at": [
+    -14.3,
+    0.45,
+    48.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Xmas_Limited_LightRailings/RailPost/Cap",
+   "at": [
+    -14.3,
+    0.92,
+    48.9
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Plate/PanelLine",
+   "at": [
+    -8.845,
+    2.292,
+    27.087
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Plate/PanelLine",
+   "at": [
+    1.345,
+    2.292,
+    27.087
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Plate/PanelLine",
+   "at": [
+    -3.75,
+    2.292,
+    6.913
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Plate/PanelLine",
+   "at": [
+    3.937,
+    2.292,
+    17.0
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Plate/PanelLine",
+   "at": [
+    -11.437,
+    2.292,
+    17.0
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    3.5,
+    0.0,
+    26.65
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    3.5,
+    0.46,
+    26.65
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -11.0,
+    0.0,
+    26.65
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -11.0,
+    0.46,
+    26.65
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    3.5,
+    0.45,
+    7.35
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    3.5,
+    0.91,
+    7.35
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -11.0,
+    0.45,
+    7.35
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -11.0,
+    0.91,
+    7.35
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Robot/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -7.35,
+    0.45,
+    21.65
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Robot/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -7.35,
+    4.2785,
+    21.65
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand VIP/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -0.15,
+    0.45,
+    21.65
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_VIP.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand VIP/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -0.15,
+    4.2785,
+    21.65
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_VIP.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Rot/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -7.35,
+    0.45,
+    19.5
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Rot/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -7.35,
+    4.2785,
+    19.5
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -0.15,
+    0.45,
+    15.2
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Snowman.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -0.15,
+    4.2785,
+    15.2
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Snowman.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Crush/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -7.35,
+    0.45,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Crush/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -7.35,
+    4.2785,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -0.15,
+    0.45,
+    19.5
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Boss.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -0.15,
+    4.2785,
+    19.5
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Boss.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Glow",
+   "at": [
+    -0.15,
+    1.26375,
+    19.5
+   ],
+   "mats": [
+    "Assets/Material/BundleRise_Boss.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_Head",
+   "at": [
+    -0.04349,
+    1.82569,
+    19.5
+   ],
+   "mats": [
+    "Assets/Material/Shop_BossFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Pickaxe/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -7.35,
+    0.45,
+    15.2
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Pickaxe/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -7.35,
+    4.2785,
+    15.2
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -0.15,
+    0.45,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Nerd.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -0.15,
+    4.2785,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Nerd.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Glow",
+   "at": [
+    -0.15,
+    1.26375,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/BundleRise_Nerd.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Bundle Boss/Boss/Gilla/Gilla_Head",
+   "at": [
+    -0.04349,
+    1.82569,
+    17.35
+   ],
+   "mats": [
+    "Assets/Restored/Material/Shop_NerdFur.mat",
+    "Assets/Material/Gilla_Eye.mat",
+    "Assets/Material/Flesh.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Xmas_Bundles_StandElf/Rod",
+   "at": [
+    -0.15,
+    4.63925,
+    13.05
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 10/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -7.35,
+    0.45,
+    10.9
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 10/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -7.35,
+    4.2785,
+    10.9
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Monster.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 11/Gilla_ShopTubeBase/ShopTubeBase",
+   "at": [
+    -0.15,
+    0.45,
+    10.9
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_7.mat",
+    "Assets/Xmas/Material/Shop_Strip_Soon.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 11/Gilla_ShopTubeCap/ShopTubeCap",
+   "at": [
+    -0.15,
+    4.2785,
+    10.9
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Material/BlackSteel_43.mat",
+    "Assets/Xmas/Material/Shop_Strip_Soon.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -7.15,
+    0.0,
+    26.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -7.15,
+    0.46,
+    26.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -0.35,
+    0.0,
+    26.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -0.35,
+    0.46,
+    26.7
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -11.05,
+    0.45,
+    20.43333
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -11.05,
+    0.91,
+    20.43333
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -11.05,
+    0.45,
+    15.0
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -11.05,
+    0.91,
+    15.0
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    -11.05,
+    0.45,
+    9.56667
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    -11.05,
+    0.91,
+    9.56667
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    3.55,
+    0.45,
+    20.43333
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    3.55,
+    0.91,
+    20.43333
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    3.55,
+    0.45,
+    15.0
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    3.55,
+    0.91,
+    15.0
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_ShopPlanter/Soil",
+   "at": [
+    3.55,
+    0.45,
+    9.56667
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterSoil.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_PlantPot/PlantPot",
+   "at": [
+    3.55,
+    0.91,
+    9.56667
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    -10.55414,
+    4.98,
+    7.11372
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangC/VineHangC",
+   "at": [
+    -9.54495,
+    4.98,
+    7.23736
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangA/VineHangA",
+   "at": [
+    -8.21747,
+    4.98,
+    7.14948
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineCorner/VineCorner",
+   "at": [
+    1.97572,
+    4.98,
+    6.92
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangB/VineHangB",
+   "at": [
+    3.13223,
+    4.98,
+    7.30138
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineHangB/VineHangB",
+   "at": [
+    -7.0351,
+    4.98,
+    7.29387
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineCorner/VineCorner",
+   "at": [
+    -0.34505,
+    4.98,
+    6.92
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Gilla_VineCorner/VineCorner",
+   "at": [
+    0.49707,
+    4.98,
+    6.92
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Gilla_WinterStem.mat",
+    "Assets/Xmas/Material/Gilla_WinterLeaf.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Boombox/Gilla_BoomboxStand/BoomboxStand",
+   "at": [
+    -8.2,
+    0.0,
+    45.478
+   ],
+   "mats": [
+    "Assets/Restored/Material/PodSteel_3_0.mat",
+    "Assets/Restored/Material/DarkSteel_53.mat",
+    "Assets/Material/BlackSteel_0.mat",
+    "Assets/Material/YellowPaint.mat",
+    "Assets/Xmas/Material/Shop_StripBlue.mat",
+    "Assets/Material/BoomboxBlack.mat",
+    "Assets/Material/SignWhite.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Atm/CheekGlow",
+   "at": [
+    -1.415,
+    0.66,
+    45.174
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "ShopFit/Atm/CheekGlow",
+   "at": [
+    -0.465,
+    0.66,
+    45.174
+   ],
+   "mats": [
+    "Assets/Xmas/Material/Shop_StripBlue.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    -8.79167,
+    3.4,
+    56.525
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    -3.375,
+    3.4,
+    56.525
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    -3.375,
+    3.4,
+    61.075
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    -3.375,
+    3.4,
+    65.625
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    2.04167,
+    3.4,
+    56.525
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    2.04167,
+    3.4,
+    61.075
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    2.04167,
+    3.4,
+    65.625
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    7.45833,
+    3.4,
+    56.525
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    7.45833,
+    3.4,
+    61.075
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    12.875,
+    3.4,
+    56.525
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    12.875,
+    3.4,
+    61.075
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    18.29167,
+    3.4,
+    56.525
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    18.29167,
+    3.4,
+    61.075
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    -9.25,
+    2.3,
+    62.575
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Lights/PointLight/Gilla_CeilingLight/CeilingLight",
+   "at": [
+    10.75,
+    1.6,
+    66.225
+   ],
+   "mats": [
+    "Assets/Material/BlackSteel_42.mat",
+    "Assets/Xmas/Material/Gilla_LightPanelWarm_2404_WinterWarm.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -18 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -18 32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -6 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -6 32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 6 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 6 32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -18 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -18 -16",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 -16",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -18 0",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 0",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate -18 16",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 16",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 32 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 32 -16",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 -16",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 -32",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/Warehouse/Plate 18 0",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Material/Gilla_SteelBeam.mat",
+    "Assets/Material/Shop_BlackSteel.mat",
+    "Assets/Material/Shop_Neon.mat",
+    "Assets/Restored/Material/Gilla_SandboxDot 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/FloorLines",
+   "at": [
+    0.0,
+    0.0,
+    -140.0
+   ],
+   "mats": [
+    "Assets/Restored/Material/Gilla_SandboxPvp.mat",
+    "Assets/Restored/Material/Gilla_SandboxPad.mat",
+    "Assets/Material/Shop_YellowPaint.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/MonsterStands/Xmas_Sandbox_StandSKEWER/Post BE THE SKEWER",
+   "at": [
+    -13.5,
+    0.0,
+    -143.0
+   ],
+   "mats": [
+    "Assets/Restored/Material/Gilla_SandboxPost.mat",
+    "Assets/Restored/Material/Gilla_SandboxLime 481502.mat"
+   ]
+  },
+  {
+   "path": "Gilla_NewBase/Tunnels/ModeratorRoom/ModeratorProps/Gilla_VentLight/VentLight",
+   "at": [
+    19.95,
+    2.3,
+    52.9975
+   ],
+   "mats": [
+    "Assets/Restored/Material/DarkSteel_53.mat",
+    "Assets/Xmas/Material/Gilla_VentLight_5696_WinterWarm.mat",
+    "Assets/Material/BlackSteel_64.mat"
+   ]
+  }
+ ],
+ "recolour": [
+  {
+   "material": "Assets/Material/BlackSteel.mat",
+   "slots": 84,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      0.08,
+      0.08,
+      0.085,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      0.08,
+      0.08,
+      0.085,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/Drum.mat",
+   "slots": 148,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      0.22,
+      0.36,
+      0.7,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      0.22,
+      0.36,
+      0.7,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/DuctSteel.mat",
+   "slots": 16,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      0.5,
+      0.52,
+      0.55,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      0.5,
+      0.52,
+      0.55,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/Gilla_PaintRust.mat",
+   "slots": 877,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      0.95,
+      0.8,
+      0.7,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      0.95,
+      0.8,
+      0.7,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/LanternGlass.mat",
+   "slots": 4,
+   "colors": [
+    {
+     "key": "_EmissionColor",
+     "value": [
+      6.0,
+      4.08,
+      1.2,
+      6.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/MetalPlates013.mat",
+   "slots": 2,
+   "colors": [],
+   "floats": [
+    {
+     "key": "_Glossiness",
+     "value": 0.3
+    }
+   ]
+  },
+  {
+   "material": "Assets/Material/RedPaint.mat",
+   "slots": 2,
+   "colors": [],
+   "floats": [
+    {
+     "key": "_Glossiness",
+     "value": 0.3
+    }
+   ]
+  },
+  {
+   "material": "Assets/Material/ShopStrip_1.mat",
+   "slots": 2,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/ShopStrip_2.mat",
+   "slots": 4,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/ShopTitle.mat",
+   "slots": 2,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      1.1,
+      0.7,
+      0.15,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      1.1,
+      0.7,
+      0.15,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/ShopTitle_2.mat",
+   "slots": 2,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      1.1,
+      0.7,
+      0.15,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      1.1,
+      0.7,
+      0.15,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/Shop_DarkSteel.mat",
+   "slots": 223,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      0.3,
+      0.31,
+      0.33,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      0.3,
+      0.31,
+      0.33,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/Shop_Neon.mat",
+   "slots": 8,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/Shop_Strip.mat",
+   "slots": 28,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      1.1,
+      0.62,
+      0.12,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/Shop_Walk.mat",
+   "slots": 1,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      0.2,
+      0.2,
+      0.215,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      0.2,
+      0.2,
+      0.215,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/SignBulb.mat",
+   "slots": 6,
+   "colors": [
+    {
+     "key": "_EmissionColor",
+     "value": [
+      10.0,
+      8.5,
+      6.0,
+      10.0
+     ]
+    }
+   ],
+   "floats": []
+  },
+  {
+   "material": "Assets/Material/WoodPlanks.mat",
+   "slots": 65,
+   "colors": [
+    {
+     "key": "_EmissionColor",
+     "value": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ],
+   "floats": [
+    {
+     "key": "_Glossiness",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "material": "Assets/Restored/Material/Gilla_SandboxPost.mat",
+   "slots": 11,
+   "colors": [
+    {
+     "key": "_BaseColor",
+     "value": [
+      0.55,
+      0.57,
+      0.6,
+      1.0
+     ]
+    },
+    {
+     "key": "_Color",
+     "value": [
+      0.55,
+      0.57,
+      0.6,
+      1.0
+     ]
+    }
+   ],
+   "floats": []
+  }
+ ],
+ "stands": [
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Nerd",
+   "pos": [
+    -0.15,
+    0.45,
+    17.35
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "show": true,
+   "at": []
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss",
+   "pos": [
+    -0.15,
+    0.45,
+    19.5
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "show": true,
+   "at": []
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Xmas_Bundles_StandSnowman",
+   "pos": [
+    -0.15,
+    0.45,
+    15.2
+   ],
+   "rot": [
+    0.0,
+    0.70711,
+    0.0,
+    0.70711
+   ],
+   "show": true,
+   "at": []
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Xmas_Bundles_StandSkewer",
+   "pos": [
+    -3.75,
+    0.45,
+    8.75
+   ],
+   "rot": [
+    -0.0,
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "show": true,
+   "at": []
+  },
+  {
+   "path": "ShopFit/BundleScreen Skewer",
+   "pos": [
+    -3.75,
+    0.83,
+    9.63
+   ],
+   "rot": [
+    -0.0,
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "show": true,
+   "at": []
+  }
+ ],
+ "screens": [
+  {
+   "path": "ShopFit/BundleScreen 7",
+   "bundle": "Snowman"
+  },
+  {
+   "path": "ShopFit/BundleScreen 5",
+   "bundle": "Nerd"
+  },
+  {
+   "path": "ShopFit/BundleScreen 3",
+   "bundle": "Boss"
+  },
+  {
+   "path": "ShopFit/BundleScreen 8",
+   "bundle": ""
+  }
+ ],
+ "meshswaps": [
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Suit_Gilla_Torso",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mesh": "Assets/Xmas/Mesh/Gilla_SantaJacket_Gilla_Torso.asset",
+   "skinned": true
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Suit_Gilla_ArmL",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mesh": "Assets/Xmas/Mesh/Gilla_SantaJacket_Gilla_ArmL.asset",
+   "skinned": true
+  },
+  {
+   "path": "ShopFit/Decor/Island/VIP/VIP/Gilla/Suit_Gilla_ArmR",
+   "at": [
+    -3.75,
+    1.24289,
+    38.47324
+   ],
+   "mesh": "Assets/Xmas/Mesh/Gilla_SantaJacket_Gilla_ArmR.asset",
+   "skinned": true
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Tongue/Gilla_Torso",
+   "at": [
+    -17.06702,
+    0.31344,
+    35.78687
+   ],
+   "mesh": "Assets/Mesh/Shop_Mannequin_Chest.asset",
+   "skinned": false
+  },
+  {
+   "path": "ShopFit/Decor/LimitedRoom/Rows/Mannequin Tongue/Gilla_Head",
+   "at": [
+    -17.06702,
+    0.31344,
+    35.78687
+   ],
+   "mesh": "Assets/Mesh/Shop_Mannequin_Head.asset",
+   "skinned": false
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Glow",
+   "at": [
+    -0.15,
+    1.26375,
+    19.5
+   ],
+   "mesh": "Assets/Mesh/Shop_BundleGlow.asset",
+   "skinned": false
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Cowboy/Bundle Cowboy/Cowboy/Gilla/Gilla_Head",
+   "at": [
+    -0.04349,
+    1.82569,
+    19.5
+   ],
+   "mesh": "Assets/Mesh/BuddyApe_Head_EarsTucked.asset",
+   "skinned": true
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Glow",
+   "at": [
+    -0.15,
+    1.26375,
+    17.35
+   ],
+   "mesh": "Assets/Mesh/Shop_BundleGlow.asset",
+   "skinned": false
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand Boss/Bundle Boss/Boss/Gilla/Gilla_Head",
+   "at": [
+    -0.04349,
+    1.82569,
+    17.35
+   ],
+   "mesh": "Assets/Mesh/BuddyApe_Head.asset",
+   "skinned": true
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 11/Lamp",
+   "at": [
+    -0.15,
+    3.9499,
+    10.9
+   ],
+   "mesh": "Assets/Restored/Mesh/Disc.asset",
+   "skinned": false
+  },
+  {
+   "path": "ShopFit/Decor/BundlesRoom/Stands/Stand 11/Glow",
+   "at": [
+    -0.15,
+    1.26375,
+    10.9
+   ],
+   "mesh": "Assets/Mesh/Shop_BundleGlow.asset",
+   "skinned": false
+  },
+  {
+   "path": "ServerPanelFit/ServerPanel/Stand/Head/FrameSide",
+   "at": [
+    148.5302,
+    0.94559,
+    74.22
+   ],
+   "mesh": "Assets/Restored/Mesh/MetreBox_2 481502.asset",
+   "skinned": false
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Decor/Doorway/Jamb",
+   "at": [
+    131.0,
+    1.585,
+    68.96
+   ],
+   "mesh": "Assets/Mesh/MetreBox_194.asset",
+   "skinned": false
+  },
+  {
+   "path": "NewBaseDevices/ModeLobby/MonsterShop/Decor/Doorway/HeaderLine",
+   "at": [
+    131.184,
+    3.184,
+    71.25
+   ],
+   "mesh": "Assets/Mesh/MetreBox_104.asset",
+   "skinned": false
+  },
+  {
+   "path": "Gilla_NewBase/SandboxMap/MonsterStands/Xmas_Sandbox_StandSKEWER/Button BE THE SKEWER/PlayButton",
+   "at": [
+    -12.52,
+    1.02,
+    -141.95
+   ],
+   "mesh": "Assets/Restored/Mesh/PlayButton 481502.asset",
+   "skinned": false
+  },
+  {
+   "path": "Gilla_NewBase/ShopWings/ShopWestWing",
+   "at": [
+    0.0,
+    0.0,
+    60.0
+   ],
+   "mesh": "Assets/Xmas/Mesh/ShopWestWing_Xmas.asset",
+   "skinned": false,
+   "collider": true
+  }
+ ]
+}

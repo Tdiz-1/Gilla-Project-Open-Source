@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // How your pose goes out (the shipped build's): Fusion runs your ticks in bursts (none one frame, two the
 // next), so copying the rig as it is at each tick sends the same pose twice and then a jump, and the
 // others see you stutter. The rig's pose is kept every frame (LateUpdate, after everything that moves

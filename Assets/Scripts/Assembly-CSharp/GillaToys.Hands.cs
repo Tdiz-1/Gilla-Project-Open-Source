@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // What the shipped build's GillaToys added: posing the toy a frame at a time (Pose: easing home,
 // hopping between hands, the revolver's twirl while you hold its hand's trigger), your fingers round
@@ -58,7 +65,7 @@ public partial class GillaToys : MonoBehaviour
             {
                 home = Mathf.Min(home + Time.deltaTime / 0.6f, 1f);
                 float e = CosmeticToy.Elastic(home);
-                t.localPosition = Vector3.LerpUnclamped(fromPos, Vector3.zero, e);
+                t.localPosition = Vector3.LerpUnclamped(fromPos, restPos, e);
                 t.localRotation = Quaternion.SlerpUnclamped(fromRot, rest, e);
             }
             return -1;

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -86,14 +93,18 @@ public class GillaKeycardReader : MonoBehaviour
 
 	private bool CardHere()
 	{
+		// The same checks as before, nearness first: an item's name is made afresh each time it's asked for,
+		// so asking every item's every frame made garbage; now only an item at the reader is asked.
+		Vector3 here = transform.position;
 		foreach (GillaItem item in GillaItem.All)
 		{
-			if (item != null && item.name.IndexOf("Keycard", StringComparison.OrdinalIgnoreCase) >= 0 /* ? */ && item.transform.parent != null /* ? */ && item.Mine)
+			if (item == null || (item.transform.position - here).sqrMagnitude >= reach * reach)
 			{
-				if ((item.transform.position - transform.position).sqrMagnitude < reach * reach)
-				{
-					return true;
-				}
+				continue;
+			}
+			if (item.transform.parent != null /* ? */ && item.Mine && item.name.IndexOf("Keycard", StringComparison.OrdinalIgnoreCase) >= 0 /* ? */)
+			{
+				return true;
 			}
 		}
 		return false;

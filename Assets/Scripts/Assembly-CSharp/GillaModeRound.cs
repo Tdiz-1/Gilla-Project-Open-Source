@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // BE THE MONSTER's round, run by the room's state authority: a map vote, a hunt, the result. Updated to
 // the shipped build's networked layout (Phase, VoteEnds, Votes, Map, Monster, Round, HuntEnds,
@@ -7,6 +14,7 @@
 // a monster; the longer, the likelier, and due after DueAfter rounds).
 // The server panel (GillaModeRound.Panel.cs, GillaServerPanel) can set the next map, mode, hunt length
 // and monsters while someone holds it: MapChosen, SettleMode, HuntLength and PickMonsters go by it then.
+// Each map vote offers three of the four maps (GillaModeRound.Offer.cs): only they're voted for and played.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -270,6 +278,7 @@ public partial class GillaModeRound : NetworkBehaviour
         LeastPlayers = 2;
         HeldForTest = false;
         TwoMonstersFrom = 8;
+        EveryMapForTest = false;
     }
 
     public override void Spawned()
@@ -321,7 +330,8 @@ public partial class GillaModeRound : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     public void RPC_Vote(byte map, RpcInfo info = default)
     {
-        if (map < Maps && Phase == Vote && !ModeTime)
+        // only a map on offer (one of the vote panels' three)
+        if (map < Maps && Phase == Vote && !ModeTime && OnOfferNow(map))
         {
             Votes.Set(info.Source, map);
         }
@@ -596,7 +606,8 @@ public partial class GillaModeRound : NetworkBehaviour
         ModeEnds = 0f;
     }
 
-    // The map: the server panel's, else the most voted (a tie picked at random).
+    // The map: the server panel's, else the most voted of the maps on offer (a tie, or nobody voted: one of
+    // them at random).
     private void MapChosen()
     {
         int panel = PanelMapNow;
@@ -612,16 +623,28 @@ public partial class GillaModeRound : NetworkBehaviour
         foreach (KeyValuePair<PlayerRef, byte> kv in Votes)
         {
             int map = kv.Value;
-            if (map < Maps && everyone.Contains(kv.Key))
+            if (map < Maps && OnOfferNow(map) && everyone.Contains(kv.Key))
             {
                 counts[map]++;
             }
         }
         Votes.Clear();
         VoteEnds = 0f;
-        int most = counts.Max();
-        List<int> best = Enumerable.Range(0, Maps).Where(i => counts[i] == most).ToList();
-        Map = (byte)best[UnityEngine.Random.Range(0, best.Count)];
+        int[] offered = OfferedNow;
+        int most = -1;
+        List<int> best = new List<int>();
+        for (int i = 0; i < offered.Length; i++)
+        {
+            int m = offered[i];
+            if (m < 0 || m >= Maps) continue;
+            if (counts[m] > most)
+            {
+                most = counts[m];
+                best.Clear();
+            }
+            if (counts[m] == most) best.Add(m);
+        }
+        Map = best.Count > 0 ? (byte)best[UnityEngine.Random.Range(0, best.Count)] : (byte)0;
     }
 
     private void Begin()

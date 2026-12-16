@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // NOTE: GillaWounds.World, NearestSkin, Later and the (string, Vector3) OnBody overload must be made
 // internal/public in GillaWounds; those CS0122/CS7036 errors cannot be fixed from this file.

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // What NetworkApe checks of what other players send it (the shipped build's checks, reconstructed): that
 // numbers are real, that a hit came from near enough and not too often, that the owner's own news really
 // is the owner's. Anything that fails is only ignored here (GillaNetGuard says so in the log now and then);
@@ -222,6 +229,7 @@ public partial class NetworkApe
             GillaNetGuard.Ignore(this, "harm in a safe place", 2);
             return false;
         }
+        NoteHarm(from);   // your own ape: if you die a moment from now, it was them (NetworkApe.Kills)
         return true;
     }
 
@@ -265,8 +273,9 @@ public partial class NetworkApe
     private bool Holds(PlayerRef from)
     {
         if (!Live || from.IsNone) return false;
-        if (Holder == from) return true;
-        return lastHolder == from && Time.time - lastHeldAt < HolderGrace;
+        bool holds = Holder == from || (lastHolder == from && Time.time - lastHeldAt < HolderGrace);
+        if (holds) NoteHarm(from);   // what they do to you in their hand (a slam, a bite, a throw) is theirs
+        return holds;
     }
 
     private void NoteHolder()

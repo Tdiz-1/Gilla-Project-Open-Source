@@ -1,6 +1,14 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // Watches BE THE MONSTER's round from the side, on every client that isn't running it, and checks the
-// room's master client plays fair: the map is the most voted, the mode was voted for (or open), every
+// room's master client plays fair: the map is the most voted and one of the three on offer (the room's
+// roll: GillaModeRound.Offered), the mode was voted for (or open), every
 // player in the room is in the hunt, the monsters are as many as the mode has and are drawn by the
 // rules (the due first, then by rounds waited: GillaModeRound.DrawMany), the turns move on as they
 // should, a player is only out by the rules (OutChange), your own votes and outs are heard, the hunt
@@ -353,6 +361,12 @@ public static class GillaRoundCheck
         NotePanel(r, watch, runner);
         List<PlayerRef> everyone = InOrder(runner.ActivePlayers);
         int players = everyone.Count;
+        // the map's one of the three on offer for this hunt (the room's roll, GillaModeRound.Offered), unless
+        // the server panel set it
+        if (!PanelSet(watch.panelMaps, r.Map) && !OfferedFor(RoomOf(runner), r.Round, r.Map))
+        {
+            fair &= !Caught(r, "map " + r.Map + " wasn't one of the maps on offer");
+        }
         if (watch.mapVotes.Count > 0 && !PanelSet(watch.panelMaps, r.Map))
         {
             int[] counts = Counts(watch.mapVotes, runner, GillaModeRound.Maps);
@@ -485,6 +499,12 @@ public static class GillaRoundCheck
         {
             if (kv.Value != 0) watch.panelPicks.Add(kv.Key);
         }
+    }
+
+    // Whether map was on offer for that hunt in that room.
+    public static bool OfferedFor(string room, int hunt, int map)
+    {
+        return Array.IndexOf(GillaModeRound.Offered(room, hunt, GillaModeRound.MapsHere), map) >= 0;
     }
 
     // Whether the panel set this one (a bit of panelMaps / panelModes).

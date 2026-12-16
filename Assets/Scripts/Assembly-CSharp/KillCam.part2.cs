@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -287,7 +294,26 @@ public partial class KillCam : MonoBehaviour
         go.transform.SetParent(head, false);
         go.transform.localScale = Vector3.one * 0.3f;
         go.layer = head.gameObject.layer;
+        // The fade's material ships in Resources (GillaKillFade: URP Unlit, see-through, drawn over everything),
+        // so its shader and variant are in every build; one made from Shader.Find can be stripped on Quest.
+        Material shipped = Resources.Load<Material>("GillaKillFade");
+        if (shipped != null)
+        {
+            fadeMat = new Material(shipped);
+            fadeMat.renderQueue = 5000;
+            fade = go.GetComponent<Renderer>();
+            fade.sharedMaterial = fadeMat;
+            fade.shadowCastingMode = ShadowCastingMode.Off;
+            SetFade(0f);
+            return;
+        }
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null)
+        {
+            Debug.LogWarning("[KillCam] no fade material: the kill cam won't fade to black");
+            UnityEngine.Object.Destroy(go);
+            return;
+        }
         fadeMat = new Material(shader);
         fadeMat.SetFloat("_Surface", 1f);
         fadeMat.SetFloat("_Blend", 0f);

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -174,18 +181,35 @@ public static class Coins
         return result;
     }
 
+    // Whether you own every cosmetic in the bundle (and it has some). The same as checking CosmeticCatalog.IdsOf(b)
+    // one by one, without making a list and a delegate each time: the stands ask this every frame.
     public static bool OwnsAll(CosmeticCatalog.Bundle b)
     {
-        List<byte> ids = CosmeticCatalog.IdsOf(b);
-        if (0 < ids.Count)
+        if (b == null || b.items == null)
         {
-            return ids.TrueForAll(Owns);
+            return false;
         }
-        return false;
+        int count = 0;
+        for (int i = 0; i < b.items.Length; i++)
+        {
+            byte id = CosmeticCatalog.IdOf(b.items[i]);
+            if (id == 0)
+            {
+                continue;
+            }
+            count++;
+            if (!Owns(id))
+            {
+                return false;
+            }
+        }
+        return 0 < count;
     }
 
     public static bool Buy(CosmeticCatalog.Bundle b)
     {
+        // out of its season it isn't sold (whoever has it keeps it)
+        if (b != null && !CosmeticCatalog.SoldNow(b) && !OwnsAll(b)) return false;
         if (b != null && GillaEconomy.Active)
         {
             return BuyBundleOnPlayFab(b);

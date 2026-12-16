@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using UnityEngine;
 using UnityEngine.XR;
@@ -37,19 +44,40 @@ public partial class DismemberGroup : MonoBehaviour
         }
     }
 
+    // Off: torn, sawn or cut off on any copy of the body (the first copy alone missed saw cuts that landed on
+    // the others first, or fell back to another way off on it), or sawn through and its cut still being worked
+    // out (MarkOff: the hand's out of use the moment the saw's through, not a few frames later).
     public bool IsTorn(ApePart part)
     {
-        if (copies != null && copies.Length != 0 && copies[0] != null)
+        int k = (int)part;
+        if (k >= 0 && k < offNow.Length && offNow[k])
         {
-            Dismemberment.Part p = copies[0].Find(part);
-            if (p == null)
+            return true;
+        }
+        if (copies == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < copies.Length; i++)
+        {
+            Dismemberment.Part p = copies[i] != null ? copies[i].Find(part) : null;
+            if (p != null && p.torn)
             {
-                return false;
+                return true;
             }
-            return p.torn;
         }
         return false;
     }
+
+    // This part's coming off (a saw's gone through it here; its cut lands on the copies in a frame or two).
+    public void MarkOff(ApePart part)
+    {
+        if (part == ApePart.Head) return;   // only arms (a head off is death, its own way)
+        int k = (int)part;
+        if (k >= 0 && k < offNow.Length) offNow[k] = true;
+    }
+
+    private readonly bool[] offNow = new bool[3];
 
     public void Tear(ApePart part)
     {
@@ -121,6 +149,7 @@ public partial class DismemberGroup : MonoBehaviour
 
     public void ResetAll()
     {
+        for (int k = 0; k < offNow.Length; k++) offNow[k] = false;
         for (int i = 0; i < copies.Length; i++)
         {
             Dismemberment copy = copies[i];

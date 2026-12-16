@@ -1175,6 +1175,300 @@ MonoBehaviour:
     retired: 0
     shutsMouth: 0
     tucksEars: 0
+  - name: SantaJacket
+    label: SANTA JACKET
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: fe84328af58911e4eb022f64b9073898, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SantaCap
+    label: SANTA HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 55c20e50cad57914f9b6aaf7c8b31c16, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SantaFullBeard
+    label: SANTA BEARD
+    slot: 8
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: d3ca8b0d4179b5441ad290c47ba6a18f, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SnowTopHat
+    label: SNOWMAN HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: b549be44e1525474ab31aef2803b9b37, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: CarrotNose
+    label: CARROT NOSE
+    slot: 1
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 4718dec899ed3bc4c9d3f70345c6221d, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SnowmanSuit
+    label: SNOWMAN SUIT
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: a058d870669206046b3c841cb4367f70, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ElfHat
+    label: ELF HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 1716174323387da49b987c09fa05f5e4, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ElfEars
+    label: ELF EARS
+    slot: 1
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 4a9a79b960892f04793797133dafb653, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ElfTunic
+    label: ELF TUNIC
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 655ec15ec25f6d24eaa9f27197225dff, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ElfCandyCane
+    label: CANDY CANE
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 9a92fec183799ec449c28af073da2ebd, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ReindeerAntlers
+    label: ANTLERS
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 6fb1a65ea911b814ebea74fd11e6717b, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: RudolphNose
+    label: RUDOLPH NOSE
+    slot: 1
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 1b943cde9141fa445a064e06e66709fc, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: PenguinHat
+    label: PENGUIN HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 695c764d67dac1541b89318f3322e474, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SnowGlobeHead
+    label: SNOW GLOBE
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: a74e54cf0287cb84da657771a9d0775b, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: TreeHat
+    label: TREE HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 2ad990d788ac4a84891fdcc686250f76, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GiftBoxHat
+    label: GIFT BOX
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 162f6ecf0bd9dfa46a0ea4c54dfec15c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GingerbreadHouseHat
+    label: GINGER HOUSE
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: fc2554193a71b094abf0df198d143b3e, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: IceBlockHead
+    label: ICE BLOCK
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 7c6c8ddcf14de1548a3651c1ab949599, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: TangledLights
+    label: TANGLED LIGHTS
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: d889e975d605a374fb931bcb3db9cbb6, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: LightUpSweater
+    label: LIGHT SWEATER
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: e2530e033f41bba4ea3812acc0e0fa74, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GingerbreadMan
+    label: GINGERBREAD
+    slot: 7
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: ae04781a2bfa7d240a4f55830f681a4e, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
   bundles:
   - name: Cowboy
     label: COWBOY BUNDLE
@@ -1191,6 +1485,7 @@ MonoBehaviour:
     tag:
     xpBoost: 0
     dailyCoins: 0
+    sold: 1
   - name: VIP
     label: VIP
     items:
@@ -1205,6 +1500,7 @@ MonoBehaviour:
     tag: VipTag
     xpBoost: 1
     dailyCoins: 150
+    sold: 0
   - name: Boss
     label: BOSS BUNDLE
     items:
@@ -1219,6 +1515,7 @@ MonoBehaviour:
     tag:
     xpBoost: 0
     dailyCoins: 0
+    sold: 0
   - name: Nerd
     label: NERD BUNDLE
     items:
@@ -1234,4 +1531,50 @@ MonoBehaviour:
     tag:
     xpBoost: 0
     dailyCoins: 0
-
+    sold: 0
+  - name: Santa
+    label: SANTA BUNDLE
+    items:
+    - SantaJacket
+    - SantaCap
+    - SantaFullBeard
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_santa
+    usd: $2.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+    sold: 2
+  - name: Snowman
+    label: SNOWMAN BUNDLE
+    items:
+    - SnowTopHat
+    - CarrotNose
+    - SnowmanSuit
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_snowman
+    usd: $2.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+    sold: 2
+  - name: Elf
+    label: ELF BUNDLE
+    items:
+    - ElfHat
+    - ElfEars
+    - ElfTunic
+    - ElfCandyCane
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_elf
+    usd: $2.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+    sold: 2

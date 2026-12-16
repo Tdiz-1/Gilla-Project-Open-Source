@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // GillaTerms: the terms of service, on the loading screen the first time the game starts (and once
 // more whenever Version is raised). GillaLoading brings the board up (Show) and waits till it's
 // Done. You read them by pointing at the board and dragging (trigger held), by pushing a stick, or

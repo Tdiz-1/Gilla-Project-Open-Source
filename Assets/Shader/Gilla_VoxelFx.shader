@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/VoxelFx" {
 	// The cubes of a blast (GillaBlast: Gilla_FxVoxelBall) or a fuse's sparks (GillaDynamite: Gilla_FxVoxelBud).
 	// The meshes are made of cubes, 24 vertices each: a vertex's position is its corner of the cube (+-1), and

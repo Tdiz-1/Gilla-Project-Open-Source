@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The build's cuts along a plane (a saw's blade, a door's slab): the same rip as the middle one, made in
 // the plane's frame (Along.In) and turned back into the mesh's space (Back). Begun ahead on a worker thread
 // (Begin) so they're ready when the saw's through (IsReady), and forgotten when no longer wanted (Forget).

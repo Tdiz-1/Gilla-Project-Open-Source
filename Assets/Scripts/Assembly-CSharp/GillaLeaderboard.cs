@@ -1,8 +1,18 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source), updated to the shipped build's
 // layout: the board has pages now (LOBBY, FRIENDS, PENDING, BLOCKED, NOTIFS). LOBBY is the old leaderboard
 // (who's in the room, by level, MUTE and REPORT beside each row); on every page the two friends keys nearest
 // the screen act on their row when held (ADD / ACCEPT / JOIN on the left, BLOCK / UNBLOCK / UNADD / DECLINE /
 // CANCEL on the right: the key's own "Label X" child shows which). The friends lists come from GillaFriends.
+// The sandbox's board (sandbox) shows on its LOBBY page what each has killed as a monster in place of their level
+// (the user, 2026-12-16): dummies and players, two columns headed DUMMIES and PLAYERS, most players killed first
+// (GillaMonsterKills; sent with the level: NetworkApe.DummiesKilled / PlayersKilled).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -26,6 +36,9 @@ public class GillaLeaderboard : MonoBehaviour
         public string id;
         public string uid;
         public int level;
+        // what they've killed as a monster (the sandbox's board shows these)
+        public int dummies;
+        public int players;
         public Color32 colour;
         public bool you;
     }
@@ -39,6 +52,8 @@ public class GillaLeaderboard : MonoBehaviour
         public string right;
         public Color32 colour;
         public int level;
+        public int dummies;
+        public int players;
         public bool you;
         public bool dim;
         public bool muted;
@@ -50,6 +65,9 @@ public class GillaLeaderboard : MonoBehaviour
     public const int H = 240;
     public const int RowTop = 38;
     public const int RowStep = 18;
+    // The sandbox's kill columns: where their numbers (and their headings over them) end on the right.
+    public const int DummiesRight = 208;
+    public const int PlayersRight = 256;
     private const float HoldFor = 0.6f;
     private const float SayFor = 5f;
 
@@ -108,6 +126,18 @@ public class GillaLeaderboard : MonoBehaviour
     // summary of their voice (the clip stays on the headset); null (tests): reports go without the voice.
     public static Func<Row, int, string, Action<bool, string>, bool> SendVoice = GillaVoiceReports.Report;
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
+    // The LOBBY page's order: by level; on the sandbox's board, most players killed as a monster, then dummies.
+    private static readonly Comparison<Row> ByLevel = (p, q) =>
+    {
+        if (p.level != q.level) return q.level.CompareTo(p.level);
+        return string.CompareOrdinal(p.name, q.name);
+    };
+    private static readonly Comparison<Row> ByKills = (p, q) =>
+    {
+        if (p.players != q.players) return q.players.CompareTo(p.players);
+        if (p.dummies != q.dummies) return q.dummies.CompareTo(p.dummies);
+        return string.CompareOrdinal(p.name, q.name);
+    };
     private static readonly HashSet<string> reported = new HashSet<string>();
     private readonly List<Row> rows = new List<Row>();
     private readonly List<Entry> entries = new List<Entry>();
@@ -117,6 +147,11 @@ public class GillaLeaderboard : MonoBehaviour
     private ScreenFont title;
     private ScreenFont text;
     private string shown;
+    // The change key's builder, kept (not a new one every quarter second).
+    private readonly StringBuilder keyText = new StringBuilder(512);
+    // Past this (m), or out of sight and past watchFrom, it isn't refreshed by itself (a key held or the
+    // wheel turned still does): nobody can read it then, and it catches up the moment it can be.
+    private const float FarFrom = 15f;
     private float nextRefresh;
     private float pickUntil;
     private float saidAt = -999f;
@@ -166,6 +201,8 @@ public class GillaLeaderboard : MonoBehaviour
         Hook(reasonKeys, OnReason, true);
         Hook(pageKeys, OnPage, true);
         if (offlineKey != null) offlineKey.Pressed += OnOffline;
+        // each board's quarter-second refresh on its own beat, not all of them in the same frame
+        nextRefresh = Time.time + (GetInstanceID() & 7) * 0.03f;
         Redraw(true);
     }
 
@@ -214,12 +251,20 @@ public class GillaLeaderboard : MonoBehaviour
                 chosen = -1;
             }
             Camera cam = Camera.main;
-            if (cam != null && screen != null
-                && (cam.transform.position - screen.transform.position).sqrMagnitude < watchFrom * watchFrom)
+            float away = cam != null && screen != null
+                ? (cam.transform.position - screen.transform.position).sqrMagnitude
+                : 0f;
+            if (cam != null && screen != null && away < watchFrom * watchFrom)
             {
                 GillaFriends.Watched();
             }
-            Redraw(false);
+            // only the quarter-second refresh is skipped: far off, or out of sight beyond arm's reach
+            bool idle = !go && cam != null && screen != null && away >= watchFrom * watchFrom
+                && (away > FarFrom * FarFrom || !screen.isVisible);
+            if (!idle)
+            {
+                Redraw(false);
+            }
         }
     }
 
@@ -665,6 +710,8 @@ public class GillaLeaderboard : MonoBehaviour
                     {
                     }
                     row.level = ape.PlayerLevel;
+                    row.dummies = ape.DummiesKilled;
+                    row.players = ape.PlayersKilled;
                     row.colour = ape.FurColour;
                     row.you = ape.IsLocal;
                     rows.Add(row);
@@ -675,11 +722,7 @@ public class GillaLeaderboard : MonoBehaviour
         {
             rows.AddRange(Preview);
         }
-        rows.Sort((p, q) =>
-        {
-            if (p.level != q.level) return q.level.CompareTo(p.level);
-            return string.CompareOrdinal(p.name, q.name);
-        });
+        rows.Sort(sandbox ? ByKills : ByLevel);
 
         entries.Clear();
         GillaFriends.State s = GillaFriends.Now;
@@ -692,11 +735,14 @@ public class GillaLeaderboard : MonoBehaviour
                     e.id = r.id;
                     e.name = r.name;
                     e.level = r.level;
+                    e.dummies = r.dummies;
+                    e.players = r.players;
                     e.colour = r.colour;
                     e.you = r.you;
                     e.muted = !r.you && MutedRow(r.id, r.uid);
                     e.dim = e.muted || (!r.you && GillaFriends.IsBlocked(r.id));
-                    e.info = "LV " + r.level.ToString();
+                    // the sandbox's board: their kills, in two columns (Redraw), in place of their level
+                    e.info = sandbox ? "" : "LV " + r.level.ToString();
                     if (!r.you && !string.IsNullOrEmpty(r.id))
                     {
                         if (GillaFriends.IsBlocked(r.id))
@@ -914,23 +960,24 @@ public class GillaLeaderboard : MonoBehaviour
         bool friendsSays = !string.IsNullOrEmpty(friendsSaid) && Time.unscaledTime - GillaFriends.SaidAt < SayFor
             && GillaFriends.SaidAt >= saidAt;
 
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = keyText;
+        sb.Clear();
         sb.Append((int)page).Append('#');
         foreach (Entry e in entries)
         {
-            sb.Append(e.name).Append(e.info).Append(e.level).Append(e.colour.r).Append(e.colour.g).Append(e.colour.b)
+            sb.Append(e.name).Append(e.info).Append(e.level).Append(',').Append(e.dummies).Append(',').Append(e.players)
+              .Append(e.colour.r).Append(e.colour.g).Append(e.colour.b)
               .Append(e.you).Append(e.muted).Append(e.dim).Append(e.left).Append(e.right).Append(Reported(e.id)).Append('|');
         }
         for (int k = 0; k < heldSince.Length; k++)
         {
             sb.Append(Mathf.RoundToInt(Held(k) * 20f));
         }
-        string key = string.Concat(new string[]
-        {
-            sb.ToString(), picking.id, said, friendsSays ? friendsSaid : "", live.ToString(),
-            boot != null ? boot.RoomLabel : "", "@", top.ToString(), GillaFriends.Offline.ToString(),
-            GillaFriends.Unseen.ToString(), GillaFriends.Problem, GillaFriends.Heard.ToString()
-        });
+        // the rest of the key on the same builder (the same text as before, without the extra copies)
+        sb.Append(picking.id).Append(said).Append(friendsSays ? friendsSaid : "").Append(live ? "True" : "False")
+          .Append(boot != null ? boot.RoomLabel : "").Append('@').Append(top).Append(GillaFriends.Offline ? "True" : "False")
+          .Append(GillaFriends.Unseen).Append(GillaFriends.Problem).Append(GillaFriends.Heard);
+        string key = sb.ToString();
         if (!force && key == shown && tex != null)
         {
             return;
@@ -939,7 +986,7 @@ public class GillaLeaderboard : MonoBehaviour
 
         if (tex == null)
         {
-            Texture2D t = new Texture2D(W, H, TextureFormat.RGBA32, true);
+            Texture2D t = new Texture2D(W, H, TextureFormat.RGBA32, false);   // no mips: building them on the CPU each redraw costs more than it gives
             t.filterMode = FilterMode.Point;
             t.wrapMode = TextureWrapMode.Clamp;
             t.hideFlags = HideFlags.DontSave;
@@ -999,10 +1046,18 @@ public class GillaLeaderboard : MonoBehaviour
                 }
                 break;
         }
+        // The sandbox's LOBBY page: the room up a line, and under it the kill columns' headings, over their numbers.
+        bool kills = sandbox && page == Page.Lobby;
         if (!string.IsNullOrEmpty(head))
         {
             int hw = Measure(text, head, 1);
-            Line(text, 308 - hw, 14, head, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim }, false);
+            Line(text, 308 - hw, kills ? 7 : 14, head, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim }, false);
+        }
+        if (kills)
+        {
+            ScreenFont.Style dim = new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim };
+            Line(text, DummiesRight - Measure(text, "DUMMIES", 1), 20, "DUMMIES", dim, false);
+            Line(text, PlayersRight - Measure(text, "PLAYERS", 1), 20, "PLAYERS", dim, false);
         }
 
         GillaBoardLook.Rule(px, W, H, 8, 311, 30);
@@ -1046,8 +1101,21 @@ public class GillaLeaderboard : MonoBehaviour
                         slant = 0f,
                         colours = e.dim ? GillaBoardLook.Dim : (e.you ? GillaBoardLook.White : GillaBoardLook.Soft)
                     }, false);
-                int lw = Measure(text, e.info, 1);
-                Line(text, 256 - lw, y, e.info, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Soft }, false);
+                if (kills)
+                {
+                    // dummies and players killed as a monster, each under its heading (nothing yet: dim)
+                    string dn = Count(e.dummies);
+                    string pn = Count(e.players);
+                    Line(text, DummiesRight - Measure(text, dn, 1), y, dn,
+                        new ScreenFont.Style { scale = 1, slant = 0f, colours = e.dummies > 0 ? GillaBoardLook.Soft : GillaBoardLook.Dim }, false);
+                    Line(text, PlayersRight - Measure(text, pn, 1), y, pn,
+                        new ScreenFont.Style { scale = 1, slant = 0f, colours = e.players > 0 ? GillaBoardLook.Soft : GillaBoardLook.Dim }, false);
+                }
+                else
+                {
+                    int lw = Measure(text, e.info, 1);
+                    Line(text, 256 - lw, y, e.info, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Soft }, false);
+                }
                 string tag = e.you ? "YOU" : (e.muted ? "MUTED" : (sent ? "SENT" : ""));
                 if (tag.Length > 0)
                 {
@@ -1119,8 +1187,9 @@ public class GillaLeaderboard : MonoBehaviour
                 {
                     case Page.Lobby:
                         if (!live) foot = "NOT IN A ROOM";
-                        else if (count <= Rows) foot = Fits(300, new string[] { "MUTE IS JUST FOR YOU. REPORTS COME TO US", "MUTE IS JUST FOR YOU" });
-                        else foot = "ROLL THE WHEEL TO SEE EVERYONE";
+                        else if (count > Rows) foot = "ROLL THE WHEEL TO SEE EVERYONE";
+                        else if (kills) foot = Fits(300, new string[] { "DUMMIES AND PLAYERS KILLED AS A MONSTER", "KILLED AS A MONSTER" });
+                        else foot = Fits(300, new string[] { "MUTE IS JUST FOR YOU. REPORTS COME TO US", "MUTE IS JUST FOR YOU" });
                         break;
                     case Page.News:
                         foot = count > Rows ? "ROLL THE WHEEL TO SEE MORE" : "WHAT YOUR FRIENDS DID";
@@ -1142,7 +1211,7 @@ public class GillaLeaderboard : MonoBehaviour
         Line(text, 160, 224, Cut(foot, 300), style, true);
 
         tex.SetPixels32(px);
-        tex.Apply(true);
+        tex.Apply(false);   // made without mips: nothing to rebuild on the CPU
         if (screen == null)
         {
             return;
@@ -1178,6 +1247,16 @@ public class GillaLeaderboard : MonoBehaviour
             case Page.Blocked: return "NOBODY BLOCKED";
             default: return "NOTHING NEW";
         }
+    }
+
+    // A kill count as the sandbox's board shows it: five characters at most (12345, 123K, 12M), so a column
+    // never runs into the name beside it.
+    private static string Count(int n)
+    {
+        if (n < 0) n = 0;
+        if (n < 100000) return n.ToString();
+        if (n < 10000000) return (n / 1000).ToString() + "K";
+        return (n / 1000000).ToString() + "M";
     }
 
     // The first of tries that fits in width, else the last cut to fit.

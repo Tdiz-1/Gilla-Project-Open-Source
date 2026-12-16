@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // A little microphone low in the corner of your view while you're heard on push to talk
 // (GillaPushToTalk shows and hides it). Head-locked like the HUD (Gilla/Hud, through _BaseMap and

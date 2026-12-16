@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Shipped-build additions to ModMenuAccess: the moderators' menu.
 // A moderator is an account the server has given the "Moderator" item (it comes in with the rest of
 // the account's items, ModMenuAccess.Adopt), or an owner account the server granted ("ModMenu").

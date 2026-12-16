@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the newer build's metadata (no method bodies survived).
 // The Pickaxe monster throws its pick. Played, the right trigger pulled (past TriggerAt) throws it the way
 // your head faces (Tick, every frame from MonsterPlayer): it flies out spinning end over end (SpinDegrees a
@@ -11,6 +18,12 @@
 // themselves on their own headset (NetworkApe.RPC_SawThrough, theirs: an arm or the head off; through the
 // body they die cut in two), so no one far off has to be believed; a dummy is cut by the thrower's
 // (GillaDummy.SawThrough). Not through walls (Clear).
+// It's thrown as anything's thrown in VR too (LetGoMidSwing): the right grip let go while that arm's
+// swinging (ThrowSwing or faster, at your size, as a punch measures a swing), aimed between the swing and
+// where you look. The trigger was the only way before, and a grip let go mid-swing did nothing (the pick's
+// kept in the monster's hand whatever the grip does), so a normal throw never threw it. Not while that hand
+// had something else (someone or a body held, a slab, the pick in a wall holding you) or the pick's in
+// someone; neither way throws it then.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
@@ -32,15 +45,32 @@ public class MonsterPickThrow : MonoBehaviour
 
 	private const float TriggerAt = 0.7f;
 
+	// A throw by letting go: the grip's held past GripAt, let go below GripOffAt, with the arm swinging
+	// ThrowSwing (m/s at your size) or faster; aimed SwingAims of the swing's way, the rest where you look.
+	private const float GripAt = 0.7f;
+
+	private const float GripOffAt = 0.35f;
+
+	private const float ThrowSwing = 2.5f;
+
+	private const float SwingAims = 0.4f;
+
 	// Where the pick spins about, in its own (the hand bone's) space: its balance.
 	private static readonly Vector3 Middle = new Vector3(-0.005f, 0.335f, -0.036f);
 
 	// Tests: the trigger, 0 to 1 (null: the real one).
 	public static float? TestTrigger;
 
+	// Tests: the right grip, 0 to 1 (null: the real one).
+	public static float? TestGrip;
+
 	private static float readyAt;
 
 	private static bool triggerWas;
+
+	private static bool gripWas;
+
+	private static bool handBusyWas = true;
 
 	private static Mesh pickMesh;
 
@@ -106,15 +136,23 @@ public class MonsterPickThrow : MonoBehaviour
 		}
 	}
 
-	// Every frame you play the Pickaxe: the right trigger pulled throws it (once ready).
+	// Every frame you play the Pickaxe: the right trigger pulled throws it (once ready), and so does the
+	// right grip let go mid-swing.
 	public static void Tick(MonsterAvatar worn, Transform head)
 	{
 		float pull = Trigger();
 		bool pressed = pull > TriggerAt && !triggerWas;
 		triggerWas = pull > TriggerAt * 0.7f ? (triggerWas || pull > TriggerAt) : false;
-		if (!pressed || worn == null || head == null || Busy || Time.time < readyAt)
+		Vector3 flungWay;
+		bool flung = LetGoMidSwing(head, out flungWay);
+		if ((!pressed && !flung) || worn == null || head == null || Busy || Time.time < readyAt)
 		{
 			return;
+		}
+		GillaPickaxe pick = MonsterPick.Yours;
+		if (pick != null && (pick.InSomething || pick.HoldsSomeone))
+		{
+			return;   // it's in someone: it's pulled out of them, not thrown
 		}
 		if (KillCam.Local != null && KillCam.Local.Busy)
 		{
@@ -130,7 +168,8 @@ public class MonsterPickThrow : MonoBehaviour
 			return;
 		}
 		Vector3 from = h.TransformPoint(Middle);
-		Vector3 aim = head.forward;
+		// pulled: the way your head faces; let go mid-swing: between the swing's way and that
+		Vector3 aim = flung ? flungWay : head.forward;
 		if (aim.sqrMagnitude < 1e-6f)
 		{
 			return;
@@ -138,7 +177,6 @@ public class MonsterPickThrow : MonoBehaviour
 		aim.Normalize();
 		readyAt = Time.time + Out + Back + Cooldown;
 		Show(NetworkApe.Local, worn, from, aim, true);
-		GillaPickaxe pick = MonsterPick.Yours;
 		if (pick != null)
 		{
 			pick.Thrown(from, aim);
@@ -244,7 +282,8 @@ public class MonsterPickThrow : MonoBehaviour
 		tr.endColor = new Color(1f, 1f, 1f, 0f);
 		tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 		tr.receiveShadows = false;
-		Material m = Resources.Load<Material>("GillaParticleUnlit");
+		// the plain particle material (loaded once, never a stripped shader: never pink)
+		Material m = GillaParticleMaterial.Get();
 		if (m != null)
 		{
 			tr.sharedMaterial = m;
@@ -363,9 +402,10 @@ public class MonsterPickThrow : MonoBehaviour
 						s = ws;
 						p = wp;
 					}
-					// cut along the spin's plane, through where it went in
-					Vector3 n = spinAxis;
-					me.RPC_SawThrough((byte)s, n, Vector3.Dot(n, p));
+					// cut along the spin's plane, through where it went in: sent in your body's own space (what
+					// RPC_SawThrough takes since the gore overhaul), so every copy of you is cut in the same place
+					GillaRip.Along a = Cut(me.tearing, s, p);
+					me.RPC_SawThrough((byte)s, a.n, a.off);
 					Bleed(p, way);
 				}
 			}
@@ -384,6 +424,7 @@ public class MonsterPickThrow : MonoBehaviour
 			if (w == null || !Better(w, from, to, reach, out s, out p) || !Clear(Vector3.Lerp(from, to, 0.5f), p)) continue;
 			hitDummies.Add(d);
 			GillaRip.Along along = Cut(d.tearing, s, p);
+			GillaMonsterKills.Struck(d);
 			d.SawThrough(s, along);
 			Bleed(p, way);
 		}
@@ -407,7 +448,8 @@ public class MonsterPickThrow : MonoBehaviour
 			Vector3 body;
 			Vector3 normal;
 			float inside;
-			if (!w.Surface(p, reach, out s, out world, out body, out normal, out inside) || w.Gone(s))
+			// a part that's off is still hit where its stump's left
+			if (!w.Surface(p, reach, out s, out world, out body, out normal, out inside) || (w.Gone(s) && !w.StumpLeft(s)))
 			{
 				continue;
 			}
@@ -636,6 +678,8 @@ public class MonsterPickThrow : MonoBehaviour
 			}
 		}
 		triggerWas = false;
+		gripWas = false;
+		handBusyWas = true;
 	}
 
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -648,7 +692,76 @@ public class MonsterPickThrow : MonoBehaviour
 		gore = null;
 		readyAt = 0f;
 		triggerWas = false;
+		gripWas = false;
+		handBusyWas = true;
 		TestTrigger = null;
+		TestGrip = null;
+	}
+
+	// The right grip just let go while the arm's swinging hard: a throw, and which way (between the
+	// swing's way and where you look). Not when the pick's hand had something else this frame or the
+	// last (what it held is let go of first, in MonsterPlayer's Hands: that's its throw, not the pick's).
+	private static bool LetGoMidSwing(Transform head, out Vector3 way)
+	{
+		way = Vector3.zero;
+		float g = Grip();
+		bool grip = gripWas ? g > GripOffAt : g > GripAt;
+		bool letGo = gripWas && !grip;
+		gripWas = grip;
+		MonsterPlayer m = MonsterPlayer.Local;
+		bool busy = HandBusy(m);
+		bool busyWas = handBusyWas;
+		handBusyWas = busy;
+		if (!letGo || busy || busyWas || m == null || head == null)
+		{
+			return false;
+		}
+		Vector3 swing = m.PickArmSwing;
+		float least = ThrowSwing * Mathf.Max(m.transform.localScale.x, 0.3f);
+		if (swing.sqrMagnitude < least * least)
+		{
+			return false;
+		}
+		Vector3 look = head.forward;
+		way = swing.normalized * SwingAims + look * (1f - SwingAims);
+		if (way.sqrMagnitude < 0.04f)
+		{
+			way = look;
+		}
+		return true;
+	}
+
+	// The pick's hand has more than the pick: someone, a dummy, a body or a slab held in it, a thing
+	// in it, the pick in a wall holding you up; or the pick's in someone.
+	private static bool HandBusy(MonsterPlayer m)
+	{
+		if (m == null || MonsterPlayer.Carrying(1) || m.PickOnWall)
+		{
+			return true;
+		}
+		GillaPickaxe p = MonsterPick.Yours;
+		GillaItem other = GillaHands.Holding(1);
+		if (other != null && (p == null || other != p.item))
+		{
+			return true;
+		}
+		return p != null && (p.InSomething || p.HoldsSomeone);
+	}
+
+	// The right grip, 0 to 1 (the test's when it's set).
+	private static float Grip()
+	{
+		if (TestGrip.HasValue)
+		{
+			return TestGrip.Value;
+		}
+		InputDevice d = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+		float v;
+		if (d.isValid && d.TryGetFeatureValue(CommonUsages.grip, out v))
+		{
+			return v;
+		}
+		return 0f;
 	}
 
 	// The right trigger, 0 to 1 (the test's when it's set).

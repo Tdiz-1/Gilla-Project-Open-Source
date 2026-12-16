@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // Away from the headset: when your head and hands haven't moved for a long while in a room, you're
 // warned (Left: the seconds to go, in a toast), then you leave the room (NetworkBootstrap.LeaveIdle) so

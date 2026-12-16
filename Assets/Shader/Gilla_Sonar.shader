@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Sonar" {
 	// A body seen through the walls (GillaSonar copies the skinned mesh and sets _Color / _Fade per
 	// body through a MaterialPropertyBlock): rim glow plus scan bands rising. Additive with alpha,

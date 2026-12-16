@@ -1,8 +1,18 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Rock" {
 	// Cave / mine rock walls (static world geometry, baked with Bakery). The rock photo and its
 	// normal map are projected from world space along the three axes (no UVs needed, no seams
 	// between meshes), one photo every _Tile metres. A very low-frequency look-up of the same
 	// photo varies the tint across the cave, and what faces up is tinted _Floor (dust, gravel).
+	// Christmas update: the map's snow (GillaSnowTexGlobal's globals, the same snow Gilla/LitSnowTex lays)
+	// settles on the rock's floors and frosts its walls in the forward pass. No material property: with the
+	// globals at 0 (no GillaSnowTexGlobal, so not Christmas) it's skipped and the rock draws as before.
 	Properties {
 		_BaseMap ("Rock Photo", 2D) = "white" {}
 		_BaseColor ("Colour", Vector) = (1,1,1,1)
@@ -13,6 +23,9 @@ Shader "Gilla/Rock" {
 		_Variation ("Tint Variation", Range(0, 1)) = 0.35
 		_Floor ("What Faces Up (tint)", Vector) = (0.78,0.7,0.62,1)
 		_Smoothness ("Smoothness", Range(0, 1)) = 0
+		// Christmas: the map-wide snow (GillaSnowTexGlobal) shows on this rock only when on. On for the BE THE
+		// MONSTER caves' rock alone (GillaXmasCaveSnowOnly), so the base cave and the deep mines stay bare.
+		[ToggleUI] _SnowHere ("Christmas Snow On This Rock", Float) = 0
 	}
 	SubShader {
 		Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
@@ -28,6 +41,7 @@ Shader "Gilla/Rock" {
 			half _Variation;
 			half4 _Floor;
 			half _Smoothness;
+			half _SnowHere;
 		CBUFFER_END
 		// Sampled with GillaCore's forced-repeat sampler (world positions aren't 0..1).
 		TEXTURE2D(_BaseMap);
@@ -154,6 +168,50 @@ Shader "Gilla/Rock" {
 				return o;
 			}
 
+			// ---- Christmas: the map's snow ------------------------------------------------------------
+			// Globals set by GillaSnowTexGlobal (Xmas_WinterCozy's "Snow Texture Over The Map"), the same ones
+			// Gilla/LitSnowTex reads, so the rock's snow matches the rest of the map's (lighter in BE THE
+			// MONSTER's maps). Quest: one uniform branch (the same for every pixel) skips it all when the
+			// amounts are 0, otherwise two looks into the small snow mask and a lerp; no keyword, no pass.
+			// The mask is sampled with the position's own derivatives, taken before the branch (gradient
+			// operations can't sit inside flow control), as the rock's photo is.
+			float _GillaSnowAmount;
+			float _GillaSnowWalls;
+			float _GillaSnowScale;
+			half4 _GillaSnowColour;
+			TEXTURE2D(_GillaSnowMask);
+			SAMPLER(sampler_GillaSnowMask);
+
+			// Snow settles on what faces up (the more the amount, the steeper; its edge broken up by the
+			// mask seen from above), frost creeps over what faces sideways (the mask seen along the wall's
+			// own axis, picked by the geometric normal so bumps don't flip it). Both lighten the rock toward
+			// the snow colour and give it the snow's soft sheen. n = the normal-mapped normal.
+			void RockSnow(float3 positionWS, half3 nGeo, half3 n, inout half3 albedo, inout half gloss)
+			{
+				float3 dpx = ddx(positionWS);
+				float3 dpy = ddy(positionWS);
+				UNITY_BRANCH if (_SnowHere > 0.5h && (_GillaSnowAmount > 0.0 || _GillaSnowWalls > 0.0))
+				{
+					float inv = 1.0 / max(_GillaSnowScale, 0.01);
+					bool alongX = abs(nGeo.x) > abs(nGeo.z);
+					float2 sideP = alongX ? positionWS.zy : positionWS.xy;
+					float2 sideDx = alongX ? dpx.zy : dpx.xy;
+					float2 sideDy = alongX ? dpy.zy : dpy.xy;
+					half topMask = SAMPLE_TEXTURE2D_GRAD(_GillaSnowMask, sampler_GillaSnowMask, positionWS.xz * inv, dpx.xz * inv, dpy.xz * inv).r;
+					half grain = SAMPLE_TEXTURE2D_GRAD(_GillaSnowMask, sampler_GillaSnowMask, positionWS.xz * (inv * 5.3) + 0.37, dpx.xz * (inv * 5.3), dpy.xz * (inv * 5.3)).r;
+					half sideMask = SAMPLE_TEXTURE2D_GRAD(_GillaSnowMask, sampler_GillaSnowMask, sideP * inv, sideDx * inv, sideDy * inv).r;
+					half amount = (half)_GillaSnowAmount;
+					// frost patches, not a solid coat (as GillaLitSnowForwardPass's GillaSnowSurface)
+					half edge = 1.0h - amount * 0.75h;
+					half patch = smoothstep(edge, edge + 0.18h, topMask) * step(0.0001h, amount);
+					half top = patch * smoothstep(0.55h, 0.85h, n.y) * lerp(0.55h, 1.0h, grain) * 0.75h;
+					half side = saturate(1.0h - abs(n.y) * 1.5h) * (half)_GillaSnowWalls * smoothstep(0.35h, 0.75h, sideMask);
+					half k = saturate(max(top, side * 0.75h));
+					albedo = lerp(albedo, _GillaSnowColour.rgb, k);
+					gloss = lerp(gloss, 0.3h, k);
+				}
+			}
+
 			// Triplanar normal mapping, whiteout blend: each plane's tangent-space normal is swizzled
 			// into world space around the geometric normal (Ben Golus' method).
 			half3 RockNormal(RockUV u, half3 nGeo, half3 w)
@@ -196,13 +254,15 @@ Shader "Gilla/Rock" {
 
 				half3 albedo = RockAlbedoAt(u, p, nGeo, w);
 				half3 n = RockNormal(u, nGeo, w);
+				half gloss = _Smoothness;
+				RockSnow(positionWS, nGeo, n, albedo, gloss);
 				half3 v = GetWorldSpaceNormalizeViewDir(positionWS);
 
 				GillaGI gi = GillaSurfaceGI(GILLA_GI_UV(i), positionWS, n, i.positionCS);
 				half3 col = albedo * gi.bakedGI * gi.ambientOcclusion;
-				col += GillaShadeLight(gi.mainLight, n, v, albedo, _Smoothness) * gi.directOcclusion;
+				col += GillaShadeLight(gi.mainLight, n, v, albedo, gloss) * gi.directOcclusion;
 				GILLA_ADDITIONAL_LIGHTS_BEGIN(positionWS, i.positionCS, gi.shadowMask)
-					col += GillaShadeLight(light, n, v, albedo, _Smoothness);
+					col += GillaShadeLight(light, n, v, albedo, gloss);
 				GILLA_ADDITIONAL_LIGHTS_END
 
 				col = MixFog(col, i.positionWSFog.w);

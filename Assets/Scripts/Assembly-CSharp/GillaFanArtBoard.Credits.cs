@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The build's fan art board also credited each picture's artist: every piece has a name (its file's)
 // and a credit read off it (CreditOf: "Sunset by Koko" -> "BY KOKO"), written in ink on the print's
 // paper under the art (Layout with a caption leaves that strip). The board in Main has prints without

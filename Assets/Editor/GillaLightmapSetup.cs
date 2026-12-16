@@ -1,8 +1,17 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Redux: build settings the restored lightmaps (GillaLightmaps) depend on.
 //  - Lightmap shader variants are kept. Unity strips them when no scene has baked lighting data,
 //    and ours is applied from script, so it would look unlit in a build.
 //  - Lightmap encoding is Normal (RGBM), which is how the original's lightmap textures are stored.
 //  - Static batching is off on Android: batched meshes ignore a lightmap slot set from script.
+//  - Realtime-GI (Enlighten) lightmap variants are stripped: nothing here uses realtime GI, and keeping them doubled
+//    every lightmapped variant of URP Lit and Gilla/LitSnowTex in the APK (and the shader memory on the Quest).
 using System;
 using System.Reflection;
 using UnityEditor;
@@ -33,6 +42,8 @@ public static class GillaLightmapSetup
             Set(so, "m_LightmapStripping", 1);
             Set(so, "m_LightmapKeepPlain", 1);
             Set(so, "m_LightmapKeepDirCombined", 1);
+            Set(so, "m_LightmapKeepDynamicPlain", 0);
+            Set(so, "m_LightmapKeepDynamicDirCombined", 0);
             so.ApplyModifiedPropertiesWithoutUndo();
         }
         catch (Exception e)

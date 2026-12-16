@@ -1,8 +1,16 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/BloodSplat" {
 	Properties {
 		[MainTexture] _BaseMap ("Splats", 2D) = "white" {}
 		_Probes ("Lit By Its Own Light Probes (0 = the probe straight up, 1 = its own normal's)", Range(0, 1)) = 0
 		_Ambient ("Never Darker Than", Range(0, 1)) = 0.12
+		_Bright ("How Light the Blood Is (1 = the texture as it is)", Range(0, 1)) = 0.78
 	}
 	SubShader {
 		Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-10" "IgnoreProjector"="True" }
@@ -16,6 +24,7 @@ Shader "Gilla/BloodSplat" {
 			float4 _BaseMap_ST;
 			half _Probes;
 			half _Ambient;
+			half _Bright;
 		CBUFFER_END
 		TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 		#include "GillaCore.hlsl"
@@ -107,7 +116,7 @@ Shader "Gilla/BloodSplat" {
 				GILLA_ADDITIONAL_LIGHTS_END
 
 				lit = max(lit, _Ambient);
-				half3 col = MixFog(tex.rgb * lit, IN.uvFog.z);
+				half3 col = MixFog(tex.rgb * (lit * _Bright), IN.uvFog.z);
 				return half4(col, tex.a);
 			}
 			ENDHLSL

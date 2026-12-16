@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -38,6 +45,10 @@ public class GillaBundleStand : MonoBehaviour
     private ScreenFont title;
     private ScreenFont text;
     private string shown;
+    private bool shownDown;
+    private string shownPicked;
+    private string levelLabel;
+    private int levelLabelOf;
     private float nextAsk;
     private float checkingUntil;
     private float popT = 1f;
@@ -230,10 +241,12 @@ public class GillaBundleStand : MonoBehaviour
         }
 
         bool down = ShowKey(showKey);
-        string key = label + down.ToString();
-        if (key == shown && tex != null)
+        // What's drawn is the label and the key (compared as they are: building a text of them to compare
+        // made garbage every frame). shown = null still asks for a redraw.
+        if (shown != null && tex != null && shown == label && shownDown == down)
             return;
-        shown = key;
+        shown = label;
+        shownDown = down;
         Draw(b, label, down);
     }
 
@@ -292,10 +305,12 @@ public class GillaBundleStand : MonoBehaviour
                     && !string.IsNullOrEmpty(sku) && GillaPurchases.PriceOf(sku) != null;
         }
         bool down = ShowKey(showKey);
-        string key = "M" + label + down.ToString() + MonsterChoice.Picked;
-        if (key == shown && tex != null)
+        string picked = MonsterChoice.Picked;
+        if (shown != null && tex != null && shown == label && shownDown == down && shownPicked == picked)
             return;
-        shown = key;
+        shown = label;
+        shownDown = down;
+        shownPicked = picked;
         DrawMonster(label, down);
     }
 
@@ -361,7 +376,15 @@ public class GillaBundleStand : MonoBehaviour
             return price;
         int level = MonsterChoice.LevelFor(monsterName);
         if (level > 0)
-            return "LEVEL " + level.ToString();
+        {
+            // Made once per level, not every frame.
+            if (levelLabel == null || levelLabelOf != level)
+            {
+                levelLabel = "LEVEL " + level.ToString();
+                levelLabelOf = level;
+            }
+            return levelLabel;
+        }
         return "CLOSED";
     }
 
@@ -411,6 +434,9 @@ public class GillaBundleStand : MonoBehaviour
     {
         CosmeticCatalog.Bundle b = Bundle;
         if (b == null)
+            return;
+        // out of its season: worn by whoever has it, sold to no one
+        if (!CosmeticCatalog.SoldNow(b) && !Coins.OwnsAll(b))
             return;
         if (Coins.OwnsAll(b))
         {

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Redux addition (not in the original game): the owner menu's admin pages.
 // Pick a player in the room, then ban, grant or inspect them. Every action is carried out by
 // the server (CloudScript "Admin"), which first checks that the caller's account is an owner;

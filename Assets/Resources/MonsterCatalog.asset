@@ -241,3 +241,22 @@ MonoBehaviour:
     hingeArms: 1
     forearmRoll: 1
     handScale: 1
+  - name: Skewer
+    label: SKEWER
+    prefab: {fileID: 1709254077376921, guid: 390d05e8294b41a41a9cf79b3692c568, type: 3}
+    eyeHeight: 1.2580999
+    reach: 0.8505
+    walkSpeed: 1.1
+    runSpeed: 7
+    legs: 0
+    grabs: 1
+    firstPersonMesh: {fileID: 4300000, guid: f5ecd3689ece0464ca76143852781a24, type: 2}
+    palmL: {x: 1.4901161E-07, y: 0.016665049, z: 0.99986124}
+    palmR: {x: -2.0768493E-07, y: 0.016665109, z: 0.9998611}
+    hangs: 1
+    onArms: 1
+    playedSize: 0.75
+    choosable: 1
+    hingeArms: 1
+    forearmRoll: 0
+    handScale: 0.852

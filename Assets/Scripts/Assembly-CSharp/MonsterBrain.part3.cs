@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -16,20 +23,62 @@ public partial class MonsterBrain
             if (headBone == null) return;
             if (face == null) return;
             if (LookWeight < 0.01f) return;
-            Vector3 faceDir = face.position - headBone.position;
+            Vector3 faceDir = LookFrom() - headBone.position;
             Vector3 want = LookPoint - headBone.position;
             if (faceDir.sqrMagnitude < 1e-06f) return;
             if (want.sqrMagnitude < 0.04f) return;
+            want = UpMost(want);
             Quaternion q = Quaternion.FromToRotation(faceDir, want);
             float angle;
             Vector3 axis;
             q.ToAngleAxis(out angle, out axis);
             if (angle > 180f) angle -= 360f;
-            angle = Mathf.Clamp(angle, -60f, 60f);
+            float most = Mathf.Max(headTurnMost, 0f);
+            angle = Mathf.Clamp(angle, -most, most);
             headBone.rotation = Quaternion.AngleAxis(angle * LookWeight, axis) * headBone.rotation;
             return;
         }
         Lie(dt);
+    }
+
+    private Transform eyeL;
+    private Transform eyeR;
+    private bool eyesLooked;
+
+    // What the head aims at what it looks at: its eyes' middle (gazeByEyes), or its face.
+    private Vector3 LookFrom()
+    {
+        if (gazeByEyes)
+        {
+            if (!eyesLooked)
+            {
+                eyesLooked = true;
+                foreach (Transform t in headBone.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name == "eye_L") eyeL = t;
+                    else if (t.name == "eye_R") eyeR = t;
+                }
+            }
+            if (eyeL != null && eyeR != null)
+            {
+                return (eyeL.position + eyeR.position) * 0.5f;
+            }
+        }
+        return face.position;
+    }
+
+    // A look no further up than faceUpMost over level.
+    private Vector3 UpMost(Vector3 want)
+    {
+        if (faceUpMost >= 89.9f) return want;
+        Vector3 flat = new Vector3(want.x, 0f, want.z);
+        float across = flat.magnitude;
+        if (across < 1e-4f) flat = transform.forward;
+        float up = Mathf.Atan2(want.y, Mathf.Max(across, 1e-4f)) * Mathf.Rad2Deg;
+        if (up <= faceUpMost) return want;
+        float len = want.magnitude;
+        Vector3 level = flat.normalized;
+        return (level * Mathf.Cos(faceUpMost * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(faceUpMost * Mathf.Deg2Rad)) * len;
     }
 
     public void Blasted(float damage, Vector3 push, Vector3 at, float near)

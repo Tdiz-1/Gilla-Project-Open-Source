@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // GillaEconomy on PlayFab's Economy v2: titles made after Nov 1 2026 can't call the legacy economy (GetUserInventory,
 // PurchaseItem, virtual currencies...), so with Settings.economy on Auto the first legacy refusal moves the session here
 // (V2Only: always here).

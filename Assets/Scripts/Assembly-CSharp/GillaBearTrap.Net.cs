@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's later GillaBearTrap (rebuilt from its metadata): once it's set (or shut) and
 // lying still it settles where it lies (pinned there: what walks into it doesn't kick it about) till
 // it's taken; it's spent once it's sprung; and a springing another player sends is looked at first

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -156,6 +163,21 @@ public static partial class GillaPurchases
         asker = null;
     }
 
+    // "1,234 COINS" for each price shown so far: the stands ask for their price every frame, and building the
+    // same text each time was garbage every frame.
+    private static readonly Dictionary<int, string> coinLabels = new Dictionary<int, string>();
+
+    private static string CoinsLabel(int coins)
+    {
+        string label;
+        if (!coinLabels.TryGetValue(coins, out label))
+        {
+            label = coins.ToString("N0") + " COINS";
+            coinLabels[coins] = label;
+        }
+        return label;
+    }
+
     public static string PriceOf(string sku)
     {
         string result = null;
@@ -164,13 +186,13 @@ public static partial class GillaPurchases
             // PlayFab economy: the catalog's coin price, never Meta's.
             var b = CosmeticCatalog.BundleWithSku(sku);
             int coins = b != null ? GillaEconomy.BundlePrice(b) : CoinPrice(sku);
-            return coins > 0 ? coins.ToString("N0") + " COINS" : null;
+            return coins > 0 ? CoinsLabel(coins) : null;
         }
         if (!string.IsNullOrEmpty(sku) && !Core.IsInitialized())
         {
             // Redux: no Meta store, so the price is in coins.
             int coins = CoinPrice(sku);
-            return coins > 0 ? coins.ToString("N0") + " COINS" : null;
+            return coins > 0 ? CoinsLabel(coins) : null;
         }
         if (!string.IsNullOrEmpty(sku))
         {

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -61,6 +68,60 @@ public class CosmeticCatalog : ScriptableObject
         public bool xpBoost;
         [Tooltip("For good, once its add-on's yours: this many daily coins in place of the usual 100 (VIP's 150). 0: the usual.")]
         public int dailyCoins;
+        [Tooltip("(the Christmas build's) When it's sold: Always; Everyday (every day but Christmas: its stand gives way to a Christmas bundle's, as the Cowboy's does); or only at Christmas.")]
+        public Sold sold;
+    }
+
+    // When a bundle's sold (the Christmas build's CosmeticCatalog.Sold).
+    public enum Sold
+    {
+        Always,
+        Everyday,
+        Christmas
+    }
+
+    // The Christmas cosmetics sold on their own (not in a bundle): like the Christmas bundles' own, for sale only
+    // while the map's dressed for Christmas (GillaSeason). Whoever has one keeps it all year.
+    public static readonly string[] ChristmasAlone = new string[]
+    {
+        "ReindeerAntlers", "RudolphNose", "PenguinHat", "SnowGlobeHead", "TreeHat", "GiftBoxHat",
+        "GingerbreadHouseHat", "IceBlockHead", "TangledLights", "LightUpSweater", "GingerbreadMan",
+    };
+
+    private static HashSet<string> offSeason;
+    private static CosmeticCatalog offSeasonFor;
+
+    // Whether a bundle's for sale now (its season).
+    public static bool SoldNow(Bundle b)
+    {
+        if (b == null) return false;
+        switch (b.sold)
+        {
+            case Sold.Everyday: return !GillaSeason.Christmas;
+            case Sold.Christmas: return GillaSeason.Christmas;
+            default: return true;
+        }
+    }
+
+    // Not for sale now: retired, or a Christmas cosmetic out of season. (Whoever has it keeps it either way.)
+    public static bool OffSale(Entry e)
+    {
+        if (e == null || e.retired) return true;
+        if (GillaSeason.Christmas) return false;
+        CosmeticCatalog c = Get();
+        if (offSeason == null || offSeasonFor != c)
+        {
+            offSeasonFor = c;
+            offSeason = new HashSet<string>(ChristmasAlone);
+            if (c != null && c.bundles != null)
+            {
+                foreach (Bundle b in c.bundles)
+                {
+                    if (b != null && b.sold == Sold.Christmas && b.items != null) offSeason.UnionWith(b.items);
+                }
+            }
+        }
+        return offSeason.Contains(e.name);
     }
 
     public Entry[] cosmetics = new Entry[0];

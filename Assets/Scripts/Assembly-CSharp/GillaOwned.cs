@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -182,6 +189,23 @@ public static partial class GillaOwned
             return null;
         }
         return known.Contains(NameTitles.Items[NameTitles.Owner - 1]) || known.Contains(NameTitles.Items[NameTitles.Dev - 1]);
+    }
+
+    // Whether that account may use the owner menu: the server publishes "ModMenu" for every account it gives the
+    // menu (owner, dev and admin; owners and devs get their tag too). Null while its list isn't known, or if it
+    // has never been published (that says nothing either way).
+    public static bool? OwnerMenu(string account)
+    {
+        if (string.IsNullOrEmpty(account)) return null;
+        HashSet<string> known = Known(account);
+        if (known == null)
+        {
+            Look(account);
+            return null;
+        }
+        Seen s;
+        if (seen.TryGetValue(account, out s) && s.unpublished) return null;
+        return known.Contains(ModMenuAccess.Item) || known.Contains(NameTitles.Items[NameTitles.Owner - 1]) || known.Contains(NameTitles.Items[NameTitles.Dev - 1]);
     }
 
     public static HashSet<string> Known(string account)

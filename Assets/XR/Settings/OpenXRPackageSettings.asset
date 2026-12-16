@@ -366,7 +366,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f6a75d1f5ff90154ea2a8e58222a1f59, type: 3}
   m_Name: FoveatedRenderingFeature Android
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.Features.FoveatedRenderingFeature
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Foveated Rendering
   version: 1
   featureIdInternal: com.unity.openxr.feature.foveatedrendering
@@ -549,6 +549,7 @@ MonoBehaviour:
   - {fileID: 944558705902428725}
   - {fileID: -5110172192426456859}
   - {fileID: 1208413688702956709}
+  - {fileID: 5252537325442903821}
   - {fileID: 7875050468462822425}
   - {fileID: -2935894357956208118}
   - {fileID: -7651054119382534711}
@@ -574,8 +575,30 @@ MonoBehaviour:
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
   m_hasMigratedMultiviewRenderRegionSetting: 1
-  m_foveatedRenderingApi: 0
+  m_foveatedRenderingApi: 1
   m_useOpenXRPredictedTime: 0
+--- !u!114 &5252537325442903821
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f47458722e31fe4693c8036ed7a24c7, type: 3}
+  m_Name: GillaRefreshRate Android
+  m_EditorClassIdentifier: Assembly-CSharp::GillaRefreshRate
+  m_enabled: 1
+  nameUi: 'Gilla: Quest Refresh Rate'
+  version: 1.0.0
+  featureIdInternal: com.gilla.questrefreshrate
+  openxrExtensionStrings: XR_FB_display_refresh_rate
+  company: Gilla
+  priority: 0
+  required: 0
+  newerQuestHz: 72
+  quest2Hz: 72
 --- !u!114 &5315684535533329454
 MonoBehaviour:
   m_ObjectHideFlags: 0

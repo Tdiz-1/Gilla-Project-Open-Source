@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -84,6 +91,16 @@ public partial class MonsterBrain : MonoBehaviour
     public float killHoldAfterBite = -1f;
     [Tooltip("Testing only (the spawn stand sets it): gone once its kill is over, so you can spawn it and test again.")]
     public bool despawnAfterKill;
+    [Tooltip("(the newer build's) Its kill doesn't stop it dead: it carries on the way it was going, slowing, as it takes you (the Pickaxe).")]
+    public bool killMovesIt;
+    [Tooltip("(the newer build's) How far its head turns to look at what it wants (degrees either way).")]
+    public float headTurnMost = 60f;
+    [Tooltip("(the newer build's) (m) It slows as it closes on whoever it's chasing, from this far (0: never; the Pickaxe 2.5).")]
+    public float slowsInto;
+    [Tooltip("(the newer build's) Its head aims its eyes (eye_L / eye_R), not its face, at what it looks at.")]
+    public bool gazeByEyes;
+    [Tooltip("(the newer build's) How far up its face turns to look at something above it (degrees over level).")]
+    public float faceUpMost = 90f;
     [Tooltip("Its kill knocks you flat: the kill cam tips your view up to watch it come down on your face (the ankle biter).")]
     public bool killLooksUp;
     [Tooltip("Its voice all through a chase (user 10-31: \"we need to have like a repeating good sounding monster sounds as it chases you, not those\" - the one-off screams it had): a seamless loop of its snarls and growls, up as it comes for you and dying away when it gives up.")]

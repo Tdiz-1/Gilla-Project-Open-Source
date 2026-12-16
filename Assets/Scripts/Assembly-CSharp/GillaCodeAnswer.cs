@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // In the shipped game the auth server's heartbeat could ask for a code check (ShiftAuth.CodeCheckAsk:
 // a nonce, a file offset and a length in the game's code). This found where those bytes of libil2cpp

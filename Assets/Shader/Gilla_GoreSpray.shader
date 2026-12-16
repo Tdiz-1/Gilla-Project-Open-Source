@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/GoreSpray" {
 	Properties {
 	}
@@ -56,7 +63,7 @@ Shader "Gilla/GoreSpray" {
 				half d = half(length(i.discFog.xy));
 				half mask = 1.0h - smoothstep(0.4h, 1.0h, d);
 				// darker towards the rim: 0.6 + 0.4 * (1 - d)
-				half3 col = half3(0.45h, 0.02h, 0.02h) * (1.0h - 0.4h * d) * i.color.rgb;
+				half3 col = half3(0.34h, 0.015h, 0.015h) * (1.0h - 0.4h * d) * i.color.rgb;   // a little darker (Christmas update)
 				col = MixFog(col, i.discFog.z);
 				return half4(col, mask * i.color.a);
 			}

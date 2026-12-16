@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // A backpack (Gilla_Item_Backpack): a networked item that holds what's mined (the crystal and the metal
 // nuggets, GillaBackpack.Things), up to `holds` of them, seen inside it slot by slot. Drop one into its
@@ -260,6 +267,17 @@ public class GillaBackpack : NetworkBehaviour, IStateAuthorityChanged
     public static bool Takes(GillaItem thing)
     {
         return ThingOf(thing) >= 0;
+    }
+
+    // Whether its label alone says it's one of Things (ThingOf's first, cheap, look).
+    private static bool Labelled(GillaItem thing)
+    {
+        if (thing == null) return false;
+        for (int i = 0; i < Things.Length; i++)
+        {
+            if (thing.label == Things[i].label) return true;
+        }
+        return false;
     }
 
     public static bool IsCrystal(GillaItem thing)
@@ -811,10 +829,15 @@ public class GillaBackpack : NetworkBehaviour, IStateAuthorityChanged
             if (i >= GillaItem.All.Count) continue;
             GillaItem thing = GillaItem.All[i];
             if (thing == null || thing == item || thing.Hand >= 0 || thing.Gone || thing.Swallowed || !thing.Mine) continue;
-            if (!Takes(thing) || WasPoured(thing)) continue;
+            if (WasPoured(thing)) continue;
+            // The same checks as before, in a cheaper order: a thing whose label isn't one of Things' is only
+            // asked its name (made afresh each time it's asked for: every item's, every frame, was garbage)
+            // once it's in the mouth.
+            bool labelled = Labelled(thing);
             float reach;
             Vector3 middle = Middle(thing, out reach);
             if (!InMouth(middle, reach)) continue;
+            if (!labelled && !Takes(thing)) continue;
             PutIn(thing);
         }
     }

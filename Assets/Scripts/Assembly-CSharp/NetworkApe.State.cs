@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's additions to NetworkApe: its newer networked state, the runtime state that goes with
 // it and the small read-only views other code asks for. (Reconstructed from the build's metadata; the
 // older version's state is in NetworkApe.cs and is untouched: the Unity-serialized fields are the same.)

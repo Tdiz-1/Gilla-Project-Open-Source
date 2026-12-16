@@ -1158,6 +1158,11 @@ MonoBehaviour:
   recoverSeconds: 3
   killHoldAfterBite: 0
   despawnAfterKill: 0
+  killMovesIt: 1
+  headTurnMost: 25
+  slowsInto: 2.5
+  gazeByEyes: 1
+  faceUpMost: 20
   killLooksUp: 0
   chaseLoop: {fileID: 8300000, guid: 6b52eb551ce91b842924aea26e0675b5, type: 3}
   chaseLoopVolume: 1
@@ -1237,7 +1242,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1709254077376921}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a19c9f79e2ac5942d7da9cc03a4cb5e, type: 3}
   m_Name: 

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using UnityEngine;
 
@@ -39,6 +46,13 @@ public class ApeAvatarDriver : MonoBehaviour
     [System.NonSerialized]
     public bool turnHeld;
     public const float HeldNeckTwist = 70;
+    // Runtime only (set while someone's on a SKEWER blade: GillaDummy, GillaHeldApe): the body is turned exactly
+    // rigidTurn (world), whatever the head does (it's fixed to the blade, upside down on a tipped one); the head
+    // turns on it by itself (a limp dummy's flops, a player still looks about).
+    [System.NonSerialized]
+    public bool rigid;
+    [System.NonSerialized]
+    public Quaternion rigidTurn = Quaternion.identity;
     [Tooltip("Longest the upper arm may stretch to reach a controller (x its own length).")]
     public float maxStretch = 2.2f;
     [Tooltip("How far the elbow swings toward the hand's little-finger side as the hand turns, 0..1. A real elbow goes out as the palm turns down and in as it turns up; following it keeps the wrist from bending back into the arm.")]
@@ -228,8 +242,20 @@ public class ApeAvatarDriver : MonoBehaviour
         }
         Quaternion body = Quaternion.Euler(0f, yaw, 0f);
         Quaternion lean = Quaternion.Inverse(Quaternion.Euler(0f, headYaw, 0f)) * headTarget.rotation;
-        tilt = Quaternion.Slerp(tilt, Quaternion.Slerp(Quaternion.identity, lean, bodyTiltFollow), t);
-        Quaternion rot = body * tilt;
+        Quaternion rot;
+        if (rigid)
+        {
+            rot = rigidTurn;
+            // kept in step, so once it's let go the body eases back upright from where it is
+            yaw = rot.eulerAngles.y;
+            body = Quaternion.Euler(0f, yaw, 0f);
+            tilt = Quaternion.Inverse(body) * rot;
+        }
+        else
+        {
+            tilt = Quaternion.Slerp(tilt, Quaternion.Slerp(Quaternion.identity, lean, bodyTiltFollow), t);
+            rot = body * tilt;
+        }
         transform.rotation = rot;
         Transform tr = transform;
         tr.position = tr.position + (headTarget.position + rot * headOffset - headBone.position);

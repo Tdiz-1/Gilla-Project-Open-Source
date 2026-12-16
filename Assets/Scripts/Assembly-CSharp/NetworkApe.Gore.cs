@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's gore on players, beyond the older version's punches and tears: parts that go to
 // bits (Broken), a monster's bite, crushes on a section, hits on bodies, and the owner's wounds and
 // splashes kept in its networked state so everyone (late joiners too) sees the same body.
@@ -365,12 +372,15 @@ public partial class NetworkApe
         return s == GoreSection.Head ? 0.055f : 0.07f;
     }
 
-    // A crush as a wide crater with blood pushed out the way it went (GillaWounds.Crush in the shipped
-    // build squashes the mesh too; that isn't in this project yet).
+    // A crush: the skin dented in where it landed (GillaWounds.Crush: its thud, blood and splatter on the copy
+    // that shows them, a head or an arm burst when it's crushed enough), and a wide crater there. A body that
+    // can't be dented (none of its skins can) gets the crater with blood pushed out the way it went.
     private static void CrushOn(GillaWounds w, Dismemberment copy, GoreSection section, Vector3 point, Vector3 way)
     {
         if (w == null) return;
-        w.Add(section, point, CrushRadius(section));
+        Vector3 landed = w.Crush(section, point, way);
+        w.Add(section, landed, CrushRadius(section));
+        if (landed != point) return;   // dented: its blood is GillaWounds.Crush's
         if (copy == null || !copy.spawnPieces || copy.bloodMaterial == null) return;
         Vector3 at = w.WorldOn(section, point);
         Vector3 dir = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.up;

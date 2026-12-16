@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // PC (desktop controls, no headset): the mouse wheel turns the shop's drum (ScrollDrum) while you're at the
 // shop's screen (it's awake). Each notch is one step of the drum: down through a tab's rows of cosmetics and on
 // into the next tab (the GILLA LAB tabs too), up back again, just as the drum does turned by hand.

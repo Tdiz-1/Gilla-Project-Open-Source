@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -158,34 +165,40 @@ public partial class GillaWounds : MonoBehaviour
         }
     }
 
-    private static void Chunks(Vector3 at, Vector3 outward, Mesh looks, Material material, int many, float smallest, float biggest, float fast, float spread)
+    // Chunks of gore flung from a wound (a burst's lumps and chips). Its signature is kept as it was
+    // (GillaWarmUp finds it by reflection); Blood calls it directly now. A pooled particle system
+    // (GillaGorePool), not a new one each time; a missing material draws the plain particle one, never pink.
+    internal static void Chunks(Vector3 at, Vector3 outward, Mesh looks, Material material, int many, float smallest, float biggest, float fast, float spread)
     {
         int n = Mathf.RoundToInt(Blood.Share(many) * many);
         if (n < 2) n = 1;
+        if (outward.sqrMagnitude < 1e-8f) outward = Vector3.up;
 
-        GameObject obj = new GameObject("GoreChunks");
-        obj.transform.SetPositionAndRotation(at, Quaternion.LookRotation(outward, Vector3.up));
-        ParticleSystem ps = obj.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem ps = GillaGorePool.Take("GoreChunks", null, at, Quaternion.LookRotation(outward, Vector3.up), 4.4f, material, looks);
+        if (ps == null)
+        {
+            return;
+        }
 
         var main = ps.main;
         main.duration = 0.2f;
         main.loop = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 4f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(fast * 1.2f, fast * 4.2f);
+        main.startSize3D = false;
         main.startSize = new ParticleSystem.MinMaxCurve(smallest, biggest);
         main.startRotation3D = true;
-        var spin = new ParticleSystem.MinMaxCurve(0f, 6.2831855f);
-        main.startRotationZ = spin;
-        main.startRotationY = spin;
-        main.startRotationX = spin;
+        main.startRotationZ = ChunkSpin;
+        main.startRotationY = ChunkSpin;
+        main.startRotationX = ChunkSpin;
         main.gravityModifier = 1.1f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         main.maxParticles = n;
 
         var emission = ps.emission;
         emission.rateOverTime = 0f;
-        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, (short)n) });
+        emission.burstCount = 1;
+        emission.SetBurst(0, new ParticleSystem.Burst(0f, (short)n));
 
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Cone;
@@ -195,41 +208,34 @@ public partial class GillaWounds : MonoBehaviour
         var rot = ps.rotationOverLifetime;
         rot.enabled = true;
         rot.separateAxes = true;
-        var turn = new ParticleSystem.MinMaxCurve(-8f, 8f);
-        rot.z = turn;
-        rot.y = turn;
-        rot.x = turn;
+        rot.z = ChunkTurn;
+        rot.y = ChunkTurn;
+        rot.x = ChunkTurn;
 
         var size = ps.sizeOverLifetime;
         size.enabled = true;
-        var curve = new AnimationCurve(new Keyframe[]
-        {
-            new Keyframe(0f, 1f),
-            new Keyframe(0.8f, 1f),
-            new Keyframe(1f, 0f)
-        });
-        size.size = new ParticleSystem.MinMaxCurve(1f, curve);
+        size.size = new ParticleSystem.MinMaxCurve(1f, ChunkShrink);
 
         var collision = ps.collision;
         collision.enabled = true;
         collision.type = ParticleSystemCollisionType.World;
         collision.mode = ParticleSystemCollisionMode.Collision3D;
-        collision.quality = ParticleSystemCollisionQuality.Medium;
+        collision.quality = ParticleSystemCollisionQuality.Low;
         collision.collidesWith = -5893;
         collision.enableDynamicColliders = false;
         collision.dampen = 0.75f;
         collision.bounce = 0.12f;
         collision.lifetimeLoss = 0f;
 
-        ParticleSystemRenderer renderer = obj.GetComponent<ParticleSystemRenderer>();
-        renderer.renderMode = ParticleSystemRenderMode.Mesh;
-        renderer.mesh = looks;
-        renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.BlendProbes;
+        // tumbling chunks: not turned to face you as drops are
+        ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
+        renderer.alignment = ParticleSystemRenderSpace.World;
         ps.Play();
-        Destroy(obj, 5f);
     }
+
+    private static readonly ParticleSystem.MinMaxCurve ChunkSpin = new ParticleSystem.MinMaxCurve(0f, 6.2831855f);
+    private static readonly ParticleSystem.MinMaxCurve ChunkTurn = new ParticleSystem.MinMaxCurve(-8f, 8f);
+    private static readonly AnimationCurve ChunkShrink = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.8f, 1f), new Keyframe(1f, 0f));
 
     public void Clear()
     {

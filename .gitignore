@@ -120,3 +120,16 @@ InitTestScene*.unity*
 # APK builds (Gilla > Build Quest APK) and the Burst debug info a build leaves next to them
 /GIllaAPK/
 *_BurstDebugInformation_DoNotShip/
+
+# Bakery's editor tools and examples (a paid Asset Store package: only its runtime scripts are included)
+/[Aa]ssets/Editor/x64/
+/[Aa]ssets/Editor/x64.meta
+/[Aa]ssets/Bakery/examples/
+/[Aa]ssets/Bakery/examples.meta
+
+# LIV's camera makes this during a build and deletes it after
+/[Aa]ssets/LCKBuildLinker/
+/[Aa]ssets/LCKBuildLinker.meta
+
+# Videos and stills from the editor tests
+/TestRecordings/

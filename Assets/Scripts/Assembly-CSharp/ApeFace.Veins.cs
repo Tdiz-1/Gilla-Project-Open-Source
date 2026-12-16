@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's mimic eyes (ApeFace.Mimic / VeinsShown / VeinsLayer / Veins / WhiteFrom / MakeVeins /
 // EyesOnly / VeinsNow / DropVeins / DestroyThing / OnDestroy and their fields).
 // A mimic (the monster disguised as an ape: GillaModeRound.Disguised) gives itself away by its eyes: red

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using UnityEngine;
@@ -30,7 +37,7 @@ public class SnapTurn : MonoBehaviour
 		int mode = GillaTurn.Mode;
 		if (mode == 1)
 		{
-			float dz = smoothDeadzone;
+			float dz = Mathf.Max(smoothDeadzone, GillaSticks.Deadzone);   // a bigger STICK DEADZONE (computer) counts here too
 			latched = false;
 			float over = Mathf.Abs(x) - dz;
 			if (0f < over)

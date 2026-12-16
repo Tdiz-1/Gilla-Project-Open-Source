@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // A public room with places for a party (NetworkBootstrap.PartyJoin): a short Photon connection of its
 // own, like the online count's, into the lobby's room list; the fullest open public room of the game
 // with places enough. None, or no list in time: done(null, why), and the party makes its own room.

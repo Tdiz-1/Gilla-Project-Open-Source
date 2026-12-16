@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System.Collections.Generic;
 using System.Reflection;
 using Fusion;
@@ -27,7 +34,9 @@ public partial class GillaPickaxe : NetworkBehaviour
                 reach = -inside;
                 Skin k = new Skin();
                 k.into = Into.Player;
-                k.id = (int)a.Object.Id.Raw /* ? */;
+                // who they are as Scratch finds them again on every headset (their player's id, as a stab's
+                // landing says it); their object's id never matched there, so no scratch on a player showed
+                k.id = a.PlayerId;
                 k.section = sec;
                 k.world = world;
                 k.body = body;
@@ -97,16 +106,15 @@ public partial class GillaPickaxe : NetworkBehaviour
         Scratch(kind, id, thing, s, from, to);
     }
 
+    // A scratch from from to to (the body's own space, on section s): a thin line of blood drawn on their skin
+    // where the point went (GillaBloodied.Scratch, the stains' own line), on this headset's copy of them.
     private void Scratch(byte kind, int id, NetworkId thing, byte s, Vector3 from, Vector3 to)
     {
         Dismemberment copy = null;
-        Vector3 a;
-        Vector3 b;
-        GillaBloodied bloodied;
 
         if (kind == 1)
         {
-            NetworkApe found = NetworkApe.All.Find(x => Scratch_b__155_0(x, id));
+            NetworkApe found = PlayerOf(id);
             if (found != null)
             {
                 copy = found == NetworkApe.Local ? YourBody() : found.tearing;
@@ -129,59 +137,29 @@ public partial class GillaPickaxe : NetworkBehaviour
         else if (kind == 3)
         {
             GillaCorpse corpse = GillaCorpse.Find(id);
-            if (corpse == null) return;
-            a = corpse.WorldOn((GoreSection)s, from);
-            b = corpse.WorldOn((GoreSection)s, to);
-            if (!corpse.Woundable) return;
-            bloodied = GillaBloodied.OnBody(corpse.gameObject);
-            Paint(bloodied, a, b);
+            if (corpse == null || !corpse.Woundable) return;
+            corpse.Scratch(corpse.WorldOn((GoreSection)s, from), corpse.WorldOn((GoreSection)s, to), ScratchWidth);
             return;
         }
 
         if (copy == null) return;
         GillaWounds wounds = GillaWounds.On(copy);
-        bloodied = GillaBloodied.On(copy);
-        a = wounds.WorldOn((GoreSection)s, from);
-        b = wounds.WorldOn((GoreSection)s, to);
-        Paint(bloodied, a, b);
+        if (wounds == null) return;
+        Vector3 a = wounds.WorldOn((GoreSection)s, from);
+        Vector3 b = wounds.WorldOn((GoreSection)s, to);
+        GillaBloodied.On(copy).Scratch(a, b, ScratchWidth);
     }
 
-    private const BindingFlags HiddenFlags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-
-    private static object CallHidden(object target, string name, params object[] args)
+    // The player whose id that is (their player's, as a stab or a scratch names them), or null.
+    private static NetworkApe PlayerOf(int id)
     {
-        MethodInfo m = target.GetType().GetMethod(name, HiddenFlags);
-        return m != null ? m.Invoke(target, args) : null;
-    }
-
-    private static T CallHidden<T>(object target, string name, T like)
-    {
-        return (T)CallHidden(target, name);
-    }
-
-    private static T FieldHidden<T>(object target, string name, T like)
-    {
-        FieldInfo f = target.GetType().GetField(name, HiddenFlags);
-        return f != null ? (T)f.GetValue(target) : like;
-    }
-
-    private static void Paint(GillaBloodied bloodied, Vector3 a, Vector3 b)
-    {
-        GillaStains.Job j = new GillaStains.Job();
-        j.point = a;
-        j.to = b;
-        j.radius = 0.0055f;
-        j.line = true;
-        j.stuff = GillaSplatter.Stuff.Blood;
-        CallHidden(bloodied, "Find", j) /* ? */;
-        GillaBloodied painter = (GillaBloodied)CallHidden(bloodied, "Painter") /* ? */;
-        j.pieces = CallHidden(painter, "Pieces", j.pieces) /* ? */;
-        if (j.pieces.Count == 0) return;
-        CallHidden(bloodied, "Share") /* ? */;
-        j.sheet = FieldHidden(bloodied, "sheet", j.sheet) /* ? */;
-        j.big = Mathf.Max(0.05f, bloodied.transform.lossyScale.y);
-        j.seed = Random.Range(int.MinValue, int.MaxValue);
-        GillaStains.Add(j);
+        List<NetworkApe> all = NetworkApe.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            NetworkApe a = all[i];
+            if (a != null && a.owner == id) return a;
+        }
+        return null;
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
@@ -243,6 +221,8 @@ public partial class GillaPickaxe : NetworkBehaviour
     {
         if (into != Into.Nothing || !Hold(kind, id, thing, s, p)) return;
         FreshIn();
+        // how hard it went in (told to every headset with it): the monster's pick in hard leaves a punch's wound
+        hardIn = float.IsNaN(hard) ? 0f : Mathf.Clamp01(hard);
         into = (Into)kind;
         item.Stuck = true;
         scraping[0] = false;

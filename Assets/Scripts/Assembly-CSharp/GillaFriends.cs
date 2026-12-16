@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Friends, the user's own design with the shipped build's names (the build kept friends on its own
 // server; this needs none):
 //  - Your friends are your PlayFab friends list (Client API GetFriendsList / AddFriend / RemoveFriend,
@@ -14,6 +21,9 @@
 //    minutes: offline.
 //  - "Join" goes to a friend's public room through NetworkBootstrap (it has to still be there).
 //  - Blocked people stay on the headset only.
+//  - A party invite to a friend in another room rides on your presence too ("ask": the PlayFab ids you've
+//    asked, GillaParty.FarAsks, only while you're in a public room); a friend who reads it and finds their
+//    own id gets the invite (GillaParty.FarAsk), and a yes takes them to your room first.
 // Names sent to PlayFab are your real one (GillaName.Real), never a disguise.
 using System;
 using System.Collections.Generic;
@@ -149,6 +159,7 @@ public class GillaFriends : MonoBehaviour
         public int players;
         public int most;
         public long t;
+        public string ask;   // party invites to friends in other rooms (PlayFab ids, commas between)
     }
 
     [Serializable]
@@ -491,6 +502,7 @@ public class GillaFriends : MonoBehaviour
             p.kind = (int)boot.Kind;
             p.players = boot.PlayerCount;
             p.most = NetworkBootstrap.PlacesIn(boot.Runner.SessionInfo);
+            p.ask = pub ? GillaParty.FarAsks : "";
             said = JsonUtility.ToJson(p);
         }
         bool same = said == presenceSaid;
@@ -521,13 +533,36 @@ public class GillaFriends : MonoBehaviour
             null, null);
     }
 
-    // Friends' presence, one at a time, each at most every minute.
+    // Your presence is written again at the next look (a party invite to a friend in another room was made).
+    public static void PresenceSoon()
+    {
+        if (instance != null) instance.nextPresence = 0f;
+    }
+
+    // The friend with this PlayFab id (null: not a friend).
+    public static Friend FriendOf(string id)
+    {
+        if (string.IsNullOrEmpty(id) || Now.friends == null) return null;
+        return Now.friends.Find(f => f != null && f.id == id);
+    }
+
+    // Friends' presence, one at a time, each at most every minute (the ones online first, so a party
+    // invite from one of them is seen soon).
     private void ReadPresence(float t)
     {
         if (reading || t < nextRead || now.friends.Count == 0) return;
         nextRead = t + (wasWatched ? ReadGapWatched : ReadGapIdle);
         Friend f = null;
         for (int i = 0; i < now.friends.Count; i++)
+        {
+            Friend c = now.friends[(readAt + 1 + i) % now.friends.Count];
+            float when;
+            if (c == null || !c.on || string.IsNullOrEmpty(c.id)) continue;
+            if (readWhen.TryGetValue(c.id, out when) && t - when < ReadFresh) continue;
+            f = c;
+            break;
+        }
+        for (int i = 0; f == null && i < now.friends.Count; i++)
         {
             readAt = (readAt + 1) % now.friends.Count;
             Friend c = now.friends[readAt];
@@ -582,6 +617,10 @@ public class GillaFriends : MonoBehaviour
         f.code = p.pub ? (p.code ?? "") : "";
         f.session = p.pub ? (p.s ?? "") : "";
         f.open = p.most <= 0 || p.players < p.most;
+        if (!string.IsNullOrEmpty(p.ask) && Array.IndexOf(p.ask.Split(','), GillaParty.You) >= 0)
+        {
+            GillaParty.FarAsk(f.id, f.name, f.code, f.kind);
+        }
     }
 
     // Asks to be friends: someone in your room is asked (they say yes or no); anyone else is added at once.
@@ -876,6 +915,10 @@ public class GillaFriends : MonoBehaviour
         {
             Say("THEIR ROOM IS FULL");
             return;
+        }
+        if (!GillaSandbox.MayLeave(true))
+        {
+            return;   // out of the Sandbox only as a normal ape
         }
         instance.joining = f;
         instance.fromKind = boot.Kind;

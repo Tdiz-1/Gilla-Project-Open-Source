@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Toast" {
 	// Pop-up message over the hand (GillaToast): a world-space quad turned to face the camera, with
 	// the panel drawn into _BaseMap (MaterialPropertyBlock). Alpha blended, depth tested so hands and

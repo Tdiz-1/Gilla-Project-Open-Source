@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the newer build's metadata (no method bodies survived).
 // GillaSkinCatalog: every monster skin (Resources/GillaSkinCatalog): its id (also its PlayFab item, and the
 // name of its look, Resources/gillaskins/<id>), the monster it's for (a MonsterCatalog name), the name it's

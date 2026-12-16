@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // GillaRainbowText: a pixel-font sign (the menu stands' TELEPORT / GO ANYWHERE signs, MOD MENUS, FREE MODS,
 // the title statues' names, the staff room's plate). Its text is drawn from a ScreenFont bake (a TextAsset

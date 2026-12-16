@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only (not part of the game). Puts the game's items in a PlayFab title's Economy v2 catalog, for titles made
 // after Nov 1 2026, which can't use the legacy economy (GillaEconomy.V2.cs reads it). The items are the legacy
 // catalog's (GillaPlayFabCatalogExport.Collect), each with its legacy item id as its Friendly ID:

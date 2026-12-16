@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/DotGlow" {
 	// Glowing dots in stacked tiers (the pod / shop glow volumes): the foot tier is densest and each
 	// tier above keeps _Step of the dots of the one under it. Additive.

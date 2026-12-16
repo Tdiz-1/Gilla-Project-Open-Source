@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -87,6 +94,14 @@ public static partial class GillaStains
 
         Vector3 n = normal.normalized;
         float R = j.radius * 1.2f;
+        if (j.stuff == GillaSplatter.Stuff.Snow)
+        {
+            // Christmas update: a snowball's hit, a white clump and flecks round it (the egg-white channel,
+            // so it melts away like egg does)
+            Lobed(p, pos, n, R * 1.15f, 2, rng);
+            Thrown(p, pos, n, R * 0.9f, rng.Next(3, 7), 2, j.big, rng);
+            return;
+        }
         if (j.stuff == GillaSplatter.Stuff.Blood)
         {
             Lobed(p, pos, n, R, 0, rng);

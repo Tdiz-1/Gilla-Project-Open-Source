@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // A small bridge so the import tool (Claude, working outside Unity) can drive the open editor while the
 // restore is being done: it reads commands from Temp/GillaBridge/cmd.txt and writes what happened to
 // Temp/GillaBridge/out_<id>.txt. It does nothing unless Temp/GillaBridge/enabled exists (delete that file,

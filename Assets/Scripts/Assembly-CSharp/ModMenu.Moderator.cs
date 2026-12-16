@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Shipped-build addition to ModMenu (its ModMenu.Moderator.cs): the moderators' menu.
 // A paged board like the owner's, titled MODERATOR MENU, that walks a moderator through one call:
 // pick a player in the room, what to do (mute, kick, ban, kick from this room, or lift what's on

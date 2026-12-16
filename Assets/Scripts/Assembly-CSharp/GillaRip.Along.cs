@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's cut frame: GillaRip cuts every mesh at x = 0 of its own
 // mesh space (a rip line jagged by Line(y, z, seed)). Along is the frame a cut
 // is made in, so a saw blade (any plane) can rip a mesh the same way:

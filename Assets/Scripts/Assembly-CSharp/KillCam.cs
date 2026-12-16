@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -26,6 +33,8 @@ public partial class KillCam : MonoBehaviour
     [Tooltip("A monster player holds you by the middle of your body: your eyes this far over the grip (m).")]
     public float heldEyesOver = 0.36f;
     private Vector3 heldEyes;
+    private Transform bladeGrip;
+    private Vector3 bladeEyes;
     [Tooltip("Thrown at least this fast (m/s), you fly: no hands till you land, or you'd catch yourself on what you're thrown at.")]
     public float thrownSpeed = 4f;
     [Tooltip("Going into anything this fast (m/s, the part of your speed that's straight at it), thrown, you die.")]
@@ -210,12 +219,14 @@ public partial class KillCam : MonoBehaviour
         }
     }
 
-    private void FixedUpdate()
+    // (Update: physics steps once a frame here, Physics.simulationMode Update, so the flight's timer and sweep
+    // go by the frame's time)
+    private void Update()
     {
         RaycastHit hit;
         if (flying > 0f)
         {
-            float dt = Time.fixedDeltaTime;
+            float dt = Time.deltaTime;
             flying -= dt;
             Vector3 v = body != null ? body.linearVelocity : Vector3.zero;
             float speed2 = v.sqrMagnitude;
@@ -775,7 +786,22 @@ public partial class KillCam : MonoBehaviour
                 Vector3 now = head.position;
                 float e = heldBegun ? 1f : Mathf.Max(k, Mathf.Clamp01(t / Mathf.Max(heldEase, 0.0001f)));
                 if (e >= 1f && HeldBy != null) heldBegun = true;
-                tr.position = pos + (gripPos + heldEyes - now) * e;
+                // on a SKEWER blade you stay where it went in, swung round with it (your view stays upright)
+                Vector3 eyesOff = heldEyes;
+                if (Killer == null && SkewerBlades.Riding(grip))
+                {
+                    if (bladeGrip != grip)
+                    {
+                        bladeGrip = grip;
+                        bladeEyes = Quaternion.Inverse(grip.rotation) * heldEyes;
+                    }
+                    eyesOff = grip.rotation * bladeEyes;
+                }
+                else
+                {
+                    bladeGrip = null;
+                }
+                tr.position = pos + (gripPos + eyesOff - now) * e;
             }
             else
             {

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Shipped-build additions to GillaOwned: what the server says about other players' accounts.
 // Along with what an account shows (its published items), its read-only data (which only the
 // server writes) can say it is muted or banned, and which Photon user it signed in as. These are

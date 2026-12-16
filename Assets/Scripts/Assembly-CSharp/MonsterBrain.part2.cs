@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -524,6 +531,11 @@ public partial class MonsterBrain : MonoBehaviour
                             }
                             goal = Hunt(prey.head, seen);
                             want = runSpeed;
+                            // (slowsInto) closing in, it slows: it doesn't overrun whoever it's on
+                            if (slowsInto > 0f)
+                            {
+                                want *= Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(dist / slowsInto));
+                            }
                             lookWant = prey.head.position;
                             lookWeightWant = seen ? 1f : 0.5f;
                             float wayLength;
@@ -818,7 +830,8 @@ public partial class MonsterBrain : MonoBehaviour
         }
 
         vy = cc.isGrounded ? -1f : vy - dt * gravity;
-        Vector3 move = transform.forward * (state != State.Kill ? speed : 0f);
+        // (killMovesIt) its kill carries it on the way it was going, slowing as it does
+        Vector3 move = transform.forward * (state != State.Kill || killMovesIt ? speed : 0f);
         Vector3 ahead = transform.position + move * dt + transform.forward * cc.radius;
         bool stop = false;
         if (speed > 0f && MonsterNavMesh.Barred(ahead) && !MonsterNavMesh.Barred(transform.position))

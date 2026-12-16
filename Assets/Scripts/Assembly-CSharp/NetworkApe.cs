@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections;
@@ -142,90 +149,14 @@ public partial class NetworkApe : NetworkBehaviour
         rig.tearing.Tear((ApePart)part);
     }
 
-    private static void CallChunks(Vector3 at, Vector3 dir, Mesh mesh, Material mat, int count, float min, float max, float speed, float spread)
-    {
-        var m = typeof(GillaWounds).GetMethod("Chunks", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
-            null, new Type[] { typeof(Vector3), typeof(Vector3), typeof(Mesh), typeof(Material), typeof(int), typeof(float), typeof(float), typeof(float), typeof(float) }, null);
-        if (m != null) m.Invoke(null, new object[] { at, dir, mesh, mat, count, min, max, speed, spread }); /* ? */
-    }
-
+    // A crush's blood: Blood.Burst at 1.4 (what this was written out as, by hand, with its chunks found by
+    // reflection each time). Gore overhaul: the burst's pooled systems and direct chunk call are Blood's now.
     private static void CrushGore_b__293_0(Vector3 at, Vector3 way, Dismemberment body)
     {
+        if (body == null || body.bloodMaterial == null) return;
         Vector3 dir = Vector3.up * 0.35f - way;
-        /* ? */ // was: using (Blood.BloodMark.Auto())
-        {
-            Material mat = body.bloodMaterial; /* ? */ // was Blood.RoomLit(body.bloodMaterial)
-            if (mat == null) return;
-            if (dir.sqrMagnitude < 1e-06f) dir = Vector3.up;
-            float share = Blood.Share(469f);
-            GameObject go = new GameObject("BloodBurst");
-            Transform t = go.transform;
-            t.position = at;
-            UnityEngine.Object.Destroy(t.gameObject, 5f);
-            float amount = share * 1.4f;
-
-            ParticleSystem ps = Blood.Particles("Blood", t, dir, mat, 0.4f, Mathf.RoundToInt(amount * 240f));
-            ParticleSystem.MainModule main = ps.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 7f);
-            ParticleSystem.MinMaxCurve sizeXY = new ParticleSystem.MinMaxCurve(0.0035f, 0.011f);
-            main.startSizeY = sizeXY;
-            main.startSizeX = sizeXY;
-            main.startSizeZ = new ParticleSystem.MinMaxCurve(0.008f, 0.032f);
-            main.gravityModifier = 1.2f;
-            ParticleSystem.EmissionModule emission = ps.emission;
-            emission.rateOverTime = 0f;
-            ParticleSystem.Burst[] bursts = new ParticleSystem.Burst[2];
-            bursts[0] = new ParticleSystem.Burst(0f, (short)Mathf.Max(1, Mathf.RoundToInt(amount * 190f))); /* ? */
-            bursts[1] = new ParticleSystem.Burst(0.05f, (short)Mathf.Max(1, Mathf.RoundToInt(amount * 45f))); /* ? */
-            emission.SetBursts(bursts);
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.shapeType = (ParticleSystemShapeType)4;
-            shape.angle = 62f;
-            shape.radius = 0.06f;
-            ParticleSystem.CollisionModule collision = ps.collision;
-            collision.enabled = true;
-            collision.type = (ParticleSystemCollisionType)1;
-            collision.mode = (ParticleSystemCollisionMode)0;
-            collision.quality = (ParticleSystemCollisionQuality)2;
-            collision.collidesWith = -1797;
-            collision.enableDynamicColliders = false;
-            collision.dampen = 0.9f;
-            collision.bounce = 0.05f;
-            collision.lifetimeLoss = 0f;
-            collision.radiusScale = 0.5f;
-            ps.Play();
-
-            if (share < 0.35f) return;
-
-            int fine = Mathf.RoundToInt(amount * 100f);
-            ParticleSystem ps2 = Blood.Particles("Blood", t, dir, mat, 0.1f, fine);
-            main = ps2.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 4f);
-            sizeXY = new ParticleSystem.MinMaxCurve(0.0014f, 0.0034f);
-            main.startSizeY = sizeXY;
-            main.startSizeX = sizeXY;
-            main.startSizeZ = new ParticleSystem.MinMaxCurve(0.002f, 0.007f);
-            main.gravityModifier = 0.5f;
-            emission = ps2.emission;
-            emission.rateOverTime = 0f;
-            ParticleSystem.Burst[] bursts2 = new ParticleSystem.Burst[1];
-            bursts2[0] = new ParticleSystem.Burst(0f, (short)Mathf.RoundToInt(amount * 100f));
-            emission.SetBursts(bursts2);
-            shape = ps2.shape;
-            shape.shapeType = (ParticleSystemShapeType)4;
-            shape.angle = 75f;
-            shape.radius = 0.07f;
-            ps2.Play();
-
-            GillaGoreAssets g = Gore; /* ? */ // was Blood.Gore
-            if (g == null) return;
-            if (g.chunk == null) return;
-            CallChunks(at, dir, g.chunk, g.chunkMaterial, Mathf.RoundToInt(amount * 26f), 0.009f, 0.034f, 1.35f, 60f); /* ? */
-            if (g.chipMaterial == null) return;
-            CallChunks(at, dir, g.chunk, g.chipMaterial, Mathf.RoundToInt(amount * 12f), 0.004f, 0.013f, 1.5f, 60f); /* ? */
-        }
+        if (dir.sqrMagnitude < 1e-06f) dir = Vector3.up;
+        Blood.Burst(at, dir, body.bloodMaterial, 1.4f);
     }
 
     private static void CrushGore_b__293_1(Vector3 at)

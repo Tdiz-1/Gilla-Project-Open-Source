@@ -151,14 +151,15 @@ namespace GorillaLocomotion
             return intoNow[i];
         }
 
-        // Physics.SphereCast, but a hand's cast passes through what it goes into.
+        // Physics.SphereCast, but a hand's cast passes through what it goes into. Triggers (zones, not
+        // things) are never a surface: with the project's queries hitting triggers, a hand could catch on one.
         private bool SphereCast(Vector3 from, float radius, Vector3 direction, out RaycastHit hit, float distance, int mask)
         {
             if (!passing || GoesInto == null)
             {
-                return Physics.SphereCast(from, radius, direction, out hit, distance, mask);
+                return Physics.SphereCast(from, radius, direction, out hit, distance, mask, QueryTriggerInteraction.Ignore);
             }
-            int n = Physics.SphereCastNonAlloc(from, radius, direction, castHits, distance, mask);
+            int n = Physics.SphereCastNonAlloc(from, radius, direction, castHits, distance, mask, QueryTriggerInteraction.Ignore);
             return Nearest(n, out hit);
         }
 
@@ -167,9 +168,9 @@ namespace GorillaLocomotion
         {
             if (!passing || GoesInto == null)
             {
-                return Physics.Raycast(from, direction, out hit, distance, mask);
+                return Physics.Raycast(from, direction, out hit, distance, mask, QueryTriggerInteraction.Ignore);
             }
-            int n = Physics.RaycastNonAlloc(from, direction, castHits, distance, mask);
+            int n = Physics.RaycastNonAlloc(from, direction, castHits, distance, mask, QueryTriggerInteraction.Ignore);
             return Nearest(n, out hit);
         }
 

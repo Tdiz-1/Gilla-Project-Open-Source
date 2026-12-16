@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The build's HUD also: said what it put up (Said), a quest's claim (its coins and XP in one card),
 // alerts that stay up longer, MIMIC's lines for the mimic (who you are, the button to show yourself /
 // hide again, a reminder while you're hidden) and letting go of the hunt's lines once you're out of it.

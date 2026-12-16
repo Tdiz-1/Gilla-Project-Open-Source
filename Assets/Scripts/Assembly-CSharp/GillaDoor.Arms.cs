@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Redux addition (not in the original game): a closing door takes off an arm caught under it.
 // Uses the same arm tear as the dynamite (NetworkApe.TearYou), so the arm comes off for everyone
 // and you live on without it; only the head under the door kills you, as before.

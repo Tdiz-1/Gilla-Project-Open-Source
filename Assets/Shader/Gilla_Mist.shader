@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Mist" {
 	// Mist over the deep mines' waters (particle systems of big soft puffs). Each puff a soft round blob
 	// in its particle colour, hiding Cover of what's behind it at its middle (times the particle's

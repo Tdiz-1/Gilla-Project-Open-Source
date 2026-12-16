@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/MonsterWounded"
 {
     Properties
@@ -363,7 +370,7 @@ Shader "Gilla/MonsterWounded"
                 half noise = NoiseTri(i.restPos, w);
                 half2 wm = half2(Wounds(i.restPos, noise));
                 half3 flesh = FleshTri(i.restPos, w);
-                const half3 blood = half3(0.25h, 0.01h, 0.01h);
+                const half3 blood = half3(0.19h, 0.0075h, 0.0075h);   // a little darker (Christmas update)
 
                 half3 col = albedo.rgb;
                 col = lerp(col, col * blood * 3.0h, wm.y * 0.85h);

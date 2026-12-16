@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's saw cuts through a part (rebuilt from its metadata: no method bodies survived).
 // A saw through a head or an arm cuts its skin in two along the blade's plane (GillaRip, in the body's
 // rest-pose space): what's past the plane comes off as the piece (SawPiece: baked where it is, its cut
@@ -513,7 +520,8 @@ public partial class GillaWounds
         Rigidbody rb = go.AddComponent<Rigidbody>();
         rb.mass = part == ApePart.Head ? 3f : 2f;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        // speculative till the gore budget looks it over (the newest few continuous, the rest discrete)
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         rb.linearVelocity = impulse;
         rb.angularVelocity = Random.insideUnitSphere * 3f;
         TornPiece tp = go.AddComponent<TornPiece>();
@@ -1100,10 +1108,20 @@ public partial class GillaWounds
         go.transform.SetPositionAndRotation(at.position, at.rotation);
         go.AddComponent<MeshFilter>().sharedMesh = baked;
         MeshRenderer r = go.AddComponent<MeshRenderer>();
-        r.sharedMaterial = FleshOpen(a.lump, a.lump.name + "_SawnPiece");
+        // one shared look for every piece's cut end (each piece makes its own copy of it: TornPiece.Own),
+        // not a new material each cut that nothing ever let go of
+        if (sawnPieceFlesh == null || sawnPieceFleshFrom != a.lump)
+        {
+            sawnPieceFlesh = FleshOpen(a.lump, a.lump.name + "_SawnPiece");
+            sawnPieceFleshFrom = a.lump;
+        }
+        r.sharedMaterial = sawnPieceFlesh;
         r.shadowCastingMode = ShadowCastingMode.Off;
         return go;
     }
+
+    private static Material sawnPieceFlesh;
+    private static Material sawnPieceFleshFrom;
 
     // The flesh material for a cut's end: a copy of the crater flesh, opened, wet.
     private static Material FleshOpen(Material lump, string name)

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's GillaDoorCut (rebuilt from its metadata: no method bodies survived; the build had it
 // in GillaCorpse.DoorCut.cs): a body being cut in two along a plane, a door's slab coming down through it
 // (or a saw's blade gone through its middle: sawn). Added to the body by whoever cuts it (GillaCorpse

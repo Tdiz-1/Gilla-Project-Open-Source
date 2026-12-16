@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // One place on the cave's veins (GillaOreVeins.nodes) where an ore can sit: a metal ore (copper, silver,
 // gold: its mineral view) or a crystal (its crystal view). Which kind is here, and how much it's been
@@ -94,6 +101,19 @@ public class GillaOre : MonoBehaviour
     public Kind Shown { get; private set; }
     public bool BrokeHere { get; private set; }
     public int HitsTaken { get; private set; }
+
+    // Whether it has a strike of its own the count hasn't caught up with yet: the veins keep telling it
+    // what's there (Show) until it has, even when nothing there has changed.
+    public bool Waiting
+    {
+        get { return Shown != Kind.None && (BrokeHere || hereDamage != netDamage); }
+    }
+
+    // The damage it was last told was counted on it (Show).
+    public int Counted
+    {
+        get { return netDamage; }
+    }
 
     private MeshRenderer View
     {
@@ -225,7 +245,18 @@ public class GillaOre : MonoBehaviour
     }
 
     // What the veins say is here: its kind, the damage counted on it, and whether it's just come (grows in).
+    // Anything that changes what it shows wakes it (it sleeps once it has settled, see Update).
     public void Show(Kind kind, int damage, bool fresh)
+    {
+        Kind shownWas = Shown;
+        int netWas = netDamage;
+        int hereWas = hereDamage;
+        bool brokeWas = BrokeHere;
+        ShowNow(kind, damage, fresh);
+        if (Shown != shownWas || netDamage != netWas || hereDamage != hereWas || BrokeHere != brokeWas) Stir();
+    }
+
+    private void ShowNow(Kind kind, int damage, bool fresh)
     {
         Wake();
         if (kind != Shown)
@@ -233,8 +264,9 @@ public class GillaOre : MonoBehaviour
             Kind was = Shown;
             if (kind == Kind.None)
             {
-                // Broken by someone else (or the network caught up with a break here).
-                if (was != Kind.None && !BrokeHere && fresh && isActiveAndEnabled)
+                // Broken by someone else (or the network caught up with a break here). (Its object being on
+                // is what counts: this script sleeps while the ore is still, see Update.)
+                if (was != Kind.None && !BrokeHere && fresh && gameObject.activeInHierarchy)
                 {
                     Vector3 at = transform.TransformPoint(Vector3.up * 0.15f);
                     GillaOreVeins v = Veins;
@@ -345,12 +377,13 @@ public class GillaOre : MonoBehaviour
         Vector3 n = Outward(at, normal);
         Jolt(at, 0.6f);
         GillaOreVeins v = Veins;
-        if (isActiveAndEnabled && v != null && v.FX != null) v.FX.Hit(this, Shown, at, n);
+        if (gameObject.activeInHierarchy && v != null && v.FX != null) v.FX.Hit(this, Shown, at, n);
         Sound(Shown, false, at);
     }
 
     private void Jolt(Vector3 at, float hard)
     {
+        Stir();
         flash = Mathf.Max(flash, hard);
         if (giant) hard *= 0.15f;   // a deep growth barely moves
         squashSpeed -= 5f * hard;
@@ -390,10 +423,22 @@ public class GillaOre : MonoBehaviour
         return Mathf.Pow(2f, -10f * k) * Mathf.Sin((k * 10f - 0.75f) * (2f * Mathf.PI / 3f)) + 1f;
     }
 
+    // Wakes it (its Update) after something changed what it shows: a strike, a knock, a new count.
+    private void Stir()
+    {
+        if (!enabled) enabled = true;
+    }
+
     private void Update()
     {
         float dt = Time.deltaTime;
-        if (dt <= 0f || Shown == Kind.None) return;
+        if (dt <= 0f) return;
+        if (Shown == Kind.None)
+        {
+            // Nothing here: Hide already put it at rest. Sleep until something comes (Show wakes it).
+            enabled = false;
+            return;
+        }
         if (grow < 1f) grow = Mathf.Min(1f, grow + dt / GrowSeconds);
         flash = Mathf.Max(0f, flash - dt * 3.5f);
         // Springs: a squash along its up, and a wobble about its axis.
@@ -409,6 +454,19 @@ public class GillaOre : MonoBehaviour
         {
             cracked = Mathf.Max(cracked, 1f - target);
         }
+        // Grown in, not flashing, springs still and its health shown: it would write the same thing every
+        // frame from here (and its collider moving every frame costs the physics too), so it shows its
+        // rest once more and sleeps until something wakes it (Stir).
+        bool still = grow >= 1f && flash <= 0f && health == target
+            && Mathf.Abs(squash) < 1e-4f && Mathf.Abs(squashSpeed) < 1e-3f
+            && Mathf.Abs(tip) < 0.01f && Mathf.Abs(tipSpeed) < 0.1f;
+        if (still)
+        {
+            squash = 0f;
+            squashSpeed = 0f;
+            tip = 0f;
+            tipSpeed = 0f;
+        }
         float g = Grown();
         Vector3 s = size * g;
         s.y *= 1f + squash;
@@ -417,6 +475,7 @@ public class GillaOre : MonoBehaviour
         transform.localScale = s;
         transform.localRotation = rest * Quaternion.AngleAxis(tip, tipAxis);
         Paint();
+        if (still) enabled = false;
     }
 
     private void Paint()

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // A mining pick (Gilla_Item_WoodPickaxe: 5 hits to break the cave's crystal, no sparks; Gilla_Item_MetalPickaxe:
 // 2 hits, sparks). Swung by its head (its two points and the head's middle) into an ore fast enough

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // The LIV camera: a camcorder you pick up off the base desk (a GillaItem, local to you) that films
 // through LIV (LCK). Its touch screen (Gilla/LivScreen: the page it draws over LIV's live picture)
@@ -10,8 +17,16 @@
 //                            smooth the lens moves;
 //   PORTRAIT, MIC, FLIP, QUALITY (the video's size, GillaLckQuality), PHOTO, REC,
 //   LIVE (made on the screen at start-up: the model has no key there) - going live through LIV.
-// It rests in a dock (the base desk's seat, or a mode lobby's GillaLivDock); X on the left controller
-// brings it to you (tap), hides it while it keeps filming (tap again) and sends it home (hold).
+// It rests in a dock (the base desk's seat, or a mode lobby's GillaLivDock). X on the left controller:
+//  - on its stand and not filming, X does nothing: it stays there showing GILLACAM / PICK ME UP TO FILM
+//    (you pick it up to film);
+//  - while it films (REC or live), a tap hides it (it keeps filming) and the next tap shows it again;
+//    on its stand it hides and shows right there, and put back on its stand it always shows;
+//  - otherwise (off its stand, not filming): a tap brings it to you, a tap by you hides it, a tap while
+//    it's hidden brings it back; held, it goes home.
+// Its screen, as the shipped GillaCAM's: SELFIE / 1ST PERSON / 3RD PERSON and STREAM along the top, PREVIEW
+// over the picture, FOV and SMOOTH (DISTANCE in third person) steppers and PORTRAIT OFF / ON on the right,
+// MIC, FLIP, the quality (e.g. SD 30 over 720P30), PHOTO and REC along the foot.
 // Let go of it and it stays in the air where you left it; let go of it by its dock and it docks.
 // The others see it in your hand or where you left it (ForOthers -> NetworkApe -> GillaLivCameraRemote).
 //
@@ -160,6 +175,8 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
     private static readonly Color32 ButtonFill = G(30);
     private static readonly Color32 ButtonLit = G(78);
     private static readonly Color32 PickedFill = C(130, 66, 12);
+    private static readonly Color32 TabPicked = G(72);
+    private static readonly Color32 Dash = G(200);
     private static readonly Color32 RecFill = C(165, 22, 16);
     private static readonly Color32 Band = G(10);
 
@@ -296,6 +313,20 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
             if (options == null || options.Count == 0) return "";
             string n = options[Mathf.Clamp(qualityAt, 0, options.Count - 1)].Name;
             return string.IsNullOrEmpty(n) ? (qualityAt + 1).ToString() : n.ToUpperInvariant();
+        }
+    }
+    // The quality's picture size and rate, as its key shows it under the name: 720P30, 1080P60...
+    public string QualitySize
+    {
+        get
+        {
+            if (options == null || options.Count == 0) return "";
+            QualityOption q = options[Mathf.Clamp(qualityAt, 0, options.Count - 1)];
+            CameraTrackDescriptor d = q.RecordingCameraTrackDescriptor;
+            uint w = d.CameraResolutionDescriptor.Width;
+            uint h = d.CameraResolutionDescriptor.Height;
+            if (w < 16 || h < 16) return "";
+            return Math.Min(w, h) + "P" + (d.Framerate > 0 ? d.Framerate : 30);
         }
     }
     public bool Recording { get { return recNow; } }
@@ -938,6 +969,9 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
             if (live && liveSince <= 0f) liveSince = now;
             if (!live && streamStep == StreamStep.Live && startingSince <= 0f) Step(StreamStep.Ready);
         }
+        // Hidden on its stand and it's stopped filming (stopped, out of space, the headset slept): it shows
+        // again, since X does nothing there now.
+        if (docked && hidden && !recNow && !streamNow && startingSince <= 0f) Showing(true);
         if (startingSince > 0f && now - startingSince > 15f)
         {
             startingSince = 0f;
@@ -1025,7 +1059,8 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
         if (down && !xSpoilt && now - xDownAt >= HoldXFor)
         {
             xSpoilt = true;
-            GoHome();
+            // on its stand it's home already: holding X there does nothing
+            if (!docked) GoHome();
         }
         if (!down && xWas && !xSpoilt && now - xDownAt < HoldXFor)
         {
@@ -1041,7 +1076,21 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
 
     public void TapX()
     {
+        bool filming = recNow || streamNow;
+        // On its stand and not filming: X does nothing (pick it up to film).
+        if (docked && !filming)
+        {
+            if (hidden) Showing(true);
+            return;
+        }
         usedAt = Time.time;
+        // Filming on its stand: X hides it and shows it again, right there.
+        if (docked)
+        {
+            if (hidden) Showing(true);
+            else Hide();
+            return;
+        }
         if (hidden)
         {
             Show();
@@ -1062,7 +1111,7 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
     {
         if (item != null && item.Hand >= 0) GillaHands.Drop(item);
         Showing(false);
-        Say("HIDDEN: X TO SHOW", Silver, 2f);
+        Say("HIDDEN", Silver, 2f);
     }
 
     private void Show()
@@ -1889,7 +1938,7 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
             case "LIVE":
             case "STREAM": StreamPressed(); break;
         }
-        if (!wasAwake && id != "REC" && id != "PHOTO") Say("LIV CAMERA ON", Lime, 1f);
+        if (!wasAwake && id != "REC" && id != "PHOTO") Say("GILLACAM ON", Lime, 1f);
     }
 
     private void Row(int by)
@@ -2782,23 +2831,41 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
         PixelFont.Fill(px, W, H, x, y, w, h, c);
     }
 
+    // On its stand (or put down asleep): GillaCAM, PICK ME UP TO FILM, and where the videos go.
     private void DrawStandby()
     {
         picture = new RectInt(0, 0, 0, 0);
         Fill(0, 0, W, H, Band);
-        Outline(2, 2, W - 4, H - 4, G(40));
-        Line(title, W / 2, 46, "LIV CAMERA", new ScreenFont.Style { scale = 2, colours = Orange, shadow = Shadow }, true);
-        Line(text, W / 2, 92, "PICK ME UP, OR PRESS A BUTTON", new ScreenFont.Style { scale = 1, colours = Milk }, true);
-        Line(text, W / 2, 110, "X: BRING IT TO YOU   HOLD X: SEND IT HOME", new ScreenFont.Style { scale = 1, colours = Grey }, true);
-        string m = mode == Mode.Selfie ? "SELFIE" : mode == Mode.FirstPerson ? "FIRST PERSON" : "THIRD PERSON";
-        Line(text, W / 2, 136, m + "   " + QualityName + (portrait ? "   PORTRAIT" : ""), new ScreenFont.Style { scale = 1, colours = Dim }, true);
+        Dashed(6, 6, W - 12, H - 12, Dash);
+        int logo = title != null && title.Measure("GillaCAM", 3) <= W - 40 ? 3 : 2;
+        Line(title, W / 2, 50, "GillaCAM", new ScreenFont.Style { scale = logo, slant = 0.25f, colours = Silver, shadow = Shadow }, true);
+        Line(title, W / 2, 100, "PICK ME UP TO FILM", new ScreenFont.Style { scale = 1, colours = Lime, shadow = Shadow }, true);
+        Line(title, W / 2, 116, "VIDEOS AND PHOTOS GO TO", new ScreenFont.Style { scale = 1, colours = Orange, shadow = Shadow }, true);
+        Line(title, W / 2, 128, "YOUR HEADSET'S GALLERY", new ScreenFont.Style { scale = 1, colours = Orange, shadow = Shadow }, true);
         if (trouble.Length > 0)
         {
-            Line(text, W / 2, 166, trouble, new ScreenFont.Style { scale = 1, colours = Red }, true);
+            Line(text, W / 2, 164, trouble, new ScreenFont.Style { scale = 1, colours = Red }, true);
         }
         else if (Saving)
         {
-            Line(text, W / 2, 166, "SAVING...", new ScreenFont.Style { scale = 1, colours = Orange }, true);
+            Line(text, W / 2, 164, "SAVING...", new ScreenFont.Style { scale = 1, colours = Orange }, true);
+        }
+    }
+
+    // A dotted frame (two on, two off).
+    private void Dashed(int x, int y, int w, int h, Color32 colour)
+    {
+        for (int i = 0; i < w; i += 4)
+        {
+            int n = Mathf.Min(2, w - i);
+            Fill(x + i, y, n, 1, colour);
+            Fill(x + i, y + h - 1, n, 1, colour);
+        }
+        for (int i = 0; i < h; i += 4)
+        {
+            int n = Mathf.Min(2, h - i);
+            Fill(x, y + i, 1, n, colour);
+            Fill(x + w - 1, y + i, 1, n, colour);
         }
     }
 
@@ -2817,8 +2884,8 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
         }
         // the three modes
         DrawTab("SELFIE", "SELFIE", mode == Mode.Selfie, pressed);
-        DrawTab("FIRST", "FIRST", mode == Mode.FirstPerson, pressed);
-        DrawTab("THIRD", "THIRD", mode == Mode.ThirdPerson, pressed);
+        DrawTab("FIRST", "1ST PERSON", mode == Mode.FirstPerson, pressed);
+        DrawTab("THIRD", "3RD PERSON", mode == Mode.ThirdPerson, pressed);
         // going live, top right
         DrawLiveKey(blink, pressed);
         // what it's doing, over the picture's top left
@@ -2831,25 +2898,41 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
         {
             Line(title, Preview.x + 5, Preview.y + 3, "SAVING", new ScreenFont.Style { scale = 1, colours = Orange, shadow = Shadow }, false);
         }
+        else if (live && !flash && !hidden)
+        {
+            // PREVIEW, green on a dark tag, over the picture's top left
+            int tagW = Measure(title, "PREVIEW", 1) + 6;
+            Fill(box.x, box.y, tagW, 12, new Color32(24, 24, 26, 230));
+            Line(title, box.x + 3, box.y + 2, "PREVIEW", new ScreenFont.Style { scale = 1, colours = Lime, shadow = Shadow }, false);
+        }
         // the two rows
         Stepper(0, Fov.ToString(), pressed);
         Stepper(1, mode == Mode.ThirdPerson ? distance.ToString("0.00") + "M" : Smoothing.ToString(), pressed);
         RectInt p = Buttons["PORTRAIT"];
-        Button(p, portrait ? PickedFill : ButtonFill, pressed == "PORTRAIT");
-        Line(text, p.x + p.width / 2, TextY(text, 1, p.y, p.height), portrait ? "PORTRAIT" : "LANDSCAPE", new ScreenFont.Style { scale = 1, colours = Milk }, true);
-        // the foot
-        Foot(0, "MIC", mic ? "ON" : "OFF", mic ? Lime : Dim, pressed);
+        Button(p, ButtonFill, pressed == "PORTRAIT");
+        Label(p, portrait ? "PORTRAIT ON" : "PORTRAIT OFF", portrait ? Orange : Milk);
+        // the foot: MIC (green while it's on), FLIP (nothing to flip in first person), the quality, PHOTO, REC
+        Foot(0, "MIC", mic ? "ON" : "OFF", mic ? Lime : Grey, mic ? Milk : Dim, pressed);
+        bool canFlip = mode != Mode.FirstPerson;
         string flip = mode == Mode.Selfie ? (selfieBack ? "BACK" : "FRONT") : mode == Mode.ThirdPerson ? (thirdFront ? "FRONT" : "BEHIND") : "-";
-        Foot(1, "FLIP", flip, mode == Mode.FirstPerson ? Dim : Orange, pressed);
-        Foot(2, "QUALITY", QualityName, Orange, pressed);
+        Foot(1, "FLIP", flip, canFlip ? Milk : Dim, canFlip ? Milk : Dim, pressed);
+        string size = QualitySize;
+        Foot(2, QualityName.Length > 0 ? QualityName : "QUALITY", size.Length > 0 ? size : "-", Milk, Milk, pressed);
         RectInt ph = Buttons["PHOTO"];
         Button(ph, ButtonFill, pressed == "PHOTO");
-        DrawCameraIcon(ph.x + ph.width / 2, ph.y + 14);
-        Line(text, ph.x + ph.width / 2, ph.y + 28, "PHOTO", new ScreenFont.Style { scale = 1, colours = Milk }, true);
+        Label(ph, "PHOTO", Milk);
         RectInt rec = Buttons["REC"];
         Button(rec, recording ? RecFill : ButtonFill, pressed == "REC");
-        if (!recording || blink) Round(rec.x + 18, rec.y + rec.height / 2, 9);
-        Line(title, rec.x + 62, TextY(title, 2, rec.y, rec.height), recording ? "STOP" : "REC", new ScreenFont.Style { scale = 2, colours = Milk, shadow = Shadow }, true);
+        // a red square and REC; filming, a white square (blinking) and STOP
+        int sq = 12;
+        int sqX = rec.x + 12;
+        int sqY = rec.y + (rec.height - sq) / 2;
+        if (!recording) Fill(sqX, sqY, sq, sq, Red[1]);
+        else if (blink) Fill(sqX, sqY, sq, sq, G(240));
+        string recWord = recording ? "STOP" : "REC";
+        int recScale = title != null && title.Measure(recWord, 2) <= rec.width - (sqX - rec.x) - sq - 8 ? 2 : 1;
+        int textMid = (sqX + sq + rec.x + rec.width) / 2;
+        Line(title, textMid, TextY(title, recScale, rec.y, rec.height), recWord, new ScreenFont.Style { scale = recScale, colours = recording ? Milk : Red, shadow = Shadow }, true);
         // LIV's setup steps, over the picture while it's set up
         if (StepsOpen()) DrawStreamSteps(blink);
         // what it says, over the picture
@@ -2885,16 +2968,12 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
         else if (streamStep == StreamStep.Ready) label = "GO LIVE";
         else if (streamStep == StreamStep.Trouble)
         {
-            label = "LIVE: TROUBLE";
+            label = "STREAM: TROUBLE";
             colours = Red;
         }
         else if (StepsOpen()) label = "SETTING UP";
-        else
-        {
-            label = "LIVE";
-            colours = Grey;
-        }
-        Line(text, b.x + b.width / 2 + (live ? 5 : 0), TextY(text, 1, b.y, b.height), label, new ScreenFont.Style { scale = 1, colours = colours }, true);
+        else label = "STREAM";
+        Label(new RectInt(b.x + (live ? 10 : 0), b.y, b.width - (live ? 10 : 0), b.height), label, colours);
     }
 
     // The setup's page, over the picture: what LIV is doing, the code to enter, or what went wrong.
@@ -2923,20 +3002,20 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
                 {
                     Line(text, cx, a.y + 62, "GETTING A CODE" + (blink ? "..." : ""), dim, true);
                 }
-                Line(text, cx, a.y + 100, "LIVE: CANCEL", dim, true);
+                Line(text, cx, a.y + 100, "STREAM: CANCEL", dim, true);
                 break;
             case StreamStep.Pick:
                 Line(text, cx, a.y + 30, "LINKED!", new ScreenFont.Style { scale = 1, colours = Lime }, true);
                 Line(text, cx, a.y + 46, "NOW PICK WHERE TO STREAM", body, true);
                 Line(text, cx, a.y + 58, "IN LIV HUB" + (blink ? "..." : ""), body, true);
-                Line(text, cx, a.y + 100, "LIVE: CANCEL", dim, true);
+                Line(text, cx, a.y + 100, "STREAM: CANCEL", dim, true);
                 break;
             case StreamStep.Trouble:
                 Line(text, cx, a.y + 28, streamTrouble, new ScreenFont.Style { scale = 1, colours = Red }, true);
                 Line(text, cx, a.y + 44, streamHint, body, true);
                 if (streamDetail.Length > 0) Line(text, cx, a.y + 60, streamDetail, dim, true);
                 int left = Mathf.CeilToInt(Mathf.Max(0f, retryAt - Time.time));
-                Line(text, cx, a.y + 84, setupWanted && left > 0 ? "TRYING AGAIN IN " + left + "S" : "LIVE: TRY AGAIN", dim, true);
+                Line(text, cx, a.y + 84, setupWanted && left > 0 ? "TRYING AGAIN IN " + left + "S" : "STREAM: TRY AGAIN", dim, true);
                 break;
         }
     }
@@ -2944,8 +3023,16 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
     private void DrawTab(string id, string label, bool picked, string pressed)
     {
         RectInt b = Buttons[id];
-        Button(b, picked ? PickedFill : ButtonFill, pressed == id);
-        Line(text, b.x + b.width / 2, TextY(text, 1, b.y, b.height), label, new ScreenFont.Style { scale = 1, colours = picked ? Milk : Grey }, true);
+        Button(b, picked ? TabPicked : ButtonFill, pressed == id);
+        Label(b, label, picked ? Milk : Grey);
+    }
+
+    // A key's word in the middle of its box: GillaOS's letters if they fit, the LCD's (bold) if not.
+    private void Label(RectInt b, string word, Color32[] colours)
+    {
+        bool big = title != null && title.Measure(word, 1) <= b.width - 6;
+        ScreenFont f = big ? title : text;
+        Line(f, b.x + b.width / 2, TextY(f, 1, b.y, b.height), word, new ScreenFont.Style { scale = 1, bold = !big, colours = colours, shadow = Shadow }, true);
     }
 
     private void Button(RectInt box, Color32 fill, bool down)
@@ -2969,22 +3056,33 @@ public class GillaLivCamera : MonoBehaviour, ILckMonitor
         string plus = i == 0 ? "FOV+" : "ROW+";
         RectInt a = Buttons[minus];
         RectInt b = Buttons[plus];
-        string name = i == 0 ? "FIELD OF VIEW" : mode == Mode.ThirdPerson ? "DISTANCE" : "SMOOTHING";
-        Line(text, (a.x + b.x + b.width) / 2, a.y - 11, name, new ScreenFont.Style { scale = 1, colours = Grey }, true);
+        string name = i == 0 ? "FOV" : mode == Mode.ThirdPerson ? "DISTANCE" : "SMOOTH";
+        Line(title, (a.x + b.x + b.width) / 2, a.y - 11, name, new ScreenFont.Style { scale = 1, colours = Orange, shadow = Shadow }, true);
         Button(a, ButtonFill, pressed == minus);
         Button(b, ButtonFill, pressed == plus);
         Line(title, a.x + a.width / 2, TextY(title, 2, a.y, a.height), "-", new ScreenFont.Style { scale = 2, colours = Milk }, true);
         Line(title, b.x + b.width / 2, TextY(title, 2, b.y, b.height), "+", new ScreenFont.Style { scale = 2, colours = Milk }, true);
-        Line(title, (a.x + a.width + b.x) / 2, TextY(title, 1, a.y, a.height), value, new ScreenFont.Style { scale = 1, colours = Orange, shadow = Shadow }, true);
+        // the value in its own box between them: big if it fits
+        int vx = a.x + a.width + 2;
+        int vw = b.x - 2 - vx;
+        Fill(vx, a.y, vw, a.height, ButtonFill);
+        Outline(vx, a.y, vw, a.height, G(64));
+        ScreenFont vf = title;
+        int vs = 2;
+        if (title == null || title.Measure(value, 2) > vw - 4) vs = 1;
+        if (vs == 1 && (title == null || title.Measure(value, 1) > vw - 4)) vf = text;
+        Line(vf, vx + vw / 2, TextY(vf, vs, a.y, a.height), value, new ScreenFont.Style { scale = vs, colours = Milk, shadow = Shadow }, true);
     }
 
-    private void Foot(int i, string name, string value, Color32[] colours, string pressed)
+    // A key along the foot: its name over its value (MIC / ON, FLIP / FRONT, SD 30 / 720P30).
+    private void Foot(int i, string name, string value, Color32[] nameColours, Color32[] valueColours, string pressed)
     {
         string id = i == 0 ? "MIC" : i == 1 ? "FLIP" : "QUALITY";
         RectInt b = Buttons[id];
         Button(b, ButtonFill, pressed == id);
-        Line(text, b.x + b.width / 2, b.y + 9, name, new ScreenFont.Style { scale = 1, colours = Grey }, true);
-        Line(title, b.x + b.width / 2, b.y + 24, value, new ScreenFont.Style { scale = 1, colours = colours, shadow = Shadow }, true);
+        Label(new RectInt(b.x, b.y + 6, b.width, 14), name, nameColours);
+        ScreenFont vf = title != null && title.Measure(value, 1) <= b.width - 6 ? title : text;
+        Line(vf, b.x + b.width / 2, b.y + 25, value, new ScreenFont.Style { scale = 1, colours = valueColours, shadow = Shadow }, true);
     }
 
     private void Round(int x, int y, int size)

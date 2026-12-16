@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // Voice reports: a report of a player for something said (the leaderboard's HATE SPEECH and TOXIC
 // BEHAVIOUR, GillaLeaderboard.VoiceReason) goes with the last seconds of their voice

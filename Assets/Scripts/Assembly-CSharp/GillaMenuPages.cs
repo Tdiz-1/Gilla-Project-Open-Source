@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // GillaMenuPages: a menu stand's board (its Menu renderer) with pages of its own: what the menu does, in
 // pictures drawn with a page key on them. Poking the key over that drawn button turns to the next page

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // StandShow: the figure on a shop stand acting out a little loop of its own (the bundles room's apes and
 // monsters: ShopFit/Decor/BundlesRoom/Stands/Stand Boss, Cowboy, Nerd, VIP, Robot, Crush, Rot,
@@ -69,7 +76,13 @@ public class StandShow : MonoBehaviour
 		Robot = 4,
 		Rot = 5,
 		Crush = 6,
-		Pickaxe = 7
+		Pickaxe = 7,
+		// 8 and 9 are the update's Paragon and Snare (not brought over); kept so the numbers match.
+		Unused8 = 8,
+		Unused9 = 9,
+		Snowman = 10,
+		Elf = 11,
+		Skewer = 12
 	}
 
 	// A hand's key: where it goes (`at`, in the body's frame, ape metres from the spine; for an arm with a
@@ -426,6 +439,8 @@ public class StandShow : MonoBehaviour
 	private Quaternion bodyNow;
 	private Vector3 viewer;
 	private float viewerOn;
+	// The last time one of its renderers was drawn (Wanted).
+	private float lastSeen = -10f;
 	private float sawOut;
 	private float lastFresh = -1f;
 	private int freshFrame = -1;
@@ -464,7 +479,7 @@ public class StandShow : MonoBehaviour
 		}
 	}
 
-	private bool IsMonster => animator != null || act >= Act.Robot;
+	private bool IsMonster => animator != null || (act >= Act.Robot && act <= Act.Pickaxe) || act == Act.Skewer;
 
 	public float LoopLength => loop;
 
@@ -620,6 +635,171 @@ public class StandShow : MonoBehaviour
 		}
 	}
 
+
+	// ------------------------------------------------------------------ the Christmas acts
+
+	// The Snowman's hat off and back on: it goes with the right hand (w 0-1: how far it's in the hand; 0 = on
+	// the head). It sits in the hand the way it would with the hand on its brim (the brim key), worked out
+	// afresh each frame from where that key puts the hand, so it's the same grip every time round.
+	private ArmKey snowBrim;
+	private bool snowBrimSet;
+
+	private void HatInHand(float w)
+	{
+		if (hat == null || hat.parent == null) return;
+		hat.localPosition = hatRestPos;
+		hat.localRotation = hatRestRot;
+		Transform hand = armR != null ? armR.hand : null;
+		if (hand == null || !snowBrimSet || w <= 0.001f) return;
+		Vector3 wrist = Target(armR, snowBrim);
+		Quaternion turn = HandTurn(armR, snowBrim);
+		Quaternion inv = Quaternion.Inverse(turn);
+		Vector3 gripPos = inv * (hat.position - wrist);
+		Quaternion gripRot = inv * hat.rotation;
+		float s = Smooth(w);
+		hat.position = Vector3.Lerp(hat.position, hand.position + hand.rotation * gripPos, s);
+		hat.rotation = Quaternion.Slerp(hat.rotation, hand.rotation * gripRot, s);
+	}
+
+	// Cold: a shudder through the spine and head (w how cold). Kept to 6-9 shakes a second and a degree or
+	// so (faster than that, at a headset's frame rate, reads as jitter rather than a shiver); whole
+	// cycles to the loop, so it carries on through the loop's end.
+	private void Shiver(float t, float w)
+	{
+		if (w <= 0.001f) return;
+		float k = w * soften;
+		float fast = Osc(t, Mathf.PI * 2f * 6f) * 0.6f + Osc(t, Mathf.PI * 2f * 9f) * 0.4f;
+		Turn(spine, Vector3.forward, fast * 1f * k);
+		Turn(head, Vector3.forward, -fast * 0.8f * k);
+		Turn(head, Vector3.right, 4f * k);
+		Jaw((0.5f + 0.5f * Osc(t, Mathf.PI * 2f * 6f)) * 2f * k);
+	}
+
+	// The Snowman: hugs itself against the cold, shivering; then takes its top hat off by the brim, raises it and
+	// tips it forward with a bow, and puts it back (the hat in the right hand all the while: HatInHand; the hand
+	// keeps the grip it took on the brim, so the hat only tips as far as the wrist does).
+	private void Snowman()
+	{
+		Loop(10f, 4);
+		ArmKey restL = Idle(armL);
+		ArmKey restR = Idle(armR);
+		Vector3 shL = armL != null ? armL.shoulderAt : new Vector3(-0.22f, 0.42f, -0.04f);
+		Vector3 shR = armR != null ? armR.shoulderAt : new Vector3(0.22f, 0.42f, -0.04f);
+		// each hand on the other arm, just below the shoulder
+		Vector3 fHugL = new Vector3(1f, -0.1f, -0.35f).normalized;
+		ArmKey hugL = Touch(armL, shR + new Vector3(-0.02f, -0.13f, 0.11f), new Vector3(-0.5f, -0.85f, 0.15f), fHugL, Perp(Vector3.back, fHugL), 0.8f, 0f, 0.9f);
+		Vector3 fHugR = new Vector3(-1f, -0.1f, -0.35f).normalized;
+		ArmKey hugR = Touch(armR, shL + new Vector3(0.02f, -0.17f, 0.13f), new Vector3(0.5f, -0.85f, 0.15f), fHugR, Perp(Vector3.back, fHugR), 0.8f, 0f, 0.9f);
+		ArmKey rubL = hugL; rubL.at += new Vector3(0f, -0.04f, 0f);
+		ArmKey rubR = hugR; rubR.at += new Vector3(0f, 0.035f, 0f);
+		// the brim's right side, toward the front: the hand beside the face (not across it), fingers over the
+		// brim pointing in, palm down on it
+		Vector3 fBrim = new Vector3(-1f, 0.15f, -0.35f).normalized;
+		ArmKey brim = Touch(armR, hatFront + new Vector3(0.22f, -0.008f, -0.14f), new Vector3(1f, -0.6f, 0f), fBrim, Perp(Vector3.down, fBrim), 0f, 1f, 0.8f);
+		snowBrim = brim;
+		snowBrimSet = true;
+		ArmKey raised = brim; raised.at += new Vector3(0.02f, 0.12f, 0.04f);
+		// the hat tipped forward in the raised hand (the wrist turned 22 degrees: crown forward, front down)
+		Quaternion tipFwd = Quaternion.AngleAxis(22f, Vector3.right);
+		ArmKey sweep = raised; sweep.at += new Vector3(0.03f, -0.02f, 0.05f); sweep.finger = tipFwd * raised.finger; sweep.palm = tipFwd * raised.palm;
+		Key k = K(0f);
+		k = K(0.6f); k.l = hugL; k.r = hugR; k.e[GripL] = 0.5f; k.e[GripR] = 0.5f; k.e[XB] = 0.6f; k.spine = new Vector3(4f, 0f, 0f); k.head = new Vector3(6f, 0f, 0f);
+		k = K(1.1f); k.l = rubL; k.r = rubR; k.e[XB] = 1f;
+		k = K(1.5f); k.l = hugL; k.r = hugR;
+		k = K(1.9f); k.l = rubL; k.r = rubR;
+		k = K(2.3f); k.l = hugL; k.r = hugR; k.e[XB] = 0.8f;
+		k = K(2.8f); k.l = restL; k.r = restR; k.e[GripL] = 0f; k.e[GripR] = 0f; k.e[XB] = 0f; k.spine = Vector3.zero; k.head = Vector3.zero;
+		// the hat
+		k = K(3.6f); k.r = brim; k.e[GripR] = 0.55f; k.head = new Vector3(4f, 0f, 0f);
+		k = K(4.1f); k.r = raised; k.e[XA] = 1f; k.head = new Vector3(2f, 0f, 0f); k.stop = true;
+		k = K(4.7f); k.r = sweep; k.e[XA] = 1f; k.spine = new Vector3(12f, 0f, 0f); k.head = new Vector3(10f, 0f, 0f);
+		k = K(5.3f); k.r = sweep; k.spine = new Vector3(13f, 0f, 0f); k.head = new Vector3(11f, 0f, 0f); k.stop = true;
+		k = K(5.9f); k.r = raised; k.spine = Vector3.zero; k.head = new Vector3(2f, 0f, 0f);
+		k = K(6.4f); k.r = brim; k.e[XA] = 0f; k.stop = true;
+		k = K(6.9f); k.r = restR; k.e[GripR] = 0f; k.head = Vector3.zero;
+		// a last shiver
+		k = K(8.0f); k.e[XB] = 0.7f; k.head = new Vector3(5f, 0f, 0f);
+		k = K(8.7f); k.e[XB] = 0f; k.head = Vector3.zero;
+	}
+
+	// The Elf's bounce: a dip on each beat, the head rocking side to side every two (w how much). An even
+	// count of beats to the loop (the rock comes round with it), each dip eased in and out (Beat).
+	private void ElfBeat(float t, float w)
+	{
+		if (w <= 0.001f) return;
+		int beats = 2 * Mathf.Max(1, Mathf.RoundToInt(loop / 1f));
+		float period = loop / beats;
+		float dip = Beat(Mathf.Repeat(t, period) / period);
+		float rock = Mathf.Sin(t / period * Mathf.PI);
+		Turn(spine, Vector3.right, dip * 1.1f * w);
+		Turn(spine, Vector3.forward, rock * 3f * w);
+		Turn(head, Vector3.forward, -rock * 6f * w);
+		Turn(head, Vector3.right, -dip * 1.1f * w);
+	}
+
+	// The Elf: bops to a beat, waves its candy cane over its head (the cane's on its left hand:
+	// hand_L/Cos_ElfCandyCane), the other hand on its hip, then a tip of the hat with that hand.
+	private void Elf()
+	{
+		Loop(8f, 4);
+		ArmKey restL = Idle(armL);
+		ArmKey restR = Idle(armR);
+		Vector3 fHip = new Vector3(-0.2f, -0.5f, 1f).normalized;
+		ArmKey hip = Hand(armR, new Vector3(0.2f, 0.02f, 0.04f), new Vector3(1f, 0f, -0.2f), fHip, Perp(Vector3.left, fHip));
+		// the cane held up as it's held at rest (fist round it, fingers forward, palm in, so it stays upright),
+		// the hand above and out from the shoulder, clear of the head; swayed by turning the fist side to side
+		Vector3 fUp = new Vector3(0.05f, 0.3f, 1f).normalized;
+		ArmKey caneUp = Hand(armL, new Vector3(-0.42f, 0.98f, 0.16f), new Vector3(-1f, -0.25f, -0.2f), fUp, Perp(Vector3.right, fUp));
+		ArmKey caneOut = caneUp; caneOut.at += new Vector3(-0.06f, -0.02f, 0f);
+		caneOut.palm = Quaternion.AngleAxis(-18f, fUp) * caneUp.palm;
+		ArmKey caneIn = caneUp; caneIn.at += new Vector3(0.05f, -0.01f, 0f);
+		caneIn.palm = Quaternion.AngleAxis(18f, fUp) * caneUp.palm;
+		// the brim's right side, toward the front: the hand beside the face (not across it), fingers over the
+		// brim pointing in, palm down on it
+		Vector3 fBrim = new Vector3(-1f, 0.15f, -0.35f).normalized;
+		ArmKey brim = Touch(armR, hatFront + new Vector3(0.16f, -0.008f, -0.05f), new Vector3(1f, -0.6f, 0f), fBrim, Perp(Vector3.down, fBrim), 0f, 1f, 0.8f);
+		Key k = K(0f); k.e[XC] = 1f; k.e[GripL] = 0.6f;
+		k = K(0.6f); k.r = hip; k.e[GripR] = 0.2f;
+		k = K(1.3f); k.l = caneUp; k.head = new Vector3(-6f, 0f, 0f);
+		k = K(1.7f); k.l = caneOut;
+		k = K(2.1f); k.l = caneIn;
+		k = K(2.5f); k.l = caneOut;
+		k = K(2.9f); k.l = caneIn;
+		k = K(3.4f); k.l = restL; k.head = Vector3.zero;
+		k = K(3.9f); k.r = hip;
+		k = K(4.4f); k.r = brim; k.e[GripR] = 0.45f;
+		k = K(4.8f); k.e[XB] = 1f; k.head = new Vector3(8f, 0f, 0f); k.stop = true;
+		k = K(5.3f); k.e[XB] = 0f; k.head = Vector3.zero;
+		k = K(5.9f); k.r = hip; k.e[GripR] = 0.2f;
+		k = K(6.9f); k.r = restR; k.e[GripR] = 0f;
+	}
+
+	// SKEWER on its stand: its Animator idles; it turns its blades over, checks their points, and lunges a
+	// little at whoever's looking (the moves are in SkewerMoves).
+	private void Skewer()
+	{
+		Loop(9f, 3);
+	}
+
+	// 0-1: how ready it is (the lunge at the end of the loop).
+	private float SkewerReady(float t)
+	{
+		return Bump(Mathf.Repeat(t, loop) / Mathf.Max(0.01f, loop), 0.62f, 0.7f, 0.78f, 0.9f);
+	}
+
+	private void SkewerMoves(float t)
+	{
+		float k = soften;
+		float x = Mathf.Repeat(t, loop) / Mathf.Max(0.01f, loop);
+		// turns its head to look its blades over, then at you; a low crouch before the lunge
+		float look = Bump(x, 0.1f, 0.18f, 0.38f, 0.48f);
+		Turn(head, Vector3.up, look * 16f * k);
+		Turn(head, Vector3.right, look * 7f * k);
+		float ready = SkewerReady(t);
+		Turn(spine, Vector3.right, ready * 6f * k);
+		Turn(head, Vector3.right, -ready * 4f * k);
+	}
+
 	// ------------------------------------------------------------------ the acts
 
 	private void Nerd()
@@ -635,8 +815,9 @@ public class StandShow : MonoBehaviour
 		// down: the apple held a little lower and nearer, to look at
 		down.on = 1f;
 		down.at = held.at + new Vector3(0.05f, -0.06f, -0.04f);
-		down.finger = bite.finger.sqrMagnitude > 0f ? Vector3.Slerp(held.finger, bite.finger, 0.3f) : held.finger;
-		down.palm = Vector3.Slerp(held.palm, bite.palm, 0.3f);
+		Quaternion toFace = Quaternion.AngleAxis(-25f, Vector3.right);
+		down.finger = toFace * held.finger;
+		down.palm = toFace * held.palm;
 		Key k = K(0f);
 		float[] at = new float[] { 1.3f, 3.6f, 7.0f, 8.8f };
 		float[] back = new float[] { 2.3f, 4.6f, 8.0f, 9.8f };
@@ -887,7 +1068,7 @@ public class StandShow : MonoBehaviour
 		ArmKey blow = GunHand(armL, mouthB + new Vector3(-0.015f, 0.07f, 0.1f), new Vector3(0f, 1f, 0.12f).normalized, new Vector3(0.3f, 0f, -1f).normalized, new Vector3(-0.8f, -0.6f, 0.1f));
 		blow.head = 0.4f;
 		Vector3 fBrim = new Vector3(-0.25f, 0.15f, -1f).normalized;
-		ArmKey brim = Touch(armR, hatFront + new Vector3(0.06f, -0.005f, 0f), new Vector3(0.8f, -0.55f, -0.1f), fBrim, Perp(fBrim, Vector3.left), 0f, 1f, 0.8f);
+		ArmKey brim = Touch(armR, hatFront + new Vector3(0.06f, -0.005f, 0f), new Vector3(0.8f, -0.55f, -0.1f), fBrim, Perp(Vector3.down, fBrim), 0f, 1f, 0.8f);
 		Key k = K(0f);
 		k = K(0.8f); k.l = up; k.head = new Vector3(10f, -8f, 0f);
 		k = K(2.4f); k.l = up; k.head = new Vector3(12f, -10f, 0f);         // the twirl (SpinRevolver) in between
@@ -997,7 +1178,7 @@ public class StandShow : MonoBehaviour
 		Vector3 fTie = new Vector3(0.3f, 0.45f, -1f).normalized;
 		ArmKey knot = Touch(armL, tieKnotB + new Vector3(0f, 0f, 0.015f), new Vector3(-0.8f, -0.6f, -0.1f), fTie, Perp(Vector3.right, fTie), 1f, 0f, 0.7f);
 		Vector3 fBrim = new Vector3(0.25f, 0.15f, -1f).normalized;
-		ArmKey brim = Touch(armL, hatFront + new Vector3(-0.06f, -0.005f, 0f), new Vector3(-0.8f, -0.55f, -0.1f), fBrim, Perp(fBrim, Vector3.right), 0f, 1f, 0.8f);
+		ArmKey brim = Touch(armL, hatFront + new Vector3(-0.06f, -0.005f, 0f), new Vector3(-0.8f, -0.55f, -0.1f), fBrim, Perp(Vector3.down, fBrim), 0f, 1f, 0.8f);
 		Key k = K(0f); k.e[XA] = 1f; k.e[GripR] = 0.45f;
 		// first flip
 		k = K(0.8f); k.r = flip; k.head = new Vector3(6f, 6f, 0f);
@@ -1168,6 +1349,24 @@ public class StandShow : MonoBehaviour
 		return Mathf.Sin((t / Mathf.Max(0.01f, loop) * times + phase) * Mathf.PI * 2f);
 	}
 
+	// Sin(t * radPerSecond + phase), its speed nudged to a whole number of cycles to the loop: a quick
+	// wobble that carries on through the loop's end instead of jumping there.
+	private float Osc(float t, float radPerSecond, float phase = 0f)
+	{
+		float len = Mathf.Max(0.01f, loop);
+		float cycles = Mathf.Max(1f, Mathf.Round(radPerSecond * len / (Mathf.PI * 2f)));
+		return Mathf.Sin(t / len * cycles * Mathf.PI * 2f + phase);
+	}
+
+	// One beat's dip (u: 0-1 through the beat): eased down to 1 over its first fifth, eased back to 0 by
+	// its end; starting and ending still, so one beat runs into the next with no jump.
+	private static float Beat(float u)
+	{
+		u = Mathf.Repeat(u, 1f);
+		const float down = 0.2f;
+		return u < down ? Smooth(u / down) : 1f - Smooth((u - down) / (1f - down));
+	}
+
 	// 0 before a, eased up to 1 by b, 1 till c, eased down to 0 by d.
 	private float Bump(float t, float a, float b, float c, float d)
 	{
@@ -1195,6 +1394,7 @@ public class StandShow : MonoBehaviour
 			case Act.Crush: CrushMoves(t); break;
 			case Act.Rot: RotMoves(t); break;
 			case Act.Pickaxe: PickaxeMoves(t); break;
+			case Act.Skewer: SkewerMoves(t); break;
 			default: RotMoves(t); break;
 		}
 	}
@@ -1209,6 +1409,7 @@ public class StandShow : MonoBehaviour
 			case Act.Rot: twitch = 0.25f; grip = 0.1f + 0.15f * Wave(t, 3); break;
 			case Act.Pickaxe: grip = 0.2f + 0.3f * Inspect(t); break;
 			case Act.Robot: grip = 0.1f; break;
+			case Act.Skewer: grip = 0.15f + 0.25f * SkewerReady(t); break;
 		}
 		float g = grip * soften;
 		float tw = twitch * soften;
@@ -1339,6 +1540,9 @@ public class StandShow : MonoBehaviour
 			case Act.Rot: Rot(); break;
 			case Act.Crush: Crush(); break;
 			case Act.Pickaxe: Pickaxe(); break;
+			case Act.Snowman: Snowman(); break;
+			case Act.Elf: Elf(); break;
+			case Act.Skewer: Skewer(); break;
 			default: Loop(8f, 3); break;
 		}
 	}
@@ -1564,6 +1768,12 @@ public class StandShow : MonoBehaviour
 			case Act.Boss:
 				BossBeat(t);
 				break;
+			case Act.Snowman:
+				Shiver(t, Mathf.Clamp01(extra[XB]));
+				break;
+			case Act.Elf:
+				ElfBeat(t, Mathf.Clamp01(now[ChX + XC]) * soften);
+				break;
 			default:
 				if (IsMonster) MonsterLook(t);
 				break;
@@ -1616,6 +1826,12 @@ public class StandShow : MonoBehaviour
 				if (!flying) CoinInHand(extra[XA]);
 				Tug(extra[XB] * 9f);
 				Tip(Mathf.Clamp01(extra[XC]) * 16f);
+				break;
+			case Act.Snowman:
+				HatInHand(Mathf.Clamp01(extra[XA]));
+				break;
+			case Act.Elf:
+				Tip(Mathf.Clamp(extra[XB], -1f, 1f) * 10f);
 				break;
 		}
 	}
@@ -2459,6 +2675,19 @@ public class StandShow : MonoBehaviour
 		breathDepth *= SinkOf(act) / 0.006f;
 		Build();
 		Bake();
+		if (Application.isPlaying)
+		{
+			WidenBounds();
+			if (act == Act.Skewer)
+			{
+				// on a stand the SKEWER shows its blades out (SkewerBlades holds them out by itself, silently)
+				SkewerBlades[] blades = GetComponentsInChildren<SkewerBlades>(true);
+				for (int i = 0; i < blades.Length; i++)
+				{
+					blades[i].keepOut = true;
+				}
+			}
+		}
 		ready = true;
 		float keep = soften;
 		soften = 1f;
@@ -2590,11 +2819,50 @@ public class StandShow : MonoBehaviour
 		float dt = Time.deltaTime;
 		clock += dt * Mathf.Max(0f, speed);
 		soften = Mathf.MoveTowards(soften, 1f, dt / 0.8f);
-		// Nobody's looking (none of its renderers drawn by any camera): its loop runs on, but it isn't posed
-		// till it's seen again (a shop full of stands costs nothing from the other end of the map).
-		if (Seen() == 0) return;
+		// Nobody's looking: its loop runs on, but it isn't posed till it's about to be seen again (a shop
+		// full of stands costs nothing from the other end of the map).
+		if (!Wanted()) return;
 		Watch(dt);
 		PoseAt(clock);
+	}
+
+	// Whether to pose it this frame: one of its renderers was drawn in the last half second, or it's close,
+	// or it's within 75 degrees of where the camera faces (wider than any headset's view), so it's posed
+	// before it comes into view; posing only once a renderer had been drawn showed its stale pose for a
+	// frame, then a jump to the right one.
+	private bool Wanted()
+	{
+		if (Seen() > 0)
+		{
+			lastSeen = Time.time;
+			return true;
+		}
+		if (Time.time - lastSeen < 0.5f) return true;
+		Camera cam = Camera.main;
+		if (cam == null) return false;
+		Vector3 d = transform.position - cam.transform.position;
+		float dist = d.magnitude;
+		if (dist < 3f) return true;
+		if (dist > 25f) return false;
+		return Vector3.Dot(d / dist, cam.transform.forward) > 0.26f;
+	}
+
+	// The monsters' skinned meshes are culled by a box (updateWhenOffscreen off) made for their idle: grown
+	// here to hold what the act does with them (an arm out, a hammer up, a saw out), else a reaching arm
+	// blinks out at the edge of the view. The apes' meshes measure themselves (updateWhenOffscreen on).
+	private void WidenBounds()
+	{
+		SkinnedMeshRenderer[] skins = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+		for (int i = 0; i < skins.Length; i++)
+		{
+			SkinnedMeshRenderer s = skins[i];
+			if (s == null || s.updateWhenOffscreen) continue;
+			Bounds b = s.localBounds;
+			float most = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+			// each side out by 30% of its biggest size
+			b.Expand(most * 0.6f);
+			s.localBounds = b;
+		}
 	}
 
 	private Renderer[] seenBy;
@@ -2851,4 +3119,35 @@ public class StandShow : MonoBehaviour
 		if (a == null || a.aimOwn == Vector3.zero || a.hand == null) return keyed;
 		return keyed - a.hand.TransformVector(a.aimOwn);
 	}
+
+#if UNITY_EDITOR
+	// Editor tests only: the figure's measurements in the frame its keys use (ape metres from the spine: x right,
+	// y up, z forward), so poses can be checked against the body they're for.
+	public string DescribeBody()
+	{
+		if (!ready) Prepare();
+		System.Text.StringBuilder s = new System.Text.StringBuilder();
+		s.Append(name).Append(" act=").Append(act).Append(" loop=").Append(loop.ToString("0.0")).Append(" unit=").Append(unit.ToString("0.000"));
+		s.Append(" head=").Append(headB.ToString("F3")).Append(" eyes=").Append(eyesB.ToString("F3")).Append(" mouth=").Append(mouthB.ToString("F3"));
+		if (chest != null) s.Append(" chest=").Append(BodyOf(chest.position).ToString("F3"));
+		s.Append(" hatFront=").Append(hatFront.ToString("F3"));
+		if (hat != null)
+		{
+			Bounds b = Bounds(hat);
+			s.Append(" hat=").Append(hat.name).Append(" centre=").Append(BodyOf(b.center).ToString("F3")).Append(" size=").Append((b.size / Mathf.Max(0.0001f, unit)).ToString("F3"));
+		}
+		foreach (Arm a in new[] { armL, armR })
+		{
+			if (a == null) continue;
+			s.Append(a.left ? " | L" : " | R");
+			s.Append(" shoulder=").Append(a.shoulderAt.ToString("F3"));
+			s.Append(" upper=").Append((a.upperLen / Mathf.Max(0.0001f, unit)).ToString("0.000"));
+			s.Append(" lower=").Append((a.lowerLen / Mathf.Max(0.0001f, unit)).ToString("0.000"));
+			s.Append(" palm=").Append(a.palmLen.ToString("0.000"));
+			s.Append(" idleAt=").Append(a.idle.at.ToString("F3")).Append(" idleFinger=").Append(a.idle.finger.ToString("F2")).Append(" idlePalm=").Append(a.idle.palm.ToString("F2"));
+			s.Append(" aimOwn=").Append(a.aimOwn.ToString("F3"));
+		}
+		return s.ToString();
+	}
+#endif
 }

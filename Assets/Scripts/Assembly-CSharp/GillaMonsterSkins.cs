@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the newer build's metadata (no method bodies survived).
 // GillaMonsterSkins: the monster skins you own, the one you wear on each monster, and putting a skin on a
 // monster's body. Nothing places it: it makes itself when the first scene loads (Begin) and stays.

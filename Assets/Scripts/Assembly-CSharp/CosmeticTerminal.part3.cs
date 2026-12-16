@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -47,6 +54,7 @@ public partial class CosmeticTerminal : MonoBehaviour
             ("BACK", CosmeticSlot.Back),
             ("NAME TAG", (CosmeticSlot)254),
             ("MONSTERS", (CosmeticSlot)252),
+            ("M. SKINS", (CosmeticSlot)251),
         };
         Filters = new string[] { "SHOW: ALL", "SHOW: OWNED", "SHOW: SHOP" };
         ShowRect = new RectInt(150, 4, 120, 18);
@@ -71,6 +79,9 @@ public partial class CosmeticTerminal : MonoBehaviour
         Warning = GillaBoardLook.Dim;
         DarkText = new Color32[] { new Color32(6, 6, 6, 255), new Color32(6, 6, 6, 255) };
     }
+
+    // The room kept free each side of the button's word (pixels).
+    private const int ButtonPad = 6;
 
     private static float PopEase(float p)
     {
@@ -144,7 +155,10 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (ready) cols = Plain;
         else if (action == "NEED MORE") cols = Warning;
         else cols = new Color32[] { Grey, Grey };
-        Text(text, ButtonRect.x + ButtonRect.width / 2, ButtonRect.y + 26, action, cols, 2, true);
+        // Big when it fits inside the button with a margin (TAKE OFF, NO SKINS, NEED MORE... don't): then a size
+        // smaller, on the same middle line.
+        bool big = text == null || text.Measure(action, 2) <= ButtonRect.width - 2 * ButtonPad;
+        Text(text, ButtonRect.x + ButtonRect.width / 2, ButtonRect.y + (big ? 26 : 30), action, cols, big ? 2 : 1, true);
         if (ready)
         {
             Text(text, ButtonRect.x + ButtonRect.width / 2, ButtonRect.y + 56, "HOLD", Plain, 1, true);
@@ -168,6 +182,11 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (t.outfit >= 0)
         {
             OutfitTile(t, new RectInt(x, y, w, h), i);
+            return;
+        }
+        if (t.skin > 0)
+        {
+            SkinTile(t, new RectInt(x, y, w, h), i);
             return;
         }
         if (t.monster > 0)

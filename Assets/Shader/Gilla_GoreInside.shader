@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/GoreInside" {
 	Properties {
 		[MainTexture] _BaseMap ("Photo (tiling, projected from the mesh's shape)", 2D) = "white" {}
@@ -98,7 +105,9 @@ Shader "Gilla/GoreInside" {
 		{
 			half lum = dot(photo, half3(0.299h, 0.587h, 0.114h));
 			blood = saturate(_Soak + (noise - 0.5h) * 1.5h);
-			half3 albedo = lerp(photo * _Pale, _Marrow.rgb * (0.6h + lum), blood);
+			// the photo as dark red meat, a little of its own colour kept (_Pale): it was the photo's salmon pink
+			half3 tissue = lerp(GillaRawMeat(photo), photo * _Pale, 0.15h);
+			half3 albedo = lerp(tissue, _Marrow.rgb * (0.6h + lum), blood);
 			return lerp(albedo, albedo * 0.6h, _Wet * blood);
 		}
 

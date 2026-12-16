@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source), brought up to the shipped
 // build: blood on the floors and walls (one dynamic mesh of quads, Gilla/BloodSplat), as splashes,
 // drops that fall and land (Drip) and pools that stay under what keeps them (Pool / Resize, a body
@@ -14,7 +21,8 @@ public class GillaSplatter : MonoBehaviour
     public enum Stuff
     {
         Blood = 0,
-        Yolk = 1
+        Yolk = 1,
+        Snow = 2    // Christmas update: a snowball's hit (GillaSnowballs), white, melts away like egg
     }
 
     private enum Kind : byte
@@ -24,7 +32,7 @@ public class GillaSplatter : MonoBehaviour
         Pool
     }
 
-    private const int MostSplats = 96;
+    private const int MostSplats = 48;   // (was 96: the gore budget keeps Quest's count down)
     private const float Stays = 55;
     private const float Thins = 6;
     private const float DropStays = 40f;     // a landed drop is small: it goes sooner

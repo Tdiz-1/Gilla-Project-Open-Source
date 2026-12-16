@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // The gate on your own voice, on the voice recorder's object: Photon tells it when the recorder
 // makes its local voice (PhotonVoiceCreated) and it adds a last step to that voice's pipeline,
@@ -59,7 +66,7 @@ public class GillaVoiceGate : MonoBehaviour
     {
         bool silenced = false;
         try { silenced = GillaModeration.Silenced; } catch (System.Exception) { }
-        open = !silenced && !GillaPushToTalk.Muted;
+        open = !silenced && !GillaPushToTalk.Muted && GillaVoiceChat.On;   // VOICE CHAT off (computer): nothing goes out
     }
 
     // Unity message sent by Recorder.

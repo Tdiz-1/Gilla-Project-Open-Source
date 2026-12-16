@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's group of an ape's copies, sawn and dropped (rebuilt from its metadata): a part
 // sawn along the saw's plane (body space) on every copy (Dismemberment.SawAlong), once every copy's cut
 // is ready (SawReady: GillaWounds.SawPartReady); a part dropped (come off with nothing flinging it).

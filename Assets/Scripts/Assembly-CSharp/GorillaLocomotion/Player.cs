@@ -150,7 +150,30 @@ namespace GorillaLocomotion
             return transformToModify.position + transformToModify.rotation * offsetVector;
         }
 
+        // Desktop controls (GorillaSim, PC with no headset) step the locomotion themselves from FixedUpdate, in time
+        // with physics, so walking is the same at any frame rate; a headset leaves this off and Update steps it every
+        // frame with Time.deltaTime, as always.
+        [System.NonSerialized] public bool steppedByDesktop;
+        private float stepDt;
+
         private void Update()
+        {
+            if (steppedByDesktop)
+            {
+                return;
+            }
+            stepDt = Time.deltaTime;
+            Step();
+        }
+
+        // One locomotion step for the desktop controls (dt: the fixed step it covers).
+        public void DesktopStep(float dt)
+        {
+            stepDt = dt;
+            Step();
+        }
+
+        private void Step()
         {
             RaycastHit hit;
             Vector3 end;
@@ -170,7 +193,7 @@ namespace GorillaLocomotion
             bool notLaunched = launchedUntil <= now;
             Quaternion leftTurn = leftHandTransform.rotation;
             Quaternion rightTurn = rightHandTransform.rotation;
-            Vector3 gravity = (Vector3.down + Vector3.down) * 9.8f * Time.deltaTime * Time.deltaTime * Mathf.Min(transform.lossyScale.y, 1f);
+            Vector3 gravity = (Vector3.down + Vector3.down) * 9.8f * stepDt * stepDt * Mathf.Min(transform.lossyScale.y, 1f);
 
             bool leftHit = false;
             int leftIdx = -1;
@@ -245,7 +268,7 @@ namespace GorillaLocomotion
                 rigidBodyMovement = end - lastHeadPosition;
                 Vector3 dir = rigidBodyMovement + (headCollider.transform.position - lastHeadPosition);
                 Vector3 dir2 = rigidBodyMovement + (headCollider.transform.position - lastHeadPosition);
-                if (Physics.Raycast(lastHeadPosition, dir, out hit, dir2.magnitude + headCollider.radius * defaultPrecision * 0.999f, locomotionEnabledLayers.value))
+                if (Physics.Raycast(lastHeadPosition, dir, out hit, dir2.magnitude + headCollider.radius * defaultPrecision * 0.999f, locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore))
                 {
                     rigidBodyMovement = lastHeadPosition - headCollider.transform.position;
                 }
@@ -354,7 +377,7 @@ namespace GorillaLocomotion
                     Vector3 headPos = headCollider.transform.position;
                     Vector3 dir = CurrentLeftHandPosition() - headCollider.transform.position;
                     float dist = (CurrentLeftHandPosition() - headCollider.transform.position).magnitude - minimumRaycastDistance;
-                    if (!Physics.SphereCast(headPos, minimumRaycastDistance * defaultPrecision, dir, out hit, dist, locomotionEnabledLayers.value))
+                    if (!Physics.SphereCast(headPos, minimumRaycastDistance * defaultPrecision, dir, out hit, dist, locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore))
                     {
                         lastLeftHandPosition = CurrentLeftHandPosition();
                         leftTouching = false;
@@ -369,7 +392,7 @@ namespace GorillaLocomotion
                     Vector3 headPos = headCollider.transform.position;
                     Vector3 dir = CurrentRightHandPosition() - headCollider.transform.position;
                     float dist = (CurrentRightHandPosition() - headCollider.transform.position).magnitude - minimumRaycastDistance;
-                    if (!Physics.SphereCast(headPos, minimumRaycastDistance * defaultPrecision, dir, out hit, dist, locomotionEnabledLayers.value))
+                    if (!Physics.SphereCast(headPos, minimumRaycastDistance * defaultPrecision, dir, out hit, dist, locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore))
                     {
                         lastRightHandPosition = CurrentRightHandPosition();
                         rightTouching = false;
@@ -430,7 +453,7 @@ namespace GorillaLocomotion
                 float savedSlip = hitSlip;
                 Vector3 savedPoint = hitPoint;
                 Collider savedCollider = hitCollider;
-                if (Physics.CheckSphere(from + move * 0.5f, move.magnitude * 0.5f + held.reach + minimumRaycastDistance, locomotionEnabledLayers.value))
+                if (Physics.CheckSphere(from + move * 0.5f, move.magnitude * 0.5f + held.reach + minimumRaycastDistance, locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore))
                 {
                     for (int i = 0; i < held.at.Length; i++)
                     {
@@ -439,7 +462,7 @@ namespace GorillaLocomotion
                         float r = held.radius[i];
                         Vector3 seg = b - a;
                         Vector3 p;
-                        if (Physics.CheckSphere((a + b) * 0.5f, seg.magnitude * 0.5f + r + 0.002f, locomotionEnabledLayers.value)
+                        if (Physics.CheckSphere((a + b) * 0.5f, seg.magnitude * 0.5f + r + 0.002f, locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore)
                             && IterativeCollisionSphereCast(a, r, seg, defaultPrecision, out p, singleHand))
                         {
                             Vector3 c = p - toTurn * held.at[i];

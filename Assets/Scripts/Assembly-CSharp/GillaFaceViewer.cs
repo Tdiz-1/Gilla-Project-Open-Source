@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // GillaFaceViewer: the pivot under a turning menu stand (SpawnFit/MenuStands/MenuStand6..10Pivot). With
 // nobody near it turns slowly round on its own (idleSpin); once your head comes within `near` metres it

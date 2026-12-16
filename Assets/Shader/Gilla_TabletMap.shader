@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The tablet's screen (GillaTablet): a map of the floor round it, drawn from the map GillaTablet scans
 // (_MapTex: a world-anchored grid of cells that wraps, Cells x Cells, a cell _CellSize m, its colours
 // floor / wall / another floor / a drop, its alpha 0 where nothing's known yet), turned so the screen's

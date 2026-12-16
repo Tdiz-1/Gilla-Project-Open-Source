@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // GillaOutOfMap: puts you back when you've got out of the map (through a wall, under a floor, into
 // a solid). Every so often it looks out from your eyes along a spread of ways: inside the map the
 // rays land on the faces of the walls round you; out of it they land on the backs of them (the map's
@@ -52,7 +59,10 @@ public class GillaOutOfMap : MonoBehaviour
     }
 
     private static Vector3[] Ways;
-    private static readonly RaycastHit[] touching = new RaycastHit[1];
+    // What's round the eyes (OverlapSphere made a new array each look).
+    private static readonly Collider[] nearby = new Collider[32];
+    // Your own looks are spread over frames: this many ways a frame (26 ways: 4 frames).
+    private const int WaysAFrame = 7;
     // Tests run with no map round them: they only look when asked to.
     public static bool CheckInTests;
     private const float LookEvery = 0.25f;
@@ -142,27 +152,66 @@ public class GillaOutOfMap : MonoBehaviour
         return mask;
     }
 
+    // A whole reading at once (putting you back checks the kept spots this way; your own looks are spread
+    // over a few frames, see Update).
     public static Reading Read(Vector3 eyes, int mask)
     {
-        if (Ways == null)
-        {
-            Ways = MakeWays();
-        }
         Reading r = default(Reading);
+        Begin(eyes, mask, ref r);
+        LookAlong(eyes, mask, 0, WayCount, ref r);
+        return r;
+    }
+
+    private static int WayCount
+    {
+        get
+        {
+            if (Ways == null)
+            {
+                Ways = MakeWays();
+            }
+            return Ways.Length;
+        }
+    }
+
+    // A reading's start: whether the eyes are in something solid.
+    private static void Begin(Vector3 eyes, int mask, ref Reading r)
+    {
         bool backfaces = Physics.queriesHitBackfaces;
         Physics.queriesHitBackfaces = true;
         try
         {
             r.solid = InsideSomething(eyes, mask);
-            for (int i = 0; i < Ways.Length; i++)
+        }
+        finally
+        {
+            Physics.queriesHitBackfaces = backfaces;
+        }
+    }
+
+    // Some of the ways (from, up to but not including to), counted into the reading. Each ray takes the
+    // nearest wall it meets (a ray with room for one hit reported any one of them, not the nearest, so a
+    // far wall's back could count over the face right in front of you).
+    private static void LookAlong(Vector3 eyes, int mask, int from, int to, ref Reading r)
+    {
+        if (Ways == null)
+        {
+            Ways = MakeWays();
+        }
+        to = Mathf.Min(to, Ways.Length);
+        bool backfaces = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        try
+        {
+            for (int i = from; i < to; i++)
             {
                 Vector3 way = Ways[i];
-                if (Physics.RaycastNonAlloc(eyes, way, touching, Far, mask, QueryTriggerInteraction.Ignore) == 0)
+                RaycastHit hit;
+                if (!Physics.Raycast(eyes, way, out hit, Far, mask, QueryTriggerInteraction.Ignore))
                 {
                     r.open++;
                     continue;
                 }
-                RaycastHit hit = touching[0];
                 if (Vector3.Dot(hit.normal, way) > 0.05f)
                 {
                     r.backs++;
@@ -177,17 +226,17 @@ public class GillaOutOfMap : MonoBehaviour
         {
             Physics.queriesHitBackfaces = backfaces;
         }
-        return r;
     }
 
     // Eyes in a box, sphere or capsule (a solid one, not a mesh's surface): its middle is reached
     // from the eyes without crossing its skin.
     private static bool InsideSomething(Vector3 eyes, int mask)
     {
-        Collider[] near = Physics.OverlapSphere(eyes, 0.02f, mask, QueryTriggerInteraction.Ignore);
+        int count = Physics.OverlapSphereNonAlloc(eyes, 0.02f, nearby, mask, QueryTriggerInteraction.Ignore);
         GorillaLocomotion.Player you = GorillaLocomotion.Player.Instance;
-        foreach (Collider c in near)
+        for (int n = 0; n < count; n++)
         {
+            Collider c = nearby[n];
             if (c == null || c is MeshCollider mc && !mc.convex)
             {
                 continue;
@@ -249,6 +298,12 @@ public class GillaOutOfMap : MonoBehaviour
     private void Update()
     {
         float now = Time.time;
+        if (looking)
+        {
+            // A look under way: a few more of its ways this frame, all from where the eyes were when it began.
+            Step();
+            return;
+        }
         if (now < nextLook)
         {
             return;
@@ -259,9 +314,42 @@ public class GillaOutOfMap : MonoBehaviour
             outSince = -1f;
             return;
         }
-        int mask = Mask(gt);
-        Vector3 eyes = head.position;
-        Reading r = Read(eyes, mask);
+        lookMask = Mask(gt);
+        lookEyes = head.position;
+        lookSoFar = default(Reading);
+        Begin(lookEyes, lookMask, ref lookSoFar);
+        lookNext = 0;
+        looking = true;
+        Step();
+    }
+
+    // The 26 rays of a look were all cast in one frame, four times a second: now a few a frame.
+    private bool looking;
+    private int lookNext;
+    private int lookMask;
+    private Vector3 lookEyes;
+    private Reading lookSoFar;
+
+    private void Step()
+    {
+        LookAlong(lookEyes, lookMask, lookNext, lookNext + WaysAFrame, ref lookSoFar);
+        lookNext += WaysAFrame;
+        if (lookNext < WayCount)
+        {
+            return;
+        }
+        looking = false;
+        if (!Watching() || GorillaSim.FlyingOrNoclip)
+        {
+            outSince = -1f;
+            return;
+        }
+        Seen(Time.time, lookEyes, lookMask, lookSoFar);
+    }
+
+    // What a whole look found.
+    private void Seen(float now, Vector3 eyes, int mask, Reading r)
+    {
         Last = r;
         if (!r.Out)
         {

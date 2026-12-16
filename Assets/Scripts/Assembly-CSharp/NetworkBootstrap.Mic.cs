@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (NetworkBootstrap's members; no method bodies survived).
 // The mic in a room: the voice recorder owns it then, so your mouth (MicLevel) follows the recorder's
 // loudness (VoiceToMic). The Quest's mic can stop delivering (after the system menu, or by itself):

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the newer build's metadata (no method bodies survived).
 // GillaSkinCrate: the skin crate in the shop's LIMITED room (ShopFit/Decor/LimitedRoom/SkinCrate). A glass case
 // with the day's monster turning on a turntable in it, showing off its skins one after another, and a pixel
@@ -97,7 +104,7 @@ public class GillaSkinCrate : MonoBehaviour
 		"POKE THE SKIN TO SEE EVERY ONE",
 		"POKE THE ODDS: YOUR CHANCE OF A NEW ONE",
 		"A DUPLICATE GIVES COINS BACK",
-		"WEAR YOUR SKINS IN THE GILLA LAB: MONSTERS",
+		"WEAR YOUR SKINS IN THE GILLA LAB: M. SKINS",
 		"COINS ONLY - NO REAL MONEY",
 	};
 
@@ -122,6 +129,29 @@ public class GillaSkinCrate : MonoBehaviour
 	private static readonly Color32 Dark = C(40, 40, 40);
 
 	private static readonly Color32 Black = C(6, 6, 6);
+
+	// Two-tone inks made once (not a new array on every redraw): the dark title, the button's, each rarity's.
+	private static readonly Color32[] DarkInk = { Dark, Dark };
+
+	private static readonly Color32[] BlackInk = { Black, Black };
+
+	private static readonly Color32[][] RarityInks = new Color32[4][];
+
+	private static Color32[] RarityInk(GillaSkinCatalog.Rarity r)
+	{
+		int i = (int)r;
+		if (i < 0 || i > 3)
+		{
+			Color32 odd = GillaSkinCatalog.RarityColour(r);
+			return new[] { odd, odd };
+		}
+		if (RarityInks[i] == null)
+		{
+			Color32 rc = GillaSkinCatalog.RarityColour(r);
+			RarityInks[i] = new[] { rc, rc };
+		}
+		return RarityInks[i];
+	}
 
 	private Texture2D tex;
 
@@ -223,6 +253,11 @@ public class GillaSkinCrate : MonoBehaviour
 	private bool started;
 	private bool flashedLast;
 	private float redrawAt;
+	// While a crate's opening it's dirty every frame: redrawn no more than 25 times a second then.
+	private const float OpeningDrawEvery = 0.04f;
+	private float drawAt;
+	// How awake it was when last drawn: going dark is always drawn to the end, even if a capped frame skipped it.
+	private float drawnAwake;
 
 	public bool Busy
 	{
@@ -384,6 +419,8 @@ public class GillaSkinCrate : MonoBehaviour
 		MakeGlow();
 		Coins.Changed += OnCoins;
 		noticeAt = Time.unscaledTime;
+		// each crate's quarter-second redraw on its own beat, not all of them in the same frame
+		redrawAt = Time.unscaledTime + (GetInstanceID() & 7) * 0.03f;
 		dirty = true;
 	}
 
@@ -430,7 +467,7 @@ public class GillaSkinCrate : MonoBehaviour
 	{
 		if (tex == null)
 		{
-			tex = new Texture2D(W, H, TextureFormat.RGBA32, true);
+			tex = new Texture2D(W, H, TextureFormat.RGBA32, false);   // no mips: redrawn often, and building them on the CPU each time costs more than it gives
 			tex.filterMode = FilterMode.Point;
 			tex.wrapMode = TextureWrapMode.Clamp;
 			tex.name = "GillaSkinCrate";
@@ -613,13 +650,21 @@ public class GillaSkinCrate : MonoBehaviour
 			notice = (notice + 1) % (Notices.Length + 1);
 			dirty = true;
 		}
-		if (Busy || rolling || now >= redrawAt)
+		bool opening = Busy || rolling;
+		if (opening || now >= redrawAt)
 		{
 			redrawAt = now + 0.25f;
 			dirty = true;
 		}
-		if (dirty && (awake > 0f || before > 0f))
+		if (dirty && (awake > 0f || before > 0f || drawnAwake > 0f))
 		{
+			// opening: at most 25 redraws a second (it stays dirty, so what it comes to is always drawn)
+			if (opening && now < drawAt)
+			{
+				return;
+			}
+			drawAt = now + OpeningDrawEvery;
+			drawnAwake = awake;
 			Draw();
 		}
 	}
@@ -1421,7 +1466,7 @@ public class GillaSkinCrate : MonoBehaviour
 		}
 		else
 		{
-			Text(title, W / 2, 80, "SKIN CRATE", new[] { Dark, Dark }, 2, true);
+			Text(title, W / 2, 80, "SKIN CRATE", DarkInk, 2, true);
 			if (awake > 0f)
 			{
 				// it comes on from the top down
@@ -1438,7 +1483,7 @@ public class GillaSkinCrate : MonoBehaviour
 			}
 		}
 		tex.SetPixels32(px);
-		tex.Apply(true);
+		tex.Apply(false);   // made without mips: nothing to rebuild on the CPU
 		if (block == null)
 		{
 			block = new MaterialPropertyBlock();
@@ -1476,8 +1521,7 @@ public class GillaSkinCrate : MonoBehaviour
 			string mark = GillaMonsterSkins.Owns(s.id) ? "  YOURS" : "";
 			int wr = Measure(text, rarity);
 			int x = W / 2 - (wr + Measure(text, mark)) / 2;
-			Color32 rc = GillaSkinCatalog.RarityColour(s.rarity);
-			Text(text, x, 56, rarity, new[] { rc, rc }, 1);
+			Text(text, x, 56, rarity, RarityInk(s.rarity), 1);
 			if (mark.Length > 0)
 			{
 				Text(text, x + wr, 56, mark, Green, 1);
@@ -1544,8 +1588,7 @@ public class GillaSkinCrate : MonoBehaviour
 			{
 				x += Measure(text, gap);
 			}
-			Color32 rc = GillaSkinCatalog.RarityColour((GillaSkinCatalog.Rarity)rarities[i]);
-			Text(text, x, y, parts[i], new[] { rc, rc }, 1);
+			Text(text, x, y, parts[i], RarityInk((GillaSkinCatalog.Rarity)rarities[i]), 1);
 			x += Measure(text, parts[i]);
 		}
 	}
@@ -1586,7 +1629,7 @@ public class GillaSkinCrate : MonoBehaviour
 			Color32 rc = GillaSkinCatalog.RarityColour(rarity);
 			FillRect(new RectInt(box.x + 4, y + 1, 5, 5), rc);
 			string name = GillaSkinCatalog.RarityName(rarity);
-			Text(text, box.x + 12, y, name, new[] { rc, rc }, 1);
+			Text(text, box.x + 12, y, name, RarityInk(rarity), 1);
 			float chance = total > 0 ? (showing ? fresh[r] : weight[r]) / (float)total : 0f;
 			string pc = Percent(chance, true);
 			Text(text, box.xMax - 4 - Measure(text, pc), y, pc, chance > 0f ? Soft : Dim, 1);
@@ -1679,7 +1722,7 @@ public class GillaSkinCrate : MonoBehaviour
 		}
 		if (live)
 		{
-			Color32[] ink = new[] { Black, Black };
+			Color32[] ink = BlackInk;
 			int scale = title == null || title.Measure(label, 2) <= r.width - 8 ? 2 : 1;
 			Text(title, r.x + r.width / 2, r.y + 16, label, ink, scale, true);
 			Text(text, r.x + r.width / 2, r.y + 40, "HOLD", ink, 1, true);

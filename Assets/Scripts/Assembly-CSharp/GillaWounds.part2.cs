@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -392,37 +399,61 @@ public partial class GillaWounds : MonoBehaviour
             }
         }
 
-        if (!Off(ApePart.Head))
+        // The head, and the arms, as far as they're still on: a part sawn off leaves its stump (up to the cut),
+        // which a saw cuts again and a sledge lands on (LimbLeft).
+        Vector3 ha = World("head", new Vector3(0f, -0.04f, 0.345f));
+        Vector3 hb = World("head", new Vector3(0f, -0.02f, 0.37f));
+        if (LimbLeft(ApePart.Head, "head", ref ha, ref hb))
         {
-            Vector3 a = World("head", new Vector3(0f, -0.04f, 0.345f));
-            Vector3 b = World("head", new Vector3(0f, -0.02f, 0.37f));
-            Try(a, b, 0.082f, GoreSection.Head, "head", at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt); /* ? */
+            Try(ha, hb, 0.082f, GoreSection.Head, "head", at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt); /* ? */
         }
         Vector3 s1 = World("spine", new Vector3(0f, 0.004f, 0.075f));
         Vector3 s2 = World("spine", new Vector3(0f, 0.004f, 0.205f));
         Try(s1, s2, 0.078f, GoreSection.Torso, "spine", at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt); /* ? */
 
-        (ApePart part, GoreSection sec, string suffix)[] arms = new (ApePart, GoreSection, string)[2];
-        arms[0] = (ApePart.ArmL, GoreSection.ArmL, "_L");
-        arms[1] = (ApePart.ArmR, GoreSection.ArmR, "_R");
-        for (int i = 0; i < arms.Length; i++)
+        for (int i = 0; i < 2; i++)
         {
-            GoreSection sec = arms[i].sec;
-            string suffix = arms[i].suffix;
-            if (Off(arms[i].part)) continue;
-            if (!bones.ContainsKey("lowerarm" + suffix)) continue;
-            if (!bones.ContainsKey("hand" + suffix)) continue;
-            Transform upper = bones["upperarm" + suffix].bone;
-            Transform lower = bones["lowerarm" + suffix].bone;
-            Transform hand = bones["hand" + suffix].bone;
-            string upperName = "upperarm" + suffix;
-            Try(upper.position, lower.position, 0.04f, sec, upperName, at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt); /* ? */
-            string lowerName = "lowerarm" + suffix;
-            Vector3 lp = lower.position;
-            Vector3 hp = hand.position;
-            // the forearm to the wrist, then the hand to the fingertips: a saw takes the arm off anywhere on it
-            Try(lp, hp, 0.034f, sec, lowerName, at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt);
-            Try(hp, HandTip(suffix, lower, hand, size), 0.04f, sec, "hand" + suffix, at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt);
+            GoreSection sec = ArmSections[i];
+            ApePart part = ArmParts[i];
+            (Transform bone, Matrix4x4 bind) up, low, hd;
+            if (!bones.TryGetValue(ArmLower[i], out low) || !bones.TryGetValue(ArmHand[i], out hd) || !bones.TryGetValue(ArmUpper[i], out up)) continue;
+            if (up.bone == null || low.bone == null || hd.bone == null) continue;
+            Vector3 upp = up.bone.position;
+            Vector3 lp = low.bone.position;
+            Vector3 hp = hd.bone.position;
+            Vector3 tip = HandTip(ArmSuffix[i], low.bone, hd.bone, size);
+            // the upper arm, the forearm to the wrist, then the hand to the fingertips: a saw takes the arm off
+            // anywhere on it
+            Vector3 a1 = upp, b1 = lp;
+            if (LimbLeft(part, ArmUpper[i], ref a1, ref b1))
+            {
+                Try(a1, b1, 0.04f, sec, ArmUpper[i], at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt); /* ? */
+            }
+            Vector3 a2 = lp, b2 = hp;
+            if (LimbLeft(part, ArmLower[i], ref a2, ref b2))
+            {
+                Try(a2, b2, 0.034f, sec, ArmLower[i], at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt);
+            }
+            Vector3 a3 = hp, b3 = tip;
+            if (LimbLeft(part, ArmHand[i], ref a3, ref b3))
+            {
+                Try(a3, b3, 0.04f, sec, ArmHand[i], at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt);
+            }
+        }
+
+        // Legs, on a body that has leg bones (an ape hasn't: its lower body is its torso's): the thigh, then the
+        // shin to the foot (or as long again as the thigh, with no foot bone). A fitted body (a monster's) has
+        // its legs' own sections; any other body's legs are wounded as its middle (its skins have no legs).
+        for (int side = 0; side < 2; side++)
+        {
+            string hip, knee, foot;
+            if (!LegBones(side, out hip, out knee, out foot)) continue;
+            GoreSection sec = fitted == null ? GoreSection.Torso : (side == 0 ? GoreSection.LegL : GoreSection.LegR);
+            Vector3 hipAt = bones[hip].bone.position;
+            Vector3 kneeAt = bones[knee].bone.position;
+            Vector3 footAt = foot != null ? bones[foot].bone.position : kneeAt + (kneeAt - hipAt);
+            Try(hipAt, kneeAt, 0.06f, sec, hip, at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt);
+            Try(kneeAt, footAt, 0.045f, sec, knee, at, size, ref nearestD, ref nearestSection, ref nearestBone, ref nearestWay, ref nearestAt);
         }
 
         section = nearestSection;
@@ -484,6 +515,9 @@ public partial class GillaWounds : MonoBehaviour
             case GoreSection.Head: return "Head"; /* ? */
             case GoreSection.Torso: return "Torso"; /* ? */
             case GoreSection.ArmL: return "ArmL"; /* ? */
+            // a leg's skin (a body with legs); an ape's lower body is its torso's
+            case GoreSection.LegL: return "LegL";
+            case GoreSection.LegR: return "LegR";
             default: return "ArmR";
         }
     }

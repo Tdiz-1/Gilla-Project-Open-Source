@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -6,6 +13,33 @@ using Fusion;
 
 public partial class GillaMapVote : MonoBehaviour
 {
+    // The numbers the board and the panels were last drawn from (Draw), and this pass's.
+    private readonly List<int> boardKey = new List<int>(40);
+    private readonly List<int> panelKey = new List<int>(24);
+    private readonly List<int> boardDrawn = new List<int>(40);
+    private readonly List<int> panelsDrawn = new List<int>(24);
+
+    private static bool SameKey(List<int> a, List<int> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i] != b[i])
+                return false;
+        }
+        return true;
+    }
+
+    private static void CopyKey(List<int> from, List<int> to)
+    {
+        to.Clear();
+        for (int i = 0; i < from.Count; i++)
+        {
+            to.Add(from[i]);
+        }
+    }
+
     private void Draw(GillaModeRound round)
     {
         NetworkBootstrap bootstrap = NetworkBootstrap.Instance;
@@ -32,36 +66,9 @@ public partial class GillaMapVote : MonoBehaviour
             byte mv;
             if (round.ModeVotes.TryGet(me, out mv)) myMode = mv;
         }
-        string state;
-        string rest;
-        if (round == null)
-        {
-            state = "none";
-            bool joining = bootstrap != null ? bootstrap.Joining : false;
-            rest = joining.ToString();
-        }
-        else
-        {
-            string votes = "";
-            for (int m = 0; m < GillaModeRound.Maps; m++)
-            {
-                votes += (m > 0 ? "," : "") + round.VotesFor(m);
-            }
-            state = string.Format("{0}|{1}|{2}|{3}|{4}",
-                round.Phase, round.Map, myVote, votes,
-                (int)(round.VoteEnds - round.Now));
-            rest = string.Format("|{0}|{1}|{2}|{3}|{4}|{5}{6}|{7}",
-                (int)(round.HuntEnds - round.Now),
-                (int)(round.OverEnds - round.Now),
-                round.Apes(),
-                round.Winner,
-                round.Monster == me,
-                inHunt,
-                outOfIt,
-                round.Enough);
-        }
-        state = state + rest;
-
+        // What the screens show, kept as numbers (no string built every 0.2 s): the board's part (all of
+        // it, its clocks too, as before) and the panels' part (the map, the votes, the modes). A clock
+        // ticking redraws only the board; the four panels only when what's on them changes.
         int chance;
         if (round != null && round.Enough)
             chance = Percent(round.MonsterChance(me));
@@ -69,32 +76,131 @@ public partial class GillaMapVote : MonoBehaviour
             chance = -1;
 
         int countForKey = bootstrap != null ? bootstrap.PlayerCount : 0;
-        string modeKey = round == null ? "" : string.Format("|{0}|{1}|{2}|{3}|{4},{5},{6},{7}|{8}|{9}|{10}", showModes, round.Mode, round.NextMode, myMode,
-            round.ModeVotesFor(0), round.ModeVotesFor(1), round.ModeVotesFor(2), round.ModeVotesFor(3),
-            (int)(round.ModeEnds > 0f ? round.ModeEnds - round.Now : modeWindowUntil - Time.unscaledTime), MonsterPlayer.IsMonster, round.HuntersIn(PlayerRef.None));
-        string key = string.Concat(new string[] { state, modeKey, "|", countForKey.ToString(), "|", chance.ToString() });
-        if (key == drawn)
-            return;
-        drawn = key;
+        List<int> bk = boardKey;
+        List<int> pk = panelKey;
+        bk.Clear();
+        pk.Clear();
+        // the map on each panel (-1: the MODES board): the three on offer, the same for everyone
+        int[] onPanel = OnPanels(round);
+        bool modesBoard = Array.IndexOf(onPanel, -1) >= 0;
+        if (round == null)
+        {
+            bool joining = bootstrap != null ? bootstrap.Joining : false;
+            bk.Add(0);
+            bk.Add(joining ? 1 : 0);
+            pk.Add(0);
+            for (int p = 0; p < onPanel.Length; p++)
+            {
+                pk.Add(onPanel[p]);
+            }
+        }
+        else
+        {
+            bk.Add(1);
+            bk.Add(round.Phase);
+            bk.Add(round.Map);
+            bk.Add(myVote);
+            int votesAt = bk.Count;
+            for (int m = 0; m < GillaModeRound.Maps; m++)
+            {
+                bk.Add(round.VotesFor(m));
+            }
+            bk.Add((int)(round.VoteEnds - round.Now));
+            bk.Add((int)(round.HuntEnds - round.Now));
+            bk.Add((int)(round.OverEnds - round.Now));
+            ValueTuple<int, int> apes = round.Apes();
+            bk.Add(apes.Item1);
+            bk.Add(apes.Item2);
+            bk.Add(round.Winner);
+            bk.Add(round.Monster == me ? 1 : 0);
+            bk.Add(inHunt ? 1 : 0);
+            bk.Add(outOfIt ? 1 : 0);
+            bk.Add(round.Enough ? 1 : 0);
+            bk.Add(showModes ? 1 : 0);
+            bk.Add(round.Mode);
+            bk.Add(round.NextMode);
+            bk.Add(myMode);
+            int modeVotesAt = bk.Count;
+            for (int m = 0; m < 4; m++)
+            {
+                bk.Add(round.ModeVotesFor(m));
+            }
+            bk.Add((int)(round.ModeEnds > 0f ? round.ModeEnds - round.Now : modeWindowUntil - Time.unscaledTime));
+            bk.Add(MonsterPlayer.IsMonster ? 1 : 0);
+            bk.Add(round.HuntersIn(PlayerRef.None));
 
-        for (int i = 0; i < panelCanvas.Length && i < maps.Length; i++)
+            // the panels: what they draw from (the votes and mode votes as the board's part counted them)
+            pk.Add(1);
+            pk.Add(showModes ? 1 : 0);
+            pk.Add(round.Phase);
+            pk.Add(round.Map);
+            pk.Add(myVote);
+            for (int p = 0; p < onPanel.Length; p++)
+            {
+                int m = onPanel[p];
+                pk.Add(m);
+                if (round.Phase == 0 && m >= 0)
+                {
+                    pk.Add(m < GillaModeRound.Maps ? bk[votesAt + m] : round.VotesFor(m));
+                }
+            }
+            if (modesBoard)
+            {
+                // the MODES board: the mode played, and the modes the room has the players for
+                pk.Add(round.Mode);
+                pk.Add(PlayersIn(round));
+            }
+            if (showModes)
+            {
+                pk.Add(myMode);
+                pk.Add(round.NextMode);
+                pk.Add(PlayersIn(round));
+                for (int m = 0; m < 4; m++)
+                {
+                    pk.Add(bk[modeVotesAt + m]);
+                }
+            }
+        }
+        bk.Add(countForKey);
+        bk.Add(chance);
+
+        // drawn: null when everything must be drawn again (enabled, a mode picked, infected, the mimic).
+        bool boardChanged = drawn == null || !SameKey(bk, boardDrawn);
+        bool panelsChanged = drawn == null || !SameKey(pk, panelsDrawn);
+        if (!boardChanged && !panelsChanged)
+            return;
+        drawn = "";
+        CopyKey(bk, boardDrawn);
+        CopyKey(pk, panelsDrawn);
+
+        for (int i = 0; panelsChanged && i < panelCanvas.Length; i++)
         {
             Canvas canvas = panelCanvas[i];
             if (canvas == null)
                 continue;
 
-            canvas.Clear(Black, Scan);
-
             if (showModes)
             {
+                canvas.Clear(Black, Scan);
                 ShowCover(i < panelCovers.Length ? panelCovers[i] : null, null, 1f);
                 DrawModePanel(canvas, i, round, myMode);
                 canvas.Show();
                 continue;
             }
 
-            bool mine = round != null && round.Phase == 0 && i == myVote;
-            bool playing = round != null && round.Phase != 0 && i == round.Map;
+            // the panel's map (one of the three on offer), or the MODES board after them
+            int map = i < onPanel.Length ? onPanel[i] : -1;
+            if (map < 0 || map >= maps.Length || maps[map] == null)
+            {
+                ShowCover(i < panelCovers.Length ? panelCovers[i] : null, null, 1f);
+                DrawModesBoard(canvas, round);
+                canvas.Show();
+                continue;
+            }
+
+            canvas.Clear(Black, Scan);
+            bool mine = round != null && round.Phase == 0 && map == myVote;
+            bool playing = round != null && round.Phase != 0 && map == round.Map;
             bool bright = (round == null || round.Phase == 0) ? true : playing;
 
             Color32 inner;
@@ -115,18 +221,18 @@ public partial class GillaMapVote : MonoBehaviour
             }
             canvas.Outline(new RectInt(1, 1, 254, 206), inner);
 
-            canvas.Text(title, 10, 6, maps[i].label, bright ? HeadText : DimText, 2, false);
+            canvas.Text(title, 10, 6, maps[map].label, bright ? HeadText : DimText, 2, false);
 
             Renderer quad = i < panelCovers.Length ? panelCovers[i] : null;
             float b = bright ? 1f : 0.35f;
-            if (!ShowCover(quad, maps[i].cover, b))
+            if (!ShowCover(quad, maps[map].cover, b))
             {
-                if (i < pictures.Length)
+                if (map < pictures.Length)
                 {
-                    Color32[] pic = pictures[i];
+                    Color32[] pic = pictures[map];
                     if (pic != null)
                     {
-                        canvas.Picture(pic, maps[i].preview.width, maps[i].preview.height, 8, 30, 2, b);
+                        canvas.Picture(pic, maps[map].preview.width, maps[map].preview.height, 8, 30, 2, b);
                     }
                 }
             }
@@ -135,7 +241,7 @@ public partial class GillaMapVote : MonoBehaviour
             {
                 if (round.Phase == 0)
                 {
-                    int votes = round.VotesFor(i);
+                    int votes = round.VotesFor(map);
                     string label = votes.ToString() + (votes == 1 ? " VOTE" : " VOTES");
                     int w = text == null ? 40 : text.Measure(label, 1);
                     canvas.Text(text, 246 - w, 10, label, votes < 1 ? DimText : WhiteText, 1, false);
@@ -154,7 +260,7 @@ public partial class GillaMapVote : MonoBehaviour
         }
 
         Canvas board = boardCanvas;
-        if (board == null)
+        if (board == null || !boardChanged)
             return;
 
         board.Clear(Black, Scan);

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The deep mines' sounds by place: while your head is in one of Where's boxes, water drips now and then
 // from the roof at the drip spots near you (Wet: into the water, a plink and a ring on it; Dry: onto

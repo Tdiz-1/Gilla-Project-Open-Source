@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Glass" {
 	Properties {
 		[MainColor] _BaseColor ("Colour (alpha: how solid)", Color) = (0.55,0.78,1,0.28)

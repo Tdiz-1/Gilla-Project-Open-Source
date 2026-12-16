@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // GillaMenuArrow: the little pixel arrow over a menu stand (and the free mods wall, the staff room's door)
 // that bobs up and down pointing at it. It's a ▼ from a tiny baked ScreenFont (Glyph), drawn with a dark

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Hud" {
 	// Head-locked HUD picture: GillaHud parents a quad to the camera (1.1 m ahead, a little low) and
 	// sets _BaseMap / _Alpha through a MaterialPropertyBlock. It is a real quad in the world, so each

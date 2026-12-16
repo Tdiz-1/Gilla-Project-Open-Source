@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -202,6 +209,9 @@ public class GillaSonar : MonoBehaviour
                     if (ape == null || ape.IsLocal) continue;
                     bool hunter;
                     if (!Glows(round, ape.Object.InputAuthority /* ? */, out hunter)) continue;
+                    // red only while they're the monster: a shapeshifter (MIMIC) hiding as an ape pings
+                    // blue like every other ape, so the ping doesn't give them away
+                    hunter = hunter && ape.IsMonster;
                     if (hunter && !On) continue;
                     GameObject body;
                     if (ape.IsMonster && ape.transform /* ? */ != null)

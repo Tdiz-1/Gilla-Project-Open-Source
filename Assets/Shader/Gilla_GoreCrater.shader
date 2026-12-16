@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/GoreCrater" {
 	Properties {
 		[MainTexture] _BaseMap ("Raw Flesh Photo (tiling, projected from the mesh's shape)", 2D) = "white" {}
@@ -13,6 +20,12 @@ Shader "Gilla/GoreCrater" {
 		_Runs ("Blood In Patches", Range(0, 1)) = 0.4
 		_Least ("Blood At the Least", Range(0, 1)) = 0.35
 		_Pool ("Blood Where It Faces Up", Range(0, 1)) = 0.9
+		[Header(Raw Meat Look)] _Raw ("How Raw (dark maroon meat, pale fat kept; 0 = the photo as it is)", Range(0, 1)) = 1
+		_MeatTint ("Meat (linear colour, times the photo's brightness)", Vector) = (0.20, 0.012, 0.012, 0)
+		_FatTint ("Fat (linear colour, times the photo)", Vector) = (0.45, 0.12, 0.10, 0)
+		_FatFrom ("Fat From (photo brightness: below it's meat)", Range(0, 1)) = 0.7
+		_FatTo ("Fat To (photo brightness: above it's fat)", Range(0, 1)) = 0.9
+		_BloodTint ("Blood (linear colour)", Vector) = (0.22, 0.012, 0.012, 0)
 		[Header(Saw Cut)] _KerfOn ("Saw Cut (GillaWounds: show only what the saw has opened so far)", Float) = 0
 		_KerfC ("Saw Cut: Middle, Half Length (0 = right across)", Vector) = (0,0,0,0)
 		_KerfN ("Saw Cut: Blade Normal", Vector) = (1,0,0,1)
@@ -36,6 +49,12 @@ Shader "Gilla/GoreCrater" {
 			half _Runs;
 			half _Least;
 			half _Pool;
+			half _Raw;
+			half4 _MeatTint;
+			half4 _FatTint;
+			half _FatFrom;
+			half _FatTo;
+			half4 _BloodTint;
 			half _KerfOn;
 			float4 _KerfC;
 			float4 _KerfN;
@@ -57,6 +76,12 @@ Shader "Gilla/GoreCrater" {
 			half3 c = SAMPLE_TEXTURE2D(_BaseMap, sampler_gilla_trilinear_repeat, TRANSFORM_TEX(p.zy, _BaseMap)).rgb * w.x
 			        + SAMPLE_TEXTURE2D(_BaseMap, sampler_gilla_trilinear_repeat, TRANSFORM_TEX(p.xz, _BaseMap)).rgb * w.y
 			        + SAMPLE_TEXTURE2D(_BaseMap, sampler_gilla_trilinear_repeat, TRANSFORM_TEX(p.xy, _BaseMap)).rgb * w.z;
+			// raw meat: the photo's mid tones go dark maroon (keeping its mottling), its light streaks stay pale fat
+			half lc = dot(c, half3(0.299h, 0.587h, 0.114h));
+			half3 meat = _MeatTint.rgb * (0.3h + 1.2h * lc);
+			half3 fat = c * _FatTint.rgb;
+			half3 rawLook = lerp(meat, fat, smoothstep(_FatFrom, _FatTo, lc));
+			c = lerp(c, rawLook, _Raw);
 			lum = dot(c, half3(0.299h, 0.587h, 0.114h));
 			return c;
 		}
@@ -78,7 +103,7 @@ Shader "Gilla/GoreCrater" {
 			half film = _Film * lerp(1.0h, patches, _Runs);
 			half up = saturate(upY) * _Pool * smoothstep(0.3h, 0.7h, noise + 0.2h);
 			blood = saturate(max(_Least, max(film, up)));
-			half3 bloodCol = half3(0.32h, 0.02h, 0.02h) * (0.6h + 0.4h * lum);
+			half3 bloodCol = _BloodTint.rgb * (0.6h + 0.4h * lum);
 			return lerp(flesh, bloodCol, blood);
 		}
 

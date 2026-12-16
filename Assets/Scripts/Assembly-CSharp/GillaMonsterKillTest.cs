@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 #if UNITY_EDITOR
 // Editor-only test (never in a build): plays the monsters' kills on sandbox dummies through the game's own
 // code, and logs what happened ("[KillTest] ..."). Started in Play mode by the agent bridge

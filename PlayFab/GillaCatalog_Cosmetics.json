@@ -1460,7 +1460,7 @@
     },
     {
       "ItemId": "Pacifier",
-      "ItemClass": "8",
+      "ItemClass": "Mouth",
       "CatalogVersion": "Cosmetics",
       "DisplayName": "PACIFIER",
       "Description": null,
@@ -1780,7 +1780,7 @@
     },
     {
       "ItemId": "BuckTeeth",
-      "ItemClass": "8",
+      "ItemClass": "Mouth",
       "CatalogVersion": "Cosmetics",
       "DisplayName": "BUCK TEETH",
       "Description": null,
@@ -1938,7 +1938,7 @@
     },
     {
       "ItemId": "Moustache",
-      "ItemClass": "8",
+      "ItemClass": "Mouth",
       "CatalogVersion": "Cosmetics",
       "DisplayName": "MOUSTACHE",
       "Description": null,
@@ -2019,7 +2019,7 @@
     },
     {
       "ItemId": "Toothpick",
-      "ItemClass": "8",
+      "ItemClass": "Mouth",
       "CatalogVersion": "Cosmetics",
       "DisplayName": "TOOTHPICK",
       "Description": null,
@@ -2046,7 +2046,7 @@
     },
     {
       "ItemId": "Tongue",
-      "ItemClass": "8",
+      "ItemClass": "Mouth",
       "CatalogVersion": "Cosmetics",
       "DisplayName": "TONGUE",
       "Description": null,
@@ -2073,7 +2073,7 @@
     },
     {
       "ItemId": "ChubbyFace",
-      "ItemClass": "8",
+      "ItemClass": "Mouth",
       "CatalogVersion": "Cosmetics",
       "DisplayName": "CHUBBY FACE",
       "Description": null,
@@ -2187,6 +2187,573 @@
       "Description": null,
       "VirtualCurrencyPrices": {
         "CO": 500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SantaJacket",
+      "ItemClass": "Skin",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SANTA JACKET",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SantaCap",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SANTA HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SantaFullBeard",
+      "ItemClass": "Mouth",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SANTA BEARD",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SnowTopHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SNOWMAN HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "CarrotNose",
+      "ItemClass": "Face",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "CARROT NOSE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SnowmanSuit",
+      "ItemClass": "Skin",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SNOWMAN SUIT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "ElfHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ELF HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "ElfEars",
+      "ItemClass": "Face",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ELF EARS",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "ElfTunic",
+      "ItemClass": "Skin",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ELF TUNIC",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "ElfCandyCane",
+      "ItemClass": "Toy",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "CANDY CANE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "ReindeerAntlers",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ANTLERS",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "RudolphNose",
+      "ItemClass": "Face",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "RUDOLPH NOSE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 750
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "PenguinHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "PENGUIN HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SnowGlobeHead",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SNOW GLOBE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "TreeHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "TREE HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "GiftBoxHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "GIFT BOX",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "GingerbreadHouseHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "GINGER HOUSE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "IceBlockHead",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ICE BLOCK",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "TangledLights",
+      "ItemClass": "Body",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "TANGLED LIGHTS",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "LightUpSweater",
+      "ItemClass": "Body",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "LIGHT SWEATER",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "GingerbreadMan",
+      "ItemClass": "Toy",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "GINGERBREAD",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 750
       },
       "RealCurrencyPrices": {},
       "Tags": [],
@@ -2423,6 +2990,33 @@
       "ActivatedMembership": null
     },
     {
+      "ItemId": "MonsterSkewer",
+      "ItemClass": "Monster",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SKEWER",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 2500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
       "ItemId": "VipTag",
       "ItemClass": "NameTag",
       "CatalogVersion": "Cosmetics",
@@ -2635,6 +3229,118 @@
           "BuckTeeth",
           "Pencil",
           "Apple"
+        ],
+        "BundledResultTables": [],
+        "BundledVirtualCurrencies": {
+          "CO": 2500
+        }
+      },
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Santa",
+      "ItemClass": "Bundle",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SANTA BUNDLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 3000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": {
+        "BundledItems": [
+          "SantaJacket",
+          "SantaCap",
+          "SantaFullBeard"
+        ],
+        "BundledResultTables": [],
+        "BundledVirtualCurrencies": {
+          "CO": 2500
+        }
+      },
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Snowman",
+      "ItemClass": "Bundle",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SNOWMAN BUNDLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 3000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": {
+        "BundledItems": [
+          "SnowTopHat",
+          "CarrotNose",
+          "SnowmanSuit"
+        ],
+        "BundledResultTables": [],
+        "BundledVirtualCurrencies": {
+          "CO": 2500
+        }
+      },
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Elf",
+      "ItemClass": "Bundle",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ELF BUNDLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 3000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": {
+        "BundledItems": [
+          "ElfHat",
+          "ElfEars",
+          "ElfTunic",
+          "ElfCandyCane"
         ],
         "BundledResultTables": [],
         "BundledVirtualCurrencies": {

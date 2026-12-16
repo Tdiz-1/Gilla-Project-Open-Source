@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Redux: faster Play in the editor. Skips the script (domain) reload on entering Play mode; the
 // game's code already resets its static state for this ([RuntimeInitializeOnLoadMethod] Forget()
 // methods). Turn it off with Gilla > Fast Play if something carries over between plays.

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -223,6 +230,7 @@ public partial class GillaMenuStand : MonoBehaviour
                     src2.rolloffMode = AudioRolloffMode.Linear;
                     src2.dopplerLevel = 0f;
                     src2.Play();
+                    GillaAudioVolume.Watch(src2);   // the volume settings on it at once
                     float life2 = pick2.length / src2.pitch + 0.1f;
                     /* ? */ // Sfx.ending.Add(t2 + life2) is private to Sfx
                     Destroy(go2, life2);
@@ -260,6 +268,7 @@ public partial class GillaMenuStand : MonoBehaviour
             src.rolloffMode = AudioRolloffMode.Linear;
             src.dopplerLevel = 0f;
             src.Play();
+            GillaAudioVolume.Watch(src);   // the volume settings on it at once
             float life = pick.length / src.pitch + 0.1f;
             /* ? */ // Sfx.ending.Add(t + life) is private to Sfx
             Destroy(go, life);

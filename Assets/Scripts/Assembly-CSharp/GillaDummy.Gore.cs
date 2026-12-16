@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // GillaDummy's later gore (the shipped build's, rebuilt from its metadata): shoves, a monster's bite, a
 // saw's bites and cuts, crushes and door cuts, each for everyone by the dummy's own RPC (offline, here).
 //   SawBite / SawThrough: the blade's plane (along) and the slot (middle, way, half) are in the body's own

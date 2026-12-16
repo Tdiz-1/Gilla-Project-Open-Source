@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only: turns VR on for the Android (Quest) build (not part of the game).
 // The XR settings recovered from the APK came across empty, so a build ran as a flat 2D window.
 // This enables the OpenXR loader, Meta Quest support and the Touch controller profiles.
@@ -19,6 +26,7 @@ public static class GillaXRSetup
         "OculusTouchControllerProfile",
         "MetaQuestTouchPlusControllerProfile",
         "MetaQuestTouchProControllerProfile",
+        "GillaRefreshRate",   // asks Quest 3 for 90 Hz (Quest 2 stays at 72)
     };
 
     public static void Android()

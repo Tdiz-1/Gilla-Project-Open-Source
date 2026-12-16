@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -211,9 +218,11 @@ public partial class GillaHands : MonoBehaviour
         for (int h = 0; h < 2; h++)
         {
             bool toy = GillaToys.HeldIn(h);
+            bool snowball = GillaSnowballs.HeldIn(h);
+            bool mug = GillaCocoa.HeldIn(h);
             XRNode node = h != 0 ? XRNode.RightHand : XRNode.LeftHand;
             bool down;
-            if (Grip(node, toy || holding[h] != null))
+            if (Grip(node, toy || snowball || mug || holding[h] != null))
             {
                 down = true;
             }
@@ -227,12 +236,20 @@ public partial class GillaHands : MonoBehaviour
             }
             bool allowed = act && Allowed(holding[h]);
 
-            if (down && !was[h] && !toy && act && holding[h] == null)
+            if (down && !was[h] && !toy && !snowball && !mug && act && holding[h] == null)
             {
                 GillaItem nearest = Nearest(Point(h));
                 if (free && nearest == null && GillaToys.TryTake(h, Point(h)))
                 {
                     Fingers(h, 1f);
+                }
+                else if (free && nearest == null && GillaCocoa.TryTake(h, Point(h)))
+                {
+                    Fingers(h, 1f);   // a mug of cocoa off the break room counter (Christmas)
+                }
+                else if (free && nearest == null && GillaSnowballs.TryMake(h, Point(h)))
+                {
+                    Fingers(h, 1f);   // a handful of snow (Christmas)
                 }
                 else
                 {
@@ -265,6 +282,19 @@ public partial class GillaHands : MonoBehaviour
                     Vector3 spin;
                     Throw(h, out velocity, out spin);
                     GillaToys.Release(h, free ? velocity : Vector3.zero);
+                    Fingers(h, 0f);
+                }
+                else if (snowball && !(down && free))
+                {
+                    Vector3 velocity;
+                    Vector3 spin;
+                    Throw(h, out velocity, out spin);
+                    GillaSnowballs.Release(h, free ? velocity : Vector3.zero);
+                    Fingers(h, 0f);
+                }
+                else if (mug && !(down && free))
+                {
+                    GillaCocoa.Release(h);
                     Fingers(h, 0f);
                 }
             }

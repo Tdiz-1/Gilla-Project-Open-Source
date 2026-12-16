@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project. The shipped build's GillaParty (members, invites, a leader whose room
 // the party follows) kept its parties on the game's own server; this project's is the user's own design,
 // with the build's names:
@@ -5,7 +12,9 @@
 //    leader and the members' PlayFab ids and names, and a version). The leader's copy is the party.
 //  - Everything between party members goes as messages in the room (NetworkApe.RPC_Party, from your own
 //    ape to one player): invites, answers, the roster, leaving, kicks and moves. So you invite, answer
-//    and leave from the computer's PARTY page (GillaComputer.Party.cs), with the player in your room.
+//    and leave from the computer's PARTY page (GillaComputer.Party.cs), which lists your friends. A friend
+//    in your room is asked there and then; one online in another room is asked through your presence
+//    (GillaFriends: FarAsks / FarAsk, from a public room), and their yes takes them to your room first.
 //    Whenever the leader meets members in a room the roster is sent again (Alive), so changes made
 //    while apart reach everyone.
 //  - When the leader joins a room from the computer, the members next to the computer go too
@@ -62,6 +71,11 @@ public class GillaParty : MonoBehaviour
         public string id;
         public string name;
         [NonSerialized] public float at;
+        // A friend's invite from another room (FarAsk), or yours to a friend in another room (Invite): it
+        // goes through the leader's presence (GillaFriends), with the leader's public room to go to.
+        [NonSerialized] public bool far;
+        [NonSerialized] public string code;
+        [NonSerialized] public int kind;
     }
 
     // Where the leader is, when you can see it (in your room).
@@ -146,6 +160,12 @@ public class GillaParty : MonoBehaviour
     private Waiting waiting;
     private float busyUntil;
     private readonly HashSet<string> askSeen = new HashSet<string>();
+    // Far invites already answered (not taken again from the leader's presence till then), and a yes to one on
+    // its way: going to the leader's room, the yes sent once their ape is there.
+    private readonly Dictionary<string, float> farDone = new Dictionary<string, float>();
+    private Ask farJoin;
+    private float farJoinUntil;
+    private const float FarJoinWait = 45f;
     private float noRoomSince = -1f;
     private float movedAt = -999f;
     private string leadRoom;
@@ -321,6 +341,90 @@ public class GillaParty : MonoBehaviour
         Alive(t);
         Follow(t);
         Lead(t);
+        FarJoin(t);
+    }
+
+    // A yes to a friend's invite from another room: once you're in their room with them, the yes goes to them
+    // as any other (MsgAccept); too long and it's given up.
+    private void FarJoin(float t)
+    {
+        if (farJoin == null) return;
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        NetworkApe leader = ApeOf(farJoin.id);
+        if (leader != null && boot != null && !boot.Joining)
+        {
+            Ask ask = farJoin;
+            farJoin = null;
+            if (InParty) LeaveNow(false);
+            SendTo(leader.Owner, MsgAccept, You, GillaName.Real, 0);
+            busy = true;
+            busyUntil = t + AnswerWait;
+            Say("JOINING " + Who(ask.name) + "'S PARTY...");
+            Changed();
+            return;
+        }
+        if (t > farJoinUntil)
+        {
+            Say("COULDN'T GET TO " + Who(farJoin.name));
+            farJoin = null;
+            Changed();
+        }
+    }
+
+    // Who you've asked from here into your party who's in another room (your presence carries it to them:
+    // GillaFriends), as PlayFab ids with commas between.
+    public static string FarAsks
+    {
+        get
+        {
+            if (instance == null || now.invited == null) return "";
+            float t = Time.unscaledTime;
+            List<string> ids = new List<string>();
+            foreach (Ask a in now.invited)
+            {
+                if (a != null && a.far && !string.IsNullOrEmpty(a.id) && t - a.at <= InviteLasts) ids.Add(a.id);
+            }
+            ids.Sort(StringComparer.Ordinal);
+            return string.Join(",", ids.ToArray());
+        }
+    }
+
+    // A friend's presence says they've asked you into their party (GillaFriends.TakePlace): an invite as if
+    // they'd asked you in your room, with their room (a public one, or none) to go to on a yes.
+    public static void FarAsk(string leaderId, string name, string code, int kind)
+    {
+        if (instance == null || string.IsNullOrEmpty(leaderId) || leaderId == You) return;
+        if (GillaFriends.IsBlocked(leaderId) || IsMember(leaderId)) return;
+        float t = Time.unscaledTime;
+        float until;
+        if (instance.farDone.TryGetValue(leaderId, out until) && t < until) return;
+        Ask old = now.asks.Find(x => x != null && x.id == leaderId);
+        if (old != null)
+        {
+            old.code = code;
+            old.kind = kind;
+            if (ApeOf(leaderId) == null) old.far = true;
+            return;
+        }
+        now.asks.Add(new Ask { id = leaderId, name = name, at = t, far = true, code = code, kind = kind });
+        if (instance.askSeen.Add(leaderId + "@" + Mathf.FloorToInt(t / InviteLasts)))
+        {
+            Notice("PARTY INVITE", Who(name) + " ASKS YOU TO THEIR PARTY: SEE THE COMPUTER", -1);
+        }
+        Changed();
+    }
+
+    // Why a friend who isn't in your room can't be asked from here (null: they can, through your presence).
+    private static string FarRefusal(string id, string name)
+    {
+        GillaFriends.Friend f = GillaFriends.FriendOf(id);
+        if (f == null) return Who(name) + " HAS TO BE IN YOUR ROOM";
+        if (!f.on) return Who(name) + " IS OFFLINE";
+        if (GillaFriends.Offline) return "YOU APPEAR OFFLINE: THEY CAN'T SEE IT";
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (boot == null || boot.Runner == null || !boot.Runner.IsRunning || boot.Joining) return "GET IN A ROOM FIRST";
+        if (!boot.IsPublicRoom) return "ASK FRIENDS FROM A PUBLIC ROOM";
+        return null;
     }
 
     private float NextEvery()
@@ -674,11 +778,29 @@ public class GillaParty : MonoBehaviour
         {
             case "Invite":
                 if (id == You) return;
+                bool far = ApeOf(id) == null;
+                string farNo = far ? FarRefusal(id, name) : null;
                 if (InParty && !Leading) a.refused = "ONLY YOUR LEADER CAN INVITE";
                 else if (IsMember(id)) a.refused = Who(name) + " IS IN YOUR PARTY ALREADY";
                 else if (InParty && now.members.Count + now.invited.Count >= MostMembers) a.refused = "YOUR PARTY IS FULL";
-                else if (ApeOf(id) == null) a.refused = Who(name) + " HAS TO BE IN YOUR ROOM";
+                else if (farNo != null) a.refused = farNo;
                 else if (GillaFriends.IsBlocked(id)) a.refused = "YOU BLOCKED " + Who(name);
+                else if (far)
+                {
+                    // a friend in another room: your presence asks them (GillaFriends), they come to your room on a yes
+                    if (!InParty)
+                    {
+                        now.leader = You;
+                        now.members.Clear();
+                        now.members.Add(new Member { id = You, name = GillaName.Real, lead = true });
+                        now.ended = false;
+                    }
+                    now.invited.RemoveAll(x => x.id == id);
+                    now.invited.Add(new Ask { id = id, name = name, at = Time.unscaledTime, far = true });
+                    GillaFriends.PresenceSoon();
+                    a.did = "invited far";
+                    Changed();
+                }
                 else
                 {
                     if (!InParty)
@@ -699,7 +821,22 @@ public class GillaParty : MonoBehaviour
                 Ask ask = now.asks.Find(x => x.id == id);
                 now.asks.RemoveAll(x => x.id == id);
                 NetworkApe leader = ApeOf(id);
-                if (ask == null) a.refused = "THAT INVITE RAN OUT";
+                if (ask != null && ask.far) farDone[id] = Time.unscaledTime + InviteLasts + 30f;
+                if (ask != null && ask.far && leader == null)
+                {
+                    // a friend's invite from another room: a yes goes to their room first (FarJoin sends it there)
+                    if (yes != true) a.did = "no";
+                    else if (string.IsNullOrEmpty(ask.code)) a.refused = Who(name) + " IS IN A PRIVATE ROOM";
+                    else
+                    {
+                        GillaFriends.Friend go = new GillaFriends.Friend { id = ask.id, name = ask.name, code = ask.code, kind = ask.kind, on = true, known = true };
+                        farJoin = ask;
+                        farJoinUntil = Time.unscaledTime + FarJoinWait;
+                        GillaFriends.Join(go);
+                        a.did = "going";
+                    }
+                }
+                else if (ask == null) a.refused = "THAT INVITE RAN OUT";
                 else if (leader == null) a.refused = Who(name) + " ISN'T IN YOUR ROOM ANY MORE";
                 else if (yes == true)
                 {
@@ -1095,8 +1232,8 @@ public class GillaParty : MonoBehaviour
         string who = Who(string.IsNullOrEmpty(a.name) ? name : a.name);
         switch (function)
         {
-            case "Invite": return "ASKED " + who + " TO YOUR PARTY";
-            case "Answer": return a.did == "no" ? "SAID NO TO " + who : "JOINING " + who + "'S PARTY...";
+            case "Invite": return a.did == "invited far" ? "ASKED " + who + ": THEY'LL SEE IT SOON" : "ASKED " + who + " TO YOUR PARTY";
+            case "Answer": return a.did == "no" ? "SAID NO TO " + who : (a.did == "going" ? "GOING TO " + who + "'S ROOM..." : "JOINING " + who + "'S PARTY...");
             case "Leave": return "YOU LEFT THE PARTY";
             case "Kick": return "TOOK " + who + " OUT OF THE PARTY";
         }

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // SANDBOX's shredder (SandboxFit/Shredder): a hopper over a rotor of teeth, and a conveyor belt that carries
 // what it chews out to a spout. Idle, its rotor turns slowly (Idle Turn), its belt runs (its texture scrolled
 // at Belt Speed, cleats riding along BeltA -> BeltB -> BeltC, Cleat Step apart) and it hums.

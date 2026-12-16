@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections;
@@ -47,6 +54,7 @@ public partial class CosmeticWearer : MonoBehaviour
     private Vector3 toyFromPos;
     private Quaternion toyFromRot;
     private Quaternion toyRest;
+    private Vector3 toyRestPos;   // where it rests on the spine (CosmeticToy.RestPose)
     private float toyHome = 1f;
     private float toyPop = 1f;
     private bool toyOnBody = true;
@@ -426,6 +434,10 @@ public partial class CosmeticWearer : MonoBehaviour
             {
                 toy = go.GetComponent<CosmeticToy>();
                 dog = go.GetComponent<GillaHotDog>();
+                CosmeticToy.RestPose(go, out Vector3 restPos, out Quaternion restTurn);
+                go.transform.localPosition = restPos;
+                go.transform.localRotation = go.transform.localRotation * restTurn;
+                toyRestPos = restPos;
                 toyRest = go.transform.localRotation;
                 toyHome = 1f;
                 toyOnBody = true;

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/Hologram" {
 	// Shop item preview: green gradient up the item, bright rim, rising scanlines, flicker. Additive.
 	// ShopStand sets _Base / _Height per item through a MaterialPropertyBlock.

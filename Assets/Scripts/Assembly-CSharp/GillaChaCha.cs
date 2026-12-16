@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // ChaCha20 (RFC 8439): the stream cipher the shipped build's encrypted content was read through
 // (GillaContent's map and content bundles: a MapStream XORs each read with the key stream at its file

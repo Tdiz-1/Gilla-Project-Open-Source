@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The owner's ban hammer: put on the player at start (as GillaToys), it comes out in the owner's right
 // hand while they hold B with the thumbstick pressed in, the others see it in their hand (NetworkApe:

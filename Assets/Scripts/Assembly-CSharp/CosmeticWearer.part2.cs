@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -454,7 +461,7 @@ public partial class CosmeticWearer : MonoBehaviour
                 toyWasEaten = false;
                 toyHome = 1f;
                 toyPop = 0f;
-                t.localPosition = Vector3.zero;
+                t.localPosition = toyRestPos;
                 t.localRotation = toyRest;
             }
             toyWasAway = false;
@@ -491,7 +498,7 @@ public partial class CosmeticWearer : MonoBehaviour
                 k = Mathf.Pow(2f, h * -10f) * Mathf.Sin((h - 0.075f) * 6.2831855f / 0.3f) + 1f;
             }
         }
-        t.localPosition = Vector3.LerpUnclamped(toyFromPos, Vector3.zero, k);
+        t.localPosition = Vector3.LerpUnclamped(toyFromPos, toyRestPos, k);
         t.localRotation = Quaternion.SlerpUnclamped(toyFromRot, toyRest, k);
         return -1;
     }

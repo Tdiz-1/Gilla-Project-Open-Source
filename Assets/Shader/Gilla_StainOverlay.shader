@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/StainOverlay" {
 	// What's landed on things whose own shader knows nothing of GillaStains (worn cosmetics):
 	// GillaBloodied loads this from Resources ("GillaStainOverlay") and draws it over the mesh as

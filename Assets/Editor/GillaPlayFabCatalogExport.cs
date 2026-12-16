@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only (not part of the game). Writes the PlayFab *legacy* economy catalog for the test project's PlayFab
 // economy (GillaEconomy), in the same layout PlayFab's Game Manager exports/imports (Economy (Legacy) > Catalogs >
 // Upload JSON). Items come straight from the game's own data, so names and prices match what the shops show:
@@ -254,7 +261,10 @@ public static class GillaPlayFabCatalogExport
 
     static string Readme(string version, string coin, string bolt, string path)
     {
-        return "# PlayFab setup for the Gilla test project (legacy economy)\n\n" +
+        return "<!--\n// ORIGINAL PROJECT ATTRIBUTION\n// Please preserve the original developer credits and attribution.\n" +
+               "// This project contains substantial restoration, development,\n// optimization, and implementation work by the credited developer.\n" +
+               "// Future modifications and contributions should retain existing\n// attribution and acknowledge the original work.\n-->\n" +
+               "# PlayFab setup for the Gilla test project (legacy economy)\n\n" +
                "The game reads this switch: `Assets/Resources/GillaEconomySettings.asset` (Use PlayFab Economy on = everything is bought at\n" +
                "these PlayFab catalog prices with virtual currency; no Meta store / SKUs; nothing free). Title ID: `Assets/PlayFabSDK/Shared/Public/Resources/PlayFabSharedSettings.asset`.\n\n" +
                "1. **Economy (Legacy) > Currencies**: add\n" +

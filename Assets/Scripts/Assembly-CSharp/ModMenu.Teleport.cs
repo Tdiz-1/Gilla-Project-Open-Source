@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Shipped-build addition to ModMenu (its Kind.Teleport, TeleportPlaces, TeleportItems, TeleportTo,
 // BuildTeleportBoard and the Tele* colours; no method bodies survived): the TELEPORT MENU.
 // It's sold on the spawn yard's menu stand 3 (GillaMenuStand: sku gilla_teleport_menu, item TeleportMenu)
@@ -5,8 +12,11 @@
 // (ModMenuAccess.Adopt) gets it, worn or not from its stand (EQUIP / UNEQUIP), held up with Y like them,
 // beside the owner's menu or another menu when more than one is worn, and only in the regular game
 // (ModMenuAccess.OffHere). Nobody gets it any other way.
-// The board is the stand's picture (Gilla_TeleportMenu_Stand): black, neon green, one column of four
-// places, one poke each: Spawn, Backrooms, Caves, Deep Mines. Every jump goes through GillaTeleport (the
+// The board looks like the stand's picture (Gilla_TeleportMenu_Stand) and the shipped game's held menu: a
+// near-square dark green board (lighter in the middle) with a bright green dotted frame, a white title, a
+// pale green "only works in the regular game", and one column of places, one poke each: Spawn, Backrooms,
+// Caves, then a gap, then Deep Mines (rows dark green, outlined bright green, white words). Nothing written
+// along its foot while nothing's being said. Every jump goes through GillaTeleport (the
 // place it lands in switched on first, the floor found under it, a clear spot next to it if it's in
 // something), never while you're caught or a monster.
 using System.Collections.Generic;
@@ -26,6 +36,7 @@ public partial class ModMenu
         public string anchor;
         public float ahead;
         public bool spawn;
+        public bool apart;      // a gap above it on the board (the shipped menu sets Deep Mines apart)
     }
 
     private static readonly TelePlace[] TeleportPlaces = new TelePlace[]
@@ -38,15 +49,20 @@ public partial class ModMenu
         new TelePlace { label = "Caves", toast = "IN THE CAVES", feet = new Vector3(65f, -4.42f, 60.5f), facing = Vector3.right },
         // the deep mines, in front of the lift's bottom landing, looking out into them
         new TelePlace { label = "Deep Mines", toast = "IN THE DEEP MINES", feet = new Vector3(89.8f, -89.9f, -45.4f), facing = Vector3.forward,
-            anchor = "Gilla_NewBase/DeepLift/DeepElevator", ahead = 2.2f },
+            anchor = "Gilla_NewBase/DeepLift/DeepElevator", ahead = 2.2f, apart = true },
     };
 
-    // Black and neon green: the frame's dots, the rows' edges and words, the title; the board and rows black.
-    private static readonly Color TeleGreen = new Color(0.22f, 1f, 0.32f, 1f);
-    private static readonly Color TeleDim = new Color(0.22f, 1f, 0.32f, 0.6f);
-    private static readonly Color TeleRow = new Color(0.008f, 0.012f, 0.008f, 1f);
-    private static readonly Color32 TeleSlabMid = new Color32(8, 12, 8, 255);
-    private static readonly Color32 TeleSlabEdge = new Color32(0, 0, 0, 255);
+    // The stand picture's colours (Gilla_TeleportMenu_Stand): bright green dots and row edges, dark green
+    // rows, a dark green board lighter in the middle, white words, a pale green line under the title.
+    private static readonly Color TeleGreen = new Color32(40, 229, 73, 255);
+    private static readonly Color TeleBox = new Color32(40, 220, 70, 255);
+    private static readonly Color TeleRow = new Color32(10, 34, 14, 255);
+    private static readonly Color TeleWords = new Color32(240, 240, 240, 255);
+    private static readonly Color TeleTitle = new Color32(245, 245, 245, 255);
+    private static readonly Color TeleWhere = new Color32(200, 230, 200, 255);
+    private static readonly Color TeleDim = new Color32(200, 230, 200, 200);
+    private static readonly Color32 TeleSlabMid = new Color32(21, 60, 25, 255);
+    private static readonly Color32 TeleSlabEdge = new Color32(9, 25, 11, 255);
 
     // GillaTeleport's floors (everything but the players' own layers and Ignore Raycast).
     private const int TeleFloors = -7941;
@@ -205,41 +221,83 @@ public partial class ModMenu
         return !Physics.CheckCapsule(low, high, TeleRadius, TeleFloors, QueryTriggerInteraction.Ignore);
     }
 
-    // The board, as the stand's picture: the title and its line, then one wide row a place, top to bottom.
+    // The board, laid out as the shipped game's held menu (near square): the title and its line, then one
+    // row a place, top to bottom, with a gap above a place set apart; room under the rows for what's said.
+    // Sizes are the board's own units (the board is fitted to the rig by its larger side, as the other boards).
+    private const float TeleW = 900f;
+    private const float TeleTitleY = 152f;      // from the top: the title's middle
+    private const float TeleWhereY = 205f;      //               its line's middle
+    private const float TeleRowsTop = 246f;     //               the first row's top
+    private const float TeleRowH = 86f;
+    private const float TeleRowStep = 114f;
+    private const float TeleApart = 64f;        // the gap above a place set apart
+    private const float TeleRowW = 668f;
+    private const float TeleUnder = 132f;       // under the last row: the foot
+
     private void BuildTeleportBoard(List<Item> items)
     {
-        W = 1080f;
-        opLook = true;      // sized like the OP board (its width, its fit)
+        W = TeleW;
+        opLook = false;     // fitted like the other boards by its larger side (not the OP board's wider fit)
         Accent = TeleGreen;     // a poked row's glow, the toast
         AccentHot = TeleGreen;
         int count = Mathf.Max(1, items.Count);
-        float h = count * 118f + 222f + 60f + 22f;
+        float rowsH = TeleRowH + (count - 1) * TeleRowStep;
+        for (int i = 1; i < items.Count; i++)
+        {
+            if (TeleApartAt(items[i])) rowsH += TeleApart;
+        }
+        float h = TeleRowsTop + rowsH + TeleUnder;
         H = h;
         MakeCanvas();
         TeleTop("TELEPORT MENU");
-        float rowW = W - 44f - 120f;
+        float y = h * 0.5f - TeleRowsTop - TeleRowH * 0.5f;
         for (int i = 0; i < items.Count; i++)
         {
-            Vector2 at = new Vector2(0f, h * 0.5f - 22f - 150f - 50f - 59f + i * -118f);
-            Row row = MakeSimpleRow(rows.Count, at, new Vector2(rowW, 98f), 56);
+            if (i > 0)
+            {
+                y -= TeleRowStep;
+                if (TeleApartAt(items[i])) y -= TeleApart;
+            }
+            Vector2 at = new Vector2(0f, y);
+            Vector2 size = new Vector2(TeleRowW, TeleRowH);
+            Row row = MakeSimpleRow(rows.Count, at, size, 72);
             row.offCol = TeleRow;
             row.onCol = TeleRow;
             row.bg.color = TeleRow;
-            row.label.color = TeleGreen;
+            row.label.color = TeleWords;
+            row.label.rectTransform.sizeDelta = new Vector2(size.x - 40f, size.y - 14f);
             row.glow.color = new Color(TeleGreen.r, TeleGreen.g, TeleGreen.b, 0f);
             if (row.box != null)
             {
+                // plain outlined rows, square corners (not the size board's crossed corners)
                 for (int k = 0; k < row.box.Length; k++)
                 {
-                    row.box[k].color = TeleGreen;
+                    if (row.box[k] != null) Destroy(row.box[k].gameObject);
                 }
+                Lines("Box", Vector2.zero, new Vector2(size.x - 4f, size.y - 4f), 5f, 0f, TeleBox, row.rt);
+                row.label.transform.SetAsLastSibling();
                 row.box = null;     // left green (nothing on this board is a toggle to light them)
             }
             rows.Add(row);
             simpleItems.Add(items[i]);
         }
         SimpleFoot();
+        footText.rectTransform.anchoredPosition = new Vector2(0f, h * -0.5f + TeleUnder * 0.45f);
+        footText.rectTransform.sizeDelta = new Vector2(W - 120f, 40f);
+        footText.resizeTextMaxSize = 30;
+        footText.fontSize = 30;
         footText.color = TeleDim;
+    }
+
+    // Whether this row's place is set apart (a gap above it).
+    private static bool TeleApartAt(Item item)
+    {
+        if (item == null) return false;
+        for (int i = 0; i < TeleportPlaces.Length; i++)
+        {
+            if (TeleportPlaces[i].apart && item.label == TeleportPlaces[i].label) return true;
+        }
+        return false;
     }
 
     private Text TeleTop(string name)
@@ -247,10 +305,9 @@ public partial class ModMenu
         Sprite sprite = MakeTeleBack(Mathf.RoundToInt(W * 0.25f), Mathf.RoundToInt(H * 0.25f));
         backSprite = sprite;
         Img("Frame", sprite, Color.white, Vector2.zero, new Vector2(W, H), Image.Type.Simple, null);
-        float y = H * 0.5f - 22f - 75f;
-        Text title = Txt("Title", name, new Vector2(0f, y), new Vector2(W - 66f, 130f), 96, TeleGreen, TextAnchor.MiddleCenter, FontStyle.Normal, null);
+        Text title = Txt("Title", name, new Vector2(0f, H * 0.5f - TeleTitleY), new Vector2(W - 120f, 76f), 52, TeleTitle, TextAnchor.MiddleCenter, FontStyle.Normal, null);
         title.font = titleFont;
-        Text where = Txt("Where", "only works in the regular game", new Vector2(0f, y - 100f), new Vector2(W - 66f, 50f), 32, TeleDim, TextAnchor.MiddleCenter, FontStyle.Normal, null);
+        Text where = Txt("Where", "only works in the regular game", new Vector2(0f, H * 0.5f - TeleWhereY), new Vector2(W - 160f, 40f), 31, TeleWhere, TextAnchor.MiddleCenter, FontStyle.Normal, null);
         where.font = bodyFont;
         return title;
     }
@@ -269,8 +326,8 @@ public partial class ModMenu
         return Sprite.Create(tex, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
     }
 
-    // The board's greys in black and neon green: its slab black (a touch lighter in the middle), its
-    // dotted frame neon green.
+    // The board's greys in the stand picture's greens: its slab dark green (lighter in the middle), its
+    // dotted frame bright green.
     private static Color32[] Greened(Color32[] px)
     {
         Color32[] o = new Color32[px.Length];
@@ -296,8 +353,8 @@ public partial class ModMenu
         return o;
     }
 
-    // The board's foot while nothing's being said.
-    private const string TeleFoot = "hold Y, poke a place";
+    // The board's foot while nothing's being said: nothing (the shipped menu has no line there).
+    private const string TeleFoot = "";
 }
 
 // The teleport menu's part of ModMenuAccess: the account's TeleportMenu item, as the server lists it.

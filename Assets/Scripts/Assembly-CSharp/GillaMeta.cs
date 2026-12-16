@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source), brought up to the shipped
 // build's shape: Start is a coroutine that waits for each Platform SDK answer (Await, with a time limit),
 // Problem / Passed say how it went, and KeepNameFresh re-reads the Meta name now and then.

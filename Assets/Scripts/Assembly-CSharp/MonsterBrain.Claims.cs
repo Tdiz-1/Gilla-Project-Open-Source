@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // Catching someone on another headset: the one it's after sees their own head where it really is, so
 // their headset says when it has them (HasYouHere -> MonsterNet.RPC_Caught -> Claimed here, on the

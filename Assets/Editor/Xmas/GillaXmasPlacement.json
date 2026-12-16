@@ -1,0 +1,1430 @@
+{
+ "items": [
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_WinterCozy.prefab",
+   "name": "Xmas_WinterCozy",
+   "parentPath": "",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": [
+    {
+     "go": "Frost/Frost",
+     "compFid": 206570,
+     "compKind": "GillaGlassDressing",
+     "prop": "glass",
+     "targetPath": "Gilla_NewBase/Window/Pane 2",
+     "targetKind": "GillaGlass",
+     "targetWorld": [
+      0.6624999,
+      1.35,
+      68.50017095
+     ]
+    },
+    {
+     "go": "Frost/Frost",
+     "compFid": 206601,
+     "compKind": "GillaGlassDressing",
+     "prop": "glass",
+     "targetPath": "Gilla_NewBase/ModeLobby/WindowGlass",
+     "targetKind": "GillaGlass",
+     "targetWorld": [
+      135.1000004,
+      1.55,
+      65.175
+     ]
+    },
+    {
+     "go": "Frost/Frost",
+     "compFid": 206793,
+     "compKind": "GillaGlassDressing",
+     "prop": "glass",
+     "targetPath": "Gilla_NewBase/HubDressing/WindowGlass",
+     "targetKind": "GillaGlass",
+     "targetWorld": [
+      -9.225,
+      1.575,
+      55.075
+     ]
+    },
+    {
+     "go": "Frost/Frost",
+     "compFid": 207014,
+     "compKind": "GillaGlassDressing",
+     "prop": "glass",
+     "targetPath": "Gilla_NewBase/Window/Pane 1",
+     "targetKind": "GillaGlass",
+     "targetWorld": [
+      -3.3124998,
+      1.35,
+      68.50017095
+     ]
+    },
+    {
+     "go": "Snowflakes/Snowflake",
+     "compFid": 207138,
+     "compKind": "GillaGlassDressing",
+     "prop": "glass",
+     "targetPath": "Gilla_NewBase/Window/Pane 1",
+     "targetKind": "GillaGlass",
+     "targetWorld": [
+      -3.3124998,
+      1.35,
+      68.50017095
+     ]
+    },
+    {
+     "go": "Snowflakes/Snowflake",
+     "compFid": 207389,
+     "compKind": "GillaGlassDressing",
+     "prop": "glass",
+     "targetPath": "Gilla_NewBase/Window/Pane 1",
+     "targetKind": "GillaGlass",
+     "targetWorld": [
+      -3.3124998,
+      1.35,
+      68.50017095
+     ]
+    },
+    {
+     "go": "Yard/Antlers_BeTheMonster",
+     "compFid": 212743,
+     "compKind": "GillaFollow",
+     "prop": "target",
+     "targetPath": "Gilla_NewBase/ModePod/Grinner/Monster_Grinner_Rig/root/spine/chest/neck/head",
+     "targetKind": "Transform",
+     "targetWorld": [
+      2.172807629025684,
+      2.272173426154361,
+      50.53365906507437
+     ]
+    }
+   ]
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_WinterFacility.prefab",
+   "name": "Xmas_WinterFacility",
+   "parentPath": "",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_WinterMaps.prefab",
+   "name": "Xmas_WinterMaps",
+   "parentPath": "",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": [
+    {
+     "go": "Facility1/ScreenFlash",
+     "compFid": 206579,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_MonitorWall/Screens",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      68.0,
+      -4.4,
+      199.89
+     ]
+    },
+    {
+     "go": "Backrooms1/TvFlash",
+     "compFid": 206661,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeBackrooms/ModeBackroomsProps/Gilla_TelevisionOn/Television",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      369.550001,
+      -17.44,
+      99.6
+     ]
+    },
+    {
+     "go": "Facility1/ScreenFlash",
+     "compFid": 206811,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeMap/Props/Gilla_MonitorWall/Screens",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      240.0,
+      2.1999998,
+      142.89
+     ]
+    },
+    {
+     "go": "Facility1/ScreenFlash",
+     "compFid": 206833,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_MonitorWall/Screens",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      68.0,
+      -4.4,
+      199.89
+     ]
+    },
+    {
+     "go": "Plant1/ScreenFlash",
+     "compFid": 206933,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeMap/Props/Gilla_Desk/Desk",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      262.6,
+      2.1999998,
+      109.3
+     ]
+    },
+    {
+     "go": "Backrooms1/TvFlash",
+     "compFid": 206968,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeBackrooms/ModeBackroomsProps/Gilla_TelevisionOn/Television",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      369.550001,
+      -17.44,
+      99.6
+     ]
+    },
+    {
+     "go": "Backrooms1/TvFlash",
+     "compFid": 207069,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeBackrooms/ModeBackroomsProps/Gilla_TelevisionOn/Television",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      369.550001,
+      -17.44,
+      99.6
+     ]
+    },
+    {
+     "go": "Plant1/ScreenFlash",
+     "compFid": 207140,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeMap/Props/Gilla_Desk/Desk",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      262.6,
+      2.1999998,
+      109.3
+     ]
+    },
+    {
+     "go": "Backrooms1/TvFlash",
+     "compFid": 207191,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeBackrooms/ModeBackroomsProps/Gilla_TelevisionOn/Television",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      369.550001,
+      -17.44,
+      99.6
+     ]
+    },
+    {
+     "go": "Facility1/ScreenFlash",
+     "compFid": 207223,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_MonitorWall/Screens",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      68.0,
+      -4.4,
+      199.89
+     ]
+    },
+    {
+     "go": "Backrooms1/TvFlash",
+     "compFid": 207252,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeBackrooms/ModeBackroomsProps/Gilla_TelevisionOn/Television",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      369.550001,
+      -17.44,
+      99.6
+     ]
+    },
+    {
+     "go": "Facility1/ScreenFlash",
+     "compFid": 207284,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/Tunnels/DistrictProps/Gilla_MonitorWall/Screens",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      68.0,
+      -4.4,
+      199.89
+     ]
+    },
+    {
+     "go": "Plant1/ScreenFlash",
+     "compFid": 207343,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeMap/Props/Gilla_Desk/Desk",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      262.6,
+      2.1999998,
+      109.3
+     ]
+    },
+    {
+     "go": "Facility1/ScreenFlash",
+     "compFid": 207364,
+     "compKind": "GillaXmasFlash",
+     "prop": "screen",
+     "targetPath": "Gilla_NewBase/ModeMap/Props/Gilla_MonitorWall/Screens",
+     "targetKind": "MeshRenderer",
+     "targetWorld": [
+      240.0,
+      2.1999998,
+      142.89
+     ]
+    }
+   ]
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_WinterTrees.prefab",
+   "name": "Xmas_WinterTrees",
+   "parentPath": "",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_WinterShelfCarpets.prefab",
+   "name": "Xmas_WinterShelfCarpets",
+   "parentPath": "",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_WinterSpawnWarmth.prefab",
+   "name": "Xmas_WinterSpawnWarmth",
+   "parentPath": "",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_HaloFit_Halos_1_-9.prefab",
+   "name": "Xmas_HaloFit_Halos_1_-9",
+   "parentPath": "HaloFit",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_HaloFit_Halos_1_-10.prefab",
+   "name": "Xmas_HaloFit_Halos_1_-10",
+   "parentPath": "HaloFit",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_HaloFit_Halos_1_-11.prefab",
+   "name": "Xmas_HaloFit_Halos_1_-11",
+   "parentPath": "HaloFit",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Snowman.prefab",
+   "name": "Xmas_ShopFit_Snowman",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -22.800001,
+    0.12,
+    38.7
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [
+    "ShopFit/Cowboy"
+   ],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_SnowmanScreen.prefab",
+   "name": "Xmas_ShopFit_SnowmanScreen",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -22.155,
+    0.45000002,
+    38.7
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [
+    "ShopFit/CowboyScreen"
+   ],
+   "fixups": [
+    {
+     "go": "Tilt/Buy",
+     "compFid": 207136,
+     "compKind": "PressKey",
+     "prop": "fingertips.Array.data[0]",
+     "targetPath": "Player/PlayerAvatar_FirstPerson/Gilla/BludApe_Armature/spine/shoulder_L/upperarm_L/lowerarm_L/hand_L/index1_L/index2_L/index3_L/IndexEnd_L",
+     "targetKind": "Transform",
+     "targetWorld": [
+      -10.86555699846282,
+      -0.2228190460414296,
+      62.85360874017429
+     ]
+    },
+    {
+     "go": "Tilt/Buy",
+     "compFid": 207136,
+     "compKind": "PressKey",
+     "prop": "fingertips.Array.data[1]",
+     "targetPath": "Player/PlayerAvatar_FirstPerson/Gilla/BludApe_Armature/spine/shoulder_R/upperarm_R/lowerarm_R/hand_R/index1_R/index2_R/index3_R/IndexEnd_R",
+     "targetKind": "Transform",
+     "targetWorld": [
+      -9.534443001537179,
+      -0.2228190460414296,
+      62.85360874017429
+     ]
+    }
+   ]
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_VipCorner.prefab",
+   "name": "Xmas_ShopFit_VipCorner",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    1.7967503,
+    0.0,
+    33.15325
+   ],
+   "worldRot": [
+    0.0,
+    -0.38268346973386685,
+    0.0,
+    0.9238795170326316
+   ],
+   "lossyScale": [
+    1.0000000210717266,
+    1.0,
+    1.0000000210717266
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_VipCornerScreen.prefab",
+   "name": "Xmas_ShopFit_VipCornerScreen",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    0.721948,
+    0.48,
+    34.228054
+   ],
+   "worldRot": [
+    0.0,
+    0.9238795365003658,
+    0.0,
+    0.38268342273460076
+   ],
+   "lossyScale": [
+    1.0000001228150064,
+    1.0,
+    1.0000001228150064
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": [
+    {
+     "go": "Tilt/Buy",
+     "compFid": 206975,
+     "compKind": "PressKey",
+     "prop": "fingertips.Array.data[0]",
+     "targetPath": "Player/PlayerAvatar_FirstPerson/Gilla/BludApe_Armature/spine/shoulder_L/upperarm_L/lowerarm_L/hand_L/index1_L/index2_L/index3_L/IndexEnd_L",
+     "targetKind": "Transform",
+     "targetWorld": [
+      -10.86555699846282,
+      -0.2228190460414296,
+      62.85360874017429
+     ]
+    },
+    {
+     "go": "Tilt/Buy",
+     "compFid": 206975,
+     "compKind": "PressKey",
+     "prop": "fingertips.Array.data[1]",
+     "targetPath": "Player/PlayerAvatar_FirstPerson/Gilla/BludApe_Armature/spine/shoulder_R/upperarm_R/lowerarm_R/hand_R/index1_R/index2_R/index3_R/IndexEnd_R",
+     "targetKind": "Transform",
+     "targetWorld": [
+      -9.534443001537179,
+      -0.2228190460414296,
+      62.85360874017429
+     ]
+    }
+   ]
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust64.prefab",
+   "name": "Xmas_ShopFit_Bust64",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -19.890001,
+    0.505,
+    40.600002
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust65.prefab",
+   "name": "Xmas_ShopFit_Bust65",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -19.890001,
+    0.505,
+    41.800003
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust66.prefab",
+   "name": "Xmas_ShopFit_Bust66",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -19.890001,
+    0.505,
+    43.000004
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust67.prefab",
+   "name": "Xmas_ShopFit_Bust67",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -19.890001,
+    0.505,
+    44.2
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust68.prefab",
+   "name": "Xmas_ShopFit_Bust68",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -17.51,
+    0.505,
+    40.600002
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust69.prefab",
+   "name": "Xmas_ShopFit_Bust69",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -17.51,
+    0.505,
+    41.800003
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust70.prefab",
+   "name": "Xmas_ShopFit_Bust70",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -17.51,
+    0.505,
+    43.000004
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_Bust71.prefab",
+   "name": "Xmas_ShopFit_Bust71",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -17.51,
+    0.505,
+    44.2
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_DaisBust0.prefab",
+   "name": "Xmas_ShopFit_DaisBust0",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -18.7,
+    0.505,
+    45.7
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_DaisBust1.prefab",
+   "name": "Xmas_ShopFit_DaisBust1",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -20.2,
+    0.505,
+    47.2
+   ],
+   "worldRot": [
+    0.0,
+    0.7071066999999929,
+    0.0,
+    0.707106862373093
+   ],
+   "lossyScale": [
+    0.9999999117911463,
+    1.0,
+    0.9999999117911463
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_ShopFit_DaisBust3.prefab",
+   "name": "Xmas_ShopFit_DaisBust3",
+   "parentPath": "ShopFit",
+   "worldPos": [
+    -17.2,
+    0.505,
+    47.2
+   ],
+   "worldRot": [
+    0.0,
+    -0.7071066999999929,
+    0.0,
+    0.707106862373093
+   ],
+   "lossyScale": [
+    0.9999999117911463,
+    1.0,
+    0.9999999117911463
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Island_SantaSnow.prefab",
+   "name": "Xmas_Island_SantaSnow",
+   "parentPath": "ShopFit/Decor/Island",
+   "worldPos": [
+    -3.75,
+    0.0,
+    38.7
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_VIP_SantaCap.prefab",
+   "name": "Xmas_VIP_SantaCap",
+   "parentPath": "ShopFit/Decor/Island/VIP/VIP/Gilla/BludApe_Armature/spine/neck/head",
+   "worldPos": [
+    -3.750000000000005,
+    2.9171475979634067,
+    38.591295752894396
+   ],
+   "worldRot": [
+    3.177051826776996e-08,
+    -1.2054279591295696e-15,
+    -1.01466913991188e-15,
+    0.9999999999999994
+   ],
+   "lossyScale": [
+    5.366210219999999,
+    5.3662089831711235,
+    5.366209194237531
+   ],
+   "placeAt": "",
+   "deactivate": [
+    "ShopFit/Decor/Island/VIP/VIP/Gilla/BludApe_Armature/spine/neck/head/Cos_VIPFedora",
+    "ShopFit/Decor/Island/VIP/VIP/Gilla/BludApe_Armature/spine/Cos_VIPTie",
+    "ShopFit/Decor/Island/VIP/VIP/Gilla/SuitTrim"
+   ],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_VIP_SantaFullBeard.prefab",
+   "name": "Xmas_VIP_SantaFullBeard",
+   "parentPath": "ShopFit/Decor/Island/VIP/VIP/Gilla/BludApe_Armature/spine/neck/head",
+   "worldPos": [
+    -3.749999999806601,
+    2.944561704988243,
+    38.591077747033786
+   ],
+   "worldRot": [
+    3.177051826776996e-08,
+    -1.2054279591295696e-15,
+    -1.01466913991188e-15,
+    0.9999999999999994
+   ],
+   "lossyScale": [
+    5.366210219999999,
+    5.3662089831711235,
+    5.366209194237531
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Limited_WinterDais.prefab",
+   "name": "Xmas_Limited_WinterDais",
+   "parentPath": "ShopFit/Decor/LimitedRoom",
+   "worldPos": [
+    -18.7,
+    0.0,
+    47.2
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Limited_LightRailings.prefab",
+   "name": "Xmas_Limited_LightRailings",
+   "parentPath": "ShopFit/Decor/LimitedRoom",
+   "worldPos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "worldRot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_GiftBoxHat.prefab",
+   "name": "Xmas_Mannequin_GiftBoxHat",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -20.332987,
+    0.3134404,
+    41.800133
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_GingerbreadHouseHat.prefab",
+   "name": "Xmas_Mannequin_GingerbreadHouseHat",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -17.067015,
+    0.3134404,
+    42.999874
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_IceBlockHead.prefab",
+   "name": "Xmas_Mannequin_IceBlockHead",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -17.067015,
+    0.3134404,
+    41.799873
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_LightUpSweater.prefab",
+   "name": "Xmas_Mannequin_LightUpSweater",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -17.067015,
+    0.3134404,
+    40.599873
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_PenguinHat.prefab",
+   "name": "Xmas_Mannequin_PenguinHat",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -20.332987,
+    0.3134404,
+    44.20013
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_ReindeerAntlers.prefab",
+   "name": "Xmas_Mannequin_ReindeerAntlers",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -17.067015,
+    0.3134404,
+    44.19987
+   ],
+   "worldRot": [
+    0.0,
+    -0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_RudolphNose.prefab",
+   "name": "Xmas_Mannequin_RudolphNose",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -20.332987,
+    0.3134404,
+    43.000134
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Mannequin_TangledLights.prefab",
+   "name": "Xmas_Mannequin_TangledLights",
+   "parentPath": "ShopFit/Decor/LimitedRoom/Rows",
+   "worldPos": [
+    -20.332987,
+    0.3134404,
+    40.600132
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0520278559810101,
+    1.0520278,
+    1.0520278559810101
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Bundles_StandElf.prefab",
+   "name": "Xmas_Bundles_StandElf",
+   "parentPath": "ShopFit/Decor/BundlesRoom/Stands",
+   "worldPos": [
+    -0.1500001,
+    0.45,
+    13.050001
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.5500000824793465,
+    1.55,
+    1.5500000824793465
+   ],
+   "placeAt": "ShopFit/Decor/BundlesRoom/Stands/Stand 9",
+   "deactivate": [
+    "ShopFit/Decor/BundlesRoom/Stands/Stand 9"
+   ],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Bundles_StandSnowman.prefab",
+   "name": "Xmas_Bundles_StandSnowman",
+   "parentPath": "ShopFit/Decor/BundlesRoom/Stands",
+   "worldPos": [
+    -0.1500001,
+    0.45,
+    15.2
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.5500000824793465,
+    1.55,
+    1.5500000824793465
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Bundles_StandSkewer.prefab",
+   "name": "Xmas_Bundles_StandSkewer",
+   "parentPath": "ShopFit/Decor/BundlesRoom/Stands",
+   "worldPos": [
+    -3.75,
+    0.45,
+    8.75
+   ],
+   "worldRot": [
+    0.0,
+    0.999999999999999,
+    0.0,
+    -4.371138999999988e-08
+   ],
+   "lossyScale": [
+    1.550000000000006,
+    1.55,
+    1.550000000000006
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_MonsterShop_StandSkewer.prefab",
+   "name": "Xmas_MonsterShop_StandSkewer",
+   "parentPath": "NewBaseDevices/ModeLobby/MonsterShop",
+   "worldPos": [
+    128.6,
+    0.0,
+    67.35
+   ],
+   "worldRot": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "lossyScale": [
+    1.55,
+    1.55,
+    1.55
+   ],
+   "placeAt": "",
+   "deactivate": [
+    "NewBaseDevices/ModeLobby/MonsterShop/Stand None"
+   ],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_MonsterShop_BundleScreen104.prefab",
+   "name": "Xmas_MonsterShop_BundleScreen104",
+   "parentPath": "NewBaseDevices/ModeLobby/MonsterShop",
+   "worldPos": [
+    128.6,
+    0.37974998,
+    68.225746
+   ],
+   "worldRot": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "lossyScale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "placeAt": "",
+   "deactivate": [
+    "NewBaseDevices/ModeLobby/MonsterShop/BundleScreen 101 (1)"
+   ],
+   "fixups": [
+    {
+     "go": "Tilt/Buy",
+     "compFid": 206913,
+     "compKind": "PressKey",
+     "prop": "fingertips.Array.data[0]",
+     "targetPath": "Player/PlayerAvatar_FirstPerson/Gilla/BludApe_Armature/spine/shoulder_L/upperarm_L/lowerarm_L/hand_L/index1_L/index2_L/index3_L/IndexEnd_L",
+     "targetKind": "Transform",
+     "targetWorld": [
+      -10.86555699846282,
+      -0.2228190460414296,
+      62.85360874017429
+     ]
+    },
+    {
+     "go": "Tilt/Buy",
+     "compFid": 206913,
+     "compKind": "PressKey",
+     "prop": "fingertips.Array.data[1]",
+     "targetPath": "Player/PlayerAvatar_FirstPerson/Gilla/BludApe_Armature/spine/shoulder_R/upperarm_R/lowerarm_R/hand_R/index1_R/index2_R/index3_R/IndexEnd_R",
+     "targetKind": "Transform",
+     "targetWorld": [
+      -9.534443001537179,
+      -0.2228190460414296,
+      62.85360874017429
+     ]
+    }
+   ]
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_Sandbox_StandSKEWER.prefab",
+   "name": "Xmas_Sandbox_StandSKEWER",
+   "parentPath": "Gilla_NewBase/SandboxMap/MonsterStands",
+   "worldPos": [
+    -13.5,
+    0.0,
+    -143.0
+   ],
+   "worldRot": [
+    0.0,
+    0.707106799999999,
+    0.0,
+    0.7071067623730954
+   ],
+   "lossyScale": [
+    1.0000000532124818,
+    1.0,
+    1.0000000532124818
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  },
+  {
+   "prefab": "Assets/Xmas/Prefabs/Xmas_SplashPod_SantaHat.prefab",
+   "name": "Xmas_SplashPod_SantaHat",
+   "parentPath": "Gilla_NewBase/SplashMap/RegularPod/Ape/BludApe/BludApe_Armature/spine/neck/head",
+   "worldPos": [
+    -157.66693318556554,
+    2.922379898745163,
+    19.986322787682536
+   ],
+   "worldRot": [
+    -0.022458524179049904,
+    0.2722463805628859,
+    -0.03737867536615407,
+    0.9612389699448297
+   ],
+   "lossyScale": [
+    2.6844531790796284,
+    2.6844528230873044,
+    2.684453221578792
+   ],
+   "placeAt": "",
+   "deactivate": [],
+   "fixups": []
+  }
+ ]
+}

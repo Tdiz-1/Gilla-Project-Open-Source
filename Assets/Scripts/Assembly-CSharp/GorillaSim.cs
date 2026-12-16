@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Desktop (no headset) controls: WASD / jump / fly / noclip simulation of gorilla arm-swing movement, ported from the
 // user's LethalApe "GorillaSim" (WASDPlayer.cs). It moves the hand targets and lets the real GorillaLocomotion.Player
 // move the ape, like the VR game. Gilla's own interactions are kept: clicking (Z mode) puts the nearest hand's finger on
@@ -103,6 +110,25 @@ public class GorillaSim : MonoBehaviour
     private bool raycastClickingEnabled = false;
     private GameObject cursorSphere;
     private bool active;
+    private bool jumpQueued;          // Space this frame, for the next walking step
+    private float scrollQueued;       // mouse wheel since the last walking step (manual hand reach)
+
+    // The desktop controls were tuned in the editor at about 45 frames a second (Play started in Main). Run per frame
+    // much faster (Play started from the Loading scene leaves the editor drawing far less: ~120), the locomotion read
+    // the body's speed off 50 Hz physics on only some frames, so it flickered: the hands touched less and the ape
+    // bounced, got flung or stuck; the per-frame mouse look also turned 2.6x slower. So the walking (hands and the
+    // locomotion's step) runs in FixedUpdate, once per physics step, the same at any frame rate; the easing and the
+    // mouse look go by time, set to match how they felt at 45 fps. No frame cap. Headsets never get here (Start).
+    private const float TunedFps = 45f;
+
+    // The share of the way to its target a hand moves this frame: what Lerp(.., Time.deltaTime * speed) gave at 45 fps,
+    // the same per second at any frame rate.
+    private static float Ease(float speed)
+    {
+        float perFrame = speed / TunedFps;
+        if (perFrame >= 1f) return 1f;
+        return 1f - Mathf.Pow(1f - perFrame, Time.deltaTime * TunedFps);
+    }
     private bool pressing;            // a hand is held on a clicked point (Gilla's buttons press themselves)
     private bool pressLeft;
     private Vector3 pressPoint;
@@ -137,6 +163,7 @@ public class GorillaSim : MonoBehaviour
         }
         active = true;
         DesktopOn = true;
+        GorillaPlayer.steppedByDesktop = true;
         // The first idle lift that was saved into the scene left the hands under the floor: use the corrected one.
         if (idleHandLift == new Vector3(0f, 0.6f, 0.15f)) idleHandLift = new Vector3(0f, 1.25f, 0.2f);
         // The old desktop rig (if present) would fight these controls.
@@ -220,9 +247,6 @@ public class GorillaSim : MonoBehaviour
             return;
         }
 
-        leftHandPrevTarget = leftHandTarget;
-        rightHandPrevTarget = rightHandTarget;
-
         HandleToggles();
         FlyingOrNoclip = isFlying || noclip;
 
@@ -245,17 +269,37 @@ public class GorillaSim : MonoBehaviour
                 Time.deltaTime * crouchSpeed);
         }
 
+        if (Keyboard.current.spaceKey.wasPressedThisFrame) jumpQueued = true;
+        scrollQueued += Mouse.current.scroll.y.ReadValue();
+        HandleClicking();
+        HandleCameraRotation();
+        HandleGrips();
+    }
+
+    // One walking step (in FixedUpdate): where the hands go, then the locomotion moves you by them.
+    private void WalkStep()
+    {
+        leftHandPrevTarget = leftHandTarget;
+        rightHandPrevTarget = rightHandTarget;
+
         if (isFlying) FreezeHandsAtRest();
         else if (isControllingLeftHand || isControllingRightHand) HandleManualHandControl();
         else HandleNormalMovement();
-
-        HandleClicking();   // after movement: a pressing hand stays on its point
+        jumpQueued = false;
+        scrollQueued = 0f;
+        // a pressing hand stays on its clicked point (click mode)
+        if (pressing)
+        {
+            if (pressLeft) leftHandTarget = pressPoint;
+            else rightHandTarget = pressPoint;
+        }
 
         currentHandMoveSpeed = Mathf.Lerp(currentHandMoveSpeed, handMoveSpeed, Time.deltaTime * 2f);
         // Both hands ease from where they are (the left used to ease from its physics follower, which drags on the
         // floor, so it jumped between the two every frame: the left-hand glitch).
-        GorillaPlayer.leftHandTransform.position = Vector3.Lerp(GorillaPlayer.leftHandTransform.position, leftHandTarget, Time.deltaTime * currentHandMoveSpeed);
-        GorillaPlayer.rightHandTransform.position = Vector3.Lerp(GorillaPlayer.rightHandTransform.position, rightHandTarget, Time.deltaTime * currentHandMoveSpeed);
+        float ease = Ease(currentHandMoveSpeed);
+        GorillaPlayer.leftHandTransform.position = Vector3.Lerp(GorillaPlayer.leftHandTransform.position, leftHandTarget, ease);
+        GorillaPlayer.rightHandTransform.position = Vector3.Lerp(GorillaPlayer.rightHandTransform.position, rightHandTarget, ease);
         // a hand whose arm is off stays at its stump (GillaStumps)
         Vector3 stump;
         if (GillaStumps.Off(0) && GillaStumps.Stump(0, out stump))
@@ -272,14 +316,15 @@ public class GorillaSim : MonoBehaviour
         Quaternion aim = cameraTransform.rotation * Quaternion.Euler(-60f, 0f, 0f);
         GorillaPlayer.leftHandTransform.rotation = aim;
         GorillaPlayer.rightHandTransform.rotation = aim;
-
-        HandleCameraRotation();
-        HandleGrips();
     }
 
     void FixedUpdate()
     {
-        if (active && isFlying && HasInput) HandleKinematicFlying();
+        if (!active) return;
+        bool own = HasInput && !GillaFreecam.On && !Held;   // the free camera / kill camera own the hands meanwhile
+        if (own && isFlying) HandleKinematicFlying();
+        if (own) WalkStep();
+        if (GorillaPlayer != null && GorillaPlayer.isActiveAndEnabled) GorillaPlayer.DesktopStep(Time.fixedDeltaTime);
     }
 
     // Gilla grips: pick up items and body parts, a monster's grab; WASD is also the left stick (a walking monster).
@@ -324,11 +369,6 @@ public class GorillaSim : MonoBehaviour
         {
             cursorSphere.SetActive(false);
             pressing = false;
-        }
-        if (pressing)
-        {
-            if (pressLeft) leftHandTarget = pressPoint;
-            else rightHandTarget = pressPoint;
         }
     }
 
@@ -398,13 +438,13 @@ public class GorillaSim : MonoBehaviour
     private void HandleManualHandControl()
     {
         Camera cam = Camera.main;
-        float scrollDelta = Mouse.current.scroll.y.ReadValue() * manualHandReachSpeed;
+        float scrollDelta = scrollQueued * manualHandReachSpeed;
         if (isControllingLeftHand && cam != null)
         {
             leftHandManualReach = Mathf.Clamp(leftHandManualReach + scrollDelta, -2f, 5f);
             Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
             Vector3 targetPos = ray.origin + ray.direction * (handReachDistance + leftHandManualReach);
-            leftHandTarget = Vector3.Lerp(leftHandTarget, targetPos, Time.deltaTime * manualHandMoveSpeed);
+            leftHandTarget = Vector3.Lerp(leftHandTarget, targetPos, Ease(manualHandMoveSpeed));
         }
         else
         {
@@ -415,7 +455,7 @@ public class GorillaSim : MonoBehaviour
             rightHandManualReach = Mathf.Clamp(rightHandManualReach + scrollDelta, -2f, 5f);
             Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
             Vector3 targetPos = ray.origin + ray.direction * (handReachDistance + rightHandManualReach);
-            rightHandTarget = Vector3.Lerp(rightHandTarget, targetPos, Time.deltaTime * manualHandMoveSpeed);
+            rightHandTarget = Vector3.Lerp(rightHandTarget, targetPos, Ease(manualHandMoveSpeed));
         }
         else
         {
@@ -436,7 +476,7 @@ public class GorillaSim : MonoBehaviour
         isMoving = hasInput && moveDirection.magnitude > 0.1f;
         bool isSprinting = Keyboard.current.leftShiftKey.isPressed;
 
-        if (Keyboard.current.spaceKey.wasPressedThisFrame && !isJumping)
+        if (jumpQueued && !isJumping)
         {
             isJumping = true;
             jumpPhase = 0f;
@@ -532,7 +572,8 @@ public class GorillaSim : MonoBehaviour
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
-            Vector2 mouseDelta = Mouse.current.delta.ReadValue() * mouseSensitivity * Time.deltaTime;
+            // the mouse's movement this frame is already per frame: scaled as it was at 45 fps, not by this frame's time
+            Vector2 mouseDelta = Mouse.current.delta.ReadValue() * mouseSensitivity * (1f / TunedFps);
             targetRotation.x -= mouseDelta.y;
             targetRotation.y += mouseDelta.x;
             targetRotation.x = Mathf.Clamp(targetRotation.x, -85f, 85f);
@@ -558,6 +599,7 @@ public class GorillaSim : MonoBehaviour
         DesktopOn = false;
         if (active)
         {
+            if (GorillaPlayer != null) GorillaPlayer.steppedByDesktop = false;   // the locomotion steps itself again
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             MonsterPlayer.TestGrips = 0;

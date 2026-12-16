@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // MonsterChoice: which monster you are when you're BE THE MONSTER's monster (GILLA-LAB's MONSTERS tab,
 // and the monsters' stands, GillaBundleStand.monsterName). The choosable ones are the MonsterCatalog's
 // entries with `choosable` set: the Grinner, the Robot, the Pickaxe, and the newer build's Rot and Crush
@@ -31,6 +38,7 @@ public static class MonsterChoice
         { "Pickaxe", "BUY" },
         { "Rot", "BUY" },
         { "Crush", "BUY" },
+        { "Skewer", "BUY" },   // the Christmas update's
     };
 
     // The store SKU that gives each one (GillaEconomy.BuySku / GillaPurchases): bought for coins.
@@ -40,6 +48,7 @@ public static class MonsterChoice
         { "Pickaxe", "gilla_monster_pickaxe" },
         { "Rot", "gilla_monster_rot" },
         { "Crush", "gilla_monster_crush" },
+        { "Skewer", "gilla_monster_skewer" },
     };
 
     // The old store's add-ons that owned each one (an account holding it still has the monster: Adopt).
@@ -58,6 +67,7 @@ public static class MonsterChoice
         ("Robot", 50),
         ("Rot", 75),
         ("Crush", 100),
+        ("Skewer", 100),   // the Christmas update's Rewards board: SKEWER at level 100
     };
 
     // Shown, but not yet to be played (its stand shows it in dots: MonsterOnShow).
@@ -71,6 +81,7 @@ public static class MonsterChoice
         { "Pickaxe", new[] { "WALKS ON ITS LEGS", "STABS APES WITH ITS PICK", "PULL THE TRIGGER: THROW IT", "AND IT COMES BACK" } },
         { "Rot", new[] { "HANGS FROM ITS ARMS", "GRABS AND TEARS APES" } },
         { "Crush", new[] { "SWING HIS HAMMER", "IT CRUSHES WHAT IT HITS", "GRABS AND TEARS APES" } },
+        { "Skewer", new[] { "HOLD THE TRIGGER: ITS BLADES", "STAB APES AND CARRY THEM", "SWING TO CHOP", "PULL APART TO TEAR" } },
     };
 
     private static readonly HashSet<string> given = new HashSet<string>();

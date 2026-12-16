@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // The ban hammer's model (GillaBanHammer): where a hand holds it, its head's middle and the two faces
 // it strikes with, and its sounds. PoseIn puts its grip in a hand at an ape's size. The shipped build

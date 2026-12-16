@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/LampHalo" {
 	// Soft flickering glow around the lamps. Additive.
 	// The "Halos x,y" meshes are GPU billboards: each halo is 4 vertices sitting on the lamp, with

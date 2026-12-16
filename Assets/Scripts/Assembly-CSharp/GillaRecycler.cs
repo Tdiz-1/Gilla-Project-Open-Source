@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -86,6 +93,9 @@ public partial class GillaRecycler : MonoBehaviour
     private float awake;
     private float flash;
     private float nextDraw;
+    private int lastMode = -2;
+    private int lastPhase = -1;
+    private static int drawnFrame = -1;
     private bool wanted;
     private bool dirty = true;
     private Texture2D tex;
@@ -123,7 +133,7 @@ public partial class GillaRecycler : MonoBehaviour
         {
             return;
         }
-        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, true);
+        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, false);   // no mips: redrawn often, and building them on the CPU each time costs more than it gives
         t.filterMode = FilterMode.Point;
         t.wrapMode = TextureWrapMode.Clamp;
         t.name = "GillaRecycle";
@@ -142,7 +152,7 @@ public partial class GillaRecycler : MonoBehaviour
         {
             return;
         }
-        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, true);
+        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, false);   // no mips: redrawn often, and building them on the CPU each time costs more than it gives
         t.filterMode = FilterMode.Point;
         t.wrapMode = TextureWrapMode.Clamp;
         t.name = "GillaRecycle";
@@ -237,8 +247,59 @@ public partial class GillaRecycler : MonoBehaviour
         {
             return;
         }
+        // one recycler redraws a frame (they take turns), and not while no camera sees its screen
+        // (it stays dirty, so it's drawn as soon as it's seen again)
+        if (drawnFrame == Time.frameCount)
+        {
+            return;
+        }
+        if (screen != null && !screen.isVisible)
+        {
+            return;
+        }
+        // only animating: redrawn only when what moves on it moved on (the boot's lines mark it dirty)
+        int mode;
+        int phase;
+        Look(out mode, out phase);
+        if (!dirty && mode >= 0 && mode == lastMode && phase == lastPhase)
+        {
+            return;
+        }
+        lastMode = mode;
+        lastPhase = phase;
         nextDraw = Time.time + 0.1f;
+        drawnFrame = Time.frameCount;
         Draw();
+    }
+
+    // What moves on the screen as it animates: which page is up (-1 booting or going dark, always
+    // redrawn), and where its animation's at (the chevrons' crawl, the recycling dots/bar/stripes,
+    // the done page's flash and how many more are coming).
+    private void Look(out int mode, out int phase)
+    {
+        if (awake < 1f)
+        {
+            mode = -1;
+            phase = 0;
+            return;
+        }
+        if (shown < 0f)
+        {
+            mode = 1;
+            phase = (int)(Time.time * 30f) % 26;
+            return;
+        }
+        if (shown < 1f)
+        {
+            mode = 2;
+            int dots = (int)(shown * 6f) % 4;
+            int fill = Mathf.RoundToInt(Mathf.Clamp01(shown) * (MainRect.width - 52));
+            int stripes = (int)(Time.time * 40f) % 12;   // the bar's stripes repeat every 12 steps
+            phase = dots + 4 * stripes + 48 * fill;
+            return;
+        }
+        mode = 3;
+        phase = (0.3f < flash ? 1 : 0) + 2 * (going.Count + eating.Count + waiting.Count);
     }
 
     public Vector3 Front
@@ -282,25 +343,78 @@ public partial class GillaRecycler : MonoBehaviour
         return Mathf.Abs(l.x) <= 0.5f && Mathf.Abs(l.y) <= 0.5f && Mathf.Abs(l.z) <= 0.5f;
     }
 
-    private void Swallow()
+    // The things that could go in (yours, loose, not swallowed) and where they are: gathered once a
+    // frame for all the recyclers, not once for each of them.
+    private static readonly List<GillaItem> loose = new List<GillaItem>();
+    private static readonly List<Vector3> looseAt = new List<Vector3>();
+    private static int looseFrame = -1;
+
+    private static bool CouldGoIn(GillaItem item)
     {
+        if (item.keeps || !item.recycles /* ? */)
+        {
+            return false;
+        }
+        // Restored from the original: skip what's gone, already swallowed or still in a hand.
+        if (item.Gone || item.Swallowed || item.Hand >= 0)
+        {
+            return false;
+        }
+        return item.Mine;
+    }
+
+    private static void GatherLoose()
+    {
+        if (looseFrame == Time.frameCount)
+        {
+            return;
+        }
+        looseFrame = Time.frameCount;
+        loose.Clear();
+        looseAt.Clear();
         foreach (GillaItem item in GillaItem.All)
         {
-            if (item.keeps || !item.recycles /* ? */)
+            if (CouldGoIn(item))
             {
-                continue;
+                loose.Add(item);
+                looseAt.Add(item.transform.position);
             }
-            // Restored from the original: skip what's gone, already swallowed or still in a hand.
-            if (item.Gone || item.Swallowed || item.Hand >= 0)
+        }
+    }
+
+    // Inside, with the box's world-to-local matrix taken once (the same test as Inside(box, p)).
+    private static bool Inside(bool has, ref Matrix4x4 toBox, Vector3 p)
+    {
+        if (!has)
+        {
+            return false;
+        }
+        Vector3 l = toBox.MultiplyPoint3x4(p);
+        return Mathf.Abs(l.x) <= 0.5f && Mathf.Abs(l.y) <= 0.5f && Mathf.Abs(l.z) <= 0.5f;
+    }
+
+    private void Swallow()
+    {
+        GatherLoose();
+        if (loose.Count == 0)
+        {
+            return;
+        }
+        bool hasMouth = mouth != null;
+        bool hasLip = lip != null;
+        Matrix4x4 toMouth = hasMouth ? mouth.worldToLocalMatrix : Matrix4x4.identity;
+        Matrix4x4 toLip = hasLip ? lip.worldToLocalMatrix : Matrix4x4.identity;
+        for (int i = 0; i < loose.Count; i++)
+        {
+            GillaItem item = loose[i];
+            Vector3 p = looseAt[i];
+            if (Inside(hasMouth, ref toMouth, p) || Inside(hasLip, ref toLip, p))
             {
-                continue;
-            }
-            if (!item.Mine)
-            {
-                continue;
-            }
-            if (Inside(mouth, item.transform.position) || Inside(lip, item.transform.position))
-            {
+                // checked again: another recycler may have taken it this frame, or it was grabbed since
+                if (item == null || !CouldGoIn(item))
+                {
+                    continue;
+                }
                 item.Swallow(all.IndexOf(this));
                 Begin(item, true);
             }

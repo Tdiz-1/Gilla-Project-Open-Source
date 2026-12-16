@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // A monster on its legs climbs (the newer build's), the gorilla way: grip with a free hand on a wall,
 // a ledge or a ceiling (Grabbable: solid, still, not someone, not the floor you stand on) and that hand
@@ -59,6 +66,13 @@ public partial class MonsterPlayer
     private const float EmbedSpeed = 2.2f;
     private const float KnockSpeed = 1.5f;
     private const float SpikeRadius = 0.015f;
+    // (the newer build's GillaPickaxe outAgain / knockAgain) Out of a wall, the pick doesn't go back in for
+    // this long (s): pulled or popped out, it can't stick straight back where it was. A knock isn't felt again
+    // for this long either.
+    private const float PickOutAgain = 0.4f;
+    private const float KnockAgain = 0.3f;
+    private float pickOutAt = -10f;
+    private float knockedAt = -10f;
 
     private static readonly RaycastHit[] reachHits = new RaycastHit[12];
     // The monster barriers in the scene, found once a scene.
@@ -206,7 +220,8 @@ public partial class MonsterPlayer
     {
         if (Carrying(i)) return false;
         if (GillaHands.Holding(i) != null || GillaHands.Reaches(i)) return false;
-        if (i == 1 && RobotSaw.MineOut) return false;
+        // (the robot's saw hand still climbs and pushes off while the saw's out: it walks on its arms. The
+        // saw only stops that hand grabbing people, in Hands().)
         if (entry != null && entry.grabs)
         {
             // grabbing someone comes first: a wall's taken only away from people
@@ -416,6 +431,7 @@ public partial class MonsterPlayer
     {
         pickIn = false;
         spikeAimKnown = false;
+        pickOutAt = Time.time;
         GillaPickaxe p = MonsterPick.Yours;
         if (p != null)
         {
@@ -553,14 +569,16 @@ public partial class MonsterPlayer
         float speed = spikeSwing.magnitude;
         float pointFirst = speed > 1e-4f ? Vector3.Dot(spikeSwing / speed, axis) : 0f;
         bool square = Vector3.Dot(axis, -hit.normal) > 0.35f;
-        if (grip && pointFirst > 0.6f && square && Vector3.Dot(spikeSwing, axis) > EmbedSpeed * k && Grabbable(hit.collider, hit.normal, hit.point, k))
+        bool mayGoIn = Time.time - pickOutAt >= PickOutAgain;
+        if (mayGoIn && grip && pointFirst > 0.6f && square && Vector3.Dot(spikeSwing, axis) > EmbedSpeed * k && Grabbable(hit.collider, hit.normal, hit.point, k))
         {
             Embed(Tracked(1), hit, axis, tip, spikeSwing, k);
             return;
         }
-        if (!pickKnocking && speed > KnockSpeed * k)
+        if (!pickKnocking && speed > KnockSpeed * k && Time.time - knockedAt >= KnockAgain)
         {
             pickKnocking = true;
+            knockedAt = Time.time;
             Buzz(XRNode.RightHand, Mathf.Clamp01(speed / (6f * k)) * 0.5f + 0.2f, 0.05f);
         }
     }

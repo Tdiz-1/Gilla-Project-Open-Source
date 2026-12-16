@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // RobotSaw: the Robot monster's right hand, which turns into a chainsaw. Played by a player, the
 // trigger held turns it out (Deploy), runs it (Spin, looped for as long as it's held) and, let go,
 // puts it away (Retract); let go part-way out, it folds straight back the way it came (the retract's
@@ -82,6 +89,9 @@ public class RobotSaw : MonoBehaviour
     public float thumbCurl = 40f;
     [Tooltip("At rest, how far its fingers curl with the grip and its thumb with A or B (degrees at the knuckle; the joint past it takes Tip More of that).")]
     public float tipMore = 1.25f;
+    [Tooltip("While the saw's out, the right hand is left out of moving you (no climbing or pushing off with it). Off: you still move with the right hand while it's a saw (the robot walks on its arms, so it needs it).")]
+    [SerializeField]
+    private bool restHandWhileOut = false;
 
     // Tests: the trigger, 0 to 1 (below 0: the real one).
     public static float TestTrigger = -1f;
@@ -114,6 +124,7 @@ public class RobotSaw : MonoBehaviour
     private float brakeFrom;
     private float cutMix;
     private float bitUntil;
+    private const float BiteHolds = 0.35f;   // s the cut sound holds after each bite
     private float nextHear;
     private float heard = 1f;
     private float heardTo = 1f;
@@ -231,7 +242,9 @@ public class RobotSaw : MonoBehaviour
     // The saw's bitten into someone: its cut sound and a buzz in your hand, for a moment.
     public void Bit()
     {
-        bitUntil = Time.time + 0.12f;
+        // held a little past the saw's bite pace (GillaSawHits: a cut a fifth of a second at most), so a blade
+        // kept in someone sounds as one cut, not a stutter
+        bitUntil = Time.time + BiteHolds;
         if (hand != null && !hand.remote)
         {
             UnityEngine.XR.InputDevice d = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
@@ -384,9 +397,10 @@ public class RobotSaw : MonoBehaviour
                 }
                 break;
         }
-        if (phase != Phase.Rest && hand != null && !hand.remote)
+        if (restHandWhileOut && phase != Phase.Rest && hand != null && !hand.remote)
         {
-            // The saw hand's no hand for climbing while it's out.
+            // The saw hand's no hand for climbing while it's out (only if asked: by default the robot
+            // keeps moving with its right hand while the saw's out, as it walks on its arms).
             GillaOneArm.Rest(1);
         }
         Sounds(was, dt);
@@ -806,9 +820,14 @@ public class RobotSaw : MonoBehaviour
         return null;
     }
 
-    // The saw hand's two fingers (front and rear, knuckle and tip) and its thumb, each hinged
-    // square to the way it points and the way it closes (the fingers onto the thumb, the thumb onto
-    // the fingers).
+    // The saw hand's two fingers (front and rear, knuckle and tip) and its thumb. The fingers hinge
+    // on their knuckle line (the front knuckle to the rear one, square to the way each points), as a
+    // hand's do, and close toward the palm: the hand's own (its poser's, the catalog's palmR), or,
+    // with no poser (on show), the thumb's side of the knuckles. Hinged square to the way they
+    // pointed and the way to the thumb's tip, as they were, they swung sideways along the knuckle
+    // line: the thumb sits out in front of the front finger, in line with the knuckles, not across
+    // the palm (the rig's own fingers bend on that line: their rest pose and the deploy's clench).
+    // The thumb hinges square to the way it points and the way to the fingers, as ever.
     private void BuildCurl()
     {
         Transform f1 = Bone("saw_finger_F1");
@@ -823,11 +842,17 @@ public class RobotSaw : MonoBehaviour
         }
         Vector3 thumbTip = t2 != null ? Past(t1, t2) : t1.position;
         Vector3 fingersMid = ((f2 != null ? Past(f1, f2) : f1.position) + (r2 != null ? Past(r1, r2) : r1.position)) * 0.5f;
+        Vector3 knuckles = r1.position - f1.position;
+        Vector3 palm = Vector3.zero;
+        if (hand != null && hand.hand != null && hand.palmNormalLocal.sqrMagnitude > 1e-6f)
+        {
+            palm = hand.hand.TransformDirection(hand.palmNormalLocal);
+        }
         List<Transform> bones = new List<Transform>();
         List<Vector3> axes = new List<Vector3>();
         List<float> share = new List<float>();
 
-        void Add(Transform knuckle, Transform tip, Vector3 toward, float amount)
+        void Add(Transform knuckle, Transform tip, Vector3 toward, float amount, bool onKnuckles)
         {
             if (knuckle == null)
             {
@@ -836,6 +861,17 @@ public class RobotSaw : MonoBehaviour
             Vector3 along = (tip != null ? tip.position : Past(knuckle.parent, knuckle)) - knuckle.position;
             Vector3 closeTo = toward - knuckle.position;
             Vector3 axis = Vector3.Cross(along, closeTo);
+            if (onKnuckles)
+            {
+                Vector3 hingeOn = Vector3.ProjectOnPlane(knuckles, along);
+                if (hingeOn.sqrMagnitude > 1e-12f)
+                {
+                    // the way a turn about it takes the finger (Cross(axis, along)): onto the palm, or
+                    // the thumb's side of the knuckles, else it hinges the other way round
+                    Vector3 side = palm.sqrMagnitude > 1e-12f ? palm : closeTo;
+                    axis = Vector3.Dot(Vector3.Cross(hingeOn, along), side) < 0f ? -hingeOn : hingeOn;
+                }
+            }
             if (axis.sqrMagnitude < 1e-12f)
             {
                 return;
@@ -852,9 +888,9 @@ public class RobotSaw : MonoBehaviour
             }
         }
 
-        Add(f1, f2, thumbTip, 1f);
-        Add(r1, r2, thumbTip, 1f);
-        Add(t1, t2, fingersMid, -1f);
+        Add(f1, f2, thumbTip, 1f, true);
+        Add(r1, r2, thumbTip, 1f, true);
+        Add(t1, t2, fingersMid, -1f, false);
         curled = bones.ToArray();
         hinge = axes.ToArray();
         curlOf = share.ToArray();

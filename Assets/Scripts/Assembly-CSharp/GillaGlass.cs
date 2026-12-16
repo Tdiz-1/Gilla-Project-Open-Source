@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -265,7 +272,7 @@ public partial class GillaGlass : MonoBehaviour
     private static float Biggest(Transform t)
     {
         Vector3 s = t.lossyScale;
-        return Mathf.Max(new float[] { Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z) });
+        return Mathf.Max(Mathf.Abs(s.x), Mathf.Max(Mathf.Abs(s.y), Mathf.Abs(s.z)));   // no array each call
     }
 
     private void Frame(out Vector3 c, out Vector3 u, out Vector3 w, out Vector3 n, out float hw, out float hh, out float ht)

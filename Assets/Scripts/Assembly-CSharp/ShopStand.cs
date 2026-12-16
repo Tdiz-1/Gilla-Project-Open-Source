@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -108,13 +115,20 @@ public class ShopStand : MonoBehaviour
     {
 
         if (screen == null) return;
-        Texture2D t = new Texture2D(256, 128, TextureFormat.RGBA32, true);
-        t.filterMode = FilterMode.Point;
-        t.wrapMode = TextureWrapMode.Clamp;
-        t.name = "ShopStand";
-        t.hideFlags = HideFlags.HideAndDontSave;
+        // No mip chain: the screen is redrawn on the CPU, and building mips on every Apply was the
+        // costliest part of a redraw. Kept across a disable/enable in play (it's never freed there),
+        // so turning the stand off and on doesn't make a new texture each time.
+        Texture2D t = tex;
+        if (t == null)
+        {
+            t = new Texture2D(256, 128, TextureFormat.RGBA32, false);
+            t.filterMode = FilterMode.Point;
+            t.wrapMode = TextureWrapMode.Clamp;
+            t.name = "ShopStand";
+            t.hideFlags = HideFlags.HideAndDontSave;
+        }
         tex = t;
-        px = new Color32[32768];
+        if (px == null || px.Length != 32768) px = new Color32[32768];
         title = titleFont != null ? new ScreenFont(titleFont.text) : null;
         text = textFont != null ? new ScreenFont(textFont.text) : null;
         byte pick;
@@ -158,9 +172,11 @@ public class ShopStand : MonoBehaviour
         if (tex != null) DestroyImmediate(tex);
     }
 
+    // Coins moved: don't redraw here (all 45 stands would in the same frame). Update checks whether
+    // what this screen shows from the coins actually changed, a few stands a frame (CoinsRedraw).
     private void OnCoins()
     {
-        dirty = true;
+        coinsDirty = true;
     }
 
     public static byte Stock(int index, bool featured)
@@ -168,7 +184,7 @@ public class ShopStand : MonoBehaviour
         List<byte> list = new List<byte>();
         for (int i = 1; i <= CosmeticCatalog.Count; i++)
         {
-            if (CosmeticCatalog.Of(i).prefab != null && !CosmeticCatalog.Of(i).retired)
+            if (CosmeticCatalog.Of(i).prefab != null && !CosmeticCatalog.OffSale(CosmeticCatalog.Of(i)))
                 list.Add((byte)i);
         }
         if (list.Count == 0) return 0;
@@ -256,8 +272,9 @@ public class ShopStand : MonoBehaviour
         CosmeticMotion motion = item.GetComponent<CosmeticMotion>();
         if (motion != null)
         {
-            System.Reflection.FieldInfo spinField = typeof(CosmeticMotion).GetField("spin", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic); /* ? */
-            if (spinField != null && spinField.FieldType == typeof(float)) spinField.SetValue(motion, 200f); /* ? */
+            // a propeller on show turns by itself (CosmeticMotion.idleSpin: "the shop's stands give theirs
+            // some"); the reconstruction looked for a field "spin" that CosmeticMotion doesn't have
+            motion.idleSpin = 200f;
         }
     }
 
@@ -284,10 +301,11 @@ public class ShopStand : MonoBehaviour
         if (Coins.Balance != lastBalance)
         {
             lastBalance = Coins.Balance;
-            dirty = true;
+            coinsDirty = true;
         }
         if (burstT >= 0f) Burst(dt);
         if (dirty) Draw();
+        else if (coinsDirty) CoinsRedraw();
     }
 
     private void Drag(float dt)
@@ -574,9 +592,58 @@ public class ShopStand : MonoBehaviour
         Sfx.Play(new AudioClip[] { clip }, orb.position, volume, 0.97f, 1.03f);
     }
 
+    // What the coins change on the screen (owned, the price, short of it), and when it was drawn last.
+    private bool coinsDirty;
+    private int drawnCoinKey = int.MinValue;
+    private MaterialPropertyBlock screenBlock;
+    private static int coinDrawFrame = -1;
+    private static int coinDraws;
+
+    private int CoinKey()
+    {
+        CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+        CosmeticCatalog.Bundle b = Bundle;
+        if (b == null && e == null) return 0;
+        bool owned;
+        int price;
+        if (b == null)
+        {
+            owned = Coins.Owns(id);
+            price = e.price;
+        }
+        else
+        {
+            owned = Coins.OwnsAll(b);
+            price = Coins.PriceOf(b);
+        }
+        bool poor = Coins.Balance < price;
+        return unchecked(price * 4 + (owned ? 2 : 0) + (poor ? 1 : 0));
+    }
+
+    // A redraw the coins asked for: only if this screen would look different, and at most a few stands
+    // a frame (the rest wait a frame), so a coin change doesn't rebuild every screen at once.
+    private void CoinsRedraw()
+    {
+        if (CoinKey() == drawnCoinKey)
+        {
+            coinsDirty = false;
+            return;
+        }
+        if (coinDrawFrame != Time.frameCount)
+        {
+            coinDrawFrame = Time.frameCount;
+            coinDraws = 0;
+        }
+        if (coinDraws >= 3) return;
+        coinDraws++;
+        Draw();
+    }
+
     private void Draw()
     {
         dirty = false;
+        coinsDirty = false;
+        drawnCoinKey = CoinKey();
         GillaBoardLook.Clear(px, 256, 128);
         GillaBoardLook.Frame(px, 256, 128, 3);
         CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
@@ -674,9 +741,11 @@ public class ShopStand : MonoBehaviour
     private void Finish()
     {
         tex.SetPixels32(px);
-        tex.Apply(true);
+        tex.Apply(false);
         if (block == null) block = new MaterialPropertyBlock();
-        MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+        // One block kept for the screen (not a new one each redraw).
+        if (screenBlock == null) screenBlock = new MaterialPropertyBlock();
+        MaterialPropertyBlock mpb = screenBlock;
         screen.GetPropertyBlock(mpb);
         mpb.SetTexture(BaseMap, tex);
         screen.SetPropertyBlock(mpb);

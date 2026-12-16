@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Rebuilt for the restored project from the newer build's metadata (its GillaAudioVolume: Kind Sfx / Music /
 // Ambience, Get / Set / Group / Route / ApplyAll, a Router; no method bodies survived): how loud the game's
 // sounds, music and ambience are, set on the computer's AUDIO page (the voices' loudness is
@@ -22,34 +29,73 @@ public static class GillaAudioVolume
     public const int Least = 0;
     public const int Most = 100;
 
-    // Routes new AudioSources into their groups now and then.
+    // Routes new AudioSources into their groups now and then. The sources handed to Watch (Sfx's, which make
+    // most of the game's one-shot sounds) are looked at twice a second, as before; finding every AudioSource
+    // in the scene (it searches all of the scene's objects) is done once a second, and at once after a scene
+    // loads, instead of twice a second.
     private class Router : MonoBehaviour
     {
+        private const float WatchEvery = 0.5f;
+        private const float SearchEvery = 1f;
         private float next;
+        private float nextSearch;
         private int applied = -1;
+
+        private void OnEnable() { UnityEngine.SceneManagement.SceneManager.sceneLoaded += Loaded; }
+        private void OnDisable() { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Loaded; }
+        private void Loaded(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { next = 0f; nextSearch = 0f; }
 
         private void Update()
         {
-            if (Time.unscaledTime < next) return;
-            next = Time.unscaledTime + 0.5f;
+            float now = Time.unscaledTime;
+            if (now < next) return;
+            next = now + WatchEvery;
             if (Mixer() == null) return;
             int seen = 0;
-            AudioSource[] all = FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < all.Length; i++)
+            for (int i = watched.Count - 1; i >= 0; i--)
             {
-                AudioSource s = all[i];
-                if (s != null && s.outputAudioMixerGroup == null)
+                AudioSource s = watched[i];
+                if (s == null)
+                {
+                    watched.RemoveAt(i);
+                    continue;
+                }
+                if (s.outputAudioMixerGroup == null)
                 {
                     Route(s);
                     seen++;
                 }
             }
+            if (now >= nextSearch)
+            {
+                nextSearch = now + SearchEvery;
+                AudioSource[] all = FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    AudioSource s = all[i];
+                    if (s != null && s.outputAudioMixerGroup == null)
+                    {
+                        Route(s);
+                        seen++;
+                    }
+                }
+            }
             if (applied < 0 || seen > 0)
             {
-                applied = all.Length;
+                applied = 1;
                 ApplyAll();
             }
         }
+    }
+
+    // Sources kept and used again for one sound after another (Sfx's): their group is worked out on the next
+    // look, every half second, whenever it has been cleared for a new clip.
+    private static readonly List<AudioSource> watched = new List<AudioSource>();
+
+    public static void Watch(AudioSource s)
+    {
+        if (s == null || watched.Contains(s)) return;
+        watched.Add(s);
     }
 
     private static readonly string[] Keys = { "Gilla.Volume.Sfx", "Gilla.Volume.Music", "Gilla.Volume.Ambience" };
@@ -75,6 +121,7 @@ public static class GillaAudioVolume
         loaded = false;
         mixer = null;
         nextMixerTry = 0f;
+        watched.Clear();
         for (int i = 0; i < groups.Length; i++) groups[i] = null;
     }
 

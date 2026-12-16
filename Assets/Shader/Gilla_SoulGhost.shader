@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/SoulGhost" {
 	// The soul pulled out by the Soul Scythe: dark middle, glowing rim, slow bands rising. Additive
 	// with alpha (SoulGhost fades it through _Alpha in a MaterialPropertyBlock).

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
 // How loud the others' voices play, in percent (100 = as sent), kept on the device. Factor is a
 // plain cached float so the audio thread may read it; Ready() loads it (main thread only).
@@ -35,7 +42,8 @@ public static class GillaVoiceVolume
     }
 
     // Safe on any thread: 1 till Ready() has run.
-    public static float Factor { get { return factor; } }
+    // 0 while VOICE CHAT is off (GillaVoiceChat).
+    public static float Factor { get { return GillaVoiceChat.Heard ? factor : 0f; } }
 
     public static void Ready()
     {

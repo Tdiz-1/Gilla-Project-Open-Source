@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -16,6 +23,11 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (IsMonsters(category))
         {
             ActMonster(action);
+            return;
+        }
+        if (IsMonsterSkins(category))
+        {
+            ActSkin(action);
             return;
         }
         CosmeticCatalog.Entry entry = CosmeticCatalog.Of(picked);
@@ -258,14 +270,24 @@ public partial class CosmeticTerminal : MonoBehaviour
         if (tube != null)
         {
             MonsterCatalog.Entry show = null;
+            int skin = 0;
             if (IsMonsters(category))
             {
-                show = MonsterCatalog.Of(pickedMonster > 0 ? pickedMonster : MonsterNow);
+                // the monster picked (or the one you are) in the skin it wears
+                int m = pickedMonster > 0 ? pickedMonster : MonsterNow;
+                show = MonsterCatalog.Of(m);
+                skin = WornStyle(m);
+            }
+            else if (IsMonsterSkins(category))
+            {
+                // the skin looked at, on its monster (none: the monster you are, as it is)
+                show = MonsterCatalog.Of(SkinMonster(pickedSkin) > 0 ? SkinMonster(pickedSkin) : MonsterNow);
+                skin = SkinMonster(pickedSkin) > 0 ? pickedSkin : WornStyle(MonsterNow);
             }
             tube.ShowMonster(show);
             if (show != null)
             {
-                tube.SkinMonster(StyleNow(MonsterChoice.NumberOf(show.name)));
+                tube.SkinMonster(skin);
             }
             tube.TryOn(tryOn);
         }
@@ -279,6 +301,7 @@ public partial class CosmeticTerminal : MonoBehaviour
         shownTitles.Clear();
         shownOutfits.Clear();
         shownMonsters.Clear();
+        shownSkins.Clear();
         CosmeticSlot slot = Categories[category].slot;
         if (slot == SavedSlot)
         {
@@ -297,6 +320,11 @@ public partial class CosmeticTerminal : MonoBehaviour
                 shownMonsters.Add(monsters[k]);
             }
         }
+        else if (slot == MonsterSkinSlot)
+        {
+            // a tile for each skin you own, as MONSTERS has one for each monster
+            RefillSkins();
+        }
         else if (slot == BundleSlot)
         {
             for (int i = 0; i < LabBundleCount; i++)
@@ -305,6 +333,8 @@ public partial class CosmeticTerminal : MonoBehaviour
                 if (b == null) continue;
                 // A retired bundle shows only to whoever kept it.
                 if (i >= CosmeticCatalog.BundleCount && !KeptBundle(i)) continue;
+                // ...and one out of its season, only to whoever has it
+                if (i < CosmeticCatalog.BundleCount && !CosmeticCatalog.SoldNow(b) && !Coins.OwnsAll(b)) continue;
                 List<byte> ids = CosmeticCatalog.IdsOf(b);
                 if (ids.Count != 0)
                 {
@@ -343,7 +373,7 @@ public partial class CosmeticTerminal : MonoBehaviour
                 {
                     byte id = (byte)i;
                     bool owns = Coins.Owns(id);
-                    if ((filter != 1 || owns) && (!owns || filter != 2) && (!e.retired || owns))
+                    if ((filter != 1 || owns) && (!owns || filter != 2) && (!CosmeticCatalog.OffSale(e) || owns))
                     {
                         shown.Add(id);
                     }
@@ -362,7 +392,7 @@ public partial class CosmeticTerminal : MonoBehaviour
         {
             for (int i = 0; i < tiles.Length; i++)
             {
-                (byte id, int bundle, int title, int outfit, int monster) w = Wanted(i);
+                (byte id, int bundle, int title, int outfit, int monster, int skin) w = Wanted(i);
                 Tile t = tiles[i];
                 if (!Same(t, w))
                 {
@@ -378,7 +408,7 @@ public partial class CosmeticTerminal : MonoBehaviour
         dirty = true;
     }
 
-    private (byte id, int bundle, int title, int outfit, int monster) Wanted(int i)
+    private (byte id, int bundle, int title, int outfit, int monster, int skin) Wanted(int i)
     {
         int n = i + scroll * Cols;
         byte id = n < shown.Count ? shown[n] : (byte)0;
@@ -386,7 +416,8 @@ public partial class CosmeticTerminal : MonoBehaviour
         int title = n < shownTitles.Count ? shownTitles[n] : 0;
         int outfit = n < shownOutfits.Count ? shownOutfits[n] : -1;
         int monster = n < shownMonsters.Count ? shownMonsters[n] : 0;
-        return (id, bundle, title, outfit, monster);
+        int skin = n < shownSkins.Count ? shownSkins[n] : 0;
+        return (id, bundle, title, outfit, monster, skin);
     }
 
     private void GlideTiles(int dir)
@@ -397,8 +428,8 @@ public partial class CosmeticTerminal : MonoBehaviour
         bool moved = false;
         for (int i = 0; i < tiles.Length; i++)
         {
-            (byte id, int bundle, int title, int outfit, int monster) w = Wanted(i);
-            if (w.id != 0 || w.title != 0 || w.outfit >= 0 || w.monster > 0)
+            (byte id, int bundle, int title, int outfit, int monster, int skin) w = Wanted(i);
+            if (w.id != 0 || w.title != 0 || w.outfit >= 0 || w.monster > 0 || w.skin > 0)
             {
                 for (int j = 0; j < old.Length; j++)
                 {
@@ -452,7 +483,7 @@ public partial class CosmeticTerminal : MonoBehaviour
                     t = spare[spare.Count - 1];
                     spare.RemoveAt(spare.Count - 1);
                 }
-                (byte id, int bundle, int title, int outfit, int monster) w = Wanted(i);
+                (byte id, int bundle, int title, int outfit, int monster, int skin) w = Wanted(i);
                 if (!Same(t, w) || t.model != null)
                 {
                     Put(t, w);
@@ -488,7 +519,7 @@ public partial class CosmeticTerminal : MonoBehaviour
         {
             return true;
         }
-        return t.title != 0 || t.outfit >= 0 || t.monster > 0;
+        return t.title != 0 || t.outfit >= 0 || t.monster > 0 || t.skin > 0;
     }
 
     private Tile MakeTile(int i)
@@ -627,7 +658,7 @@ public partial class CosmeticTerminal : MonoBehaviour
         }
         if (t.pop < 1f)
         {
-            dirty = true;
+            animDirty = true;
         }
         float d = (t.at - t.to).sqrMagnitude;
         t.pop = Mathf.Min(t.pop + dt / 1.4f, 1f);
@@ -639,7 +670,7 @@ public partial class CosmeticTerminal : MonoBehaviour
                 to = Vector2.Lerp(t.at, t.to, 1f - Mathf.Exp(dt * -GlideRate));
             }
             t.at = to;
-            dirty = true;
+            animDirty = true;
         }
         float y = t.at.y + (place.yMin + 40);
         float fade = Mathf.Clamp01(Mathf.Min(y - 28f, 240f - y) / 34f);
@@ -682,6 +713,8 @@ public partial class CosmeticTerminal : MonoBehaviour
     private void Draw()
     {
         dirty = false;
+        animDirty = false;
+        drawnAt = Time.unscaledTime;
         GillaBoardLook.Clear(px, W, H);
         if (1f <= awake)
         {
@@ -694,7 +727,8 @@ public partial class CosmeticTerminal : MonoBehaviour
                 ScreenFont.Style style = new ScreenFont.Style();
                 style.scale = 3;
                 style.slant = 0f;
-                style.colours = new Color32[] { Dark, Dark };
+                if (darkTitle == null) darkTitle = new Color32[] { Dark, Dark };
+                style.colours = darkTitle;
                 title.DrawCentred(px, W, H, 256, 116, "GILLA-LAB", style);
             }
             if (0f < awake)
@@ -716,7 +750,7 @@ public partial class CosmeticTerminal : MonoBehaviour
             Glitch(reboot);
         }
         tex.SetPixels32(px);
-        tex.Apply(true);
+        tex.Apply(false);
         if (block == null)
         {
             block = new MaterialPropertyBlock();

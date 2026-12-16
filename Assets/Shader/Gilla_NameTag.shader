@@ -1,7 +1,14 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 Shader "Gilla/NameTag" {
 	// Name tag over a player's head: NameTag draws the letters into a small point-filtered texture,
 	// faces the quad at the camera on the CPU and sets _BaseMap / _TagColour / _TagLight through a
-	// MaterialPropertyBlock. The title colours sweep across it in diagonal bands. Alpha blended,
+	// MaterialPropertyBlock. The title colours sweep across the title (not the name) in diagonal bands. Alpha blended,
 	// world-space (so it is stereo-correct as it is), fogged like the world around it.
 	Properties {
 		[MainTexture] _BaseMap ("Letters", 2D) = "white" {}
@@ -84,6 +91,9 @@ Shader "Gilla/NameTag" {
 				half band = (half)(0.5 + 0.5 * sin(i.uvBandFog.z * TWO_PI));
 				band = smoothstep(0.35h, 0.65h, band);
 				half3 title = lerp(_TagColour.rgb, _TagLight.rgb, band);
+				// Only the title (the letters texture's top half: NameTag draws it at rows 2-8 of 24, the name
+				// at rows 14-20) takes the title's colours; the name stays white whatever tag is worn.
+				title = lerp(half3(1.0h, 1.0h, 1.0h), title, (half)step(0.5, frac(i.uvBandFog.y)));
 
 				half4 col;
 				col.rgb = tex.rgb * title * i.color.rgb;

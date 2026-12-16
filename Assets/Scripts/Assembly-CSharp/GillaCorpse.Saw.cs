@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's bodies sawn, cut in two along a plane, punched, crushed, blown apart and fed to the
 // recycler (rebuilt from its metadata: no method bodies survived).
 //  * DoorCut: a body cut in two along a plane (world) by a door's slab or a saw through its middle: a
@@ -408,10 +415,9 @@ public partial class GillaCorpse
             half.box.size = Vector3.Max(local.size * 0.85f, Vector3.one * 0.1f);
             Rigidbody rb = go.AddComponent<Rigidbody>();
             rb.mass = 7f;
-            rb.solverIterations = 20;
-            rb.solverVelocityIterations = 8;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            // the gore budget's body physics: enough solver steps for its joints, speculative (not continuous)
+            GillaGoreBudget.BodyPhysics(rb);
             rb.maxDepenetrationVelocity = 3f;
             Vector3 vel = velocity - outOfDoor * into;
             rb.linearVelocity = vel;
@@ -654,7 +660,7 @@ public partial class GillaCorpse
         Rigidbody rb = worn.gameObject.AddComponent<Rigidbody>();
         rb.mass = 0.4f;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;   // not continuous: it's small and slow
         rb.linearVelocity = Vector3.ClampMagnitude(velocity, 8f);
         rb.angularVelocity = Random.insideUnitSphere * 6f;
         GillaDoor.OutOfSlabs(worn, b, rb);
@@ -821,7 +827,8 @@ public partial class GillaCorpse
     }
 
     // A saw through the body's section along the blade (body space): a part comes off cut there (once
-    // its cut's ready); through the middle, the body's cut in two along it.
+    // its cut's ready); through the middle, the body's cut in two along it. A part sawn off already is
+    // sawn again where its stump's left (SawSkin): shorter, as a live player's is.
     public static void SawThrough(int id, GoreSection section, GillaRip.Along along)
     {
         GillaCorpse c = Find(id);
@@ -833,11 +840,11 @@ public partial class GillaCorpse
         if (GillaSaw.PartOf(section, out part))
         {
             int i = Part(part);
-            if (c.off[i] || c.parts[i] == null)
+            SkinnedMeshRenderer skin = c.SawSkin(i, part);
+            if (skin == null)
             {
                 return;
             }
-            SkinnedMeshRenderer skin = c.parts[i].GetComponent<SkinnedMeshRenderer>();
             GillaSaw.WhenCut(() => skin == null || GillaWounds.SawSkinReady(skin, along), () => SawPartNow(id, part, along));
             return;
         }
@@ -886,11 +893,9 @@ public partial class GillaCorpse
             return;
         }
         int i = Part(part);
-        if (c.off[i] || c.parts[i] == null)
-        {
-            return;
-        }
-        SkinnedMeshRenderer skin = c.parts[i].GetComponent<SkinnedMeshRenderer>();
+        // the part's own skin while it's on; its stump once it's sawn off (sawn again)
+        SkinnedMeshRenderer skin = c.SawSkin(i, part);
+        bool again = c.off[i];
         GillaWounds w = c.Hurt;
         if (skin == null || w == null)
         {
@@ -906,12 +911,17 @@ public partial class GillaCorpse
         Vector3 outWay;
         if (!w.SawBodyPart(part, skin, along, Vector3.zero, c.dropSounds, c.transform, out piece, out cutAt, out outWay))
         {
-            // couldn't be cut there: it comes off whole
-            c.Detach(i);
-            c.sawnParts |= 1 << i;
+            // couldn't be cut there: it comes off whole (a stump that won't cut stays as it is)
+            if (!again)
+            {
+                c.Detach(i);
+                c.sawnParts |= 1 << i;
+            }
             return;
         }
         c.sawnParts |= 1 << i;
+        // what's left on is cut again by a later saw
+        c.stumpSkins[i] = skin;
         if (piece == null)
         {
             return;
@@ -920,9 +930,23 @@ public partial class GillaCorpse
         if (rb != null)
         {
             rb.linearVelocity = c.GoingNow + outWay * 1.2f + Vector3.up * 0.6f;
+            GillaGoreBudget.BodyPhysics(rb);
         }
-        c.Keep(i, piece);
         TornPiece tp = piece.GetComponent<TornPiece>();
+        if (!again)
+        {
+            c.Keep(i, piece);
+            // a piece everyone knows by the body and part (a saw slicing it tells the room by this)
+            GillaSlice.Name(piece, new PieceKey(PieceKey.Body, c.Id, (byte)i, 0), c);
+        }
+        else
+        {
+            // sawn again: the part off it (lying there, or in a hand) stays the body's; this piece is a loose
+            // one of its own (its own materials, timing out), known by the body, the part and how many times
+            // it's been sawn, alike on every headset
+            int n = Mathf.Min(c.recuts[i]++, 9);
+            GillaSlice.Name(piece, new PieceKey(PieceKey.Body, c.Id, (byte)(20 + i * 10 + n), 0), c);
+        }
         if (tp != null)
         {
             tp.enabled = true;

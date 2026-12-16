@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -230,7 +237,9 @@ public partial class GillaPickaxe : NetworkBehaviour
         InputDevices.GetDeviceAtXRNode(node).SendHapticImpulse(0, amp, dt * 1.5f);
     }
 
-    private void FixedUpdate()
+    // (Update, not FixedUpdate: physics steps once a frame here, Physics.simulationMode Update, so a force
+    // added in FixedUpdate landed on some steps twice and on others not at all)
+    private void Update()
     {
         if (into != Into.Body) return;
         if (pulls == null) return;
@@ -278,23 +287,29 @@ public partial class GillaPickaxe : NetworkBehaviour
         {
             hurt = (byte)(section == GoreSection.Torso ? 1 : 0);
         }
-        float radius = end != 0 ? chiselRadius : holeRadius;
+        // the hole: the pick's own, or a monster's punch's when the monster's pick went in hard (GillaPickaxe.Hard.cs)
+        float radius = HoleSize();
         harmed = true;
+        // a wound was left in someone (a player, a dummy, a body): a hard one bursts as a punch does
+        bool wounded = false;
         if (kind == Into.Player && ape != null)
         {
             // the Pickaxe monster's own: its stab holds, pries and bursts (GillaPickaxe.Fierce.cs)
             if (fierce && byMonster)
             {
-                HarmsFierce();
+                wounded = HarmsFierce();
             }
             else
             {
                 ape.RPC_Stab((byte)section, point, radius, hurt);
+                wounded = true;
             }
         }
         else if (kind == Into.Dummy && dummy != null)
         {
+            GillaMonsterKills.Struck(dummy);
             dummy.Stab(section, point, radius, hurt);
+            wounded = true;
         }
         else if (kind == Into.Monster && monster != null)
         {
@@ -323,6 +338,7 @@ public partial class GillaPickaxe : NetworkBehaviour
                 {
                     corpse.Stab(section, p, radius);
                 }
+                wounded = true;
             }
         }
         if (Live)
@@ -332,6 +348,10 @@ public partial class GillaPickaxe : NetworkBehaviour
         else
         {
             Bled();
+        }
+        if (wounded && HardIn)
+        {
+            PunchesThem();
         }
     }
 
@@ -510,7 +530,8 @@ public partial class GillaPickaxe : NetworkBehaviour
         }
         if (yanked && harmed)
         {
-            float radius = end != 0 ? chiselRadius : holeRadius;
+            // (a hard stab's punch wound is torn at as one, not shrunk back to the pick's hole)
+            float radius = HoleSize();
             if (into == Into.Player && ape != null)
             {
                 ape.RPC_Stab((byte)section, point, radius, 0);

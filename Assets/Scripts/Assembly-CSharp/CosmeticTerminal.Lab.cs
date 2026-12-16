@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's GILLA-LAB additions (CosmeticTerminal: IsSaved / IsMonsters / LabBundleCount / LabBundle /
 // KeptBundle / PickOutfit / DeleteOutfit / PickMonster / MonsterNow / FillMonster / IsPicked / PushTab / Tabs /
 // Spring / Spring2 / MonsterTile / OutfitTile / DeleteRect / FurOf, fields shownOutfits, shownMonsters,
@@ -7,7 +14,8 @@
 //   picked hold SAVE to keep what you're wearing. The X in a tile's corner deletes it on a second press.
 // - MONSTERS: the monsters you can play as (MonsterCatalog.Entry.choosable: "make a new section on gilla lab
 //   called monsters and show the different monster models you can play as as if they were a cosmetic"),
-//   shown turning in their tiles and in the tube; hold PICK to be that one when you're the monster.
+//   shown turning in their tiles and in the tube; hold PICK to be that one when you're the monster. Their
+//   skins aren't picked here: that's the M. SKINS tab after it (CosmeticTerminal.Skins).
 // - BUNDLES also shows the retired bundles you kept (CosmeticCatalog.retiredBundles), marked KEPT.
 // - Tabs spring in when pressed; a tile swells under a finger, squashes when pressed and leans towards
 //   the finger (springs).
@@ -52,7 +60,7 @@ public partial class CosmeticTerminal
         return b != null && CosmeticCatalog.IdsOf(b).Count > 0 && Coins.OwnsAll(b);
     }
 
-    // The Lab by the mode lobby's monster corner opens on MONSTERS.
+    // The Lab by the mode lobby's monster corner opens on MONSTERS (with M. SKINS in sight under it).
     private void OpenOn()
     {
         for (Transform t = transform; t != null; t = t.parent)
@@ -62,7 +70,7 @@ public partial class CosmeticTerminal
             {
                 if (!IsMonsters(c)) continue;
                 category = c;
-                catFirst = Mathf.Max(0, c - (CatRows - 1));
+                catFirst = Mathf.Clamp(c - (CatRows - 2), 0, Mathf.Max(0, Categories.Length - CatRows));
                 return;
             }
         }
@@ -141,19 +149,24 @@ public partial class CosmeticTerminal
         return 0;
     }
 
-    private static bool Same(Tile t, (byte id, int bundle, int title, int outfit, int monster) w)
+    private static bool Same(Tile t, (byte id, int bundle, int title, int outfit, int monster, int skin) w)
     {
-        return t.id == w.id && t.bundle == w.bundle && t.title == w.title && t.outfit == w.outfit && t.monster == w.monster;
+        return t.id == w.id && t.bundle == w.bundle && t.title == w.title && t.outfit == w.outfit && t.monster == w.monster && t.skin == w.skin;
     }
 
     // Gives a tile what it's to show (and the model for it).
-    private void Put(Tile t, (byte id, int bundle, int title, int outfit, int monster) w)
+    private void Put(Tile t, (byte id, int bundle, int title, int outfit, int monster, int skin) w)
     {
         t.title = w.title;
         t.bundle = w.bundle;
         t.outfit = w.outfit;
         t.monster = w.monster;
-        if (w.monster > 0)
+        t.skin = w.skin;
+        if (w.skin > 0)
+        {
+            FillSkin(t);
+        }
+        else if (w.monster > 0)
         {
             FillMonster(t);
         }
@@ -166,6 +179,7 @@ public partial class CosmeticTerminal
     private bool IsPicked(Tile t)
     {
         if (t.outfit >= 0) return pickedOutfit == t.outfit;
+        if (t.skin > 0) return pickedSkin == t.skin;
         if (t.monster > 0) return pickedMonster == t.monster;
         if (t.title > 0) return pickedTitle == t.title;
         if (t.bundle >= 0) return pickedBundle == t.bundle;
@@ -204,70 +218,12 @@ public partial class CosmeticTerminal
         dirty = true;
     }
 
-    // ---- a monster's styles (its skins: the user, 2026-12-01: "you click the monster and then it has arrows next
-    // to it ... and you can select the style of the monster you want"). Its own look, then each of its skins you
-    // own (they come out of the LIMITED room's skin crate, kept on your PlayFab account); the arrows in the
-    // picked monster's tile step through them, the tile and the tube show it, and the button wears it. Only
-    // here: the crate never puts one on.
-    private int pickedStyle = -1;   // the style stepped to on the picked monster (-1: the one it wears)
-
-    private static List<int> StylesOf(int monster)
-    {
-        List<int> list = new List<int> { 0 };
-        MonsterCatalog.Entry e = MonsterCatalog.Of(monster);
-        if (e == null) return list;
-        foreach (GillaSkinCatalog.Skin s in GillaMonsterSkins.SkinsOf(e.name))
-        {
-            if (GillaMonsterSkins.Owns(s.id)) list.Add(GillaMonsterSkins.NumberOf(s.id));
-        }
-        return list;
-    }
-
+    // The skin a monster wears (its GillaMonsterSkins number, 0: its own look). Its skins are worn from the
+    // M. SKINS tab (CosmeticTerminal.Skins); MONSTERS only picks the monster, shown in the skin it wears.
     private static int WornStyle(int monster)
     {
         MonsterCatalog.Entry e = MonsterCatalog.Of(monster);
         return e != null ? GillaMonsterSkins.NumberOf(GillaMonsterSkins.WornOn(e.name)) : 0;
-    }
-
-    // The style a monster's shown in: the one stepped to (on the picked one), else the one it wears.
-    private int StyleNow(int monster)
-    {
-        if (monster > 0 && monster == pickedMonster && pickedStyle >= 0) return pickedStyle;
-        return WornStyle(monster);
-    }
-
-    // Its arrows show: it's the picked one and it has styles to step through.
-    private bool HasStyles(Tile t)
-    {
-        return t != null && t.monster > 0 && t.monster == pickedMonster && StylesOf(t.monster).Count > 1;
-    }
-
-    private static RectInt StyleLeftRect(RectInt tile)
-    {
-        return new RectInt(tile.x + 2, tile.yMax - 13, 11, 11);
-    }
-
-    private static RectInt StyleRightRect(RectInt tile)
-    {
-        return new RectInt(tile.xMax - 13, tile.yMax - 13, 11, 11);
-    }
-
-    private static string StyleLabel(int style)
-    {
-        GillaSkinCatalog.Skin s = GillaMonsterSkins.SkinOfNumber(style);
-        return s != null ? s.label.ToUpperInvariant() : "OWN LOOK";
-    }
-
-    private void StepStyle(Tile t, int by)
-    {
-        List<int> styles = StylesOf(t.monster);
-        if (styles.Count < 2) return;
-        int at = Mathf.Max(0, styles.IndexOf(StyleNow(t.monster)));
-        pickedStyle = styles[(at + by + styles.Count) % styles.Count];
-        if (t.model != null) GillaMonsterSkins.Apply(t.model, pickedStyle);
-        Play(toggleSound, 0.5f);
-        UpdateTryOn();
-        dirty = true;
     }
 
     private void PickMonster(int m)
@@ -275,7 +231,6 @@ public partial class CosmeticTerminal
         if (MonsterCatalog.Of(m) == null) return;
         int prev = pickedMonster;
         ClearPick();
-        pickedStyle = -1;
         if (prev != m)
         {
             pickedMonster = m;
@@ -347,39 +302,24 @@ public partial class CosmeticTerminal
         }
     }
 
-    // The button on the MONSTERS tab: pick the one you'll be (in the style stepped to), or wear another style
-    // on the one you've picked already.
+    // The button on the MONSTERS tab: pick the one you'll be.
     private string MonsterAction(out bool ok)
     {
         ok = false;
         if (pickedMonster <= 0 || MonsterCatalog.Of(pickedMonster) == null) return "PICK ONE";
-        bool styleOn = StyleNow(pickedMonster) == WornStyle(pickedMonster);
-        if (pickedMonster == MonsterNow && styleOn) return "PICKED";
+        if (pickedMonster == MonsterNow) return "PICKED";
         ok = true;
-        return pickedMonster == MonsterNow ? "WEAR" : "PICK";
+        return "PICK";
     }
 
     private void ActMonster(string action)
     {
         MonsterCatalog.Entry e = MonsterCatalog.Of(pickedMonster);
-        if ((action != "PICK" && action != "WEAR") || e == null) return;
-        if (action == "PICK")
-        {
-            PlayerPrefs.SetString(MonsterKey, e.name);
-            PlayerPrefs.Save();
-            monsterNowFrame = -1;
-        }
-        int style = StyleNow(pickedMonster);
-        if (style != WornStyle(pickedMonster))
-        {
-            GillaSkinCatalog.Skin s = GillaMonsterSkins.SkinOfNumber(style);
-            GillaMonsterSkins.Equip(e.name, s != null ? s.id : null, why =>
-            {
-                if (why != null) Banner(why, true);
-            });
-        }
-        pickedStyle = -1;
-        Banner(action == "PICK" ? "PICKED!" : StyleLabel(StyleNow(pickedMonster)) + " ON!", false);
+        if (action != "PICK" || e == null) return;
+        PlayerPrefs.SetString(MonsterKey, e.name);
+        PlayerPrefs.Save();
+        monsterNowFrame = -1;
+        Banner("PICKED!", false);
         Play(equipSound, 0.8f);
         Play(sparkleSound, 0.5f);
         if (tube != null) tube.Flash();
@@ -402,6 +342,18 @@ public partial class CosmeticTerminal
             second = "MORE ARE ON THE WAY";
             return;
         }
+        if (IsMonsterSkins(category))
+        {
+            if (!GillaMonsterSkins.Known)
+            {
+                first = "READING YOUR SKINS";
+                second = "ONE MOMENT";
+                return;
+            }
+            first = "NO MONSTER SKINS YET";
+            second = "WIN THEM FROM THE SKIN CRATE";
+            return;
+        }
         first = "NOTHING OWNED YET";
         second = "BUY THEM ON THE STANDS";
     }
@@ -419,23 +371,41 @@ public partial class CosmeticTerminal
         {
             head = "MONSTERS";
             plain = 4;
-            return new string[] { "PICK ONE THEN", "HOLD THE BUTTON", "TO BE IT WHEN", "YOU'RE THE ONE.", "", "ARROWS: ITS", "STYLES (SKINS", "FROM THE CRATE)." };
+            return new string[] { "PICK ONE THEN", "HOLD THE BUTTON", "TO BE IT WHEN", "YOU'RE THE ONE.", "", "SKINS: SEE THE", "M. SKINS TAB." };
+        }
+        if (IsMonsterSkins(category))
+        {
+            head = "MONSTER SKINS";
+            plain = 4;
+            return new string[] { "PICK ONE YOU", "OWN, THEN", "HOLD THE BUTTON", "TO WEAR IT.", "", "WIN MORE FROM", "THE SKIN CRATE." };
         }
         head = "YOUR STUFF";
         plain = 4;
         return new string[] { "PICK ONE YOU", "OWN, THEN", "HOLD THE BUTTON", "TO WEAR IT.", "", "BUY MORE ON", "THE STANDS." };
     }
 
-    // A monster turning in its tile.
+    // A monster turning in its tile, in the skin it wears.
     private void FillMonster(Tile t)
     {
         t.id = 0;
+        t.wearing = WornStyle(t.monster);
+        BuildMonster(t, t.monster, 0.13f);
+        if (t.model != null)
+        {
+            GillaMonsterSkins.Apply(t.model, t.wearing);
+            NoShadows(t.model);
+        }
+    }
+
+    // A tile's model of that monster, `size` (m) at its biggest, centred on the tile's root.
+    private static void BuildMonster(Tile t, int monster, float size)
+    {
         if (t.model != null)
         {
             UnityEngine.Object.Destroy(t.model);
         }
         t.model = null;
-        MonsterCatalog.Entry e = MonsterCatalog.Of(t.monster);
+        MonsterCatalog.Entry e = MonsterCatalog.Of(monster);
         GameObject go = TryOnTube.MonsterModel(e);
         if (go == null) return;
         Vector3 offset = Vector3.zero;
@@ -449,7 +419,7 @@ public partial class CosmeticTerminal
                 b.Encapsulate(renderers[i].bounds);
             }
             Vector3 sz = b.size;
-            scale = 0.13f / Mathf.Max(sz.x, sz.y, sz.z, 0.01f);
+            scale = size / Mathf.Max(sz.x, sz.y, sz.z, 0.01f);
             offset = b.center - go.transform.position;
         }
         GameObject model = new GameObject("Model");
@@ -459,12 +429,18 @@ public partial class CosmeticTerminal
         go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         go.transform.localScale = scale * Vector3.one;
         go.transform.localPosition = -(Quaternion.Euler(0f, 180f, 0f) * offset) * scale;
+        NoShadows(model);
+        t.model = model;
+    }
+
+    // Shadows off on all of a tile's model (a Legendary skin's extra pieces too, put on after it's made).
+    private static void NoShadows(GameObject model)
+    {
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < renderers.Length; i++)
         {
             renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        t.model = model;
-        GillaMonsterSkins.Apply(model, StyleNow(t.monster));   // in the style it wears (or is stepped to)
     }
 
     // Presses a category tab in (it springs back out).
@@ -491,12 +467,12 @@ public partial class CosmeticTerminal
                 {
                     tabPush[c] = 0f;
                     tabPushV[c] = 0f;
-                    dirty = true;
+                    animDirty = true;
                 }
                 continue;
             }
             Spring(ref tabPush[c], ref tabPushV[c], 0f, 30f, 0.32f, dt);
-            dirty = true;
+            animDirty = true;
         }
     }
 
@@ -504,7 +480,7 @@ public partial class CosmeticTerminal
     private void TileSprings(Tile t, RectInt place, float dt)
     {
         int idx = Array.IndexOf(tiles, t);
-        bool over = idx >= 0 && (hovered == "tile" + idx.ToString() || hovered == "del" + idx.ToString());
+        bool over = idx >= 0 && HoverTile() == idx;
         float before = t.k;
         Vector2 leanBefore = t.lean;
         Spring(ref t.k, ref t.kV, over ? 1.08f : 1f, 26f, 0.32f, dt);
@@ -528,7 +504,7 @@ public partial class CosmeticTerminal
         }
         if (Mathf.Abs(t.k - before) > 0.0001f || (t.lean - leanBefore).sqrMagnitude > 1e-8f)
         {
-            dirty = true;
+            animDirty = true;
         }
     }
 
@@ -570,40 +546,7 @@ public partial class CosmeticTerminal
         {
             Text(text, cx, r.yMax - 20 - (lines.Length - 1 - j) * 9, lines[j], sel ? Picked : Plain, 1, true);
         }
-        if (HasStyles(t))
-        {
-            // < STYLE >: step through its styles
-            int style = StyleNow(t.monster);
-            GillaSkinCatalog.Skin s = GillaMonsterSkins.SkinOfNumber(style);
-            Color32 rc = s != null ? GillaSkinCatalog.RarityColour(s.rarity) : Plain[0];
-            string label = StyleLabel(style);
-            while (text != null && label.Length > 1 && text.Measure(label, 1) > r.width - 28) label = label.Substring(0, label.Length - 1);
-            Text(text, cx, r.yMax - 10, label, new[] { rc, rc }, 1, true);
-            Arrow(StyleLeftRect(r), false, hovered == "styL" + i.ToString());
-            Arrow(StyleRightRect(r), true, hovered == "styR" + i.ToString());
-            return;
-        }
-        string under = yours ? "PICKED" : "PLAY AS";
-        int worn = WornStyle(t.monster);
-        if (worn > 0 && !sel) under = StyleLabel(worn);
-        Text(text, cx, r.yMax - 10, under, yours ? Picked : DimText, 1, true);
-    }
-
-    // A little arrow button (pointing right, or left).
-    private void Arrow(RectInt r, bool right, bool over)
-    {
-        if (over) FillRect(r, Dark);
-        Outline(r, over ? Line : Dim);
-        Color32 c = over ? Bright : Line;
-        int midY = r.y + r.height / 2;
-        for (int k = 0; k < 4; k++)
-        {
-            int x = right ? r.x + 4 + k : r.xMax - 5 - k;
-            for (int y = midY - (3 - k); y <= midY + (3 - k); y++)
-            {
-                Set(x, y, c);
-            }
-        }
+        Text(text, cx, r.yMax - 10, yours ? "PICKED" : "PLAY AS", yours ? Picked : DimText, 1, true);
     }
 
     private void OutfitTile(Tile t, RectInt r, int i)

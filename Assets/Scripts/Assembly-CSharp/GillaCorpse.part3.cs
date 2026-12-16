@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -115,8 +122,8 @@ public partial class GillaCorpse : MonoBehaviour
         rb.angularDamping = 0.6f;
         rb.maxDepenetrationVelocity = 3f;
         rb.linearVelocity = velocity;
-        rb.solverIterations = 20;
-        rb.solverVelocityIterations = 8;
+        // the gore budget's body physics (was 20/8 a bone: a dozen bodies' worth of that is a Quest's frame)
+        GillaGoreBudget.BodyPhysics(rb);
         rb.maxAngularVelocity = 15f;
         rb.inertiaTensor = mass * 0.02f * Vector3.one;
         return rb;

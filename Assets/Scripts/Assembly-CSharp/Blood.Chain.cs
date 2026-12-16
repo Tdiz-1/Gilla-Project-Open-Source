@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's lasting blood emitters: a saw's chain throwing blood and bits as it cuts
 // (Chain, a few at a time, every frame it bites; WarmChain makes them ahead so the first bite doesn't
 // hitch), single drops falling from a stump or a torn piece (Drip; GillaSplatter.Drip also leaves
@@ -160,7 +167,7 @@ public static partial class Blood
         renderer.renderMode = ParticleSystemRenderMode.Mesh;
         renderer.alignment = tumbles ? ParticleSystemRenderSpace.Local : ParticleSystemRenderSpace.Velocity;
         renderer.mesh = look;
-        renderer.sharedMaterial = mat;
+        renderer.sharedMaterial = GillaParticleMaterial.Or(mat);   // never a material that draws pink
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
         renderer.enableGPUInstancing = false;
@@ -216,12 +223,13 @@ public static partial class Blood
             {
                 return;
             }
-            GameObject go = new GameObject("BloodCloud");
-            Transform t = go.transform;
-            t.position = at;
-            UnityEngine.Object.Destroy(go, 4f);
             int many = Some(share * 60f);
-            ParticleSystem ps = Particles("Blood", t, Vector3.up, m, 0.25f, many);
+            // a pooled system where it burst (GillaGorePool), not a new object a cloud
+            ParticleSystem ps = Particles("BloodCloud", at, null, Vector3.up, m, 0.25f, many);
+            if (ps == null)
+            {
+                return;
+            }
             ParticleSystem.MainModule main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 1.3f);
@@ -230,9 +238,7 @@ public static partial class Blood
             main.startSizeY = fine;
             main.startSizeZ = fine;
             main.gravityModifier = 0.12f;
-            ParticleSystem.EmissionModule emission = ps.emission;
-            emission.rateOverTime = 0f;
-            emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, (short)many) });
+            Bursts(ps, (short)many, 0f, 0);
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
             shape.radius = 0.09f;

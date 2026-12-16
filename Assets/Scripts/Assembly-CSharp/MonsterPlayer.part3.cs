@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -575,7 +582,9 @@ public partial class MonsterPlayer
         {
             bool right = i == 1;
             Vector3 swing = armSwung[i];
-            if (Fist(right) && !SlabIn(right) && punchIn <= 0f && ripBody < 0 && bodyOf[i] < 0)
+            // Crush's fist smashes whoever it lands on (CrushHammer): no punch with it as well (the punch landed
+            // first, a knock-down: a ragdoll on every other headset before they burst, or a third punch's death)
+            if (Fist(right) && !SlabIn(right) && punchIn <= 0f && ripBody < 0 && bodyOf[i] < 0 && !CrushHammer.SmashesWith(worn, right))
             {
                 if (size * freePunchSwing <= swing.magnitude)
                 {

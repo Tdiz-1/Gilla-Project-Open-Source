@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -307,7 +314,7 @@ public partial class MonsterPlayer : MonoBehaviour
 
     private static Vector2 Stick(XRNode node)
     {
-        return GillaSticks.Read(node, 0.15f);
+        return GillaSticks.Read(node, GillaSticks.Deadzone);   // the computer's STICK DEADZONE (15% as it always was)
     }
 
     private static void Buzz(XRNode node, float amp, float seconds)
@@ -569,6 +576,7 @@ public partial class MonsterPlayer : MonoBehaviour
             GillaDummy d = bittenDummy;
             bittenDummy = null;
             biteHeld = false;
+            GillaMonsterKills.Struck(d);   // yours (the sandbox's board)
             d.Bitten();   // its head off in your teeth, for everyone (its own RPC; offline, here)
             if (d == heldDummy) DummyDied(d);
             else if (d == secondDummy) AsSecond(() => DummyDied(d));

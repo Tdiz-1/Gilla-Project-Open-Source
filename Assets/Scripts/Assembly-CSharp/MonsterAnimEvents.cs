@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // Updated to the shipped build's layout: stepPitchLow / stepPitchHigh (each step's pitch picked between
 // them, never near the last), stepsByHand and hammerSteps are runtime only, Stomp knows which hand.
@@ -313,6 +320,7 @@ public class MonsterAnimEvents : MonoBehaviour
 					src.rolloffMode = AudioRolloffMode.Linear;
 					src.dopplerLevel = 0f;
 					src.Play();
+					GillaAudioVolume.Watch(src);   // the volume settings on it at once
 					Object.Destroy(obj, clip.length / Mathf.Max(0.1f, pitch) + 0.1f);
 					return src;
 				}

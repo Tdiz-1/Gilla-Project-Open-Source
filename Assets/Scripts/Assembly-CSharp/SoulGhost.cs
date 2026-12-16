@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System.Collections.Generic;
 using UnityEngine;
@@ -44,7 +51,7 @@ public class SoulGhost : MonoBehaviour
 		{
 			Mesh mesh = new Mesh();
 			mesh.name = "Soul_" + smr.name;
-			smr.BakeMesh(mesh, true);
+			smr.BakeMesh(mesh, false); // world size: the part sits at scale 1 (as the bodies' own bakes)
 			ghost.meshes.Add(mesh);
 
 			GameObject part = new GameObject(smr.name);

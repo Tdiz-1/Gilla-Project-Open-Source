@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 // NOTE: CS0122 errors on NetworkApe.drawn/owner/ownerRef, GillaCorpse.PlusX() and GillaDummy.hits
 // cannot be fixed from this file; those members must be made internal/public in their own files.

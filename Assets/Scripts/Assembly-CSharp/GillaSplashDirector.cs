@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -59,6 +66,8 @@ public partial class GillaSplashDirector : MonoBehaviour
     private int hallsOut = int.MinValue;
     private int built;
     private readonly Dictionary<GillaSplashMonster, Transform[]> limbs = new Dictionary<GillaSplashMonster, Transform[]>();
+    private readonly Transform[] wakeParts = new Transform[3];
+    private readonly Vector3[] youPoints = new Vector3[4];
     private readonly Dictionary<Transform, (Vector3 at, float next)> wading = new Dictionary<Transform, ValueTuple<Vector3, float>>();
     private const float WakeEvery = 0.14f;
     private const float WakeSpeed = 0.35f;
@@ -347,8 +356,8 @@ public partial class GillaSplashDirector : MonoBehaviour
                     .Select(n => all.FirstOrDefault(t => t.name == n)).ToArray();
                 limbs[monster] = arr;
             }
-            System.Reflection.FieldInfo stateField = typeof(GillaSplashMonster).GetField("state", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-            int state = stateField != null ? Convert.ToInt32(stateField.GetValue(monster)) : 0; /* ? */
+            // Its State (the field the decompiled build read by reflection, boxing it every frame).
+            int state = monster.State; /* ? */
             if ((state & 0xFE) == 2 /* ? */)
             {
                 for (int j = 0; j < arr.Length; j++)
@@ -417,7 +426,11 @@ public partial class GillaSplashDirector : MonoBehaviour
         {
             if (ape == null) continue;
             if (ape.IsLocal) continue;
-            Transform[] parts = new Transform[] { ape.leftHand /* ? */, ape.rightHand /* ? */, ape.head /* ? */ };
+            // One array kept for this, filled for each ape (not a new one per ape per frame).
+            Transform[] parts = wakeParts;
+            parts[0] = ape.leftHand /* ? */;
+            parts[1] = ape.rightHand /* ? */;
+            parts[2] = ape.head /* ? */;
             for (int i = 0; i < parts.Length; i++)
             {
                 Transform t = parts[i];

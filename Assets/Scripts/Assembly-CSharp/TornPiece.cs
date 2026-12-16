@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
 using System;
 using System.Collections.Generic;
@@ -18,9 +25,21 @@ public partial class TornPiece : MonoBehaviour
 	private int thuds;
 	private float cool;
 	private Dictionary<Material, Material> own;
+	// When it came out (the gore budget's oldest go first), and what says it's in someone's hand.
+	[NonSerialized] internal float cameAt;
+	private GillaPieceId idOn;
+	private TornArm armOn;
+	private bool looked;
 
+	// Its own copies of the materials (destroyed with it), so it never draws with ones the body it came off
+	// destroys as it goes. A slot with no material, or one whose shader isn't in the build (stripped on Quest),
+	// draws the plain particle material (GillaParticleMaterial) instead of pink.
 	public Material[] Own(Material[] mats)
 	{
+		if (mats == null)
+		{
+			return new Material[0];
+		}
 		if (own == null)
 		{
 			own = new Dictionary<Material, Material>();
@@ -28,14 +47,14 @@ public partial class TornPiece : MonoBehaviour
 		Material[] result = new Material[mats.Length];
 		for (int i = 0; i < mats.Length; i++)
 		{
-			if (mats[i] == null)
+			Material source = GillaParticleMaterial.Or(mats[i]);
+			if (source == null)
 			{
 				continue;
 			}
 			Material copy;
-			if (!own.TryGetValue(mats[i], out copy))
+			if (!own.TryGetValue(source, out copy) || copy == null)
 			{
-				Material source = mats[i];
 				copy = new Material(source);
 				own[source] = copy;
 			}
@@ -47,6 +66,25 @@ public partial class TornPiece : MonoBehaviour
 	public void Again()
 	{
 		thuds = 0;
+	}
+
+	// Held in someone's hand now (a sliced piece, a torn arm): it doesn't time out of a hand.
+	internal bool HeldNow
+	{
+		get
+		{
+			if (!looked)
+			{
+				looked = true;
+				idOn = GetComponent<GillaPieceId>();
+				armOn = GetComponent<TornArm>();
+			}
+			if (idOn == null)
+			{
+				idOn = GetComponent<GillaPieceId>();   // named later (a saw or a fist touched it)
+			}
+			return (idOn != null && idOn.Held) || (armOn != null && armOn.InHand);
+		}
 	}
 
 	private void OnDestroy()
@@ -65,14 +103,27 @@ public partial class TornPiece : MonoBehaviour
 
 	private void Update()
 	{
-		cool -= Time.deltaTime;
-		life -= Time.deltaTime;
+		float dt = Time.deltaTime;
+		cool -= dt;
+		// the gore budget's lifetime: no loose piece lies about longer than this (GillaGoreBudget)
+		float most = GillaGoreBudget.LifeOf(this);
+		if (life > most)
+		{
+			life = most;
+		}
+		life -= dt;
 		if (bledFrom > 0f && nextDrip <= Time.time)
 		{
 			Drip();
 		}
 		if (life > 0f)
 		{
+			return;
+		}
+		if (HeldNow)
+		{
+			// not taken out of someone's hand: it goes once it's let go of
+			life = 1f;
 			return;
 		}
 		Destroy(gameObject);

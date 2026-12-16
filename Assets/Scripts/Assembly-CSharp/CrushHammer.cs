@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
 // A crushing hammer's head: while yours is in your hand, a hard enough swing that lands on a body
 // (another player's, a dummy's) crushes where it lands, once a moment per body, with a crunch. Crushes
@@ -7,6 +14,14 @@
 // GillaDummy.Crush (a dummy, its own RPC) and NetworkApe.RPC_CrushCorpse / GillaCorpse.Crush (a body;
 // offline, here). The newer build's Crush (Monster_Crush's Model) has one: played, his right fist is the
 // hammer's head (its "grab", else hand_R), yours when it's the body you wear (MonsterAvatar.firstPerson).
+// The gore overhaul (the user, 2026-12): what it lands on is hit where it was touched (the body's part there,
+// never the player's middle), once a swing (a swing's own list, not only a timer); bodies' halves and bodies
+// being cut are knocked (the fist breaks them into chunks); loose pieces are broken smaller by the fist and
+// knocked by a hammer; each landing throws grit and bits as well as blood (Blood.Impact).
+// The user, 2026-12-15 ("crush it should gore explode instantly"): the fist's the only thing that hits with that
+// hand (SmashesWith: MonsterPlayer's own punch with it landed first, a knock-down, so other players saw a ragdoll
+// before the burst), and a body it breaks bursts into its parts at once, broken into chunks as they fly
+// (GillaChunks.BreakBody).
 using System.Collections.Generic;
 using GorillaLocomotion;
 using UnityEngine;
@@ -24,12 +39,16 @@ public class CrushHammer : MonoBehaviour
     private const float SwingSpeed = 3f;      // m/s its head has to be going
     private const float SwungFor = 0.04f;     // ...for this long
     private const float Again = 0.6f;         // s before the same body's crushed again
+    private const int MostPerSwing = 6;       // things one swing lands on, at most
 
     private Vector3 last;
     private Vector3 swung;
     private bool haveLast;
     private float swungFor;
     private readonly Dictionary<Object, float> crushedAt = new Dictionary<Object, float>();
+    // What this swing's landed on already (each once a swing), and how many: cleared when the swing ends.
+    private readonly HashSet<Object> thisSwing = new HashSet<Object>();
+    private readonly List<Object> oldMarks = new List<Object>();
     private GillaItem item;
     private MonsterAvatar worn;
     private static GillaGoreAssets gore;
@@ -58,12 +77,46 @@ public class CrushHammer : MonoBehaviour
     private static void ResetStatics()
     {
         gore = null;
+        fists.Clear();
+    }
+
+    // The monsters' fists about (Crush's right hand: a CrushHammer on a monster's body, no item).
+    private static readonly List<CrushHammer> fists = new List<CrushHammer>();
+
+    // Whether that monster's hand is a fist that smashes (Crush's right, the one you play): MonsterPlayer
+    // doesn't punch with it as well. A punch with it landed first (its swing's threshold is lower): a knock-down,
+    // the player limp (a ragdoll on every other headset) before they burst, or, a third punch, a plain body that
+    // was never broken.
+    public static bool SmashesWith(MonsterAvatar avatar, bool right)
+    {
+        if (avatar == null || !right)
+        {
+            return false;
+        }
+        for (int i = 0; i < fists.Count; i++)
+        {
+            CrushHammer f = fists[i];
+            if (f != null && f.worn == avatar && f.Smashes)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void OnDisable()
+    {
+        fists.Remove(this);
     }
 
     private void Start()
     {
         item = GetComponentInParent<GillaItem>();
         worn = item == null ? GetComponentInParent<MonsterAvatar>() : null;
+        if (worn != null && isActiveAndEnabled && !fists.Contains(this))
+        {
+            fists.Add(this);
+        }
         if (head == null && item == null)
         {
             // a monster's: its right fist (Crush), found by its bones
@@ -86,6 +139,11 @@ public class CrushHammer : MonoBehaviour
         haveLast = false;
         swungFor = 0f;
         swung = Vector3.zero;
+        // (a monster's fist: known from Start on, and again each time it's back)
+        if (worn != null && !fists.Contains(this))
+        {
+            fists.Add(this);
+        }
     }
 
     private void LateUpdate()
@@ -118,6 +176,7 @@ public class CrushHammer : MonoBehaviour
         else
         {
             swungFor = 0f;
+            thisSwing.Clear();   // the swing's over: the next one may land on them again
         }
         if (swungFor < SwungFor) return;
         // a monster's fist is bigger than a hammer's head: as big as its hand is
@@ -144,6 +203,7 @@ public class CrushHammer : MonoBehaviour
         dummiesNow.AddRange(GillaDummy.All);
         foreach (NetworkApe a in apesNow)
         {
+            if (thisSwing.Count >= MostPerSwing) break;
             if (a == null || a == NetworkApe.Local || a.head == null || a.tearing == null) continue;
             if (a.IsMonster) continue;
             if ((a.head.position - at).sqrMagnitude > 9f) continue;
@@ -154,21 +214,24 @@ public class CrushHammer : MonoBehaviour
             GillaWounds w = GillaWounds.On(a.tearing);
             if (w == null || !w.Hit(at, reach, swing, out s, out p)) continue;
             if (a.Object == null || !a.Object.IsValid) continue;
+            // where it landed on them: the part it touched (their body breaks there, not at their middle)
+            Vector3 hitAt = w.WorldOn(s, p);
             if (Smashes)
             {
-                a.RPC_Smashed(at, Fling(swing));
+                a.RPC_Smashed(hitAt, Fling(swing));
                 Mark(a, a.PlayerName + " broken into chunks");
-                Crunch(w.WorldOn(s, p));
+                Landed(hitAt, swing, 1.2f);
                 any = true;
                 continue;
             }
             a.RPC_Crushed((byte)s, p, BodyWay(w, s, p, swing));
             Mark(a, a.PlayerName + " " + BoneOf(s));
-            Crunch(w.WorldOn(s, p));
+            Landed(hitAt, swing, 0.6f);
             any = true;
         }
         foreach (GillaDummy d in dummiesNow)
         {
+            if (thisSwing.Count >= MostPerSwing) break;
             if (d == null || !d.Alive || d.tearing == null) continue;
             if ((d.Middle - at).sqrMagnitude > 9f) continue;
             if (Recently(d)) continue;
@@ -176,21 +239,26 @@ public class CrushHammer : MonoBehaviour
             Vector3 p;
             GillaWounds w = GillaWounds.On(d.tearing);
             if (w == null || !w.Hit(at, reach, swing, out s, out p)) continue;
+            Vector3 hitAt = w.WorldOn(s, p);
+            GillaMonsterKills.Struck(d);   // a monster's (Crush's fist): theirs if it dies (the sandbox's board)
             if (Smashes)
             {
-                d.Chunked(at, Fling(swing));
+                d.Chunked(hitAt, Fling(swing));
                 Mark(d, "dummy broken into chunks");
-                Crunch(w.WorldOn(s, p));
+                Landed(hitAt, swing, 1.2f);
                 any = true;
                 continue;
             }
             d.Crush(s, p, BodyWay(w, s, p, swing));
             Mark(d, "dummy " + BoneOf(s));
-            Crunch(w.WorldOn(s, p));
+            Landed(hitAt, swing, 0.6f);
             any = true;
         }
+        NetworkApe me = NetworkApe.Local;
+        bool net = me != null && me.Object != null && me.Object.IsValid && me.Runner != null && me.Runner.IsRunning;
         for (int i = GillaCorpse.All.Count - 1; i >= 0; i--)
         {
+            if (thisSwing.Count >= MostPerSwing) break;
             GillaCorpse c = i < GillaCorpse.All.Count ? GillaCorpse.All[i] : null;
             if (c == null || !c.gameObject.activeInHierarchy) continue;
             if ((c.transform.position - at).sqrMagnitude > 9f) continue;
@@ -198,17 +266,36 @@ public class CrushHammer : MonoBehaviour
             GillaWounds w = c.Punchable;
             GoreSection s;
             Vector3 p;
-            if (w == null || !w.Hit(at, reach, swing, out s, out p)) continue;
-            NetworkApe me = NetworkApe.Local;
-            bool net = me != null && me.Object != null && me.Object.IsValid && me.Runner != null && me.Runner.IsRunning;
+            Vector3 hitAt;
+            if (w == null || !w.Hit(at, reach, swing, out s, out p))
+            {
+                // a body that can't be wounded as one (a half, one being cut): where it touches it
+                if (w != null || !c.Touches(at, reach, out hitAt)) continue;
+                if (Smashes)
+                {
+                    byte seed0 = (byte)GillaRip.PickSeed();
+                    if (net) me.RPC_ChunkCorpse(c.Id, hitAt, Fling(swing), seed0);
+                    else GillaChunks.BreakBody(c, hitAt, Fling(swing), seed0);
+                    Mark(c, "half a body broken into chunks");
+                }
+                else
+                {
+                    c.Knock(hitAt, Fling(swing) * 0.5f);
+                    Mark(c, "half a body knocked");
+                }
+                Landed(hitAt, swing, Smashes ? 1.2f : 0.6f);
+                any = true;
+                continue;
+            }
+            hitAt = w.WorldOn(s, p);
             if (Smashes)
             {
-                // Crush's fist on a body: broken into chunks there
+                // Crush's fist on a body: broken into chunks there (where it touched it)
                 byte seed = (byte)GillaRip.PickSeed();
-                if (net) me.RPC_ChunkCorpse(c.Id, at, Fling(swing), seed);
-                else GillaChunks.BreakBody(c, at, Fling(swing), seed);
+                if (net) me.RPC_ChunkCorpse(c.Id, hitAt, Fling(swing), seed);
+                else GillaChunks.BreakBody(c, hitAt, Fling(swing), seed);
                 Mark(c, "body broken into chunks");
-                Crunch(at);
+                Landed(hitAt, swing, 1.2f);
                 any = true;
                 continue;
             }
@@ -222,18 +309,15 @@ public class CrushHammer : MonoBehaviour
                 GillaCorpse.Crush(c.Id, s, p, way);
             }
             Mark(c, "body " + BoneOf(s));
-            Crunch(w.WorldOn(s, p));
+            Landed(hitAt, swing, 0.6f);
             any = true;
         }
-        if (Smashes)
-        {
-            any |= Chunks(at, reach, swing);
-        }
+        any |= Chunks(at, reach, swing);
         return any;
     }
 
-    // Crush's fist on loose pieces (chunks, cut-off parts): each it lands on broken smaller, till they're as
-    // small as they go (GillaSlice.LeastToCut).
+    // Crush's fist on loose pieces (chunks, cut-off parts): each it lands on broken smaller where it landed,
+    // till they're as small as they go (GillaSlice.LeastToCut), then knocked. A hammer knocks them.
     private readonly List<GillaPieceId> hitPieces = new List<GillaPieceId>();
 
     private bool Chunks(Vector3 at, float reach, Vector3 swing)
@@ -245,22 +329,44 @@ public class CrushHammer : MonoBehaviour
         bool net = me != null && me.Object != null && me.Object.IsValid && me.Runner != null && me.Runner.IsRunning;
         foreach (GillaPieceId piece in hitPieces)
         {
+            if (thisSwing.Count >= MostPerSwing) break;
             if (piece == null || Recently(piece)) continue;
+            // where it touched it: its box's nearest point to the fist
+            Vector3 hitAt = piece.Bounds.ClosestPoint(at);
+            Vector3 push = Fling(swing);
+            if (!Smashes)
+            {
+                if (piece.Held) continue;
+                GillaChunks.Knock(piece, hitAt, push * 0.5f);
+                Mark(piece, "piece knocked");
+                Landed(hitAt, swing, 0.3f);
+                any = true;
+                continue;
+            }
             byte seed = (byte)GillaRip.PickSeed();
             PieceKey key = piece.key;
             if (net && key.kind != PieceKey.Here)
             {
-                me.RPC_ChunkPiece(key.kind, key.id, key.part, key.path, at, Fling(swing), seed);
+                // everyone breaks theirs alike (knocked instead when it's as small as they go)
+                me.RPC_ChunkPiece(key.kind, key.id, key.part, key.path, hitAt, push, seed);
             }
-            else if (!GillaChunks.BreakPiece(piece, at, Fling(swing), seed))
+            else if (!GillaChunks.BreakPiece(piece, hitAt, push, seed))
             {
-                continue;
+                GillaChunks.Knock(piece, hitAt, push);
             }
             Mark(piece, "chunk broken smaller");
-            Crunch(at);
+            Landed(hitAt, swing, 0.5f);
             any = true;
         }
         return any;
+    }
+
+    // One landing's crunch and spray of grit and bits, where it landed (thrown back out the way it came).
+    private static void Landed(Vector3 at, Vector3 swing, float size)
+    {
+        Crunch(at);
+        Vector3 back = swing.sqrMagnitude > 1e-6f ? -swing.normalized : Vector3.up;
+        Blood.Impact(at, (back + Vector3.up * 0.6f).normalized, size);
     }
 
     // Crush's own fist (a monster's, not a hammer in a hand): one hit blows a player or a dummy apart, as
@@ -290,22 +396,24 @@ public class CrushHammer : MonoBehaviour
     private bool Recently(Object who)
     {
         float when;
-        return who != null && crushedAt.TryGetValue(who, out when) && Time.time - when < Again;
+        return who != null && (thisSwing.Contains(who) || (crushedAt.TryGetValue(who, out when) && Time.time - when < Again));
     }
 
     private void Mark(Object who, string name)
     {
         crushedAt[who] = Time.time;
+        thisSwing.Add(who);
         Crushes++;
         LastCrushed = name;
         if (crushedAt.Count > 64)
         {
-            List<Object> old = new List<Object>();
+            oldMarks.Clear();
             foreach (KeyValuePair<Object, float> kv in crushedAt)
             {
-                if (kv.Key == null || Time.time - kv.Value > Again) old.Add(kv.Key);
+                if (kv.Key == null || Time.time - kv.Value > Again) oldMarks.Add(kv.Key);
             }
-            foreach (Object o in old) crushedAt.Remove(o);
+            foreach (Object o in oldMarks) crushedAt.Remove(o);
+            oldMarks.Clear();
         }
     }
 

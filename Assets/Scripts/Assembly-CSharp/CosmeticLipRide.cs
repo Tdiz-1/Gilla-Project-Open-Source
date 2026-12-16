@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Restored from the shipped build's metadata (CosmeticLipRide's members; no method bodies survived).
 // A cosmetic that sits on the lower lip (Cos_Tongue, Cos_Toothpick): its `rides` part goes down and back
 // with the lip as the wearer's mouth opens to talk or scream, the way the face's own MouthOpen and Scream

@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The build's recycler counts what goes in as one batch: everything swallowed while its screen is up
 // joins the count (kinds, total), the counter runs up to the total (countedF, ticking as it goes), and
 // what's yours is paid in one go (Pay: one Coins.AddBolts for the lot, not one a thing; the quests hear

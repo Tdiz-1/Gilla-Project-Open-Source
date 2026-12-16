@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // MonsterOnShow: a monster model on a stand (the shop's and BE THE MONSTER's lobby's). One that's
 // coming soon (MonsterChoice.Soon) is shown the way the shop's coming-soon stands show theirs: in
 // glowing dots (the nearest coming-soon stand's dots material, GillaSoonDots, made red), or just

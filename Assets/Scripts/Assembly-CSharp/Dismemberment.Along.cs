@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // The shipped build's saw cuts on a copy (Sawn with the blade's plane: GillaRip.Along): a part sawn
 // through has its skin cut along the plane (GillaWounds.SawBodyPart for the head, SawArm for an arm):
 // what's past the plane is the piece, what's this side stays on, cut, its own flesh capping it (not the

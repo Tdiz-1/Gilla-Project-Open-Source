@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only: builds the Quest APK (not part of the game).
 // Menu: Gilla > Build Quest APK. Or from the command line: -executeMethod GillaBuild.Apk
 using System.IO;
@@ -51,7 +58,7 @@ public static class GillaBuild
         }
         else
         {
-            EditorUtility.RevealInFinder(Output);
+            if (!Application.isBatchMode) EditorUtility.RevealInFinder(Output);
         }
     }
 }

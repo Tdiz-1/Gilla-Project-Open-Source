@@ -1,3 +1,10 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only: adjusts the Android manifest during the build (not part of the game).
 // Unity asks for the microphone permission by itself every time the Microphone API is touched
 // without it. Photon Voice retries the microphone whenever the app resumes, and the permission
