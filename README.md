@@ -6,7 +6,6 @@
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 -->
-![Gilla Open Source banner](docs/gilla-banner.png)
 
 # Gilla Project Open Source
 
