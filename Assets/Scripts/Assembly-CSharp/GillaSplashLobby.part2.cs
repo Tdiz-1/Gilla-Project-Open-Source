@@ -1,10 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled build (IL2CPP, Cpp2IL ISIL + ARM64).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -47,7 +49,9 @@ public partial class GillaSplashLobby : MonoBehaviour
         if (game == null)
         {
             bool joining = boot != null ? boot.Joining : false;
-            state = "none" + joining.ToString();
+            // NetworkBootstrap.CurveRim in the build: what the offline screen says (OfflineWhy here).
+            string why = boot != null ? boot.OfflineWhy : "";
+            state = "none" + joining.ToString() + why;
         }
         else
         {
@@ -109,35 +113,9 @@ public partial class GillaSplashLobby : MonoBehaviour
             c.Text(title, 10, 6, maps[i].label, dimmed ? DimText : HeadText, 2, false);
 
             Renderer quad = i < panelCovers.Length ? panelCovers[i] : null;
-            float alpha = 1f;
-            if (dimmed)
-            {
-                alpha = 0.35f;
-            }
-            // GillaMapVote.ShowCover is not accessible here: same intent inline.
-            bool coverShown = false; /* ? */
-            Texture2D cover = maps[i].cover;
-            if (quad != null)
-            {
-                if (cover != null)
-                {
-                    MaterialPropertyBlock block = new MaterialPropertyBlock();
-                    quad.GetPropertyBlock(block);
-                    block.SetTexture("_MainTex", cover);
-                    block.SetTexture("_BaseMap", cover);
-                    Color tint = new Color(1f, 1f, 1f, alpha);
-                    block.SetColor("_Color", tint);
-                    block.SetColor("_BaseColor", tint);
-                    quad.SetPropertyBlock(block);
-                    quad.enabled = true;
-                    coverShown = true;
-                }
-                else
-                {
-                    quad.enabled = false;
-                }
-            }
-            if (!coverShown)
+            float alpha = dimmed ? 0.35f : 1f;
+            // The cover art over the screen; with none, the plan's drawn on the screen.
+            if (!GillaMapVote.ShowCover(quad, maps[i].cover, alpha))
             {
                 if (i < pictures.Length)
                 {
@@ -185,13 +163,14 @@ public partial class GillaSplashLobby : MonoBehaviour
             }
             what = s1;
             clock = "-:--";
-            small = "THE GAME NEEDS A ROOM ON THE NETWORK";
             clockColours = DimText;
+            string why = boot != null ? boot.OfflineWhy : "";
+            small = !string.IsNullOrEmpty(why) ? why : "THE GAME NEEDS A ROOM ON THE NETWORK";
         }
         else if (game.Phase == 0)
         {
             float ends = game.VoteEnds;
-            what = 0f < ends ? "VOTING ENDS IN" : "VOTE FOR A MAP";
+            what = 0f < ends ? "VOTING ENDS IN" : "VOTE FOR A MODE";
             int secs;
             if (0f < ends)
             {
@@ -203,11 +182,11 @@ public partial class GillaSplashLobby : MonoBehaviour
             }
             clock = Clock(secs);
             clockColours = 0f < ends ? WhiteText : DimText;
-            small = "POKE A MAP. GET TO THE END BEFORE THE TIME'S UP";
+            small = "PICK A MODE. GET TO THE END BEFORE THE TIME'S UP";
         }
         else if (game.Phase == 1)
         {
-            what = string.Format("ROUND {0} OF {1}: GET READY", game.Round, 7);
+            what = RoundOf(game) + ": GET READY";
             clock = Clock(Mathf.Max(Mathf.CeilToInt(game.PhaseEnds - game.Now), 0));
             clockColours = PickedText;
             string race = Clock(Mathf.CeilToInt(GillaSplashGame.RaceSeconds(game.Round)));
@@ -218,13 +197,14 @@ public partial class GillaSplashLobby : MonoBehaviour
             }
             else
             {
-                extra = game.Sinking ? ". PLATFORMS SINK!" : "";
+                // SKYRISE's platforms drop; the others' sink.
+                extra = game.Sinking ? (game.Map == 1 ? ". PLATFORMS DROP!" : ". PLATFORMS SINK!") : "";
             }
             small = "GET TO THE END IN " + race + extra;
         }
         else if (game.Phase == 2)
         {
-            what = string.Format("ROUND {0} OF {1}", game.Round, 7);
+            what = RoundOf(game);
             string extra;
             if (game.Dark)
             {
@@ -232,12 +212,12 @@ public partial class GillaSplashLobby : MonoBehaviour
             }
             else
             {
-                extra = game.Sinking ? ": THEY SINK!" : "";
+                extra = game.Sinking ? (game.Map == 1 ? ": THEY DROP!" : ": THEY SINK!") : "";
             }
             what = what + extra;
             clock = Clock(Mathf.Max(Mathf.CeilToInt(game.PhaseEnds - game.Now), 0));
             clockColours = HeadText;
-            small = string.Format("{0} THROUGH, {1} TO GO. DON'T SPLASH!", throughCount, racing);
+            small = string.Format("{0} THROUGH, {1} TO GO. ", throughCount, racing) + (game.Map == 1 ? "DON'T FALL!" : "DON'T SPLASH!");
         }
         else if (game.Phase == 3)
         {
@@ -252,8 +232,14 @@ public partial class GillaSplashLobby : MonoBehaviour
         }
         else
         {
-            bool tied = game.Tied;
-            what = (tied ? "A TIE: " : "WINNER: ") + Winners(game);
+            if (game.Solo)
+            {
+                what = string.Format("YOU MADE IT TO ROUND {0}", game.Round);
+            }
+            else
+            {
+                what = (game.Tied ? "A TIE: " : "WINNER: ") + Winners(game);
+            }
             whatColours = PickedText;
             clock = Clock(Mathf.Max(Mathf.CeilToInt(game.PhaseEnds - game.Now), 0));
             clockColours = PickedText;
@@ -390,7 +376,6 @@ public partial class GillaSplashLobby : MonoBehaviour
         pictures = new Color32[0][];
         seenPhase = 255;
         seenStarts = -1;
-        lastTick = -1;
     }
 
     static GillaSplashLobby()

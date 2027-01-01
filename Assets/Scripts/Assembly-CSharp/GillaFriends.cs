@@ -1,180 +1,211 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Friends, the user's own design with the shipped build's names (the build kept friends on its own
-// server; this needs none):
-//  - Your friends are your PlayFab friends list (Client API GetFriendsList / AddFriend / RemoveFriend,
-//    by PlayFab player id): read now and then (often while a friends screen is watched), kept between
-//    looks, with backoff (GillaBackoff) when PlayFab doesn't answer or says it's asked too often.
-//  - Asking someone in your room goes to them as a message in the room (NetworkApe.RPC_Party: their
-//    ape's PlayFab id, NetworkApe.AccountId); they say yes (both add each other) or no. Someone not in
-//    your room (the leaderboard) is added at once, one way. Asks both ways and the news (asked, said yes,
-//    said no, removed) are kept on the headset.
-//  - Where you are, for your friends: your PlayFab user data "Gilla.Presence" (public): the room's
-//    session name and code when it's a public room (a private room only says it's private), its lobby,
-//    players and a time; refreshed while you play, empty when you appear offline. Friends' presence is
-//    read one friend at a time (GetUserData with their id), each at most every minute. Older than ten
-//    minutes: offline.
-//  - "Join" goes to a friend's public room through NetworkBootstrap (it has to still be there).
-//  - Blocked people stay on the headset only.
-//  - A party invite to a friend in another room rides on your presence too ("ask": the PlayFab ids you've
-//    asked, GillaParty.FarAsks, only while you're in a public room); a friend who reads it and finds their
-//    own id gets the invite (GillaParty.FarAsk), and a yes takes them to your room first.
-// Names sent to PlayFab are your real one (GillaName.Real), never a disguise.
+// Rebuilt from the decompiled build. The build's friends live on the game's server (CloudScript through
+// GillaCloud.FlushBoundsRipple):
+//  - "FriendsState" is read now and then (every ~20 s while a friends board is watched, ~2 min otherwise,
+//    a page at a time) and gives your friends (with where they are), who asks you, who you asked, who
+//    you blocked and your news. New asks and yeses are told in toasts.
+//  - "FriendAsk" / "FriendAnswer" / "FriendCancel" / "FriendRemove" / "FriendBlock" / "FriendUnblock"
+//    change it; one at a time, the rest wait. Who you blocked is kept on the headset too
+//    (PlayerPrefs "Gilla.Friends.Blocked") so they're muted before the server's answered.
+//  - Your name ("Name") and where you are ("Presence": lobby kind, code, players, places, offline,
+//    time) go in your PlayFab user data for the server to read.
+//  - Join(f) takes you to a friend's lobby (NetworkBootstrap.JoinLobby); a join that doesn't get there
+//    takes you back where you were.
+// OWNER: no sign-in (kept off on purpose) — the friends lists are on the cloud and read only when signed
+// in, but joining a friend's lobby (Join / Joins) never asks for a sign-in.
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using PlayFab;
 using PlayFab.ClientModels;
 using UnityEngine;
 
 public class GillaFriends : MonoBehaviour
 {
-    private const float LookWatched = 30f;
-    private const float LookIdle = 300f;
-    private const float WatchedFor = 30f;
-    private const float PresenceEvery = 20f;
-    private const float PresenceKeep = 240f;          // written again at least this often while you play
-    private const long PresenceStale = 600000L;       // ms: older than this, offline
-    private const float ReadGapWatched = 2f;
-    private const float ReadGapIdle = 15f;
-    private const float ReadFresh = 60f;
-    private const float JoinGiveUp = 30f;
-    private const int MostNews = 20;
-    private const string BlockedKey = "Gilla.Friends.Blocked";
-    private const string OfflineKey = "Gilla.Friends.Offline";
-    private const string SeenKey = "Gilla.Friends.Seen";
-    private const string KeptKey = "Gilla.Friends.Kept";
-    public const string PresenceKey = "Gilla.Presence";
-
-    // Friend messages in the room (through GillaParty's message, NetworkApe.RPC_Party).
-    public const byte MsgAsk = 20;
-    public const byte MsgYes = 21;
-    public const byte MsgNo = 22;
-    public const byte MsgGone = 23;
-
-    private static GillaFriends instance;
-    private static List<Person> blocked;
-    private static State now = new State();
-    public static State Preview;
-
-    public static State Now { get { return Preview ?? now; } }
-    public static bool Heard { get; private set; }
-    public static string Problem { get; private set; } = "";
-    public static string Said { get; private set; } = "";
-    public static float SaidAt { get; private set; } = -999f;
-    public static bool Busy { get { return instance != null && (instance.busy || instance.waiting != null); } }
-    public static bool Joining { get { return instance != null && instance.joining != null; } }
-    public static int Looks { get; private set; }
-    public static string LastNotice { get; private set; } = "";
-
-    private bool busy;
-    private string waiting;
-    private float nextLook;
-    private float lastLookAt = -999f;
-    private float watchedAt = -999f;
-    private bool wasWatched;
-    private int lookFails;
-    private float nextPresence;
-    private float presenceAgainAt;
-    private float presenceSaidAt = -999f;
-    private string presenceSaid;
-    private int presenceFails;
-    private string nameSaid;
-    private float nameAgainAt;
-    private float nextRead;
-    private int readAt;
-    private bool reading;
-    private readonly Dictionary<string, float> readWhen = new Dictionary<string, float>();
-    private Friend joining;
-    private NetworkBootstrap.Lobby fromKind;
-    private string fromCode;
-    private float joinAsked;
-    private readonly HashSet<string> partyAskSeen = new HashSet<string>();
-
     [Serializable]
     public class Person
     {
-        public string id;
-        public string name;
+        public string id = "";
+
+        public string name = "";
     }
 
     [Serializable]
     public class Friend
     {
-        public string id;
-        public string name;
-        public string code;
+        public string id = "";
+
+        public string name = "";
+
+        public string code = "";
+
         public bool on;
+
         public bool known;
+
         public int kind;
+
         public int players;
+
         public int most;
-        [NonSerialized] public string session;
-        [NonSerialized] public bool open;
     }
 
     [Serializable]
     public class News
     {
         public long t;
-        public string k;   // ask, yes, no, removed, added
-        public string id;
-        public string n;
+
+        public string k = "";
+
+        public string id = "";
+
+        public string n = "";
     }
 
+    // RECOVERY: unsure — the build's State has arrays (Friend[] / Person[] / News[]); Lists here because the
+    // project's callers (GillaLeaderboard, GillaComputer.Party) count, index and search them as lists.
+    // JsonUtility reads both the same.
     [Serializable]
     public class State
     {
         public List<Friend> friends = new List<Friend>();
-        public List<Person> asking = new List<Person>();   // asking you
-        public List<Person> asked = new List<Person>();    // you asked
+
+        public List<Person> asking = new List<Person>();
+
+        public List<Person> asked = new List<Person>();
+
         public List<Person> blocked = new List<Person>();
+
         public List<News> inbox = new List<News>();
+
         public int page;
-        public int pages = 1;
+
+        public int pages;
+
         public long now;
-        public string refused;
+
+        public string refused = "";
     }
 
+    [Serializable]
     private class Reply
     {
         public string did;
+
         public string name;
+
         public string refused;
     }
 
-    // Where you are, as published.
-    [Serializable]
-    private class Place
+    private const string BlockedKey = "Gilla.Friends.Blocked";
+
+    private const string OfflineKey = "Gilla.Friends.Offline";
+
+    private const string SeenKey = "Gilla.Friends.Seen";
+
+    private static GillaFriends instance;
+
+    private static HashSet<string> blocked;
+
+    private static State now;
+
+    public static State Preview;
+
+    private bool busy;
+
+    private bool wasWatched;
+
+    private float nextLook;
+
+    private float nextPresence;
+
+    private float watchedAt;
+
+    private float lastLookAt;
+
+    private readonly Queue<(string function, string id, string name, bool? yes)> waiting;
+
+    private string nameSaid;
+
+    private int page;
+
+    private string presenceSaid;
+
+    private Friend joining;
+
+    private long partyAskSeen;
+
+    private NetworkBootstrap.Lobby fromKind;
+
+    private string fromCode;
+
+    private float joinAsked;
+
+    private float nameAgainAt;
+
+    private float presenceAgainAt;
+
+    private int presenceFails;
+
+    public static State Now { get { return Preview ?? now; } }
+
+    public static bool Heard { get; private set; }
+
+    public static string Problem { get; private set; }
+
+    public static string Said { get; private set; }
+
+    public static float SaidAt { get; private set; }
+
+    public static bool Busy { get { return instance != null && instance.busy; } }
+
+    // On the way to a friend's lobby (Join).
+    public static bool Joining { get { return instance != null && instance.joining != null; } }
+
+    public static int Looks { get; private set; }
+
+    public static string LastNotice { get; private set; }
+
+    // Hidden from your friends (they see you offline).
+    public static bool Offline
     {
-        public string s;
-        public string code;
-        public int kind;
-        public bool pub;
-        public int players;
-        public int most;
-        public long t;
-        public string ask;   // party invites to friends in other rooms (PlayFab ids, commas between)
+        get { return PlayerPrefs.GetInt(OfflineKey, 0) == 1; }
+        set
+        {
+            if (value == Offline) return;
+            PlayerPrefs.SetInt(OfflineKey, value ? 1 : 0);
+            PlayerPrefs.Save();
+            Say(value ? "YOU'RE OFFLINE TO YOUR FRIENDS" : "YOUR FRIENDS CAN SEE YOU");
+            if (instance != null) instance.nextPresence = 0f;
+        }
     }
 
-    [Serializable]
-    private class KeptBlocked
+    // News you haven't looked at yet.
+    public static int Unseen
     {
-        public List<Person> people = new List<Person>();
+        get
+        {
+            State s = Now;
+            if (s.inbox == null) return 0;
+            long seen = Seen;
+            int n = 0;
+            foreach (News news in s.inbox)
+            {
+                if (news != null && news.t > seen) n++;
+            }
+            return n;
+        }
     }
 
-    // What's kept on the headset besides the blocked: asks both ways and the news.
-    [Serializable]
-    private class Kept
+    private static long Seen
     {
-        public List<Person> asking = new List<Person>();
-        public List<Person> asked = new List<Person>();
-        public List<News> inbox = new List<News>();
+        get { return long.TryParse(PlayerPrefs.GetString(SeenKey, "0"), out long v) ? v : 0L; }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -187,765 +218,551 @@ public class GillaFriends : MonoBehaviour
         Heard = false;
         Problem = "";
         Said = "";
-        SaidAt = -999f;
-        Looks = 0;
-        LastNotice = "";
+        SaidAt = -100f;
     }
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Boot()
     {
-        if (instance != null) return;
         GameObject go = new GameObject("GillaFriends");
         DontDestroyOnLoad(go);
         instance = go.AddComponent<GillaFriends>();
-        LoadBlocked();
-        LoadKept();
     }
 
     private static void LoadBlocked()
     {
         if (blocked != null) return;
-        blocked = new List<Person>();
-        string json = PlayerPrefs.GetString(BlockedKey, "");
-        if (json.Length == 0) return;
-        try
+        blocked = new HashSet<string>();
+        foreach (string id in PlayerPrefs.GetString(BlockedKey, "").Split(','))
         {
-            KeptBlocked kept = JsonUtility.FromJson<KeptBlocked>(json);
-            if (kept != null && kept.people != null) blocked.AddRange(kept.people.FindAll(p => p != null && !string.IsNullOrEmpty(p.id)));
+            if (!string.IsNullOrEmpty(id)) blocked.Add(id);
         }
-        catch (Exception)
-        {
-        }
-        now.blocked = new List<Person>(blocked);
     }
 
     private static void SaveBlocked()
     {
-        LoadBlocked();
-        KeptBlocked kept = new KeptBlocked();
-        kept.people = blocked;
-        PlayerPrefs.SetString(BlockedKey, JsonUtility.ToJson(kept));
-        PlayerPrefs.Save();
-        now.blocked = new List<Person>(blocked);
-    }
-
-    private static void LoadKept()
-    {
-        string json = PlayerPrefs.GetString(KeptKey, "");
-        if (json.Length == 0) return;
-        try
-        {
-            Kept kept = JsonUtility.FromJson<Kept>(json);
-            if (kept == null) return;
-            if (kept.asking != null) now.asking = kept.asking.FindAll(p => p != null && !string.IsNullOrEmpty(p.id));
-            if (kept.asked != null) now.asked = kept.asked.FindAll(p => p != null && !string.IsNullOrEmpty(p.id));
-            if (kept.inbox != null) now.inbox = kept.inbox.FindAll(n => n != null);
-        }
-        catch (Exception)
-        {
-        }
-    }
-
-    private static void SaveKept()
-    {
-        Kept kept = new Kept();
-        kept.asking = now.asking;
-        kept.asked = now.asked;
-        kept.inbox = now.inbox;
-        PlayerPrefs.SetString(KeptKey, JsonUtility.ToJson(kept));
+        PlayerPrefs.SetString(BlockedKey, string.Join(",", blocked));
         PlayerPrefs.Save();
     }
 
     public static bool IsBlocked(string id)
     {
         if (string.IsNullOrEmpty(id)) return false;
+        if (Preview != null) return Preview.blocked != null && Preview.blocked.Exists(p => p != null && p.id == id);
         LoadBlocked();
-        return blocked.Exists(p => p.id == id);
+        return blocked.Contains(id);
     }
 
     public static bool IsFriend(string id)
     {
-        return !string.IsNullOrEmpty(id) && Now.friends != null && Now.friends.Exists(f => f != null && f.id == id);
+        State s = Now;
+        return s.friends != null && s.friends.Exists(f => f != null && f.id == id);
     }
 
     public static bool AsksYou(string id)
     {
-        return !string.IsNullOrEmpty(id) && Now.asking != null && Now.asking.Exists(p => p != null && p.id == id);
+        State s = Now;
+        return s.asking != null && s.asking.Exists(p => p != null && p.id == id);
     }
 
     public static bool YouAsked(string id)
     {
-        return !string.IsNullOrEmpty(id) && Now.asked != null && Now.asked.Exists(p => p != null && p.id == id);
-    }
-
-    // Appear offline: your presence says nothing.
-    public static bool Offline
-    {
-        get { return PlayerPrefs.GetInt(OfflineKey, 0) == 1; }
-        set
-        {
-            PlayerPrefs.SetInt(OfflineKey, value ? 1 : 0);
-            PlayerPrefs.Save();
-            if (instance != null)
-            {
-                instance.nextPresence = 0f;
-                instance.presenceAgainAt = 0f;
-            }
-        }
-    }
-
-    // News newer than what you last looked at.
-    public static int Unseen
-    {
-        get
-        {
-            List<News> inbox = Now.inbox;
-            if (inbox == null) return 0;
-            long seen = Seen;
-            int n = 0;
-            for (int i = 0; i < inbox.Count; i++) if (inbox[i] != null && inbox[i].t > seen) n++;
-            return n;
-        }
-    }
-
-    private static long Seen
-    {
-        get
-        {
-            long v;
-            return long.TryParse(PlayerPrefs.GetString(SeenKey, "0"), out v) ? v : 0L;
-        }
+        State s = Now;
+        return s.asked != null && s.asked.Exists(p => p != null && p.id == id);
     }
 
     public static void MarkSeen()
     {
-        long latest = Seen;
-        List<News> inbox = Now.inbox;
-        if (inbox != null) for (int i = 0; i < inbox.Count; i++) if (inbox[i] != null && inbox[i].t > latest) latest = inbox[i].t;
-        PlayerPrefs.SetString(SeenKey, latest.ToString());
+        State s = Now;
+        long seen = Seen;
+        long most = seen;
+        if (s.inbox != null)
+        {
+            foreach (News news in s.inbox)
+            {
+                if (news != null) most = Math.Max(most, news.t);
+            }
+        }
+        if (most == seen) return;
+        PlayerPrefs.SetString(SeenKey, most.ToString());
         PlayerPrefs.Save();
     }
 
     public static string Line(News news)
     {
         if (news == null) return "";
-        string who = string.IsNullOrEmpty(news.n) ? "SOMEONE" : news.n.ToUpperInvariant();
+        string n = string.IsNullOrEmpty(news.n) ? "SOMEONE" : news.n;
         switch (news.k)
         {
-            case "ask": return who + " WANTS TO BE FRIENDS";
-            case "yes": return who + " IS NOW YOUR FRIEND";
-            case "no": return who + " SAID NO";
-            case "removed": return who + " ISN'T YOUR FRIEND ANY MORE";
-            case "added": return "YOU ADDED " + who;
-            default: return who;
+            case "youunblocked": return "YOU UNBLOCKED " + n;
+            case "unadded": return n + " UNADDED YOU";
+            case "blockedyou": return n + " BLOCKED YOU";
+            case "asked": return n + " WANTS TO BE FRIENDS";
+            case "youunadded": return "YOU UNADDED " + n;
+            case "friends": return "YOU AND " + n + " ARE FRIENDS";
+            case "youblocked": return "YOU BLOCKED " + n;
+            case "partyasked": return n + " ASKED YOU INTO THEIR PARTY";
         }
+        return n;
     }
 
+    // Where a friend is, for the boards.
     public static string Where(Friend f)
     {
-        if (f == null || !f.on) return "OFFLINE";
-        if (!f.known) return "ONLINE";
-        if (string.IsNullOrEmpty(f.code)) return "IN A PRIVATE ROOM (" + NetworkBootstrap.LabelOf(KindOf(f.kind)) + ")";
-        string room = "IN " + f.code.ToUpperInvariant() + " (" + NetworkBootstrap.LabelOf(KindOf(f.kind));
-        if (f.most > 0) room += ", " + f.players + "/" + f.most;
-        return room + ")";
+        if (f == null) return "...";
+        if (f.on)
+        {
+            return string.IsNullOrEmpty(f.code) ? "NOT IN A LOBBY" : NetworkBootstrap.LabelOf(KindOf(f.kind));
+        }
+        return f.known ? "OFFLINE" : "...";
     }
 
     private static NetworkBootstrap.Lobby KindOf(int kind)
     {
-        if (kind < 0 || kind > (int)NetworkBootstrap.Lobby.Sandbox) return NetworkBootstrap.Lobby.Regular;
-        return (NetworkBootstrap.Lobby)kind;
+        return (NetworkBootstrap.Lobby)Mathf.Clamp(kind, 0, 4);
     }
 
     private static void Say(string what)
     {
-        Said = what ?? "";
+        Said = what;
         SaidAt = Time.unscaledTime;
     }
 
-    // A friends screen is showing: look often (and now, if it's been a while).
+    // A friends board is being looked at: read the lists often.
     public static void Watched()
     {
-        if (instance == null) return;
-        float t = Time.unscaledTime;
-        instance.watchedAt = t;
-        if (!instance.wasWatched && t - instance.lastLookAt > LookWatched) instance.nextLook = Mathf.Min(instance.nextLook, t);
-        instance.wasWatched = true;
+        if (instance != null) instance.watchedAt = Time.unscaledTime;
     }
 
+    // Read the lists again now (someone changed them: NetworkApe.RPC_Moderated).
     public static void Refresh()
     {
-        if (instance == null) return;
-        instance.nextLook = Mathf.Min(instance.nextLook, Time.unscaledTime + 1f);
-        instance.readWhen.Clear();
-    }
-
-    private static bool SignedIn
-    {
-        get { return PlayFabSettings.staticPlayer != null && PlayFabSettings.staticPlayer.IsClientLoggedIn(); }
+        if (instance != null) instance.nextLook = 0f;
     }
 
     private void Update()
     {
         float t = Time.unscaledTime;
-        if (wasWatched && t - watchedAt > WatchedFor) wasWatched = false;
-        if (joining != null) Joins(t);
-        if (!SignedIn) return;
-        if (!busy && t >= nextLook) Look(!wasWatched);
-        if (nameSaid != GillaName.Real && t >= nameAgainAt) SaveName();
+        if (!GillaCloud.BeatStyle)
+        {
+            // OWNER: no sign-in (kept off on purpose) — a join that's under way is still seen through
+            // (the build only got here signed in); joining never waits on a sign-in.
+            Joins(t);
+            Problem = "NOT SIGNED IN";
+            GillaDisplayName.NotSignedIn();
+            return;
+        }
+        if (GillaName.Real != nameSaid && t >= nameAgainAt) SaveName();
+        GillaDisplayName.Tick(t);
+        bool watched = t - watchedAt < 2f;
+        if (watched && !wasWatched && t - lastLookAt > 5f) nextLook = 0f;
+        wasWatched = watched;
+        if (!busy)
+        {
+            if (waiting.Count >= 1)
+            {
+                (string function, string id, string name, bool? yes) next = waiting.Dequeue();
+                Send(next.function, next.id, next.name, next.yes);
+            }
+            else if (t >= nextLook)
+            {
+                Look(t - watchedAt >= 2f);
+            }
+        }
         Presence(t);
-        ReadPresence(t);
+        Joins(t);
     }
 
-    // The friends list (PlayFab's).
+    // quick: nobody's looking at a board (the server can skip where your friends are).
     private void Look(bool quick)
     {
         busy = true;
         lastLookAt = Time.unscaledTime;
-        GetFriendsListRequest request = new GetFriendsListRequest();
-        request.ExternalPlatformFriends = ExternalFriendSources.None;
-        PlayFabClientAPI.GetFriendsList(request,
-            result =>
+        Looks++;
+        // RECOVERY: unsure — the build's spread share is a static constant; the default here.
+        nextLook = Time.unscaledTime + GillaBackoff.Spread(quick ? 120f : 20f);
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args.Add("page", page);
+        if (quick) args["quick"] = true;
+        GillaCloud.FlushBoundsRipple("FriendsState", args, json =>
+        {
+            busy = false;
+            State s;
+            try
             {
-                busy = false;
-                Looks = Looks + 1;
-                lookFails = 0;
-                State s = new State();
-                if (result.Friends != null)
-                {
-                    foreach (FriendInfo f in result.Friends)
-                    {
-                        if (f == null || string.IsNullOrEmpty(f.FriendPlayFabId)) continue;
-                        s.friends.Add(new Friend { id = f.FriendPlayFabId, name = !string.IsNullOrEmpty(f.TitleDisplayName) ? f.TitleDisplayName : f.Username ?? "" });
-                    }
-                }
-                Take(s, quick);
-                nextLook = Time.unscaledTime + GillaBackoff.Spread(wasWatched ? LookWatched : LookIdle, 0.2f);
-            },
-            error =>
+                s = JsonUtility.FromJson<State>(json);
+            }
+            catch (ArgumentException)
             {
-                busy = false;
-                lookFails++;
-                if (error.Error == PlayFabErrorCode.APIClientRequestRateLimitExceeded) GillaModeration.Hammered();
-                Problem = "COULDN'T READ YOUR FRIENDS";
-                nextLook = Time.unscaledTime + GillaBackoff.Retry(lookFails, 30f, 900f);
-                if (lookFails == 1) Debug.LogWarning("[GillaFriends] couldn't read your friends: " + error.GenerateErrorReport());
-            },
-            null, null);
+                Problem = "NO ANSWER";
+                return;
+            }
+            if (s == null || !string.IsNullOrEmpty(s.refused))
+            {
+                Problem = s == null ? "NO ANSWER" : s.refused;
+                return;
+            }
+            Take(s, false);
+            if (!quick && s.pages >= 2) page = (s.page + 1) % s.pages;
+        }, why =>
+        {
+            busy = false;
+            Problem = why != null && why.StartsWith("no ") ? "NOT AVAILABLE YET" : "CAN'T REACH THE SERVER";
+            Debug.LogWarning("[GillaFriends] couldn't read your friends: " + why);
+        });
     }
 
-    // A fresh friends list: what's known of where they are carries over.
+    // RECOVERY: unsure — quick isn't read here in the build (its callers pass false).
     private void Take(State s, bool quick)
     {
-        Dictionary<string, Friend> was = new Dictionary<string, Friend>();
-        foreach (Friend f in now.friends) if (f != null && !string.IsNullOrEmpty(f.id)) was[f.id] = f;
+        if (s == null) return;
+        if (s.friends == null) s.friends = new List<Friend>();
+        if (s.asking == null) s.asking = new List<Person>();
+        if (s.asked == null) s.asked = new List<Person>();
+        if (s.blocked == null) s.blocked = new List<Person>();
+        if (s.inbox == null) s.inbox = new List<News>();
+        if (Heard && Preview == null)
+        {
+            foreach (Person p in s.asking)
+            {
+                if (p == null || now.asking.Exists(q => q != null && q.id == p.id)) continue;
+                Notice((string.IsNullOrEmpty(p.name) ? "SOMEONE" : p.name) + " WANTS TO BE FRIENDS", "ACCEPT ON THE FRIENDS BOARD");
+            }
+            foreach (Friend f in s.friends)
+            {
+                if (f == null || now.friends.Exists(q => q != null && q.id == f.id)) continue;
+                if (!now.asked.Exists(q => q != null && q.id == f.id)) continue;
+                Notice("YOU AND " + (string.IsNullOrEmpty(f.name) ? "THEM" : f.name) + " ARE FRIENDS", "THEY SAID YES");
+            }
+        }
+        foreach (News n in s.inbox)
+        {
+            if (n == null || n.k != "partyasked" || n.t <= partyAskSeen) continue;
+            partyAskSeen = n.t;
+            GillaParty.Refresh();
+        }
         foreach (Friend f in s.friends)
         {
-            Friend old;
-            if (!was.TryGetValue(f.id, out old)) continue;
-            f.on = old.on;
-            f.known = old.known;
-            f.code = old.code;
-            f.kind = old.kind;
-            f.players = old.players;
-            f.most = old.most;
-            f.session = old.session;
-            if (string.IsNullOrEmpty(f.name)) f.name = old.name;
+            if (f == null) continue;
+            f.code = NetworkBootstrap.Spoken(f.code, KindOf(f.kind));
         }
-        now.friends = s.friends;
-        now.friends.RemoveAll(f => IsBlocked(f.id));
-        // asks that came true
-        int before = now.asking.Count + now.asked.Count;
-        now.asked.RemoveAll(p => p == null || IsFriend(p.id));
-        if (now.asking.Count + now.asked.Count != before) SaveKept();
-        now.blocked = new List<Person>(blocked ?? new List<Person>());
-        now.now = GillaModeration.ServerNowMs;
-        now.refused = "";
+        // Friends the server didn't say where they are this time keep where they were.
+        Dictionary<string, Friend> old = new Dictionary<string, Friend>();
+        foreach (Friend f in now.friends)
+        {
+            if (f != null && f.known && f.id != null) old[f.id] = f;
+        }
+        for (int i = 0; i < s.friends.Count; i++)
+        {
+            Friend f = s.friends[i];
+            if (f == null || f.known || f.id == null) continue;
+            if (old.TryGetValue(f.id, out Friend o) && o != null) s.friends[i] = o;
+        }
+        now = s;
         Heard = true;
         Problem = "";
+        LoadBlocked();
+        blocked.Clear();
+        foreach (Person p in s.blocked)
+        {
+            if (p != null && !string.IsNullOrEmpty(p.id)) blocked.Add(p.id);
+        }
+        SaveBlocked();
     }
 
+    // Your name, for the server to show your friends.
     private void SaveName()
     {
         string name = GillaName.Real;
         nameSaid = name;
         UpdateUserDataRequest request = new UpdateUserDataRequest();
-        request.Data = new Dictionary<string, string> { { "Name", name } };
-        request.Permission = UserDataPermission.Public;
-        PlayFabClientAPI.UpdateUserData(request,
-            _ => { },
-            SaveName_b__88_1,
-            null, null);
+        request.Data = new Dictionary<string, string>();
+        request.Data.Add("Name", name);
+        request.Permission = UserDataPermission.Private;
+        PlayFabClientAPI.UpdateUserData(request, _ => { }, error =>
+        {
+            nameSaid = null;
+            nameAgainAt = Time.unscaledTime + 15f;
+            Debug.LogWarning("[GillaFriends] couldn't save your name: " + error.GenerateErrorReport());
+        });
     }
 
-    private void SaveName_b__88_1(PlayFabError error)
-    {
-        nameSaid = null;
-        nameAgainAt = Time.unscaledTime + GillaBackoff.Spread(300f, 0.2f);
-    }
-
-    // Where you are, for your friends: written when it changes (at most every 20 s), and now and then anyway.
+    // Where you are, for the server to show your friends: again when it changes, and every ~90 s.
     private void Presence(float t)
     {
-        if (t < nextPresence || t < presenceAgainAt) return;
-        nextPresence = t + PresenceEvery;
-        string said = "";
+        if (presenceAgainAt > t) return;
         NetworkBootstrap boot = NetworkBootstrap.Instance;
-        if (!Offline && boot != null && boot.Runner != null && boot.Runner.IsRunning && !boot.Joining)
+        bool inRoom = boot != null && boot.Runner != null && boot.Runner.IsRunning && boot.Runner.SessionInfo != null && boot.Runner.SessionInfo.IsValid;
+        string code = "";
+        int kind = boot != null ? (int)boot.Kind : 0;
+        int taken = 0;
+        int most = 0;
+        bool notFull = true;
+        if (inRoom)
         {
-            Place p = new Place();
-            bool pub = boot.IsPublicRoom;
-            p.pub = pub;
-            p.s = pub ? boot.RoomName : "";
-            p.code = pub ? boot.RoomCode : "";
-            p.kind = (int)boot.Kind;
-            p.players = boot.PlayerCount;
-            p.most = NetworkBootstrap.PlacesIn(boot.Runner.SessionInfo);
-            p.ask = pub ? GillaParty.FarAsks : "";
-            said = JsonUtility.ToJson(p);
+            code = NetworkBootstrap.Said(boot.RoomCode, boot.Kind);
+            // RECOVERY: unsure — the build's NetworkBootstrap.CellSpan; the room's player count here.
+            taken = boot.PlayerCount;
+            most = NetworkBootstrap.PlacesIn(boot.Runner.SessionInfo);
+            notFull = !GillaParty.Leading || most < 1 || taken < most;
         }
-        bool same = said == presenceSaid;
-        if (same && (said.Length == 0 || t - presenceSaidAt < PresenceKeep)) return;
-        string sending = said;
-        if (sending.Length > 0)
-        {
-            Place stamped = JsonUtility.FromJson<Place>(sending);
-            stamped.t = GillaModeration.ServerNowMs;
-            sending = JsonUtility.ToJson(stamped);
-        }
+        int offline = Offline ? 1 : 0;
+        string key = kind + "|" + code + "|" + offline + (notFull ? "" : "|full");
+        if (nextPresence > t && key == presenceSaid) return;
+        presenceSaid = key;
+        nextPresence = t + GillaBackoff.Spread(90f);
+        string value = kind + "|" + code + "|" + taken + "|" + most + "|" + offline + "|" + DateTime.UtcNow.Ticks;
         UpdateUserDataRequest request = new UpdateUserDataRequest();
-        request.Data = new Dictionary<string, string> { { PresenceKey, sending } };
-        request.Permission = UserDataPermission.Public;
-        PlayFabClientAPI.UpdateUserData(request,
-            _ =>
-            {
-                presenceSaid = said;
-                presenceSaidAt = Time.unscaledTime;
-                presenceFails = 0;
-            },
-            error =>
-            {
-                presenceFails++;
-                if (error.Error == PlayFabErrorCode.APIClientRequestRateLimitExceeded) GillaModeration.Hammered();
-                presenceAgainAt = Time.unscaledTime + GillaBackoff.Retry(presenceFails, 20f, 600f);
-            },
-            null, null);
-    }
-
-    // Your presence is written again at the next look (a party invite to a friend in another room was made).
-    public static void PresenceSoon()
-    {
-        if (instance != null) instance.nextPresence = 0f;
-    }
-
-    // The friend with this PlayFab id (null: not a friend).
-    public static Friend FriendOf(string id)
-    {
-        if (string.IsNullOrEmpty(id) || Now.friends == null) return null;
-        return Now.friends.Find(f => f != null && f.id == id);
-    }
-
-    // Friends' presence, one at a time, each at most every minute (the ones online first, so a party
-    // invite from one of them is seen soon).
-    private void ReadPresence(float t)
-    {
-        if (reading || t < nextRead || now.friends.Count == 0) return;
-        nextRead = t + (wasWatched ? ReadGapWatched : ReadGapIdle);
-        Friend f = null;
-        for (int i = 0; i < now.friends.Count; i++)
+        request.Data = new Dictionary<string, string>();
+        request.Data.Add("Presence", value);
+        request.Permission = UserDataPermission.Private;
+        PlayFabClientAPI.UpdateUserData(request, _ => presenceFails = 0, error =>
         {
-            Friend c = now.friends[(readAt + 1 + i) % now.friends.Count];
-            float when;
-            if (c == null || !c.on || string.IsNullOrEmpty(c.id)) continue;
-            if (readWhen.TryGetValue(c.id, out when) && t - when < ReadFresh) continue;
-            f = c;
-            break;
-        }
-        for (int i = 0; f == null && i < now.friends.Count; i++)
-        {
-            readAt = (readAt + 1) % now.friends.Count;
-            Friend c = now.friends[readAt];
-            float when;
-            if (c == null || string.IsNullOrEmpty(c.id)) continue;
-            if (readWhen.TryGetValue(c.id, out when) && t - when < ReadFresh) continue;
-            f = c;
-            break;
-        }
-        if (f == null) return;
-        readWhen[f.id] = t;
-        reading = true;
-        string id = f.id;
-        GetUserDataRequest request = new GetUserDataRequest();
-        request.PlayFabId = id;
-        request.Keys = new List<string> { PresenceKey };
-        PlayFabClientAPI.GetUserData(request,
-            result =>
-            {
-                reading = false;
-                Friend there = now.friends.Find(x => x != null && x.id == id);
-                if (there == null) return;
-                TakePlace(there, GillaModeration.ValueOf(result, PresenceKey));
-            },
-            error =>
-            {
-                reading = false;
-                if (error.Error == PlayFabErrorCode.APIClientRequestRateLimitExceeded)
-                {
-                    GillaModeration.Hammered();
-                    nextRead = Time.unscaledTime + 60f;
-                }
-            },
-            null, null);
+            presenceSaid = null;
+            presenceFails++;
+            presenceAgainAt = Time.unscaledTime + GillaBackoff.Retry(presenceFails, 5f, 120f);
+            Debug.LogWarning("[GillaFriends] couldn't say where you are: " + error.GenerateErrorReport());
+        });
     }
 
-    private static void TakePlace(Friend f, string json)
+    public static void Ask(string id, string name)
     {
-        f.on = false;
-        f.known = false;
-        f.code = "";
-        f.session = "";
-        if (string.IsNullOrEmpty(json)) return;
-        Place p = null;
-        try { p = JsonUtility.FromJson<Place>(json); } catch (Exception) { }
-        if (p == null || p.t <= 0 || GillaModeration.ServerNowMs - p.t > PresenceStale) return;
-        f.on = true;
-        f.known = true;
-        f.kind = p.kind;
-        f.players = p.players;
-        f.most = p.most;
-        f.code = p.pub ? (p.code ?? "") : "";
-        f.session = p.pub ? (p.s ?? "") : "";
-        f.open = p.most <= 0 || p.players < p.most;
-        if (!string.IsNullOrEmpty(p.ask) && Array.IndexOf(p.ask.Split(','), GillaParty.You) >= 0)
-        {
-            GillaParty.FarAsk(f.id, f.name, f.code, f.kind);
-        }
+        Do("FriendAsk", id, name, null);
     }
 
-    // Asks to be friends: someone in your room is asked (they say yes or no); anyone else is added at once.
-    public static void Ask(string id, string name) { Do("FriendAsk", id, name, null); }
-    public static void Answer(string id, string name, bool yes) { Do("FriendAnswer", id, name, yes); }
-    public static void Cancel(string id, string name) { Do("FriendCancel", id, name, null); }
-    public static void Remove(string id, string name) { Do("FriendRemove", id, name, null); }
+    public static void Answer(string id, string name, bool yes)
+    {
+        Do("FriendAnswer", id, name, yes);
+    }
+
+    public static void Cancel(string id, string name)
+    {
+        Do("FriendCancel", id, name, null);
+    }
+
+    public static void Remove(string id, string name)
+    {
+        Do("FriendRemove", id, name, null);
+    }
 
     public static void Block(string id, string name)
     {
-        if (string.IsNullOrEmpty(id)) return;
         LoadBlocked();
-        if (!blocked.Exists(p => p.id == id))
-        {
-            blocked.Add(new Person { id = id, name = name });
-            SaveBlocked();
-        }
+        if (!string.IsNullOrEmpty(id) && blocked.Add(id)) SaveBlocked();
         Do("FriendBlock", id, name, null);
     }
 
     public static void Unblock(string id, string name)
     {
-        if (string.IsNullOrEmpty(id)) return;
-        LoadBlocked();
-        if (blocked.RemoveAll(p => p.id == id) > 0) SaveBlocked();
         Do("FriendUnblock", id, name, null);
     }
 
     private static void Do(string function, string id, string name, bool? yes)
     {
-        if (string.IsNullOrEmpty(id) || id == NetworkBootstrap.PlayerId) return;
-        if (instance == null)
-        {
-            Say("FRIENDS AREN'T READY YET");
-            return;
-        }
-        if (function == "FriendBlock" || function == "FriendUnblock")
-        {
-            if (function == "FriendBlock" && IsFriend(id)) instance.Send("FriendRemove", id, name, null);
-            Say(function == "FriendBlock" ? "BLOCKED " + Who(name) : "UNBLOCKED " + Who(name));
-            return;
-        }
-        if (!SignedIn)
+        if (instance == null || string.IsNullOrEmpty(id)) return;
+        // OWNER: no sign-in (kept off on purpose) — friends changes are cloud calls; joining rooms isn't.
+        if (!GillaCloud.BeatStyle)
         {
             Say("NOT SIGNED IN");
             return;
         }
-        if (instance.waiting != null)
+        if (instance.busy || instance.waiting.Count >= 1)
         {
-            Say("WAIT A MOMENT");
+            foreach ((string function, string id, string name, bool? yes) w in instance.waiting)
+            {
+                if (w.function == function && w.id == id) return;
+            }
+            instance.waiting.Enqueue((function, id, name, yes));
+            Say("ONE MOMENT...");
             return;
         }
         instance.Send(function, id, name, yes);
     }
 
-    private static string Who(string name)
-    {
-        return string.IsNullOrEmpty(name) ? "THEM" : name.ToUpperInvariant();
-    }
-
-    private static NetworkApe ApeOf(string id)
-    {
-        if (string.IsNullOrEmpty(id)) return null;
-        foreach (NetworkApe a in NetworkApe.All)
-        {
-            if (a != null && !a.IsLocal && a.AccountId == id) return a;
-        }
-        return null;
-    }
-
     private void Send(string function, string id, string name, bool? yes)
     {
-        NetworkApe ape = ApeOf(id);
-        switch (function)
+        busy = true;
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args.Add("id", id);
+        if (yes.HasValue) args["yes"] = yes.Value;
+        if (!string.IsNullOrEmpty(name) && name != "...") args["name"] = name;
+        GillaCloud.FlushBoundsRipple(function, args, json =>
         {
-            case "FriendAsk":
-                if (IsFriend(id))
-                {
-                    Say(Who(name) + " IS YOUR FRIEND ALREADY");
-                    return;
-                }
-                if (IsBlocked(id))
-                {
-                    Say("YOU BLOCKED " + Who(name));
-                    return;
-                }
-                if (AsksYou(id))
-                {
-                    Send("FriendAnswer", id, name, true);
-                    return;
-                }
-                if (ape != null)
-                {
-                    GillaParty.Message(ape.Owner, MsgAsk, NetworkBootstrap.PlayerId, GillaName.Real, 0);
-                    now.asked.RemoveAll(p => p.id == id);
-                    now.asked.Add(new Person { id = id, name = name });
-                    SaveKept();
-                    Say("ASKED " + Who(name));
-                    return;
-                }
-                Add(id, name, "added");
-                return;
-            case "FriendAnswer":
-                now.asking.RemoveAll(p => p.id == id);
-                SaveKept();
-                if (yes == true)
-                {
-                    if (ape != null) GillaParty.Message(ape.Owner, MsgYes, NetworkBootstrap.PlayerId, GillaName.Real, 0);
-                    Add(id, name, "yes");
-                }
-                else
-                {
-                    if (ape != null) GillaParty.Message(ape.Owner, MsgNo, NetworkBootstrap.PlayerId, GillaName.Real, 0);
-                    Say("SAID NO TO " + Who(name));
-                }
-                return;
-            case "FriendCancel":
-                now.asked.RemoveAll(p => p.id == id);
-                SaveKept();
-                Say("TOOK BACK THE ASK TO " + Who(name));
-                return;
-            case "FriendRemove":
-                waiting = function;
-                PlayFabClientAPI.RemoveFriend(new RemoveFriendRequest { FriendPlayFabId = id },
-                    _ =>
-                    {
-                        waiting = null;
-                        now.friends.RemoveAll(f => f != null && f.id == id);
-                        if (ape != null) GillaParty.Message(ape.Owner, MsgGone, NetworkBootstrap.PlayerId, GillaName.Real, 0);
-                        Say(Outcome(function, new Reply { did = "removed", name = name }, name));
-                        Nudge(id);
-                    },
-                    error =>
-                    {
-                        waiting = null;
-                        Say(Failed(error));
-                    },
-                    null, null);
-                return;
-        }
-    }
-
-    // Onto your PlayFab friends list.
-    private void Add(string id, string name, string news)
-    {
-        waiting = "FriendAdd";
-        PlayFabClientAPI.AddFriend(new AddFriendRequest { FriendPlayFabId = id },
-            _ =>
+            busy = false;
+            Reply a;
+            try
             {
-                waiting = null;
-                Added(id, name, news);
-            },
-            error =>
+                a = JsonUtility.FromJson<Reply>(json);
+            }
+            catch (ArgumentException)
             {
-                waiting = null;
-                string report = error.ErrorMessage ?? "";
-                if (report.IndexOf("already", StringComparison.OrdinalIgnoreCase) >= 0)
+                a = null;
+            }
+            Say(Outcome(function, a, name));
+            if (a != null)
+            {
+                if (a.did == "unblocked")
                 {
-                    Added(id, name, news);
-                    return;
+                    LoadBlocked();
+                    if (blocked.Remove(id)) SaveBlocked();
                 }
-                Say(Failed(error));
-            },
-            null, null);
-    }
-
-    private void Added(string id, string name, string news)
-    {
-        if (!IsFriend(id)) now.friends.Add(new Friend { id = id, name = name ?? "" });
-        now.asked.RemoveAll(p => p.id == id);
-        AddNews(news, id, name);
-        SaveKept();
-        Say((news == "added" ? "ADDED " : "NOW FRIENDS WITH ") + Who(name));
-        Nudge(id);
-    }
-
-    private static string Failed(PlayFabError error)
-    {
-        if (error.Error == PlayFabErrorCode.APIClientRequestRateLimitExceeded)
+                if (!string.IsNullOrEmpty(a.did)) Nudge(id);
+            }
+            if (a == null || !string.IsNullOrEmpty(a.refused))
+            {
+                Debug.LogWarning("[GillaFriends] " + function + " for " + id + " refused: " + (a == null ? "no answer" : a.refused));
+            }
+            nextLook = 0f;
+        }, why =>
         {
-            GillaModeration.Hammered();
-            return "TOO MANY TRIES: WAIT A MOMENT";
-        }
-        if (error.Error == PlayFabErrorCode.AccountNotFound) return "NO SUCH PLAYER";
-        return "THE SERVER DIDN'T ANSWER";
+            busy = false;
+            Say(why != null && why.StartsWith("no ") ? "NOT AVAILABLE YET" : "CAN'T REACH THE SERVER");
+            Debug.LogWarning("[GillaFriends] " + function + " didn't go through: " + why);
+            nextLook = 0f;
+        });
     }
 
-    private static void AddNews(string kind, string id, string name)
-    {
-        now.inbox.Insert(0, new News { t = GillaModeration.ServerNowMs, k = kind, id = id, n = name });
-        if (now.inbox.Count > MostNews) now.inbox.RemoveRange(MostNews, now.inbox.Count - MostNews);
-    }
-
-    // A friend message from the player whose ape this is.
-    public static void Got(NetworkApe from, byte kind, string a, string b)
-    {
-        if (instance == null || from == null) return;
-        string id = from.AccountId;
-        if (string.IsNullOrEmpty(id) || a != id || IsBlocked(id)) return;
-        string name = string.IsNullOrEmpty(b) ? from.PlayerName : b;
-        if (name.Length > 24) name = name.Substring(0, 24);
-        switch (kind)
-        {
-            case MsgAsk:
-                if (IsFriend(id) && YouAsked(id)) return;
-                if (YouAsked(id))
-                {
-                    instance.Send("FriendAnswer", id, name, true);   // both asked: friends
-                    return;
-                }
-                now.asking.RemoveAll(p => p.id == id);
-                now.asking.Add(new Person { id = id, name = name });
-                AddNews("ask", id, name);
-                SaveKept();
-                if (instance.partyAskSeen.Add(id)) Notice("FRIEND REQUEST", name.ToUpperInvariant() + " WANTS TO BE FRIENDS");
-                break;
-            case MsgYes:
-                if (!YouAsked(id)) return;
-                instance.Add(id, name, "yes");
-                Notice("NEW FRIEND", name.ToUpperInvariant() + " SAID YES");
-                break;
-            case MsgNo:
-                if (now.asked.RemoveAll(p => p.id == id) == 0) return;
-                AddNews("no", id, name);
-                SaveKept();
-                break;
-            case MsgGone:
-                AddNews("removed", id, name);
-                now.asking.RemoveAll(p => p.id == id);
-                SaveKept();
-                break;
-        }
-    }
-
-    // Something changed between you and them: look again soon.
+    // Tell the player here it's about to read its lists now (RPC_Moderated).
     private static void Nudge(string id)
     {
-        if (instance == null) return;
-        instance.nextLook = Mathf.Min(instance.nextLook, Time.unscaledTime + 3f);
-        if (!string.IsNullOrEmpty(id)) instance.readWhen.Remove(id);
+        foreach (NetworkApe a in NetworkApe.All)
+        {
+            if (a == null || a.IsLocal || a.Object == null || !a.Object.IsValid) continue;
+            if (a.AccountId != id) continue;
+            a.RPC_Moderated();
+            break;
+        }
     }
 
     private static void Notice(string title, string line)
     {
-        LastNotice = title + ": " + line;
-        GillaToast.Show(1, title, line, false);
+        LastNotice = title;
+        GillaToast.Show(0, title, line, false);
     }
 
-    // For screens to show something in the editor without a server.
     public static void TakeForTest(State s)
     {
-        Preview = s;
+        if (instance != null) instance.Take(s, false);
     }
 
     private static string Outcome(string function, Reply a, string name)
     {
-        if (!string.IsNullOrEmpty(a.refused)) return a.refused.ToUpperInvariant();
-        string who = Who(string.IsNullOrEmpty(a.name) ? name : a.name);
-        switch (function)
+        string who = string.IsNullOrEmpty(name) || name == "..." ? "THEM" : name;
+        if (a == null) return "NO ANSWER: TRY AGAIN";
+        switch (a.did)
         {
-            case "FriendAsk": return a.did == "friends" ? "NOW FRIENDS WITH " + who : "ASKED " + who;
-            case "FriendAnswer": return a.did == "no" ? "SAID NO TO " + who : "NOW FRIENDS WITH " + who;
-            case "FriendCancel": return "TOOK BACK THE ASK TO " + who;
-            case "FriendRemove": return "REMOVED " + who;
-            case "FriendBlock": return "BLOCKED " + who;
-            case "FriendUnblock": return "UNBLOCKED " + who;
-            default: return "DONE";
+            case "removed": return "UNADDED " + who;
+            case "unblocked": return "UNBLOCKED " + who;
+            case "asked": return "ASKED " + who;
+            case "declined": return "SAID NO TO " + who;
+            case "cancelled": return "CANCELLED " + who;
+            case "friends": return "YOU AND " + who + " ARE FRIENDS";
+            case "blocked": return "BLOCKED " + who;
         }
+        switch (a.refused)
+        {
+            case "you-blocked": return "UNBLOCK THEM FIRST";
+            case "not-asked":
+                // RECOVERY: unsure — the non-cancel answer here is read from the string's place in the build.
+                return function == "FriendCancel" ? "YOU HADN'T ASKED THEM" : who + " TOOK BACK ASKING YOU";
+            case "not-signed-in": return "NOT SIGNED IN YET";
+            case "full": return "SOMEONE'S LIST IS FULL";
+            case "bad-player":
+            case "no-such-player": return who + " ISN'T SIGNED IN YET: TRY AGAIN SOON";
+            case "already":
+                // RECOVERY: unsure — as for not-asked.
+                return function == "FriendBlock" ? "YOU'VE BLOCKED " + who + " ALREADY" : "YOU'RE FRIENDS ALREADY";
+            case "cant": return "YOU CAN'T ADD THEM";
+            case "not-friends": return "YOU WEREN'T FRIENDS";
+            case "asked-already": return "YOU'VE ASKED THEM ALREADY";
+            case "not-blocked": return "THEY WEREN'T BLOCKED";
+        }
+        return "COULDN'T DO THAT (" + (a.refused ?? "").ToUpperInvariant() + ")";
     }
 
-    // Goes to the friend's room (a public room of theirs), and says how it went.
+    // To a friend's lobby.
+    // OWNER: no sign-in (kept off on purpose) — nothing here asks for one: anyone can join anyone's lobby.
     public static void Join(Friend f)
     {
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         if (instance == null || boot == null || f == null) return;
         if (!f.on)
         {
-            Say(Who(f.name) + " IS OFFLINE");
+            Say(f.name + " IS OFFLINE");
             return;
         }
         if (string.IsNullOrEmpty(f.code))
         {
-            Say(f.known ? Who(f.name) + " IS IN A PRIVATE ROOM" : "CAN'T SEE WHERE " + Who(f.name) + " IS");
+            Say(f.name + " ISN'T IN A LOBBY");
             return;
         }
-        if (string.Equals(boot.RoomCode, f.code, StringComparison.OrdinalIgnoreCase))
+        int places = NetworkBootstrap.Places(f.most);
+        if (places >= 1 && f.players >= places)
         {
-            Say("YOU'RE IN THEIR ROOM ALREADY");
+            Say("THAT LOBBY IS FULL");
             return;
         }
-        if (f.most > 0 && f.players >= f.most)
+        NetworkBootstrap.Lobby kind = KindOf(f.kind);
+        bool inRoom = boot.Runner != null && boot.Runner.IsRunning;
+        if (inRoom && boot.Kind == kind && boot.RoomCode == f.code)
         {
-            Say("THEIR ROOM IS FULL");
+            Say("YOU'RE WITH " + f.name + " ALREADY");
             return;
         }
-        if (!GillaSandbox.MayLeave(true))
+        if (instance.joining != null)
         {
-            return;   // out of the Sandbox only as a normal ape
+            Say("STILL JOINING A LOBBY");
+            return;
         }
         instance.joining = f;
         instance.fromKind = boot.Kind;
-        instance.fromCode = boot.RoomLabel;
+        instance.fromCode = inRoom ? boot.RoomCode : "";
         instance.joinAsked = Time.unscaledTime;
-        Say("GOING TO " + f.code.ToUpperInvariant());
-        boot.JoinSession(KindOf(f.kind), f.code.ToUpperInvariant(), true, true);
+        Say("JOINING " + f.name + "...");
+        boot.JoinLobby(kind, f.code);
     }
 
+    // A join under way: there (JOINED, and to the lobby's arrival spot), or not (back where you were).
     private void Joins(float t)
     {
+        Friend j = joining;
         NetworkBootstrap boot = NetworkBootstrap.Instance;
-        if (boot == null)
+        if (j == null || boot == null) return;
+        float since = t - joinAsked;
+        if (since < 0.5f) return;
+        if (since < 30f && boot.Joining) return;
+        joining = null;
+        NetworkBootstrap.Lobby kind = KindOf(j.kind);
+        if (boot.Runner != null && boot.Runner.IsRunning && boot.RoomCode == j.code && boot.Kind == kind)
         {
-            joining = null;
+            if ((j.kind > 0 || kind != fromKind) && GillaModeButton.Arrival(kind, out Transform at))
+            {
+                GillaTeleport.To(at.position, at.forward);
+            }
+            Say("JOINED " + j.name);
+            nextPresence = 0f;
             return;
         }
-        if (!boot.Joining && string.Equals(boot.RoomCode, joining.code, StringComparison.OrdinalIgnoreCase))
-        {
-            Say("JOINED " + Who(joining.name));
-            joining = null;
-            return;
-        }
-        if (t - joinAsked > JoinGiveUp || (!boot.Joining && t - joinAsked > 3f && (boot.RoomLabel == "ROOM FULL" || boot.RoomLabel == "OFFLINE" || (boot.Runner != null && boot.Runner.IsRunning))))
-        {
-            Say(boot.RoomLabel == "ROOM FULL" ? "THEIR ROOM IS FULL" : "COULDN'T GET TO " + joining.code.ToUpperInvariant());
-            joining = null;
-        }
+        // RECOVERY: unsure — the build also says "<name> HAS MOVED: TRY AGAIN SOON" when the room it tried
+        // (NetworkBootstrap.SnapTimer of the code) is the one that was gone; the project's NetworkBootstrap
+        // doesn't keep that, so it says COULDN'T JOIN then.
+        Say(boot.RoomLabel == "ROOM FULL" ? "THAT LOBBY IS FULL" : "COULDN'T JOIN " + j.name);
+        boot.JoinLobby(fromKind, fromCode);
+    }
+
+    public GillaFriends()
+    {
+        watchedAt = -100f;
+        lastLookAt = -100f;
+        waiting = new Queue<(string function, string id, string name, bool? yes)>();
+    }
+
+    static GillaFriends()
+    {
+        now = new State();
+        Problem = "";
+        Said = "";
+        LastNotice = "";
+        SaidAt = -100f;
     }
 }

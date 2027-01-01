@@ -1,11 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
+// The recycler's screen (512x256, drawn on the CPU) and its sparks.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -72,9 +74,7 @@ public partial class GillaRecycler : MonoBehaviour
     {
         if (clip != null && screen != null)
         {
-            // The decompiled body inlined Sfx's private Room/lately/ending bookkeeping;
-            // route through Sfx's public entry point instead.
-            Sfx.Play(new AudioClip[] { clip }, screen.transform.position, volume, 1f, 1f); /* ? */
+            Sfx.Play(new AudioClip[] { clip }, screen.transform.position, volume, 0.97f, 1.03f);
         }
     }
 
@@ -100,7 +100,7 @@ public partial class GillaRecycler : MonoBehaviour
         }
         else
         {
-            Text(title, 256, 116, "GILLA-RECYCLE", DarkText, 3, true);
+            Text(title, 256, 116, "GILLA-RECYCLE", new Color32[] { Dark, Dark }, 3, true);
             if (0f < awake)
             {
                 int lines = Mathf.RoundToInt(Mathf.SmoothStep(0f, 1f, awake) * 256f);
@@ -117,7 +117,7 @@ public partial class GillaRecycler : MonoBehaviour
             }
         }
         tex.SetPixels32(px);
-        tex.Apply(false);   // made without mips: nothing to rebuild on the CPU
+        tex.Apply(true);
         if (block == null)
         {
             block = new MaterialPropertyBlock();
@@ -157,7 +157,7 @@ public partial class GillaRecycler : MonoBehaviour
         string owed = OwedNote;
         if (!string.IsNullOrEmpty(owed))
         {
-            Text(text, WalletRect.xMin + 6, WalletRect.yMax - 13, Fit(owed, WalletRect.width - 12, 1), DimText, 1, false);
+            Text(text, WalletRect.xMin + 6, WalletRect.yMin + 60, Fit(owed, WalletRect.width - 12, 1), DimText, 1, false);
         }
         float s = shown;
         Outline(MainRect, s < 1f ? Green : Yellow);
@@ -194,7 +194,7 @@ public partial class GillaRecycler : MonoBehaviour
         for (int i = 0; i < log.Count; i++)
         {
             int y = row + MainRect.yMin;
-            Icon(log[i].label, MainRect.xMin + 12, y);
+            Icon(log[i].icon, MainRect.xMin + 12, y);
             Text(text, MainRect.xMin + 30, y - 3, Fit(log[i].label, 190, 2), GreenText, 2, false);
             string s = "+" + log[i].coins.ToString();
             int w = text == null ? 24 : text.Measure(s, 2);
@@ -206,30 +206,9 @@ public partial class GillaRecycler : MonoBehaviour
 
     private void DrawWork(int cx)
     {
-        string most = Most;
-        if (!string.IsNullOrEmpty(most) && Icons.ContainsKey(most))
-        {
-            Icon(most, MainRect.xMin + 10, MainRect.yMin + 20);
-            Text(text, cx, MainRect.yMin + 14, Fit(Shown, MainRect.width - 60, 3), GreenText, 3, true);
-        }
-        else
-        {
-            Text(text, cx, MainRect.yMin + 14, Fit(Shown, MainRect.width - 20, 3), GreenText, 3, true);
-        }
+        Text(text, cx, MainRect.yMin + 14, Fit(Shown, MainRect.width - 20, 3), GreenText, 3, true);
         if (1f <= shown)
         {
-            int more = going.Count + eating.Count + waiting.Count;
-            if (total <= 0)
-            {
-                // only bodies (or what's worth nothing): chewed up, no bolts
-                Text(text, cx, MainRect.yMin + 72, "CHEWED UP", GreenText, 4, true);
-                Text(text, cx, MainRect.yMin + 124, "WORTH NO BOLTS", DimText, 2, true);
-                if (more > 0)
-                {
-                    Text(text, cx, MainRect.yMin + 186, "+" + more.ToString() + " MORE GOING IN", DimText, 1, true);
-                }
-                return;
-            }
             string s = "+" + counted.ToString();
             int off;
             if (text == null)
@@ -243,15 +222,15 @@ public partial class GillaRecycler : MonoBehaviour
             BoltIcon(off + cx, MainRect.yMin + 76, 4);
             Text(text, off + cx + 34, MainRect.yMin + 64, s, BoltText, 6, false);
             Text(text, cx, MainRect.yMin + 124, "BOLTS", BoltText, 2, true);
-            if (counted >= total && paidAt >= 0f)
+            if (paidOut >= total && counted >= total)
             {
-                Text(text, cx, MainRect.yMin + 158, mine ? "ADDED TO YOUR BOLTS" : "INTO THEIR BOLTS", GreenText, 1, true);
+                string done = mine ? (HeldHere > 0 ? "SAVING..." : "ADDED TO YOUR BOLTS") : "PAID TO THEM";
+                Text(text, cx, MainRect.yMin + 158, done, GreenText, 1, true);
             }
-            if (more < 1)
+            if (waiting.Count >= 1)
             {
-                return;
+                Text(text, cx, MainRect.yMin + 186, "+" + waiting.Count.ToString() + " MORE GOING IN", DimText, 1, true);
             }
-            Text(text, cx, MainRect.yMin + 186, "+" + more.ToString() + " MORE GOING IN", DimText, 1, true);
             return;
         }
         int dots = (int)(shown * 6f) % 4;
@@ -319,7 +298,6 @@ public partial class GillaRecycler : MonoBehaviour
         ".#####.",
         "..###.."
     };
-    private static readonly Color32[] DarkText = new Color32[] { new Color32(8, 40, 20, 255), new Color32(8, 40, 20, 255) };
 
     private void BoltIcon(int x, int y, int scale)
     {
@@ -354,7 +332,7 @@ public partial class GillaRecycler : MonoBehaviour
         }
     }
 
-    private void Text(ScreenFont font, int x, int y, string s, Color32[] colours, int scale, bool centred)
+    private void Text(ScreenFont font, int x, int y, string s, Color32[] colours, int scale, bool centred = false)
     {
         if (font != null && !string.IsNullOrEmpty(s))
         {
@@ -403,25 +381,5 @@ public partial class GillaRecycler : MonoBehaviour
             Set(r.xMin, y, c);
             Set(xMax - 1, y, c);
         }
-    }
-
-    public GillaRecycler()
-    {
-        front = Vector3.forward;
-        spinners = new Transform[0];
-        axes = new Vector3[0];
-        rates = new float[0];
-        lampSlot = -1;
-        workSpeed = 380f;
-        wakeRange = 6f;
-        idleSpeed = 30f;
-        going = new List<Going>();
-        waiting = new Queue<(string label, int coins, bool mine)>();
-        log = new List<(string label, int coins)>();
-        shown = -1f;
-        dirty = true;
-        lampColour = new Color(0.12f, 0.55f, 0.2f, 1f);
-        lastBalance = -1;
-        prices = new (string label, int coins)[0];
     }
 }

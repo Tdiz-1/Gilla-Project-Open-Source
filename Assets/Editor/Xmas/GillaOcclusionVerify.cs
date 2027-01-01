@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -31,7 +32,7 @@ public static class GillaOcclusionVerify
     internal static readonly Dictionary<string, int> LastByPlace = new Dictionary<string, int>();
     // Only checks places whose name contains one of these ('|' between; empty: every place).
     internal static string OnlyPlace = "";
-    private const int PointsPerPlace = 24;
+    private const int PointsPerPlace = 64;   // dense enough to catch what a player sees vanish
     private const int MinPixels = 6;
     private static readonly float[] Yaws = { 0f, 90f, 180f, 270f };
 

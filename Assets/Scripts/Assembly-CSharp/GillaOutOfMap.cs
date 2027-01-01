@@ -1,16 +1,19 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled IL2CPP build (ISIL), not the original source.
 // GillaOutOfMap: puts you back when you've got out of the map (through a wall, under a floor, into
-// a solid). Every so often it looks out from your eyes along a spread of ways: inside the map the
-// rays land on the faces of the walls round you; out of it they land on the backs of them (the map's
-// faces all face in) or find nothing at all, or your eyes are in something solid. While you're
-// in, the places you've stood are kept; out for a moment, you're put back on the last one that's
-// still in (FallRespawn is for falling off the bottom of the world; this is for getting out of it).
+// a solid). Ten times a second it looks out from your eyes along 18 ways: inside the map the rays
+// land on the faces of the walls round you; out of it they land on the backs of them (the map's
+// faces all face in), or your eyes are in something solid, or (in a roofed map) there's no ceiling
+// or no floor, or with no wall seen there's nothing under you at all. While you're in, the places
+// you've stood are kept; out for a second, you're put back on the last one that's still in (or the
+// lift's top landing if you fell out of the lift, or home). Left behind by the lift car counts too.
 // It's added to your player by itself, on every scene.
 using System.Collections.Generic;
 using UnityEngine;
@@ -24,29 +27,38 @@ public class GillaOutOfMap : MonoBehaviour
         public int fronts;
         public int open;
         public bool solid;
+        // Nothing seen round you, and nothing under you.
+        public bool adrift;
+        // A roofed map with no ceiling or no floor over or under you.
+        public bool unroofed;
 
-        // In something solid; or more of the walls seen from behind than from in front; or seeing
-        // nothing round you in nearly every way with nothing under you.
         public bool Out
         {
             get
             {
-                if (solid)
+                if (solid || adrift || unroofed)
                 {
                     return true;
                 }
-                if (backs >= 3 && backs > fronts)
+                if (backs < 3)
                 {
-                    return true;
+                    return false;
                 }
-                int all = backs + fronts + open;
-                return all > 0 && fronts == 0 && backs == 0 && open >= all;
+                return backs > fronts;
             }
         }
 
         public override string ToString()
         {
-            return "backs " + backs + ", fronts " + fronts + ", open " + open + (solid ? ", in something solid" : "") + (Out ? " (OUT)" : "");
+            if (solid)
+            {
+                return string.Format("inside something solid ({0} backs, {1} fronts, {2} open)", backs, fronts, open);
+            }
+            if (unroofed)
+            {
+                return string.Format("no ceiling or no floor in a roofed map ({0} backs, {1} fronts, {2} open)", backs, fronts, open);
+            }
+            return string.Format("{0} backs, {1} fronts, {2} open", backs, fronts, open);
         }
     }
 
@@ -58,19 +70,15 @@ public class GillaOutOfMap : MonoBehaviour
         public Vector3 facing;
     }
 
-    private static Vector3[] Ways;
-    // What's round the eyes (OverlapSphere made a new array each look).
-    private static readonly Collider[] nearby = new Collider[32];
-    // Your own looks are spread over frames: this many ways a frame (26 ways: 4 frames).
-    private const int WaysAFrame = 7;
+    private const int Kept = 32;
+    private const float Far = 40f;
+    private const float OutFor = 1f;
+    private const float LeftFor = 0.2f;
+    private const int NotFloors = 7940;   // the layers the map isn't on (as FallRespawn)
+    private static readonly Vector3[] Ways = MakeWays();
+    private static readonly Collider[] touching = new Collider[16];
     // Tests run with no map round them: they only look when asked to.
     public static bool CheckInTests;
-    private const float LookEvery = 0.25f;
-    private const float KeepEvery = 1f;
-    private const float OutFor = 0.75f;
-    private const float Far = 80f;
-    private const int Kept = 24;
-    private const int NotFloors = 7940;   // the layers the map isn't on (as FallRespawn)
     private GorillaLocomotion.Player gt;
     private Transform head;
     private float nextLook;
@@ -79,6 +87,12 @@ public class GillaOutOfMap : MonoBehaviour
     private readonly Spot[] kept = new Spot[Kept];
     private int keptNext;
     private int keptCount;
+
+    // The monster maps have a ceiling and a floor everywhere.
+    public static bool Roofed
+    {
+        get { return GillaPlaces.CurrentName == "BE THE MONSTER's maps"; }
+    }
 
     public static int PutBacks { get; private set; }
     public static Reading Last { get; private set; }
@@ -116,170 +130,123 @@ public class GillaOutOfMap : MonoBehaviour
         p.gameObject.AddComponent<GillaOutOfMap>();
     }
 
+    // The six sides, then round the middle every 90 degrees from 45: flat, down a bit and up a bit.
     private static Vector3[] MakeWays()
     {
-        // The 26 ways out of a cube's middle (its faces, edges and corners), the down one first.
-        List<Vector3> ways = new List<Vector3> { Vector3.down };
-        for (int x = -1; x <= 1; x++)
+        List<Vector3> ways = new List<Vector3>();
+        ways.Add(Vector3.right);
+        ways.Add(Vector3.left);
+        ways.Add(Vector3.forward);
+        ways.Add(Vector3.back);
+        ways.Add(Vector3.up);
+        ways.Add(Vector3.down);
+        for (int k = 0; k < 4; k++)
         {
-            for (int y = -1; y <= 1; y++)
-            {
-                for (int z = -1; z <= 1; z++)
-                {
-                    if (x == 0 && y == 0 && z == 0)
-                    {
-                        continue;
-                    }
-                    if (x == 0 && y == -1 && z == 0)
-                    {
-                        continue;
-                    }
-                    ways.Add(new Vector3(x, y, z).normalized);
-                }
-            }
+            float a = (k * 90f + 45f) * Mathf.Deg2Rad;
+            Vector3 flat = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+            ways.Add(flat);
+            ways.Add((flat + Vector3.down).normalized);
+            ways.Add((flat + Vector3.up).normalized);
         }
         return ways.ToArray();
     }
 
-    // What the map is made of, to this player: what their hands climb on.
+    // What the map is made of, to this player: what their hands climb on, but the layers that aren't floors.
     public static int Mask(GorillaLocomotion.Player player)
     {
-        int mask = ~NotFloors;
-        if (player != null && player.locomotionEnabledLayers.value != 0)
+        if (player == null)
         {
-            mask = player.locomotionEnabledLayers.value;
+            return 0;
         }
-        return mask;
+        return player.locomotionEnabledLayers.value & ~NotFloors;
     }
 
-    // A whole reading at once (putting you back checks the kept spots this way; your own looks are spread
-    // over a few frames, see Update).
     public static Reading Read(Vector3 eyes, int mask)
     {
         Reading r = default(Reading);
-        Begin(eyes, mask, ref r);
-        LookAlong(eyes, mask, 0, WayCount, ref r);
-        return r;
-    }
-
-    private static int WayCount
-    {
-        get
+        // In something solid: a box, sphere, capsule or convex mesh that's still (or kinematic).
+        int count = Physics.OverlapSphereNonAlloc(eyes, 0.02f, touching, mask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count && !r.solid; i++)
         {
-            if (Ways == null)
+            Collider c = touching[i];
+            MeshCollider mesh = c as MeshCollider;
+            if (mesh != null && !mesh.convex)
             {
-                Ways = MakeWays();
+                continue;
             }
-            return Ways.Length;
+            Rigidbody body = c.attachedRigidbody;
+            if (body != null && !body.isKinematic)
+            {
+                continue;
+            }
+            r.solid = true;
         }
-    }
-
-    // A reading's start: whether the eyes are in something solid.
-    private static void Begin(Vector3 eyes, int mask, ref Reading r)
-    {
         bool backfaces = Physics.queriesHitBackfaces;
-        Physics.queriesHitBackfaces = true;
+        bool roofed = Roofed;
         try
         {
-            r.solid = InsideSomething(eyes, mask);
-        }
-        finally
-        {
-            Physics.queriesHitBackfaces = backfaces;
-        }
-    }
-
-    // Some of the ways (from, up to but not including to), counted into the reading. Each ray takes the
-    // nearest wall it meets (a ray with room for one hit reported any one of them, not the nearest, so a
-    // far wall's back could count over the face right in front of you).
-    private static void LookAlong(Vector3 eyes, int mask, int from, int to, ref Reading r)
-    {
-        if (Ways == null)
-        {
-            Ways = MakeWays();
-        }
-        to = Mathf.Min(to, Ways.Length);
-        bool backfaces = Physics.queriesHitBackfaces;
-        Physics.queriesHitBackfaces = true;
-        try
-        {
-            for (int i = from; i < to; i++)
+            for (int i = 0; i < Ways.Length; i++)
             {
                 Vector3 way = Ways[i];
-                RaycastHit hit;
-                if (!Physics.Raycast(eyes, way, out hit, Far, mask, QueryTriggerInteraction.Ignore))
+                Physics.queriesHitBackfaces = true;
+                RaycastHit any;
+                if (!Physics.Raycast(eyes, way, out any, Far, mask, QueryTriggerInteraction.Ignore))
                 {
                     r.open++;
+                    if (roofed && (way == Vector3.up || way == Vector3.down))
+                    {
+                        r.unroofed = true;
+                    }
                     continue;
                 }
-                if (Vector3.Dot(hit.normal, way) > 0.05f)
-                {
-                    r.backs++;
-                }
-                else
+                // The nearest thing seen is a face if a ray that can't see backs meets it as near.
+                Physics.queriesHitBackfaces = false;
+                RaycastHit face;
+                if (Physics.Raycast(eyes, way, out face, any.distance + 0.01f, mask, QueryTriggerInteraction.Ignore)
+                    && face.distance <= any.distance + 0.001f)
                 {
                     r.fronts++;
                 }
+                else
+                {
+                    r.backs++;
+                }
+            }
+            if (r.fronts == 0)
+            {
+                Physics.queriesHitBackfaces = true;
+                r.adrift = !Physics.Raycast(eyes, Vector3.down, Mathf.Infinity, mask, QueryTriggerInteraction.Ignore);
             }
         }
         finally
         {
             Physics.queriesHitBackfaces = backfaces;
         }
-    }
-
-    // Eyes in a box, sphere or capsule (a solid one, not a mesh's surface): its middle is reached
-    // from the eyes without crossing its skin.
-    private static bool InsideSomething(Vector3 eyes, int mask)
-    {
-        int count = Physics.OverlapSphereNonAlloc(eyes, 0.02f, nearby, mask, QueryTriggerInteraction.Ignore);
-        GorillaLocomotion.Player you = GorillaLocomotion.Player.Instance;
-        for (int n = 0; n < count; n++)
-        {
-            Collider c = nearby[n];
-            if (c == null || c is MeshCollider mc && !mc.convex)
-            {
-                continue;
-            }
-            if (you != null && c.transform.IsChildOf(you.transform))
-            {
-                continue;
-            }
-            if (c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic)
-            {
-                continue;
-            }
-            Vector3 closest = c.ClosestPoint(eyes);
-            if ((closest - eyes).sqrMagnitude < 1e-8f)
-            {
-                return true;
-            }
-        }
-        return false;
+        return r;
     }
 
     private void Start()
     {
         gt = GetComponent<GorillaLocomotion.Player>();
-        if (gt != null && gt.headCollider != null)
-        {
-            head = gt.headCollider.transform;
-        }
-        nextLook = Time.time + 2f;
-        nextKeep = Time.time + 1f;
+        head = gt != null && gt.headCollider != null ? gt.headCollider.transform : null;
     }
 
     private bool Watching()
     {
-        if (head == null || gt == null || !gt.isActiveAndEnabled)
+        if (gt == null || head == null)
         {
             return false;
         }
-        if (Application.isBatchMode && !CheckInTests)
+        if (GillaPlaces.Current < 0)
         {
             return false;
         }
-        if (Time.timeSinceLevelLoad < 3f)
+        KillCam cam = KillCam.Local;
+        if (cam == null)
+        {
+            return false;
+        }
+        if (cam.Busy && !cam.Knocked)
         {
             return false;
         }
@@ -287,141 +254,148 @@ public class GillaOutOfMap : MonoBehaviour
         {
             return false;
         }
-        KillCam cam = KillCam.Local;
-        if (cam != null && cam.Busy)
+        if (gt.locomotionEnabledLayers.value == 0)
         {
             return false;
         }
-        return true;
+        if (CheckInTests)
+        {
+            return true;
+        }
+        // RECOVERY: the build reads NetworkBootstrap.FlarePulse (not in the project); RoomTag is the same.
+        return NetworkBootstrap.RoomTag.Length == 0;
     }
 
     private void Update()
     {
-        float now = Time.time;
-        if (looking)
-        {
-            // A look under way: a few more of its ways this frame, all from where the eyes were when it began.
-            Step();
-            return;
-        }
-        if (now < nextLook)
+        if (Time.time < nextLook)
         {
             return;
         }
-        nextLook = now + LookEvery;
-        if (!Watching() || GorillaSim.FlyingOrNoclip)   // desktop fly / noclip goes through walls on purpose
+        nextLook = Time.time + 0.1f;
+        if (GillaLiftCar.Carrying)
+        {
+            keptCount = 0;
+            outSince = -1f;
+            return;
+        }
+        if (!Watching())
         {
             outSince = -1f;
             return;
         }
-        lookMask = Mask(gt);
-        lookEyes = head.position;
-        lookSoFar = default(Reading);
-        Begin(lookEyes, lookMask, ref lookSoFar);
-        lookNext = 0;
-        looking = true;
-        Step();
-    }
-
-    // The 26 rays of a look were all cast in one frame, four times a second: now a few a frame.
-    private bool looking;
-    private int lookNext;
-    private int lookMask;
-    private Vector3 lookEyes;
-    private Reading lookSoFar;
-
-    private void Step()
-    {
-        LookAlong(lookEyes, lookMask, lookNext, lookNext + WaysAFrame, ref lookSoFar);
-        lookNext += WaysAFrame;
-        if (lookNext < WayCount)
-        {
-            return;
-        }
-        looking = false;
-        if (!Watching() || GorillaSim.FlyingOrNoclip)
-        {
-            outSince = -1f;
-            return;
-        }
-        Seen(Time.time, lookEyes, lookMask, lookSoFar);
-    }
-
-    // What a whole look found.
-    private void Seen(float now, Vector3 eyes, int mask, Reading r)
-    {
+        int mask = Mask(gt);
+        Vector3 eyes = head.position;
+        Reading r = Read(eyes, mask);
         Last = r;
-        if (!r.Out)
+        bool withLift = !GillaLiftCar.Fallen && !GillaLiftCar.LeftBehind(eyes, mask);
+        bool gone;
+        if (KillCam.Local.Knocked)
+        {
+            // Knocked flat your head can be in the walls: only nothing under you counts.
+            gone = r.adrift || !withLift;
+        }
+        else
+        {
+            gone = r.Out || !withLift;
+        }
+        if (!gone)
         {
             outSince = -1f;
-            if (nextKeep <= now)
+            if (Time.time >= nextKeep)
             {
-                nextKeep = now + KeepEvery;
                 Keep(eyes, mask);
             }
             return;
         }
         if (outSince < 0f)
         {
-            outSince = now;
+            outSince = Time.time;
+        }
+        if (Time.time - outSince + 0.001f < (withLift ? OutFor : LeftFor))
+        {
             return;
         }
-        if (now - outSince >= OutFor)
-        {
-            PutBack(eyes, r, mask);
-        }
+        PutBack(eyes, r, mask);
+        outSince = -1f;
     }
 
     // Where you are, if you're standing somewhere: your feet on the floor under you.
     private void Keep(Vector3 eyes, int mask)
     {
-        if (!Physics.Raycast(eyes, Vector3.down, out RaycastHit hit, 3f, mask, QueryTriggerInteraction.Ignore))
+        nextKeep = Time.time + 0.25f;
+        bool backfaces = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        RaycastHit hit;
+        bool found = Physics.Raycast(eyes, Vector3.down, out hit, 4f, mask, QueryTriggerInteraction.Ignore);
+        Physics.queriesHitBackfaces = backfaces;
+        if (!found || Vector3.Dot(hit.normal, Vector3.up) < 0.6f)
         {
             return;
         }
-        if (hit.normal.y < 0.6f)
-        {
-            return;
-        }
-        Vector3 facing = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-        if (facing.sqrMagnitude < 1e-4f)
-        {
-            facing = Vector3.forward;
-        }
-        kept[keptNext] = new Spot { time = Time.time, feet = hit.point, tall = eyes.y - hit.point.y, facing = facing.normalized };
+        Vector3 flat = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+        Vector3 facing = flat.sqrMagnitude > 0.0001f ? flat.normalized : Vector3.forward;
+        kept[keptNext] = new Spot { time = Time.time, feet = hit.point, tall = eyes.y - hit.point.y, facing = facing };
         keptNext = (keptNext + 1) % Kept;
         keptCount = Mathf.Min(keptCount + 1, Kept);
     }
 
     private void PutBack(Vector3 eyes, Reading why, int mask)
     {
-        // The last few spots may have been on the way out: drop those kept just before.
-        DropAfter(outSince - 1.5f);
-        for (int n = 0; n < keptCount; n++)
+        PutBacks++;
+        bool fell = GillaLiftCar.Fallen;
+        GillaLiftCar.Fallen = false;
+        KillCam.Local.GetUp();
+        if (GillaMapVote.ShapeshifterLeftMap())
         {
-            int i = (keptNext - 1 - n + Kept * 2) % Kept;
-            Spot s = kept[i];
-            Vector3 at = s.feet + Vector3.up * Mathf.Clamp(s.tall, 0.4f, 2f);
-            if (Read(at, mask).Out)
+            Debug.LogWarning(string.Format("[GillaOutOfMap] the shapeshifter got out of the map at {0:F1} ({1}): out of the hunt, back in the lobby", eyes, why));
+            keptCount = 0;
+            Show("OUT OF THE HUNT");
+            return;
+        }
+        for (int n = 1; n <= keptCount; n++)
+        {
+            Spot s = kept[((keptNext - n) % Kept + Kept) % Kept];
+            // Not what was kept just before going out: that may have been on the way out.
+            if (s.time > outSince - 0.6f)
             {
                 continue;
             }
-            Debug.Log("[GillaOutOfMap] out of the map at " + eyes + " (" + why + "): put back where you stood " + (Time.time - s.time).ToString("0") + " s ago");
-            Put(s.feet, s.facing);
+            Vector3 at = s.feet + Vector3.up * s.tall;
+            if (Read(at, mask).Out || GillaLiftCar.LeftBehind(at, mask))
+            {
+                continue;
+            }
+            Debug.LogWarning(string.Format("[GillaOutOfMap] out of the map at {0:F1} ({1}) for {2:0.0} s: put back where you stood {3:0.0} s before, at {4:F1}",
+                new object[] { eyes, why, OutFor, outSince - s.time, s.feet }));
+            Put(at, s.facing);
+            DropAfter(s.time);
+            Show("PUT BACK WHERE YOU WERE");
             return;
         }
-        // Nowhere kept that's in: where the scene starts you.
-        Debug.Log("[GillaOutOfMap] out of the map at " + eyes + " (" + why + "): put back at the start");
-        Transform spawn = transform;
-        Put(GillaTeleport.FloorUnder(spawn.position + Vector3.up, 4f), Vector3.ProjectOnPlane(spawn.forward, Vector3.up));
+        keptCount = 0;
+        Vector3 feet;
+        Vector3 facing;
+        if (fell && GillaLiftCar.Landing(out feet, out facing))
+        {
+            Debug.LogWarning(string.Format("[GillaOutOfMap] out of the lift at {0:F1} ({1}): put at its top landing", eyes, why));
+            GillaTeleport.To(feet, facing);
+        }
+        else
+        {
+            Debug.LogWarning(string.Format("[GillaOutOfMap] out of the map at {0:F1} ({1}) for {2:0.0} s, and nowhere kept to put you back: home", eyes, why, OutFor));
+            KillCam.Local.SendHome();
+        }
+        Show("PUT BACK WHERE YOU WERE");
     }
 
+    // Forget the spots kept after this time.
     private void DropAfter(float after)
     {
         while (keptCount > 0)
         {
-            int i = (keptNext - 1 + Kept) % Kept;
-            if (kept[i].time < after)
+            int i = ((keptNext - 1) % Kept + Kept) % Kept;
+            if (kept[i].time <= after)
             {
                 break;
             }
@@ -430,20 +404,35 @@ public class GillaOutOfMap : MonoBehaviour
         }
     }
 
-    private void Show()
+    private void Show(string then = null)
     {
-        GillaToast.Show(1, "PUT BACK", "YOU GOT OUT OF THE MAP", false);
+        KillCam.Local.FadeIn();
+        GillaToast.Show(GillaToast.NearerHand(head.position), "OUT OF THE MAP", then, true);
     }
 
-    private void Put(Vector3 feet, Vector3 facing)
+    // Your eyes to here, turned to face this way.
+    private void Put(Vector3 eyes, Vector3 facing)
     {
-        outSince = -1f;
-        if (!GillaTeleport.To(feet, facing))
+        GillaPlaces.Prepare(eyes);
+        GillaBackroomsSwitch.Prepare(eyes);
+        Vector3 from = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+        if (from.sqrMagnitude > 0.0001f && facing.sqrMagnitude > 0.0001f)
         {
-            return;
+            // RECOVERY: unsure — the angle is a helper call (3117830) on (from, facing, up); read as SignedAngle about up.
+            gt.Turn(Vector3.SignedAngle(from, facing, Vector3.up));
         }
-        PutBacks++;
-        nextLook = Time.time + 1f;
-        Show();
+        transform.position = transform.position + (eyes - head.position);
+        Rigidbody body;
+        if (TryGetComponent<Rigidbody>(out body))
+        {
+            body.position = transform.position;
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+        }
+        Physics.SyncTransforms();
+        gt.InitializeValues();
     }
 }

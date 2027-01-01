@@ -1,87 +1,57 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
-// Stamps Photon's app version with this build's number (Resources/GillaBuildStamp.json, "code"), so
-// players only ever meet players on the same build: Photon keeps different app versions apart, in
-// rooms, lobbies and the player counts alike. Runs once before the first scene, before anything
-// starts a runner (NetworkBootstrap) or a counting client (GillaOnline), both of which copy
-// PhotonAppSettings.Global.
+// Rebuilt from the decompiled IL2CPP build. Stamps Photon's app version with this build's number, as
+// "b<code>", so players only ever meet players on the same build: Photon keeps different app versions apart,
+// in rooms, lobbies and voice. Runs once before the first scene, before anything starts a runner
+// (NetworkBootstrap) or a counting client (GillaOnline). In the editor it does nothing: the settings there
+// are the asset itself.
+// OPEN SOURCE: the shipped build read its number from a signed build stamp (Resources/GillaBuildStamp.json,
+// written at build time with a signer hash); that stamp is gone, and the number is set here. Change Code
+// when you make a new build that shouldn't share rooms with the old one.
 using System;
-using System.Globalization;
 using UnityEngine;
 using Fusion.Photon.Realtime;
 
 public static class GillaPhotonVersion
 {
-    private const string StampName = "GillaBuildStamp";
+    // This build's number (v93).
+    public const int Code = 515899;
 
+    // The app version this build set ("" when it set none).
     public static string Current { get; private set; } = "";
 
-    [Serializable]
-    private class Stamp
+    // This build's number. Shown on boards and sent with reports; nothing is checked against it.
+    public static int BuildCode
     {
-        public int code;
+        get { return Code; }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Apply()
     {
         Current = "";
+        if (Application.isEditor) return;
         try
         {
             PhotonAppSettings settings = PhotonAppSettings.Global;
             if (settings == null || settings.AppSettings == null)
             {
-                Debug.LogWarning("[GillaPhotonVersion] no PhotonAppSettings in Resources: left as it is");
+                Debug.LogWarning("[GillaPhotonVersion] no Photon settings to set");
                 return;
             }
-            FusionAppSettings app = settings.AppSettings;
-            if (!string.IsNullOrEmpty(app.AppVersion))
-            {
-                // Someone set one on purpose (the settings asset): theirs stands.
-                Current = app.AppVersion;
-                return;
-            }
-            int code = 0;
-            TextAsset asset = Resources.Load<TextAsset>(StampName);
-            if (asset != null)
-            {
-                Stamp stamp = JsonUtility.FromJson<Stamp>(asset.text);
-                if (stamp != null) code = stamp.code;
-            }
-            string version = code > 0 ? code.ToString(CultureInfo.InvariantCulture) : Application.version;
-            if (string.IsNullOrEmpty(version)) return;
-            app.AppVersion = version;
-            Current = version;
-#if UNITY_EDITOR
-            // In the editor the settings are the asset itself: put it back when play stops, so the
-            // stamp never ends up saved into PhotonAppSettings.asset.
-            UnityEditor.EditorApplication.playModeStateChanged += PutBack;
-#endif
-            Debug.Log("[GillaPhotonVersion] Photon app version " + version);
+            Current = "b" + Code.ToString();
+            settings.AppSettings.AppVersion = Current;
+            Debug.Log("[GillaPhotonVersion] Photon version " + Current + ": only this build's copies share its rooms, lobbies and voice");
         }
         catch (Exception e)
         {
-            Debug.LogWarning("[GillaPhotonVersion] couldn't set the Photon app version: " + e.Message);
+            Debug.LogWarning("[GillaPhotonVersion] couldn't set Photon's version: " + e.Message);
         }
     }
-
-#if UNITY_EDITOR
-    private static void PutBack(UnityEditor.PlayModeStateChange change)
-    {
-        if (change != UnityEditor.PlayModeStateChange.ExitingPlayMode) return;
-        UnityEditor.EditorApplication.playModeStateChanged -= PutBack;
-        PhotonAppSettings settings = PhotonAppSettings.Global;
-        if (settings != null && settings.AppSettings != null && settings.AppSettings.AppVersion == Current)
-        {
-            settings.AppSettings.AppVersion = "";
-        }
-        Current = "";
-    }
-#endif
 }

@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: GrinnerCoal
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 6bca496397a70db4ebb061705d1b4bf9, type: 3}
+  albedo: {fileID: 2800000, guid: bb003a28bcafe24469a2039c5ce2e662, type: 3}
   emission: {fileID: 0}
   emissionColor: {r: 0, g: 0, b: 0, a: 1}
   parts: {fileID: 0}
-

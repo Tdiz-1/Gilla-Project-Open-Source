@@ -80,40 +80,39 @@ MonoBehaviour:
   pieces:
   - bone: head
     section: 0
-    mesh: {fileID: 4300000, guid: 9491e8a784fe9ba488a1b280ae3d9e20, type: 2}
-    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    mesh: {fileID: 4300000, guid: af5d12bc0ac4a6e499dff4a6fdc7e1f0, type: 2}
+    material: {fileID: 2100000, guid: 6590bad7a35621a4385682c7a996ac2a, type: 2}
     gone: 0.75
   - bone: neck
     section: 0
-    mesh: {fileID: 4300000, guid: 465ac3d8213cfdd4fb0cc3c67e447d9b, type: 2}
-    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    mesh: {fileID: 4300000, guid: 28437f26e306d29439ccaef5fa83f2f2, type: 2}
+    material: {fileID: 2100000, guid: 6590bad7a35621a4385682c7a996ac2a, type: 2}
     gone: 0.75
   - bone: spine
     section: 1
-    mesh: {fileID: 4300000, guid: 32d450b6c50a4bb4ebd61a289f7ba1a8, type: 2}
-    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    mesh: {fileID: 4300000, guid: fb6b7ee26752e7b438fee7d8892eb6d3, type: 2}
+    material: {fileID: 2100000, guid: 6590bad7a35621a4385682c7a996ac2a, type: 2}
     gone: 0.58
   - bone: upperarm_L
     section: 2
-    mesh: {fileID: 4300000, guid: 9001de5b9db728742a94432635b6a17d, type: 2}
-    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    mesh: {fileID: 4300000, guid: 4bf4e77189146d84ebc0729b6a94904f, type: 2}
+    material: {fileID: 2100000, guid: 6590bad7a35621a4385682c7a996ac2a, type: 2}
     gone: 0.5
   - bone: lowerarm_L
     section: 2
-    mesh: {fileID: 4300000, guid: 6f94543777f91b7499e7aa0d9bcb943f, type: 2}
-    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    mesh: {fileID: 4300000, guid: 6bb0709ae8508604e953ade063656f7a, type: 2}
+    material: {fileID: 2100000, guid: 6590bad7a35621a4385682c7a996ac2a, type: 2}
     gone: 0.5
   - bone: upperarm_R
     section: 3
-    mesh: {fileID: 4300000, guid: 328bb1186731df643865352ea1674dd0, type: 2}
-    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    mesh: {fileID: 4300000, guid: cdd00906ac85aba45ad98fb7f7711c45, type: 2}
+    material: {fileID: 2100000, guid: 6590bad7a35621a4385682c7a996ac2a, type: 2}
     gone: 0.5
   - bone: lowerarm_R
     section: 3
-    mesh: {fileID: 4300000, guid: b35c5cf722996b34e80fe1730d70cfdd, type: 2}
-    material: {fileID: 2100000, guid: cd77beaf6c906cf4abcd5103e49367d3, type: 2}
+    mesh: {fileID: 4300000, guid: d99a700dc5f871d488e87270b8d6f835, type: 2}
+    material: {fileID: 2100000, guid: 6590bad7a35621a4385682c7a996ac2a, type: 2}
     gone: 0.5
   wound: {fileID: 2100000, guid: c7d13f904e5d34043a8c9c3b7ca3e98d, type: 2}
-  flesh: {fileID: 2100000, guid: 63e4ba35dfa212b4ea1d14ad6f3c7cfe, type: 2}
+  flesh: {fileID: 2100000, guid: 0717cfaced45bef4f936a8f524731046, type: 2}
   legs: 0
-

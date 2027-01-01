@@ -1,147 +1,101 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's monster on show (TryOnTube.ShowMonster / Showing / Rest / Round, fields monsterRest,
-// monsterRestTurn, rested, monster, monsterShown): on GILLA-LAB's MONSTERS tab the tube shows the monster
-// you'd play as in place of the little ape (MonsterCatalog.Entry.choosable: "show the different monster
-// models you can play as as if they were a cosmetic"), the little ape's size, floating and turning the same.
-// The model is MonsterDisplay.Make(e, true), as in the build (its model alone, idling, its right hand held
-// up to be seen); MonsterModel below is the fallback when that can't make one (a prefab with no Model).
+// Rebuilt from the decompiled build (IL2CPP ISIL and its ARM64): TryOnTube's monster on show. On GILLA-LAB's
+// MONSTERS tab the tube shows the monster you'd play as (MonsterDisplay.Make(e, true): its model alone, its
+// right hand held up) in place of the little ape, in a skin (GillaMonsterSkins), sized to 1.2 times the
+// little ape's height (at most 0.6 m across), its feet where the little ape's are, floating and turning the same.
 using System.Collections.Generic;
 using UnityEngine;
 
 public partial class TryOnTube
 {
     private Vector3 monsterRest;
-    private Quaternion monsterRestTurn = Quaternion.identity;
+    private Quaternion monsterRestTurn;
     private bool rested;
-    // The monster model on show (null: the little ape is).
-    private GameObject monster;
+    // The monster on show (null: the little ape is).
+    private MonsterDisplay monster;
     private MonsterCatalog.Entry monsterShown;
-    // The little ape's bounds at rest, in its parent's space (measured once, while it's showing).
-    private Bounds little;
-    private bool littleKnown;
+    private int skinShown;
 
-    // The monster on show (its catalog name), or "" when it's the little ape.
+    // The monster on show (its catalog name), or "you" when it's the little ape.
     public string Showing
     {
-        get { return monsterShown != null && monster != null ? monsterShown.name : ""; }
+        get { return monster != null && monsterShown != null ? monsterShown.name : "you"; }
     }
 
-    // Where the little ape stands, taken once (before it starts floating), whoever asks first.
-    private void Rest()
+    // The skin of the monster on show (0 when it's the little ape).
+    public int ShowingSkin
     {
-        if (rested) return;
-        rested = true;
-        if (ape != null)
-        {
-            apeRest = ape.transform.localPosition;
-            apeRestTurn = ape.transform.localRotation;
-        }
-        monsterRest = apeRest;
-        monsterRestTurn = apeRestTurn;
+        get { return monster != null ? skinShown : 0; }
     }
 
-    // Shows this monster in the tube in place of the little ape (null: the little ape again).
-    // The monster in the tube in that skin (a GillaMonsterSkins number; 0: its own look).
+    // RECOVERY: kept for project callers (not in build): CosmeticTerminal still sets the skin after ShowMonster.
     public void SkinMonster(int skin)
     {
-        if (monster != null)
-        {
-            GillaMonsterSkins.Apply(monster, skin);
-        }
+        ShowMonster(monsterShown, skin);
     }
 
-    public void ShowMonster(MonsterCatalog.Entry e)
+    // Shows this monster (in this GillaMonsterSkins skin; 0: its own look) in the tube in place of the little
+    // ape (null: the little ape again).
+    public void ShowMonster(MonsterCatalog.Entry e, int skin = 0)
     {
-        if (e == monsterShown && (e == null || monster != null)) return;
-        Rest();
+        if (monsterShown == e && skinShown == skin && (e == null || monster != null)) return;
+        monsterShown = e;
+        skinShown = skin;
         if (monster != null)
         {
-            Destroy(monster);
-            monster = null;
+            Destroy(monster.gameObject);
         }
-        monsterShown = null;
-        if (e == null || e.prefab == null || ape == null)
+        monster = null;
+        if (ape == null) return;
+        Rest();
+        if (e != null)
         {
-            if (ape != null && !ape.gameObject.activeSelf) ape.gameObject.SetActive(true);
+            monster = MonsterDisplay.Make(e, true);
+        }
+        if (monster == null)
+        {
+            ape.gameObject.SetActive(true);
             return;
         }
-        MonsterDisplay shown = MonsterDisplay.Make(e, true);
-        GameObject go = shown != null ? shown.gameObject : MonsterModel(e);
-        if (go == null)
+        if (skin >= 1)
         {
-            if (!ape.gameObject.activeSelf) ape.gameObject.SetActive(true);
-            return;
+            GillaMonsterSkins.Apply(monster.gameObject, skin);
         }
-        Transform apeT = ape.transform;
-        // The little ape's size and footing at rest, measured while it's out (it's hidden while a monster is).
-        if (!littleKnown && ape.gameObject.activeInHierarchy)
-        {
-            Vector3 floated = apeT.localPosition;
-            Quaternion floatedTurn = apeT.localRotation;
-            apeT.localPosition = apeRest;
-            apeT.localRotation = apeRestTurn;
-            Bounds b = Round(ape.gameObject);
-            apeT.localPosition = floated;
-            apeT.localRotation = floatedTurn;
-            if (b.size.y > 0.01f)
-            {
-                little = new Bounds(apeT.parent != null ? apeT.parent.InverseTransformPoint(b.center) : b.center,
-                    apeT.parent != null ? apeT.parent.InverseTransformVector(b.size) : b.size);
-                littleKnown = true;
-            }
-        }
-        Bounds littleNow = little;
-        if (littleKnown && apeT.parent != null)
-        {
-            Vector3 size = apeT.parent.TransformVector(little.size);
-            littleNow = new Bounds(apeT.parent.TransformPoint(little.center), new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
-        }
+        // The little ape's size and footing at rest, measured with it out for a moment.
+        ape.gameObject.SetActive(true);
+        ape.transform.SetLocalPositionAndRotation(apeRest, apeRestTurn);
+        Bounds little = Round(ape.gameObject);
+        ape.gameObject.SetActive(false);
 
-        Transform t = go.transform;
-        t.SetParent(apeT.parent, false);
-        t.localPosition = apeRest;
-        t.localRotation = apeRestTurn;
-        t.localScale = Vector3.one;
-        Layer(go, ape.gameObject.layer);
-        Bounds big = Measure(go);
-        float tall = littleKnown ? littleNow.size.y * 1.15f : 0.35f;
-        float wide = ringRadius > 0f ? ringRadius * 1.5f : tall;
-        float k = 1f;
-        if (big.size.y > 0.0001f) k = tall / big.size.y;
-        float across = Mathf.Max(big.size.x, big.size.z) * k;
-        if (across > wide && across > 0.0001f) k *= wide / across;
-        t.localScale = Vector3.one * k;
-        // Its feet where the little ape's are, its middle over the turntable's.
-        big = Measure(go);
-        Vector3 middle = littleKnown ? littleNow.center : t.position;
-        float floor = littleKnown ? littleNow.min.y : t.position.y;
-        Vector3 shift = new Vector3(middle.x - big.center.x, floor - big.min.y, middle.z - big.center.z);
-        t.position += shift;
+        Transform t = monster.transform;
+        t.SetParent(ape.transform.parent, false);
+        t.SetLocalPositionAndRotation(apeRest, apeRestTurn);
+        int layer = ape.gameObject.layer;
+        foreach (Transform part in monster.GetComponentsInChildren<Transform>(true))
+        {
+            part.gameObject.layer = layer;
+        }
+        foreach (Renderer r in monster.GetComponentsInChildren<Renderer>(true))
+        {
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        Bounds big = MonsterDisplay.Posed(monster.gameObject);
+        float tall = little.size.y * 1.2f / Mathf.Max(big.size.y, 0.01f);
+        float wide = 0.6f / Mathf.Max(Mathf.Max(big.size.x, big.size.z), 0.01f);
+        t.localScale = Vector3.one * Mathf.Min(tall, wide);
+        // Its feet where the little ape's are, its middle over the little ape's.
+        big = MonsterDisplay.Posed(monster.gameObject);
+        t.position += new Vector3(little.center.x - big.center.x, little.min.y - big.min.y, little.center.z - big.center.z);
         monsterRest = t.localPosition;
         monsterRestTurn = t.localRotation;
-        monster = go;
-        monsterShown = e;
-        ape.gameObject.SetActive(false);
-    }
-
-    // What a monster on show takes up: a MonsterDisplay's once posed, else what's drawn of it.
-    private static Bounds Measure(GameObject go)
-    {
-        if (go != null && go.GetComponent<MonsterDisplay>() != null)
-        {
-            Bounds b = MonsterDisplay.Posed(go);
-            if (b.size.sqrMagnitude > 1e-8f)
-            {
-                return b;
-            }
-        }
-        return Round(go);
+        Float();
     }
 
     // Everything drawn of it, in the world.
@@ -149,11 +103,8 @@ public partial class TryOnTube
     {
         Bounds b = new Bounds(go.transform.position, Vector3.zero);
         bool any = false;
-        Renderer[] rs = go.GetComponentsInChildren<Renderer>(false);
-        for (int i = 0; i < rs.Length; i++)
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
         {
-            Renderer r = rs[i];
-            if (!r.enabled || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
             if (!any)
             {
                 b = r.bounds;
@@ -167,16 +118,8 @@ public partial class TryOnTube
         return b;
     }
 
-    private static void Layer(GameObject go, int layer)
-    {
-        Transform[] all = go.GetComponentsInChildren<Transform>(true);
-        for (int i = 0; i < all.Length; i++)
-        {
-            all[i].gameObject.layer = layer;
-        }
-    }
-
-    // A still copy of a monster for showing (what MonsterDisplay.Make(e, true) gave in the build):
+    // RECOVERY: kept for project callers (not in build): CosmeticTerminal.Lab still makes its monster from this.
+    // A still copy of a monster for showing:
     // made under an inactive parent so none of its scripts wake, then stripped to its bones and
     // renderers, posed on its idle animation's first frame. Null if it has no prefab.
     internal static GameObject MonsterModel(MonsterCatalog.Entry e)
@@ -223,6 +166,7 @@ public partial class TryOnTube
 
     // Takes everything but its looks off a monster copy: scripts (its own and the networking's), physics,
     // sound, lights and effects.
+    // RECOVERY: kept for project callers (not in build), with MonsterModel.
     private static void Strip(GameObject go)
     {
         List<Component> left = new List<Component>();

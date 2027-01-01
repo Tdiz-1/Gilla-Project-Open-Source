@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of the shipped MirrorSurface).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -38,6 +39,8 @@ public partial class MirrorSurface : MonoBehaviour
     public float clipOffset = 0.01f;
     [Tooltip("Clear the reflection to see-through black instead of the sky, so the glass's shader can fill what isn't reflected (the void mirror's sparkles). Give it a mask of only the players.")]
     public bool playersOnly;
+    [Tooltip("Further from the glass than this (m) and an ape or loose thing isn't drawn in a players-only mirror.")]
+    public float thingsRange = 20f;
 
     private static readonly int TexL = Shader.PropertyToID("_MirrorTexL");
     private static readonly int TexR = Shader.PropertyToID("_MirrorTexR");
@@ -69,7 +72,6 @@ public partial class MirrorSurface : MonoBehaviour
 
     private void OnEnable()
     {
-
         if (!hooked && mirrorCam != null)
         {
             Application.onBeforeRender += BeforeRender;
@@ -79,7 +81,6 @@ public partial class MirrorSurface : MonoBehaviour
 
     private void OnDisable()
     {
-        ShowUnseen();
         Application.onBeforeRender -= BeforeRender;
         hooked = false;
     }
@@ -92,32 +93,30 @@ public partial class MirrorSurface : MonoBehaviour
             return;
 
         bool mobile = Application.isMobilePlatform;
-        string device = (SystemInfo.deviceName + " " + SystemInfo.deviceModel).ToLowerInvariant();
-        bool quest2 = device.Contains("quest 2") || device.Contains("quest2");
+        bool older = Older();
         int frameSkip;
         if (mobile)
         {
-            size = quest2 ? quest2TextureSize : quest3TextureSize;
-            frameSkip = quest2 ? quest2FrameSkip : quest3FrameSkip;
-            if (frameSkip < 2) frameSkip = 1;
+            size = older ? quest2TextureSize : quest3TextureSize;
+            frameSkip = older ? quest2FrameSkip : quest3FrameSkip;
+            if (frameSkip <= 1) frameSkip = 1;
         }
         else
         {
             size = textureSize;
             frameSkip = 1;
         }
-
-        int aa = quest2 ? quest2Msaa : msaa;
-        if (aa > 7) aa = 8;
-        if (aa < 2) aa = 1;
-        uint p = (uint)(aa - 1) | (uint)(aa - 1) >> 2;
-        p |= p >> 1;
-        uint up = p + 1;
-        uint result = up >> 1;
         skip = frameSkip;
-        if ((int)(up - aa) <= (int)(aa - (up >> 1)))
-            result = up;
-        samples = (int)result;
+
+        // The nearest power of two to the wanted samples (1..8; a tie goes up).
+        int aa = older ? quest2Msaa : msaa;
+        if (aa >= 8) aa = 8;
+        if (aa <= 1) aa = 1;
+        int p = aa - 1;
+        p |= p >> 2;
+        p |= p >> 1;
+        int up = p + 1;
+        samples = (aa - (up >> 1)) < (up - aa) ? up >> 1 : up;
 
         glass = GetComponent<Renderer>();
         GameObject go = new GameObject("MirrorCamera");
@@ -126,26 +125,58 @@ public partial class MirrorSurface : MonoBehaviour
         go.transform.SetParent(transform, false);
         mirrorCam = go.AddComponent<Camera>();
         mirrorCam.enabled = false;
-        mirrorCam.cullingMask = reflectionMask.value;
+        mirrorCam.cullingMask = Drawn;
         mirrorCam.nearClipPlane = 0.05f;
         mirrorCam.farClipPlane = farClip;
+        if (playersOnly)
+        {
+            // Loose things (layer 2, from Loose) are drawn only within thingsRange of the glass, plus the
+            // furthest the viewer may stand from it.
+            float[] distances = new float[32];
+            distances[2] = thingsRange + maxDistance;
+            mirrorCam.layerCullDistances = distances;
+            mirrorCam.layerCullSpherical = true;
+        }
         mirrorCam.clearFlags = playersOnly ? CameraClearFlags.SolidColor : CameraClearFlags.Skybox;
         mirrorCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
         mirrorCam.useOcclusionCulling = false;
         mirrorCam.allowMSAA = samples > 1;
-        mirrorCam.allowHDR = false;
-        UniversalAdditionalCameraData data = mirrorCam.GetUniversalAdditionalCameraData();
-        if (data != null)
-        {
-            data.renderShadows = false;
-            data.renderPostProcessing = false;
-            data.requiresDepthOption = CameraOverrideOption.Off;
-            data.requiresColorOption = CameraOverrideOption.Off;
-            data.antialiasing = AntialiasingMode.None;
-            data.allowXRRendering = false;
-            data.stopNaN = false;
-            data.dithering = false;
-        }
+        Cheap(mirrorCam);
+    }
+
+    // A camera made as cheap as it can be: no HDR, shadows, post-processing, depth/opaque textures,
+    // anti-aliasing pass, XR or NaN stopping.
+    public static void Cheap(Camera cam)
+    {
+        cam.allowHDR = false;
+        UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();
+        if (data == null)
+            return;
+        data.renderShadows = false;
+        data.renderPostProcessing = false;
+        data.requiresDepthOption = CameraOverrideOption.Off;
+        data.requiresColorOption = CameraOverrideOption.Off;
+        data.antialiasing = AntialiasingMode.None;
+        data.allowXRRendering = false;
+        data.stopNaN = false;
+    }
+
+    // A Quest 2 (by its name), or on a phone-class device an Adreno 650 GPU (the Quest 2's).
+    private static bool Older()
+    {
+        string device = (SystemInfo.deviceName + " " + SystemInfo.deviceModel).ToLowerInvariant();
+        string gpu = (SystemInfo.graphicsDeviceName ?? "").ToLowerInvariant();
+        if (device.Contains("quest 2") || device.Contains("quest2"))
+            return true;
+        if (!Application.isMobilePlatform)
+            return false;
+        return gpu.Contains("adreno") && gpu.Contains("650");
+    }
+
+    // The MSAA samples a render target should use on this headset: 2 on the older one, else 4.
+    public static int UsualSamples
+    {
+        get { return Older() ? 2 : 4; }
     }
 
     private void BeforeRender()
@@ -156,12 +187,12 @@ public partial class MirrorSurface : MonoBehaviour
         if (camera == null)
             return;
         Vector3 d = transform.position - camera.transform.position;
-        if (maxDistance * maxDistance < d.sqrMagnitude)
+        if (d.sqrMagnitude > maxDistance * maxDistance)
             return;
         GeometryUtility.CalculateFrustumPlanes(camera, planes);
         if (!GeometryUtility.TestPlanesAABB(planes, glass.bounds))
             return;
-        if (skip > 1)
+        if (skip >= 2)
         {
             frame++;
             if (frame % skip != 0)
@@ -181,31 +212,38 @@ public partial class MirrorSurface : MonoBehaviour
             n = fwd;
         Matrix4x4 reflection = Reflection(n, pos);
         // What the glass can't show (behind it, too far, or walled off from it) is left out of its pictures.
-        HideUnseen(n);
+        if (playersOnly)
+            HideUnseen(n);
 
-        for (int e = 0; e < eyes; e++)
+        try
         {
-            Target(e, viewer);
-            Matrix4x4 view = views[e] * reflection;
-            Matrix4x4 proj = Matrix4x4.Scale(new Vector3(-1f, 1f, 1f)) * projections[e];
-            Matrix4x4 camWorld = reflection * views[e].inverse;
-            Vector3 forward = -(Vector3)camWorld.GetColumn(2);
-            Vector3 up = camWorld.GetColumn(1);
-            Quaternion rotation = Quaternion.LookRotation(forward, up);
-            Vector3 camPos = camWorld.MultiplyPoint(Vector3.zero);
-            mirrorCam.transform.SetPositionAndRotation(camPos, rotation);
-            NameTag.FaceMirror(mirrorCam.transform.position);
-            mirrorCam.worldToCameraMatrix = view;
-            Vector4 clipPlane = CameraSpacePlane(view, pos + n * clipOffset, n);
-            mirrorCam.projectionMatrix = Oblique(proj, clipPlane);
-            mirrorCam.cullingMatrix = proj * view;
-            mirrorCam.targetTexture = targets[e];
-            mirrorCam.Render();
-            lookups[e] = proj * view;
+            for (int e = 0; e < eyes; e++)
+            {
+                Target(e, viewer);
+                Matrix4x4 view = views[e] * reflection;
+                Matrix4x4 proj = Matrix4x4.Scale(new Vector3(-1f, 1f, 1f)) * projections[e];
+                Matrix4x4 camWorld = reflection * views[e].inverse;
+                Vector3 forward = -(Vector3)camWorld.GetColumn(2);
+                Vector3 up = camWorld.GetColumn(1);
+                Quaternion rotation = Quaternion.LookRotation(forward, up);
+                Vector3 camPos = camWorld.MultiplyPoint(Vector3.zero);
+                mirrorCam.transform.SetPositionAndRotation(camPos, rotation);
+                NameTag.FaceMirror(mirrorCam.transform.position);
+                mirrorCam.worldToCameraMatrix = view;
+                Vector4 clipPlane = CameraSpacePlane(view, pos + n * clipOffset, n);
+                mirrorCam.projectionMatrix = Oblique(proj, clipPlane);
+                mirrorCam.cullingMatrix = proj * view;
+                mirrorCam.targetTexture = targets[e];
+                mirrorCam.Render();
+                lookups[e] = proj * view;
+            }
+        }
+        finally
+        {
+            ShowUnseen();
         }
 
         mirrorCam.targetTexture = null;
-        ShowUnseen();
         NameTag.FaceViewer(viewer.transform.position);
         glass.GetPropertyBlock(block);
         int r = eyes > 1 ? 1 : 0;
@@ -259,24 +297,18 @@ public partial class MirrorSurface : MonoBehaviour
     private void Target(int e, Camera viewer)
     {
         float aspect = viewer.aspect;
-        float a;
+        float a = aspect < 0.3f ? 0.3f : (aspect > 4f ? 4f : aspect);
         int width;
         int height;
-        if (aspect < 0.3f) a = 0.3f;
-        else if (aspect > 4f) a = 4f;
-        else a = aspect;
-
-        if (aspect < 0.3f || (aspect <= 4f && aspect < 1f))
+        if (a < 1f)
         {
-            width = Mathf.RoundToInt(a * size);
+            width = Mathf.Max(64, Mathf.RoundToInt(a * size));
             height = size;
-            if (width < 65) width = 64;
         }
         else
         {
             width = size;
-            height = Mathf.RoundToInt(size / a);
-            if (height < 65) height = 64;
+            height = Mathf.Max(64, Mathf.RoundToInt(size / a));
         }
 
         RenderTexture current = targets[e];
@@ -371,7 +403,6 @@ public partial class MirrorSurface : MonoBehaviour
 
     private void OnDestroy()
     {
-        ShowUnseen();
         Application.onBeforeRender -= BeforeRender;
         Release();
     }

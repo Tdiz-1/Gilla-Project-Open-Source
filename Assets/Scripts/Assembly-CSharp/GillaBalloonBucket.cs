@@ -1,15 +1,17 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored from the shipped build's metadata (GillaBalloonBucket's members; no method bodies survived).
-// SANDBOX's splash bucket (BalloonFit/SplashBucket): reach into its mouth with an empty hand and grab, and a
-// water balloon is in your hand (now and then an egg instead), made on the network as yours. Each hand
-// takes one so often at most, and you've only so many out at once: past that your oldest bursts where it is.
-// GillaHands asks for it (GillaHands.Dispensing) when a hand closes on nothing else.
+// Rebuilt from the decompiled build (IL2CPP, Cpp2IL ISIL + ARM64).
+// SANDBOX's splash bucket (BalloonFit/SplashBucket): reach into its mouth and grab, and a water balloon is
+// in your hand (now and then an egg instead, unless items are off here), made on the network as yours.
+// A hand takes one every 0.35 s at most; you've at most 4 balloons out at once: past that your oldest
+// bursts where it is. Not as the monster. GillaHands asks for it (GillaHands.Dispensing) when a hand
+// closes on nothing else.
 using System;
 using System.Collections.Generic;
 using Fusion;
@@ -35,33 +37,24 @@ public class GillaBalloonBucket : MonoBehaviour
     [Tooltip("Played as a balloon comes out (one at random).")]
     public AudioClip[] grabSounds;
 
-    private const int MostOut = 6;          // balloons of yours about at once
-    private const float GrabEvery = 0.4f;   // a hand takes one this often at most (s)
-
     private static readonly List<GillaBalloonBucket> all = new List<GillaBalloonBucket>();
     // The balloons you've taken, oldest first.
     private static readonly List<GillaWaterBalloon> yours = new List<GillaWaterBalloon>();
     // When each hand (left, right, a PC's mouse hand) last took one.
-    private static readonly float[] lastAt = new float[3];
+    // RECOVERY: unsure — the build fills this from an array blob not read here; -10 (long ago) assumed.
+    private static readonly float[] lastAt = new float[] { -10f, -10f, -10f };
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Hook()
     {
         all.Clear();
         yours.Clear();
-        for (int i = 0; i < lastAt.Length; i++)
-        {
-            lastAt[i] = -10f;
-        }
         GillaHands.Dispensing = Dispense;
     }
 
     private void OnEnable()
     {
-        if (!all.Contains(this))
-        {
-            all.Add(this);
-        }
+        all.Add(this);
     }
 
     private void OnDisable()
@@ -73,27 +66,28 @@ public class GillaBalloonBucket : MonoBehaviour
     // hand yet: GillaHands puts it in), else null.
     public static GillaItem Dispense(int hand, Vector3 at)
     {
-        if (hand < 0 || hand >= lastAt.Length)
+        bool monster = MonsterPlayer.IsMonster;
+        if (hand < 0 || hand > 2 || monster)
         {
             return null;
         }
-        if (GillaHands.Holding(hand) != null || Time.time - lastAt[hand] < GrabEvery)
+        if (Time.time - lastAt[hand] < 0.35f)
         {
             return null;
         }
-        for (int i = 0; i < all.Count; i++)
+        foreach (GillaBalloonBucket bucket in all)
         {
-            GillaBalloonBucket bucket = all[i];
-            if (bucket == null || !bucket.isActiveAndEnabled || !bucket.Reaches(at))
+            if (bucket == null || !bucket.isActiveAndEnabled || bucket.balloon == null || !bucket.Reaches(at))
             {
                 continue;
             }
-            lastAt[hand] = Time.time;
             GillaItem made = bucket.Make(at);
-            if (made != null)
+            if (made == null)
             {
-                Sfx.Play(bucket.grabSounds, at, 0.7f, 0.94f, 1.08f);
+                return null;
             }
+            lastAt[hand] = Time.time;
+            Sfx.Play(bucket.grabSounds, at, 0.6f, 0.94f, 1.08f);
             return made;
         }
         return null;
@@ -103,132 +97,74 @@ public class GillaBalloonBucket : MonoBehaviour
     // it (all in the bucket's own space, so it's as big as the bucket is).
     private bool Reaches(Vector3 at)
     {
-        Vector3 local = transform.InverseTransformPoint(at) - mouth;
-        if (local.y < -below || local.y > above)
+        Vector3 local = transform.InverseTransformPoint(at);
+        float x = local.x - mouth.x;
+        float z = local.z - mouth.z;
+        if (Mathf.Sqrt(x * x + z * z) > mouthRadius)
         {
             return false;
         }
-        return local.x * local.x + local.z * local.z <= mouthRadius * mouthRadius;
+        float y = local.y - mouth.y;
+        return y >= -below && y <= above;
     }
 
-    // A balloon (or now and then an egg) at `at`, on the network as yours (here only, offline), held
-    // still till the hand has it.
+    // A balloon (or now and then an egg) at `at`, on the network as yours (here only, offline). Past four
+    // balloons of yours out, your oldest bursts first.
     private GillaItem Make(Vector3 at)
     {
-        GameObject prefab = balloon;
-        if (egg != null && UnityEngine.Random.value < eggChance)
+        bool isEgg = egg != null && !GillaItem.NoItemsHere && UnityEngine.Random.value < eggChance;
+        GameObject prefab = isEgg ? egg : balloon;
+        yours.RemoveAll(w => w == null || w.Popped);
+        if (!isEgg && yours.Count >= 4)
         {
-            prefab = egg;
+            yours[0].Smash();
+            yours.RemoveAt(0);
         }
-        if (prefab == null)
-        {
-            return null;
-        }
-        Quaternion turn = UnityEngine.Random.rotationUniform;
-        GameObject made = null;
+        Quaternion turn = Quaternion.Euler(UnityEngine.Random.Range(-20f, 20f), UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(-20f, 20f));
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         NetworkRunner runner = boot != null ? boot.Runner : null;
+        GameObject made = null;
         if (runner != null && runner.IsRunning)
         {
             if (boot.Joining)
             {
                 return null;
             }
-            NetworkObject net;
-            if (!prefab.TryGetComponent<NetworkObject>(out net))
+            if (!prefab.TryGetComponent(out NetworkObject net))
             {
                 return null;
             }
-            NetworkObject o = null;
             try
             {
-                o = runner.Spawn(net, at, turn, null, (r, s) =>
-                {
-                    Rigidbody b = s.GetComponent<Rigidbody>();
-                    if (b != null) b.isKinematic = true;
-                });
+                NetworkObject o = runner.Spawn(net, at, turn, null, GillaItemNet.Made(GillaItemNet.Maker.Game), (NetworkSpawnFlags)4);
+                made = o != null ? o.gameObject : null;
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[GillaBalloonBucket] couldn't make a balloon: " + e.Message);
+                Debug.LogError("[GillaBalloonBucket] couldn't make a " + (isEgg ? "egg" : "balloon") + ": " + e.Message);
+                made = null;
             }
-            made = o != null ? o.gameObject : null;
         }
         else
         {
             made = Instantiate(prefab, at, turn);
-            made.name = prefab.name;
-            Rigidbody body = made.GetComponent<Rigidbody>();
-            if (body != null) body.isKinematic = true;
         }
         if (made == null)
         {
             return null;
         }
-        GillaWaterBalloon water = made.GetComponent<GillaWaterBalloon>();
-        if (water != null)
+        if (made.TryGetComponent(out GillaWaterBalloon water))
         {
-            Count(water);
+            yours.Add(water);
         }
         return made.GetComponent<GillaItem>();
     }
 
-    // One more of yours out: past MostOut your oldest (not one in your hand) bursts where it is. Those
-    // that have burst, or someone else has taken, aren't yours to count.
-    private static void Count(GillaWaterBalloon b)
-    {
-        for (int i = yours.Count - 1; i >= 0; i--)
-        {
-            GillaWaterBalloon y = yours[i];
-            if (y == null || y.Popped || y.item == null || y.item.Gone || !y.item.Mine)
-            {
-                yours.RemoveAt(i);
-            }
-        }
-        while (yours.Count >= MostOut)
-        {
-            int oldest = 0;
-            for (int i = 0; i < yours.Count; i++)
-            {
-                if (yours[i].item.Hand < 0)
-                {
-                    oldest = i;
-                    break;
-                }
-            }
-            GillaWaterBalloon gone = yours[oldest];
-            yours.RemoveAt(oldest);
-            gone.Smash();
-        }
-        yours.Add(b);
-    }
-
     private void OnDrawGizmosSelected()
     {
-        Gizmos.color = new Color(0.3f, 0.75f, 1f, 1f);
+        Gizmos.color = new Color(0.3f, 0.7f, 1f, 0.6f);
         Gizmos.matrix = transform.localToWorldMatrix;
-        Ring(mouth, mouthRadius);
-        Ring(mouth + Vector3.up * above, mouthRadius);
-        Ring(mouth - Vector3.up * below, mouthRadius);
-        for (int i = 0; i < 4; i++)
-        {
-            float a = i * Mathf.PI * 0.5f;
-            Vector3 side = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * mouthRadius;
-            Gizmos.DrawLine(mouth + side - Vector3.up * below, mouth + side + Vector3.up * above);
-        }
-        Gizmos.matrix = Matrix4x4.identity;
-    }
-
-    private static void Ring(Vector3 middle, float radius)
-    {
-        const int Steps = 24;
-        Vector3 last = middle + new Vector3(radius, 0f, 0f);
-        for (int i = 1; i <= Steps; i++)
-        {
-            float a = i * Mathf.PI * 2f / Steps;
-            Vector3 next = middle + new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
-            Gizmos.DrawLine(last, next);
-            last = next;
-        }
+        Vector3 middle = mouth + Vector3.up * (above - below) * 0.5f;
+        Gizmos.DrawWireCube(middle, new Vector3(mouthRadius + mouthRadius, above + below, mouthRadius + mouthRadius));
     }
 }

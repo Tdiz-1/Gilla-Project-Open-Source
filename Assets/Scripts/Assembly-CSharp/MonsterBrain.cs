@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -148,7 +149,13 @@ public partial class MonsterBrain : MonoBehaviour
     public float gazeRange = 45f;
 
     public static readonly List<MonsterBrain> All = new List<MonsterBrain>();
-    public static bool Frozen;
+    // Everything held still (the freeze: GillaFreeze here, NetworkApe.OthersFreezeMonsters from the room).
+    private static bool FrozenHere;
+    public static bool Frozen
+    {
+        get { return FrozenHere || NetworkApe.OthersFreezeMonsters; }
+        set { FrozenHere = value; }
+    }
     public static bool IgnoreLocal;
     public static float TestVoice = -1f;
     private CharacterController cc;
@@ -214,22 +221,6 @@ public partial class MonsterBrain : MonoBehaviour
     [Tooltip("Lives in the backrooms (the Mannequin): asleep whenever they're not all switched on here.")]
     public bool livesBelow;
     private bool asleep;
-    // Lives in the cave under the dig site, the deep mines with it (GillaCaveSwitch): its spot is down
-    // there (the Pickaxe monster in the deep mines). Asleep whenever the cave isn't all solid here,
-    // where it'd have nothing to stand on, as livesBelow is for the backrooms.
-    private int inCave = -1;
-
-    private bool LivesInCave
-    {
-        get
-        {
-            if (livesBelow) return false;
-            GillaCaveSwitch cave = GillaCaveSwitch.Instance;
-            if (cave == null) return false;
-            if (inCave < 0) inCave = cave.Inside(home) ? 1 : 0;
-            return inCave == 1;
-        }
-    }
     private Renderer[] drawn;
     private readonly List<Renderer> drawnOn = new List<Renderer>();
     private Vector3 shove;
@@ -261,6 +252,34 @@ public partial class MonsterBrain : MonoBehaviour
     private const float EasiestEvery = 0.4f;
     private const float EasiestBy = 2f;
     private float breakT;
+    // Its animator's speed while it's held still by the freeze (-1: not held).
+    private float heldSpeed = -1f;
+    // Whether its home is in a monster-barred part of the NavMesh (-1: not looked yet; CrossesBarrier).
+    private int residentKnown = -1;
+    // Keeping its feet (wedged, penned, in a lift: MonsterFooting), and the hop it makes out of one.
+    private readonly MonsterFooting footing = new MonsterFooting();
+    private bool leaping;
+    private bool keptBack;
+    private float leapT;
+    private float leapFor;
+    private float leapRise;
+    private Vector3 leapFrom;
+    private Vector3 leapTo;
+    // Its kill carried by the rig's root (killMovesIt): where it started, the root at rest, its yaw.
+    private Transform rootBone;
+    private Vector3 killFrom;
+    private Vector3 killRest;
+    private float killYaw;
+    private float killRestYaw;
+    private float killTurn;
+    private bool carrying;
+    private bool turned;
+    [Tooltip("Testing (the test scenes): set once its kill's done, and then it looks for no one.")]
+    public bool testCalm;
+    [Tooltip("Testing (the test scenes): goes only for onlyPrey, never leaves its spot to roam, and stays out of the safe area's rule.")]
+    public bool testing;
+    [Tooltip("Testing: the dummy it's after.")]
+    public GillaDummy onlyPrey;
 
     public State state { get; private set; }
     public float Health { get; private set; }
@@ -329,6 +348,26 @@ public partial class MonsterBrain : MonoBehaviour
         path = new NavMeshPath();
         scratch = new NavMeshPath();
         headBone = face != null ? face.parent : null;
+        if (killMovesIt && model != null)
+        {
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "root")
+                {
+                    rootBone = t;
+                    break;
+                }
+            }
+        }
+        pickKill = GetComponent<MonsterPickKill>();
+        if (gazeByEyes && headBone != null)
+        {
+            foreach (Transform t in headBone.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "eye_L") eyeL = t;
+                else if (t.name == "eye_R") eyeR = t;
+            }
+        }
         gait = UnityEngine.Random.Range(0.85f, 1.12f);
         if (net == null)
         {
@@ -336,6 +375,7 @@ public partial class MonsterBrain : MonoBehaviour
         }
         Transform at = face != null ? face : transform;
         voice = at.gameObject.AddComponent<AudioSource>();
+        GillaAudioVolume.Route(voice, GillaAudioVolume.Kind.Sfx);
         voice.playOnAwake = false;
         voice.loop = true;
         voice.clip = chaseLoop;
@@ -348,12 +388,6 @@ public partial class MonsterBrain : MonoBehaviour
         if (GetComponent<MonsterClimbDebris>() == null)
         {
             gameObject.AddComponent<MonsterClimbDebris>();
-        }
-        pickKill = GetComponent<MonsterPickKill>();
-        if (pickKill == null && name.StartsWith("Monster_Pickaxe"))
-        {
-            // this project's Monster_Pickaxe prefab predates it (the newer build's carries one)
-            pickKill = gameObject.AddComponent<MonsterPickKill>();
         }
     }
 
@@ -372,23 +406,12 @@ public partial class MonsterBrain : MonoBehaviour
         {
             return;
         }
-        AudioSource src = voice;
-        src.mute = !GillaBackroomsSwitch.OnYourSide(transform.position);
-        bool loud = Chasing && (!Frozen || Puppet);
-        // Out of earshot of whoever's listening it isn't played at all (it fades in again as they near).
-        AudioListener heard = Ears;
-        if (loud && heard != null)
-        {
-            float most = voice.maxDistance + 5f;
-            if ((heard.transform.position - transform.position).sqrMagnitude > most * most)
-            {
-                loud = false;
-            }
-        }
-        float target = loud ? chaseLoopVolume : 0f;
-        float rate = loud ? 0.25f : 1.2f;
+        voice.mute = !GillaBackroomsSwitch.OnYourSide(transform.position) || InSpawnFromPast(transform.position);
+        bool quiet = !Chasing || (Frozen && !Puppet);
+        float target = quiet ? 0f : chaseLoopVolume;
+        float rate = quiet ? 1.2f : 0.25f;
         float current = voice.volume;
-        voice.volume = Mathf.MoveTowards(current, target, chaseLoopVolume * dt / rate);
+        voice.volume = Mathf.MoveTowards(current, target, Mathf.Max(chaseLoopVolume, 0.01f) * dt / rate);
         if (voice.volume > 0f && !voice.isPlaying)
         {
             voice.time = UnityEngine.Random.Range(0f, voice.clip.length);
@@ -436,18 +459,10 @@ public partial class MonsterBrain : MonoBehaviour
         {
             GillaBackroomsSwitch.ForMonster = false;
         }
-        if (inCave == 1)
-        {
-            GillaCaveSwitch.ForMonster = false;
-        }
     }
 
     private bool Asleep()
     {
-        if (!livesBelow && LivesInCave)
-        {
-            return AsleepInCave();
-        }
         GillaBackroomsSwitch sw = GillaBackroomsSwitch.Instance;
         if (sw == null)
         {
@@ -460,7 +475,7 @@ public partial class MonsterBrain : MonoBehaviour
             {
                 if (ape == null) continue;
                 if (ape.IsLocal) continue;
-                Transform h = ape.head /* ? */;
+                Transform h = ape.head;
                 if (h == null) continue;
                 if (sw.below.Contains(h.position))
                 {
@@ -471,33 +486,6 @@ public partial class MonsterBrain : MonoBehaviour
             GillaBackroomsSwitch.ForMonster = found;
         }
         return Settle(sw.AllOn);
-    }
-
-    // The cave's own: kept on here while someone else is down there (this copy runs it), asleep while
-    // what's solid down there isn't all on here.
-    private bool AsleepInCave()
-    {
-        GillaCaveSwitch cave = GillaCaveSwitch.Instance;
-        if (cave == null)
-        {
-            return false;
-        }
-        if (!Puppet)
-        {
-            bool found = false;
-            foreach (NetworkApe ape in NetworkApe.All)
-            {
-                if (ape == null || ape.IsLocal) continue;
-                Transform h = ape.head;
-                if (h != null && cave.Inside(h.position))
-                {
-                    found = true;
-                    break;
-                }
-            }
-            GillaCaveSwitch.ForMonster = found;
-        }
-        return Settle(cave.Solid);
     }
 
     // Asleep (hidden, still, its animator and voice off) while where it lives isn't all on here.
@@ -551,6 +539,7 @@ public partial class MonsterBrain : MonoBehaviour
             hasPrey = false;
             state = State.Wander;
             stateT = 0f;
+            reachedFor = 0f;
             listening = false;
             return true;
         }

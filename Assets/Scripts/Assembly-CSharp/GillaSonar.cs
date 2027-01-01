@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -77,11 +78,11 @@ public class GillaSonar : MonoBehaviour
     public static bool Yours(GillaModeRound round)
     {
         if (round == null) return false;
-        if (round.Live && round.Runner /* ? */ != null && !GillaMapVote.OutOfHunt)
+        if (round.Live && round.Runner != null && !GillaMapVote.OutOfHunt)
         {
             var players = round.Players;
             byte part;
-            if (players.TryGet(round.Runner /* ? */.LocalPlayer, out part))
+            if (players.TryGet(round.Runner.LocalPlayer, out part))
             {
                 return (part & 0xfd) == 1;
             }
@@ -99,7 +100,7 @@ public class GillaSonar : MonoBehaviour
             byte part;
             if (players.TryGet(who, out part) && (part & 0xfd) == 1)
             {
-                hunter = part == 3;
+                hunter = part == 3 && !round.Disguised(who);
                 GillaCorpse corpse = GillaCorpse.Find(who.PlayerId);
                 if (corpse != null)
                 {
@@ -137,11 +138,11 @@ public class GillaSonar : MonoBehaviour
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         float fade = 0f;
         bool mine = false;
-        if (round != null && round.Live && round.Phase == 1 && boot != null && boot.Kind == NetworkBootstrap.Lobby.Monster)
+        if (round != null && round.Live && round.Phase == 1 && boot != null && boot.Kind == NetworkBootstrap.Lobby.Monster && !round.AnnouncerOff)
         {
             mine = Yours(round);
             // how far into the hunt (its own length: the server panel's can be up to 30 minutes)
-            float t = round.HuntElapsed;
+            float t = round.HuntLength - (round.HuntEnds - round.Now);
             int n = (int)Math.Floor(t / every);
             if (n > 0)
             {
@@ -154,8 +155,7 @@ public class GillaSonar : MonoBehaviour
                         lastPulse = n;
                         if (mine)
                         {
-                            // the server panel's ANNOUNCER OFF: no pings
-                            if (ping != null && !round.AnnouncerOff)
+                            if (ping != null)
                             {
                                 Vector3 at = (Camera.main != null ? Camera.main.transform : transform).position;
                                 if (pings == null)
@@ -208,19 +208,16 @@ public class GillaSonar : MonoBehaviour
                 {
                     if (ape == null || ape.IsLocal) continue;
                     bool hunter;
-                    if (!Glows(round, ape.Object.InputAuthority /* ? */, out hunter)) continue;
-                    // red only while they're the monster: a shapeshifter (MIMIC) hiding as an ape pings
-                    // blue like every other ape, so the ping doesn't give them away
-                    hunter = hunter && ape.IsMonster;
+                    if (!Glows(round, ape.ownerRef, out hunter)) continue;
                     if (hunter && !On) continue;
                     GameObject body;
-                    if (ape.IsMonster && ape.transform /* ? */ != null)
+                    if (ape.IsMonster && ape.MonsterBody != null)
                     {
-                        body = ape.transform.gameObject /* ? */;
+                        body = ape.MonsterBody.gameObject;
                     }
                     else
                     {
-                        body = ape.gameObject /* ? */;
+                        body = ape.ape;
                     }
                     Color c = hunter ? monsterColour : apeColour;
                     Glow(body, c, fade, !On, frame);

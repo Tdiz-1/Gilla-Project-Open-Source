@@ -1,20 +1,19 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
-// The gate on your own voice, on the voice recorder's object: Photon tells it when the recorder
-// makes its local voice (PhotonVoiceCreated) and it adds a last step to that voice's pipeline,
-// after the level meter and voice detector, which lets frames through only while you may be heard:
-// not while a moderator has muted you (GillaModeration) and not while push to talk is on and A
-// isn't held (GillaPushToTalk). Dropped frames never reach the encoder, so nobody hears them, but
-// the mic keeps running: your mouth still moves for you and the mute reminder still hears you.
-//
-// After the gate, the last minute of your own voice as it went out is kept for voice reports (KeepFloat /
-// KeepShort into GillaVoiceRecall.Self: in memory only, nothing leaves the headset from here).
+// Rebuilt from the decompiled build (IL2CPP ISIL / ARM64 of GillaVoiceGate), not the original source.
+// The gate on your own voice, on the voice recorder's object: Photon tells it when the recorder makes its
+// local voice (PhotonVoiceCreated) and it adds two last steps to that voice's pipeline. The first (Drop)
+// lets frames through only while you may be heard: not while a moderator has muted you
+// (GillaModeration.ReachDrift), not while push to talk is on and A isn't held (GillaPushToTalk.Muted), and
+// not while voice chat is off for you (GillaVoiceChat.Off). Dropped frames never reach the encoder, but the
+// mic keeps running. The second (KeepFloat / KeepShort) keeps what went out in GillaVoiceRecall.Self for
+// voice reports (in memory only).
 using System.Threading;
 using Photon.Voice;
 using Photon.Voice.Unity;
@@ -23,76 +22,44 @@ using UnityEngine;
 public class GillaVoiceGate : MonoBehaviour
 {
     private static int dropped;
-    private static volatile bool open = true;
     private bool inVoice;
-    private Recorder recorder;
-    private bool restarted;
 
     // Frames held back since the start (any thread may read it).
     public static int Dropped { get { return dropped; } }
 
-    // Whether your voice may go out now (as the gate last saw it, on the main thread).
-    public static bool Open { get { return open; } }
-
-    public bool InVoice { get { return inVoice; } }
-
-    // Puts the gate on a recorder's object (once).
-    public static GillaVoiceGate On(Recorder rec)
-    {
-        if (rec == null) return null;
-        GillaVoiceGate gate = rec.GetComponent<GillaVoiceGate>();
-        if (gate == null) gate = rec.gameObject.AddComponent<GillaVoiceGate>();
-        return gate;
-    }
-
     private void Start()
     {
-        recorder = GetComponent<Recorder>();
-        Refresh();
+        Recorder recorder = GetComponent<Recorder>();
         // Came after the recorder made its voice: have it make a new one, so the gate is in it.
-        if (recorder != null && !inVoice && !restarted && recorder.LevelMeter != null)
+        if (!inVoice && recorder != null && recorder.IsCurrentlyTransmitting)
         {
-            restarted = true;
             recorder.RestartRecording();
         }
-    }
-
-    private void Update()
-    {
-        Refresh();
-    }
-
-    private static void Refresh()
-    {
-        bool silenced = false;
-        try { silenced = GillaModeration.Silenced; } catch (System.Exception) { }
-        open = !silenced && !GillaPushToTalk.Muted && GillaVoiceChat.On;   // VOICE CHAT off (computer): nothing goes out
     }
 
     // Unity message sent by Recorder.
     private void PhotonVoiceCreated(PhotonVoiceCreatedParams p)
     {
-        if (p == null || p.Voice == null) return;
-        Refresh();
-        int rate = p.Voice.Info.SamplingRate;
-        int channels = p.Voice.Info.Channels;
-        LocalVoiceAudioFloat f = p.Voice as LocalVoiceAudioFloat;
+        if (p == null) return;
+        IAudioDesc desc = p.AudioDesc;
+        int rate = desc != null ? desc.SamplingRate : 0;
+        int channels = desc != null ? desc.Channels : 0;
+        if (channels < 1) channels = 1;
+        LocalVoiceFramed<float> f = p.Voice as LocalVoiceFramed<float>;
         if (f != null)
         {
-            f.AddPostProcessor(new Drop<float>());
-            f.AddPostProcessor(new KeepFloat(rate, channels));
+            f.AddPostProcessor(new IProcessor<float>[] { new Drop<float>(), new KeepFloat(rate, channels) });
             inVoice = true;
             return;
         }
-        LocalVoiceAudioShort s = p.Voice as LocalVoiceAudioShort;
+        LocalVoiceFramed<short> s = p.Voice as LocalVoiceFramed<short>;
         if (s != null)
         {
-            s.AddPostProcessor(new Drop<short>());
-            s.AddPostProcessor(new KeepShort(rate, channels));
+            s.AddPostProcessor(new IProcessor<short>[] { new Drop<short>(), new KeepShort(rate, channels) });
             inVoice = true;
             return;
         }
-        Debug.LogWarning("[GillaVoiceGate] the recorder's voice is of a kind the gate can't hold back: " + p.Voice.GetType().Name);
+        Debug.LogWarning("[GillaVoiceGate] a voice it can't sit on: " + (p.Voice != null ? p.Voice.GetType().Name : "none"));
     }
 
     // Unity message sent by Recorder.
@@ -104,9 +71,12 @@ public class GillaVoiceGate : MonoBehaviour
     // On the encoder's thread: the frame, or nothing while you mayn't be heard.
     public static T[] Through<T>(T[] frame)
     {
-        if (open) return frame;
-        Interlocked.Increment(ref dropped);
-        return null;
+        if (GillaModeration.ReachDrift || GillaPushToTalk.Muted || GillaVoiceChat.Off)
+        {
+            Interlocked.Increment(ref dropped);
+            return null;
+        }
+        return frame;
     }
 
     // On the encoder's thread, after the gate: what went out is kept (GillaVoiceRecall.Self), unchanged.
@@ -118,16 +88,16 @@ public class GillaVoiceGate : MonoBehaviour
 
         public KeepFloat(int rate, int channels)
         {
+            to = GillaVoiceRecall.Self;
             this.rate = rate;
             this.channels = channels;
-            to = GillaVoiceRecall.Self;
         }
 
         public float[] Process(float[] buf)
         {
-            if (buf != null && to != null)
+            if (buf != null && rate >= 1 && to != null)
             {
-                try { to.Add(buf, rate, channels); } catch (System.Exception) { }
+                to.Add(buf, rate, channels);
             }
             return buf;
         }
@@ -146,18 +116,18 @@ public class GillaVoiceGate : MonoBehaviour
 
         public KeepShort(int rate, int channels)
         {
+            to = GillaVoiceRecall.Self;
             this.rate = rate;
             this.channels = channels;
-            to = GillaVoiceRecall.Self;
         }
 
         public short[] Process(short[] buf)
         {
-            if (buf != null && to != null)
+            if (buf != null && rate >= 1)
             {
                 if (f == null || f.Length != buf.Length) f = new float[buf.Length];
                 for (int i = 0; i < buf.Length; i++) f[i] = buf[i] / 32768f;
-                try { to.Add(f, rate, channels); } catch (System.Exception) { }
+                if (to != null) to.Add(f, rate, channels);
             }
             return buf;
         }

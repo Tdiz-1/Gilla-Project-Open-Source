@@ -1,24 +1,24 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of GillaName).
+// Your name: a disguise for now (GillaAnonymous) if there is one, else your Meta username, else a
+// made-up GILLA#### from your player id.
 using System;
 using UnityEngine;
 
 public static class GillaName
 {
-	public const int MaxLength = 20;
 	private static string meta;
-	private static string account;
 	private static string disguise;
 
 	public static event Action Changed;
 
-	// The name others see: a disguise while there is one (GillaAnonymous), else your real one.
 	public static string Current
 	{
 		get
@@ -31,16 +31,10 @@ public static class GillaName
 		}
 	}
 
-	// Your own name, whatever you're disguised as: your PlayFab account's display name (the user: "their
-	// name aka the playfab name"), else Meta's username, else the default one.
 	public static string Real
 	{
 		get
 		{
-			if (!string.IsNullOrEmpty(account))
-			{
-				return account;
-			}
 			if (!string.IsNullOrEmpty(meta))
 			{
 				return meta;
@@ -49,23 +43,18 @@ public static class GillaName
 		}
 	}
 
-	// A name to go by for now instead of your own (this session only: never saved); empty for none.
+	// A name to go by for now instead of your own (this session only: never saved).
 	public static string Disguise
 	{
 		get
 		{
-			return disguise ?? "";
+			return disguise;
 		}
 		set
 		{
-			string name = (value ?? "").Trim();
-			if (name.Length > MaxLength)
+			if (value != disguise)
 			{
-				name = name.Substring(0, MaxLength);
-			}
-			if (name != (disguise ?? ""))
-			{
-				disguise = name;
+				disguise = value;
 				Changed?.Invoke();
 			}
 		}
@@ -83,46 +72,28 @@ public static class GillaName
 	{
 		get
 		{
-			int code = 0;
+			// RECOVERY: the build reads NetworkBootstrap.EdgeIndex (not in the project); PlayerId is the same id.
 			string id = NetworkBootstrap.PlayerId;
-			if (id.Length < 1)
+			int code = 0;
+			if (id.Length >= 1)
 			{
-				code = 0;
-			}
-			else
-			{
-				uint hash = 0;
+				int hash = 0;
 				for (int i = 0; i < id.Length; i++)
 				{
-					hash = (hash * 31 + (uint)id[i]) & 0x7fffffff;
+					hash = (hash * 31 + id[i]) & 0x7fffffff;
 				}
-				code = (int)(hash % 10000);
+				code = hash % 10000;
 			}
 			return "GILLA" + code.ToString("0000");
-		}
-	}
-
-	// The account's PlayFab title display name, as PlayFab has it (GillaDisplayName reads it at sign-in).
-	public static void SetAccount(string displayName)
-	{
-		string name = (displayName ?? "").Trim();
-		if (name.Length > MaxLength)
-		{
-			name = name.Substring(0, MaxLength);
-		}
-		if (name != (account ?? ""))
-		{
-			account = name;
-			Changed?.Invoke();
 		}
 	}
 
 	public static void SetMeta(string username)
 	{
 		string name = (username ?? "").Trim();
-		if (name.Length > MaxLength)
+		if (name.Length > 20)
 		{
-			name = name.Substring(0, MaxLength);
+			name = name.Substring(0, 20);
 		}
 		if (name != meta)
 		{
@@ -131,11 +102,10 @@ public static class GillaName
 		}
 	}
 
-	[RuntimeInitializeOnLoadMethod((RuntimeInitializeLoadType)4)]
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 	private static void Forget()
 	{
-		meta = null;
-		account = null;
 		disguise = null;
+		meta = null;
 	}
 }

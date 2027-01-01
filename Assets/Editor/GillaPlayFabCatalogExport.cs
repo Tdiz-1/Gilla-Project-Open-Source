@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -27,6 +28,8 @@ using UnityEngine;
 
 public static class GillaPlayFabCatalogExport
 {
+    // The starting coins (Coins starts a new player at 500: PlayerPrefs "Gilla.Coins" default).
+    private const int StartingCoins = 500;
     [MenuItem("Gilla/PlayFab/Export Legacy Catalog JSON")]
     public static void ExportMenu()
     {
@@ -102,12 +105,13 @@ public static class GillaPlayFabCatalogExport
         }
 
         // Monsters sold on the stands (real money in the original; coins here). Item ids: MonsterChoice.ItemFor.
-        foreach (KeyValuePair<string, string> kv in MonsterChoice.Skus)
+        foreach (string monsterSku in MonsterChoice.AllSkus)
         {
-            string id = MonsterChoice.ItemFor(kv.Key);
+            string monsterName = MonsterChoice.ForSku(monsterSku);
+            string id = MonsterChoice.ItemFor(monsterName);
             if (string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
-            int price = GillaPurchases.CoinPrice(kv.Value);
-            items.Add(new Item { id = id, cls = "Monster", name = kv.Key.ToUpperInvariant(), price = price > 0 ? price : (int?)null });
+            int price = GillaPurchases.CoinPrice(monsterSku);
+            items.Add(new Item { id = id, cls = "Monster", name = (monsterName ?? id).ToUpperInvariant(), price = price > 0 ? price : (int?)null });
         }
 
         // Bundles (current + retired ones if the catalog keeps a separate list).
@@ -268,7 +272,7 @@ public static class GillaPlayFabCatalogExport
                "The game reads this switch: `Assets/Resources/GillaEconomySettings.asset` (Use PlayFab Economy on = everything is bought at\n" +
                "these PlayFab catalog prices with virtual currency; no Meta store / SKUs; nothing free). Title ID: `Assets/PlayFabSDK/Shared/Public/Resources/PlayFabSharedSettings.asset`.\n\n" +
                "1. **Economy (Legacy) > Currencies**: add\n" +
-               "   - `" + coin + "` - display name **Coins**, initial deposit **" + Coins.Starting + "** (the game's starting balance)\n" +
+               "   - `" + coin + "` - display name **Coins**, initial deposit **" + StartingCoins + "** (the game's starting balance)\n" +
                "   - `" + bolt + "` - display name **Bolts**, initial deposit **0** (earned by mining/selling, spent in the bolt shop)\n" +
                "2. **Economy (Legacy) > Catalogs**: create catalog **" + version + "** and *Upload JSON* -> `" + Path.GetFileName(path) + "`.\n" +
                "   Set it as the primary catalog (optional; the game always names it).\n" +
@@ -284,7 +288,7 @@ public static class GillaPlayFabCatalogExport
                "   `" + bolt + "` (Bolts) and every item above, each with its item id as its Friendly ID. Monster skins cost their crate's price (Economy v2\n" +
                "   has no containers: the game rolls the crate and buys the skin), and each bundle also gives a marker item `<bundle>Bundle`.\n" +
                "   Run it again after changing cosmetics or prices.\n" +
-               "2. Upload and deploy the newest `CloudScript/gilla_cloudscript.js`. Its `Economy` function gives each new account its " + Coins.Starting + "\n" +
+               "2. Upload and deploy the newest `CloudScript/gilla_cloudscript.js`. Its `Economy` function gives each new account its " + StartingCoins + "\n" +
                "   starting coins and adds the coins and bolts earned in play (PlayFab doesn't let the game add to an inventory itself).\n" +
                "3. **Title settings > API Features**: untick *Disable player creation using Client/LoginWithCustomId*.\n\n" +
                "Give items or coins by hand under Players > the player > Inventory (V2), by Friendly ID (`PartyHat`, `" + coin + "`, a bundle like `Cowboy`).\n";

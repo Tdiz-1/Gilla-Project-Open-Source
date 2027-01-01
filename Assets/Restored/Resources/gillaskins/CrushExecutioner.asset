@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: CrushExecutioner
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 1b9c82c81b018dd478a641135611d934, type: 3}
-  emission: {fileID: 2800000, guid: 8fdedcbf184477a4f80f8e93f303645a, type: 3}
+  albedo: {fileID: 2800000, guid: 28bd6c3dbd3c4a3418907b5b8d593dec, type: 3}
+  emission: {fileID: 2800000, guid: 9ee3862fa43ed1f42b4a1a2ca434f91d, type: 3}
   emissionColor: {r: 2.6, g: 2.6, b: 2.6, a: 1}
-  parts: {fileID: 1709254077376921, guid: 4af912ae2797565438207a6996c3267e, type: 2}
-
+  parts: {fileID: 1709254077376921, guid: 13d4712527410204ab299d7c5275f366, type: 2}

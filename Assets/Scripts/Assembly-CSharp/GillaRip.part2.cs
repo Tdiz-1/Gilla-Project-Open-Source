@@ -1,250 +1,61 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL + ARM64), not the original source.
+// GillaRip's queue and cache of cuts (Prepare / Cut / Begin / IsReady / Forget / Drop), the meshes made from
+// a cut (Make), the rip line (Line / Into) and the skin weights of new points (Mix).
 using System;
 using System.Collections.Generic;
-using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Unity.Profiling;
 
 public static partial class GillaRip
 {
-    private static object CallWounds(string name, object[] args) /* ? GillaWounds members are not accessible from here */
-    {
-        MethodInfo[] methods = typeof(GillaWounds).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-        for (int i = 0; i < methods.Length; i++)
-        {
-            if (methods[i].Name == name && methods[i].GetParameters().Length == args.Length)
-            {
-                return methods[i].Invoke(null, args);
-            }
-        }
-        throw new MissingMethodException("GillaWounds", name);
-    }
-
-    // GillaWounds' noise and shapes, called straight (they're internal). They were looked up by reflection
-    // on every call (every vertex and every step of every edge a cut crosses: a cut took 30 s of worker
-    // time and froze the game while it was waited on).
-    private static float WoundsJag(Vector3 p, float size)
-    {
-        return GillaWounds.Jag(p, size);
-    }
-
-    private static float WoundsOutOf(Vector3 p, Vector4 hole, Vector4 axis, Vector4 side)
-    {
-        return GillaWounds.OutOf(p, hole, axis, side);
-    }
-
-    private static float WoundsLumps(Vector3 p)
-    {
-        return GillaWounds.Lumps(p);
-    }
-
-    private static bool WoundsWillShape(Mesh m, out Vector3[] at, out Vector3[] faces, out int[] corners, out Bounds bounds)
-    {
-        return GillaWounds.WillShape(m, out at, out faces, out corners, out bounds);
-    }
-
-    private static Task<T> Next<T>(Func<T> work)
-    {
-        Task<T> t = (queue ?? Task.CompletedTask).ContinueWith(_ => work());
-        queue = t;
-        return t;
-    }
-
-    private static int Loops_b__2(Dictionary<int, List<int>> onward, int x, int y)
-    {
-        int a = onward[x].Count % 2 != 1 ? 1 : 0;
-        int b = onward[y].Count % 2 != 1 ? 1 : 0;
-        return a.CompareTo(b);
-    }
-
-    private static Built Bones_b__0(GillaWounds.BoneShape s, float gone, float thick, int sign, int seed,
-        Vector4[] holes, Vector4[] axes, Vector4[] sides, int holeCount, Vector3 faceAt, float faceAcross)
-    {
-        int n = s.middles.Length;
-        byte[] state = new byte[n];
-        float visible = 0.01f;
-        for (int i = 0; i < n; i++)
-        {
-            Vector3 p = s.middles[i];
-            float into = Into(p, sign, seed);
-            float jag = WoundsJag(p, 0.03f);
-            bool hit = false;
-            bool near = false;
-            for (int h = 0; h < holeCount; h++)
-            {
-                if (holes[h].w >= 0.001f)
-                {
-                    float o = WoundsOutOf(p, holes[h], axes[h], sides[h]);
-                    near |= o < 1.5f;
-                    if (o > 0.4f && o / gone + WoundsJag(p, holes[h].w) >= 1f)
-                    {
-                        continue;
-                    }
-                    hit = true;
-                }
-            }
-            into += jag * 0.004f;
-            if (into < 0f || hit)
-            {
-                state[i] = 2;
-            }
-            else if (!(visible <= into && !near))
-            {
-                state[i] = 1;
-            }
-        }
-
-        for (int pass = 0; pass < 2; pass++)
-        {
-            for (int i = 0; i < n; i++)
-            {
-                if (state[i] != 1) continue;
-                int count = 0;
-                for (int k = 0; k < 3; k++)
-                {
-                    int o = s.across[i * 3 + k];
-                    if (o < 0 || state[o] != 2) count++;
-                }
-                if (count < 2) state[i] = 2;
-            }
-        }
-
-        List<Vector3> verts = new List<Vector3>();
-        List<Vector3> faces = new List<Vector3>();
-        List<Vector2> uv = new List<Vector2>();
-        List<Vector4> opening = new List<Vector4>();
-        List<Vector2> depth = new List<Vector2>();
-        List<Vector3> wayOut = new List<Vector3>();
-        List<int> tris = new List<int>();
-        Vector4 open = new Vector4(faceAt.x, faceAt.y, faceAt.z, faceAcross);
-        Vector3 way = Vector3.right * -sign;
-
-        int BonePut(Vector3 at, Vector3 face, float isBreak, float byBreak,
-            List<Vector3> pVerts, List<Vector3> pFaces, List<Vector2> pUv, List<Vector4> pOpening, Vector4 pOpen,
-            List<Vector2> pDepth, int pSign, int pSeed, float pVisible, List<Vector3> pWayOut, Vector3 pWay) /* ? local Put reconstructed */
-        {
-            pVerts.Add(at);
-            pFaces.Add(face.normalized);
-            pUv.Add(new Vector2(isBreak, byBreak));
-            pOpening.Add(pOpen);
-            pDepth.Add(new Vector2(Into(at, pSign, pSeed), pVisible));
-            pWayOut.Add(pWay);
-            return pVerts.Count - 1;
-        }
-
-        bool[] edge = new bool[s.points];
-        for (int i = 0; i < n; i++)
-        {
-            if (state[i] != 1) continue;
-            for (int k = 0; k < 3; k++)
-            {
-                int o = s.across[i * 3 + k];
-                if (o >= 0 && state[o] == 2)
-                {
-                    int next = k == 2 ? 0 : k + 1;
-                    edge[s.point[s.corners[i * 3 + k]]] = true;
-                    edge[s.point[s.corners[i * 3 + next]]] = true;
-                }
-            }
-        }
-
-        int[] map = new int[s.points];
-        for (int i = 0; i < map.Length; i++) map[i] = -1;
-
-        for (int i = 0; i < n; i++)
-        {
-            if (state[i] != 1) continue;
-            for (int k = 0; k < 3; k++)
-            {
-                int c = s.corners[i * 3 + k];
-                int pt = s.point[c];
-                int idx = map[pt];
-                if (idx < 0)
-                {
-                    idx = BonePut(s.at[c], s.faces[c], 0f, edge[pt] ? 1f : 0f,
-                        verts, faces, uv, opening, open, depth, sign, seed, visible, wayOut, way) /* ? */;
-                    map[pt] = idx;
-                }
-                tris.Add(idx);
-            }
-            if (thick > 0f)
-            {
-                for (int k = 0; k < 3; k++)
-                {
-                    int o = s.across[i * 3 + k];
-                    if (o < 0 || state[o] != 2) continue;
-                    int next = k == 2 ? 0 : k + 1;
-                    int c0 = s.corners[i * 3 + k];
-                    int c1 = s.corners[i * 3 + next];
-                    Vector3 a = s.at[c0];
-                    Vector3 b = s.at[c1];
-                    Vector3 na = s.faces[c0].normalized;
-                    Vector3 nb = s.faces[c1].normalized;
-                    Vector3 d = b - a;
-                    Vector3 nrm = Vector3.Cross(d, s.faces[c0] + s.faces[c1]).normalized;
-                    Vector3 outward = Vector3.Dot(nrm, s.middles[o] - (a + b) * 0.5f) >= 0f ? nrm : -nrm;
-                    Vector3 b2 = b - nb * thick;
-                    Vector3 a2 = a - na * thick;
-                    int i0 = BonePut(a, outward, 1f, 1f, verts, faces, uv, opening, open, depth, sign, seed, visible, wayOut, way) /* ? */;
-                    int i1 = BonePut(b, outward, 1f, 1f, verts, faces, uv, opening, open, depth, sign, seed, visible, wayOut, way) /* ? */;
-                    int i2 = BonePut(b2, outward, 1f, 1f, verts, faces, uv, opening, open, depth, sign, seed, visible, wayOut, way) /* ? */;
-                    int i3 = BonePut(a2, outward, 1f, 1f, verts, faces, uv, opening, open, depth, sign, seed, visible, wayOut, way) /* ? */;
-                    float f = Vector3.Dot(Vector3.Cross(d, b2 - a), outward);
-                    tris.Add(i0);
-                    tris.Add(f <= 0f ? i2 : i1);
-                    tris.Add(f <= 0f ? i1 : i2);
-                    tris.Add(i0);
-                    tris.Add(f <= 0f ? i3 : i2);
-                    tris.Add(f <= 0f ? i2 : i3);
-                }
-            }
-        }
-
-        if (tris.Count == 0)
-        {
-            return null;
-        }
-        Built built = new Built();
-        built.name = "Corpse_Bone";
-        built.at = verts;
-        built.normals = faces;
-        built.uv = uv;
-        built.second = opening;
-        built.thirdShort = depth;
-        built.fourth = wayOut;
-        built.tris = new List<int>[] { tris };
-        return built;
-    }
-
     internal static Mesh Make(Built b)
     {
         MeshMark.Begin();
         Mesh mesh = new Mesh();
         mesh.name = b.name;
-        if (b.at.Count > 65000)
+        if (b.at.Count >= 65001)
         {
             mesh.indexFormat = IndexFormat.UInt32;
         }
         mesh.SetVertices(b.at);
-        if (b.normals != null) mesh.SetNormals(b.normals);
+        if (b.normals != null)
+        {
+            mesh.SetNormals(b.normals);
+        }
         mesh.SetUVs(0, b.uv);
-        if (b.second != null) mesh.SetUVs(1, b.second);
-        if (b.secondShort != null) mesh.SetUVs(1, b.secondShort);
-        if (b.third != null) mesh.SetUVs(2, b.third);
-        if (b.thirdShort != null) mesh.SetUVs(2, b.thirdShort);
-        if (b.fourth != null) mesh.SetUVs(3, b.fourth);
+        if (b.second != null)
+        {
+            mesh.SetUVs(1, b.second);
+        }
+        if (b.secondShort != null)
+        {
+            mesh.SetUVs(1, b.secondShort);
+        }
+        if (b.third != null)
+        {
+            mesh.SetUVs(2, b.third);
+        }
+        if (b.thirdShort != null)
+        {
+            mesh.SetUVs(2, b.thirdShort);
+        }
+        if (b.fourth != null)
+        {
+            mesh.SetUVs(3, b.fourth);
+        }
         if (b.workOutNormals)
         {
-            mesh.SetUVs(4, new List<Vector2>(new Vector2[b.at.Count]));
+            FleshChannels(mesh);
         }
         if (b.weights != null)
         {
@@ -274,6 +85,42 @@ public static partial class GillaRip
         return mesh;
     }
 
+    // The two channels Gilla/ApeWounded's flesh reads that a mesh may lack (UV4, UV5): zeroed if missing.
+    public static void FleshChannels(Mesh m)
+    {
+        if (m == null)
+        {
+            return;
+        }
+        int n = m.vertexCount;
+        if (!m.HasVertexAttribute(VertexAttribute.TexCoord4))
+        {
+            m.SetUVs(4, new List<Vector2>(new Vector2[n]));
+        }
+        if (!m.HasVertexAttribute(VertexAttribute.TexCoord5))
+        {
+            m.SetUVs(5, new List<Vector3>(new Vector3[n]));
+        }
+    }
+
+    // Whether any of these materials draws a cut's flesh (the Gilla/GoreCrater shader).
+    public static bool DrawsFlesh(Material[] mats)
+    {
+        if (mats == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < mats.Length; i++)
+        {
+            Material mat = mats[i];
+            if (mat != null && mat.shader != null && mat.shader.name == "Gilla/GoreCrater")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Source Read(Mesh m)
     {
         Source src = new Source();
@@ -291,84 +138,95 @@ public static partial class GillaRip
         return src;
     }
 
+    // Work queued one after another on the pool (the prepared cuts and bone shapes).
+    private static Task<T> Next<T>(Func<T> work)
+    {
+        Task<T> t = queue.ContinueWith(_ => work(), TaskScheduler.Default);
+        queue = t;
+        return t;
+    }
+
+    // Queues the prepared middle cuts of a body's torso and head (and every cosmetic suit's), and the
+    // bone shapes of the gore pieces, so a tear later is quick.
     public static void Prepare(Dismemberment body)
     {
-        if (body == null) return;
+        if (body == null)
+        {
+            return;
+        }
         SkinnedMeshRenderer[] renderers = body.GetComponentsInChildren<SkinnedMeshRenderer>(true);
         for (int i = 0; i < renderers.Length; i++)
         {
             SkinnedMeshRenderer r = renderers[i];
-            if (r.sharedMesh != null)
+            if (r.sharedMesh != null && (r.name.EndsWith("Torso") || r.name.EndsWith("Head")))
             {
-                if (r.name.EndsWith("Torso") || r.name.EndsWith("Head"))
-                {
-                    PrepareMesh(r.sharedMesh);
-                }
+                PrepareMesh(r.sharedMesh);
             }
         }
-
         CosmeticCatalog catalog = CosmeticCatalog.Get();
         if (catalog != null && catalog.cosmetics != null)
         {
             for (int i = 0; i < catalog.cosmetics.Length; i++)
             {
                 CosmeticCatalog.Entry entry = catalog.cosmetics[i];
-                CosmeticSkin skin = null;
-                if (entry != null && entry.prefab != null)
+                if (entry == null || entry.prefab == null)
                 {
-                    skin = entry.prefab.GetComponentInChildren<CosmeticSkin>(true);
+                    continue;
                 }
-                if (skin == null) continue;
-                SkinnedMeshRenderer[] skinRenderers = skin.GetComponentsInChildren<SkinnedMeshRenderer>(true); /* ? meshes/names fields */
-                for (int k = 0; k < skinRenderers.Length; k++)
+                CosmeticSkin skin = entry.prefab.GetComponentInChildren<CosmeticSkin>(true);
+                if (skin == null || skin.suitMeshes == null || skin.suitPieces == null)
                 {
-                    Mesh mesh = skinRenderers[k].sharedMesh;
-                    if (mesh != null && mesh.isReadable)
+                    continue;
+                }
+                for (int k = 0; k < skin.suitMeshes.Length && k < skin.suitPieces.Length; k++)
+                {
+                    Mesh mesh = skin.suitMeshes[k];
+                    if (mesh != null && mesh.isReadable && skin.suitPieces[k] != null
+                        && (skin.suitPieces[k].EndsWith("Torso") || skin.suitPieces[k].EndsWith("Head")))
                     {
-                        string n = skinRenderers[k].name;
-                        if (n != null && (n.EndsWith("Torso") || n.EndsWith("Head")))
-                        {
-                            PrepareMesh(mesh);
-                        }
+                        PrepareMesh(mesh);
                     }
                 }
             }
         }
-
-        GillaGoreAssets assets = Resources.Load<GillaGoreAssets>("GillaGore");
-        if (assets != null && assets.pieces != null) /* ? field names */
+        GillaGoreAssets gore = GillaContent.ScaleFogGroup<GillaGoreAssets>("GillaGore");
+        if (gore == null || gore.pieces == null)
         {
-            for (int i = 0; i < assets.pieces.Length; i++)
+            return;
+        }
+        for (int i = 0; i < gore.pieces.Length; i++)
+        {
+            GillaGoreAssets.Piece piece = gore.pieces[i];
+            if (piece != null && piece.mesh != null && piece.material == gore.bone
+                && piece.section != GoreSection.ArmL && piece.section != GoreSection.ArmR)
             {
-                var piece = assets.pieces[i];
-                if (piece.mesh != null)
-                {
-                    if (piece.section != GoreSection.ArmL && piece.section != GoreSection.ArmR) /* ? owner == body check */
-                    {
-                        PrepareShape(piece.mesh);
-                    }
-                }
+                PrepareShape(piece.mesh);
             }
         }
     }
 
+    // Both sides of all three seeds' middle cut of a mesh, queued once.
     private static void PrepareMesh(Mesh mesh)
     {
         Source source = null;
         for (int tear = 0; tear < 3; tear++)
         {
-            int[] sidesArr = new int[] { 1, -1 };
-            for (int j = 0; j < sidesArr.Length; j++)
+            int[] sides = new int[] { 1, -1 };
+            for (int j = 0; j < sides.Length; j++)
             {
-                int side = sidesArr[j];
-                var key = (mesh.name, side, tear);
-                if (!cuts.ContainsKey(key))
+                int side = sides[j];
+                ValueTuple<string, int, int> key = (mesh.name, side, tear);
+                if (cuts.ContainsKey(key))
                 {
-                    if (source == null) source = Read(mesh);
-                    Source src = source;
-                    int t = tear;
-                    cuts[key] = Next(() => Work(src, side, t) /* ? */);
+                    continue;
                 }
+                if (source == null)
+                {
+                    source = Read(mesh);
+                }
+                Source src = source;
+                int t = tear;
+                cuts[key] = Next(() => Work(src, side, t));
             }
         }
     }
@@ -378,6 +236,7 @@ public static partial class GillaRip
         get { return queue.IsCompleted; }
     }
 
+    // A seed whose prepared cuts are all done (any of them, at random), else 0.
     public static int PickSeed()
     {
         List<int> ready = new List<int>(3);
@@ -385,53 +244,60 @@ public static partial class GillaRip
         {
             bool any = false;
             bool all = true;
-            foreach (var kv in cuts)
+            foreach (KeyValuePair<ValueTuple<string, int, int>, Task<Half>> kv in cuts)
             {
-                if (IsAlongKey(kv.Key.Item1)) continue;   // a saw's / door's own cut, not a prepared one
-                if (seed == kv.Key.Item3)
+                if (kv.Key.Item3 != seed || kv.Key.Item1.IndexOf('|') >= 0)
                 {
-                    all &= kv.Value.IsCompleted;
-                    any = true;
+                    continue;
                 }
+                all &= kv.Value.IsCompleted;
+                any = true;
             }
             if (all && any)
             {
                 ready.Add(seed);
             }
         }
-        if (ready.Count < 1) return 0;
+        if (ready.Count < 1)
+        {
+            return 0;
+        }
         return ready[UnityEngine.Random.Range(0, ready.Count)];
     }
 
+    // Makes one more of the done cuts' meshes on the main thread (skin, then flesh, cut by cut).
     public static void MakeOneMore()
     {
-        if (made < cuts.Count * 2)
+        if (made >= cuts.Count * 2)
         {
-            int i = 0;
-            foreach (var kv in cuts)
+            return;
+        }
+        int i = 0;
+        foreach (KeyValuePair<ValueTuple<string, int, int>, Task<Half>> kv in cuts)
+        {
+            Task<Half> task = kv.Value;
+            if (!task.IsCompleted || task.IsFaulted)
             {
-                Task<Half> task = kv.Value;
-                if (IsAlongKey(kv.Key.Item1)) continue;
-                if (!task.IsCompleted || task.IsFaulted || task.IsCanceled) continue;
-                if (i++ < made / 2) continue;
-                Half half = task.Result;
-                if ((made & 1) == 0)
-                {
-                    if (half.skin == null)
-                    {
-                        Debug.LogWarning("[GillaRip] no skin for " + kv.Key.ToString());
-                    }
-                }
-                else
-                {
-                    if (half.inside == null)
-                    {
-                        Debug.LogWarning("[GillaRip] no flesh for " + kv.Key.ToString());
-                    }
-                }
-                made++;
-                break;
+                continue;
             }
+            if (i++ < made / 2)
+            {
+                continue;
+            }
+            Half half = task.Result;
+            if ((made & 1) == 0)
+            {
+                if (half.skin == null)
+                {
+                    Debug.LogWarning("[GillaRip] no skin for " + kv.Key.ToString());
+                }
+            }
+            else if (half.inside == null)
+            {
+                Debug.LogWarning("[GillaRip] no flesh for " + kv.Key.ToString());
+            }
+            made++;
+            break;
         }
     }
 
@@ -441,22 +307,35 @@ public static partial class GillaRip
         Vector3[] faces;
         int[] corners;
         Bounds bounds;
-        if (WoundsWillShape(m, out at, out faces, out corners, out bounds))
+        if (GillaWounds.WillShape(m, out at, out faces, out corners, out bounds))
         {
-            Next(() => PrepareShape_b__0(m, at, faces, corners, bounds));
+            Next(() => GillaWounds.Shaped(m, at, faces, corners, bounds));
         }
     }
 
-    private static float Line(float y, float z, int seed)
+    // The rip line's x at (y, z): two octaves of lumps (seed 9, a saw's: one fine, small octave).
+    public static float Line(float y, float z, int seed)
     {
-        float a = WoundsLumps(new Vector3(y / 0.06f, z / 0.06f, (seed * 3.7f) / 0.06f));
-        float b = WoundsLumps(new Vector3(y / 0.017f, z / 0.017f, (seed * 3.7f) / 0.017f) + Vector3.one * 9.1f);
+        float s = seed * 3.7f;
+        if (seed == 9)
+        {
+            return (GillaWounds.Lumps(new Vector3(y / 0.011f, z / 0.011f, s / 0.011f)) - 0.5f) * 0.002f;
+        }
+        float a = GillaWounds.Lumps(new Vector3(y / 0.06f, z / 0.06f, s / 0.06f));
+        float b = GillaWounds.Lumps(new Vector3(y / 0.017f, z / 0.017f, s / 0.017f) + Vector3.one * 9.1f);
         return (a - 0.5f) * 0.012f + (b - 0.5f) * 0.006f;
     }
 
-    private static float Into(Vector3 p, int sign, int seed)
+    // How far p is past the rip line on the kept side (sign).
+    public static float Into(Vector3 p, int sign, int seed)
     {
         return (p.x - Line(p.y, p.z, seed)) * sign;
+    }
+
+    // Blends two skin weights (t: how much of b), as the cut's new points get theirs.
+    internal static BoneWeight MixWeights(BoneWeight a, BoneWeight b, float t)
+    {
+        return Mix(a, b, t);
     }
 
     private static BoneWeight Mix(BoneWeight a, BoneWeight b, float t)
@@ -479,67 +358,179 @@ public static partial class GillaRip
         n = AddBone(bone, much, n, b.boneIndex1, b.weight1 * t);
         n = AddBone(bone, much, n, b.boneIndex2, b.weight2 * t);
         n = AddBone(bone, much, n, b.boneIndex3, b.weight3 * t);
-        if (n > 0)
+        if (n < 1)
         {
-            for (int i = 0; i < n; i++)
+            return a;
+        }
+        // Heaviest first.
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = i + 1; j < n; j++)
             {
-                for (int j = i + 1; j < n; j++)
+                if (much[j] > much[i])
                 {
-                    if (much[i] < much[j])
-                    {
-                        float tw = much[i]; much[i] = much[j]; much[j] = tw;
-                        int tb = bone[i]; bone[i] = bone[j]; bone[j] = tb;
-                    }
+                    float tw = much[i]; much[i] = much[j]; much[j] = tw;
+                    int tb = bone[i]; bone[i] = bone[j]; bone[j] = tb;
                 }
             }
-            float sum = 0f;
-            int keep = Mathf.Min(n, 4);
-            for (int i = 0; i < keep; i++) sum += much[i];
-            if (sum > 0f)
-            {
-                BoneWeight r = new BoneWeight();
-                if (n >= 1) { r.weight0 = much[0] / sum; r.boneIndex0 = bone[0]; }
-                if (n >= 2) { r.weight1 = much[1] / sum; r.boneIndex1 = bone[1]; }
-                if (n >= 3) { r.weight2 = much[2] / sum; r.boneIndex2 = bone[2]; }
-                if (n >= 4) { r.weight3 = much[3] / sum; r.boneIndex3 = bone[3]; }
-                return r;
-            }
         }
-        return a;
+        int keep = Math.Min(n, 4);
+        float sum = 0f;
+        for (int i = 0; i < keep; i++)
+        {
+            sum += much[i];
+        }
+        if (sum <= 0f)
+        {
+            return a;
+        }
+        BoneWeight r = new BoneWeight();
+        r.boneIndex0 = bone[0];
+        r.weight0 = much[0] / sum;
+        if (keep > 1)
+        {
+            r.boneIndex1 = bone[1];
+            r.weight1 = much[1] / sum;
+        }
+        if (keep > 2)
+        {
+            r.boneIndex2 = bone[2];
+            r.weight2 = much[2] / sum;
+        }
+        if (keep > 3)
+        {
+            r.boneIndex3 = bone[3];
+            r.weight3 = much[3] / sum;
+        }
+        return r;
     }
 
     private static int AddBone(Span<int> bone, Span<float> much, int n, int which, float how)
     {
-        if (how > 0f)
+        if (how <= 0f)
         {
-            for (int i = 0; i < n; i++)
-            {
-                if (bone[i] == which)
-                {
-                    much[i] += how;
-                    return n;
-                }
-            }
-            bone[n] = which;
-            much[n] = how;
-            n++;
+            return n;
         }
-        return n;
+        for (int i = 0; i < n; i++)
+        {
+            if (bone[i] == which)
+            {
+                much[i] += how;
+                return n;
+            }
+        }
+        bone[n] = which;
+        much[n] = how;
+        return n + 1;
+    }
+
+    // Whether a mesh can be ripped (readable, skinned).
+    public static bool Cuttable(Mesh m)
+    {
+        if (m == null || !m.isReadable)
+        {
+            return false;
+        }
+        return m.HasVertexAttribute(VertexAttribute.BlendIndices);
     }
 
     public static Half Cut(Mesh source, int sign, int seed)
     {
-        using (CutMark.Auto())
+        return Cut(source, sign, seed, Along.Middle);
+    }
+
+    // One side (sign) of a mesh cut along the plane: the cached cut, or worked out now (waited on).
+    public static Half Cut(Mesh source, int sign, int seed, Along along)
+    {
+        CutMark.Begin();
+        try
         {
-            var key = (NameOf(source), sign, seed);
+            ValueTuple<string, int, int> key = (source.name + along.Key, sign, seed);
             Task<Half> task;
-            if (!cuts.TryGetValue(key, out task) || task.IsCanceled || task.IsFaulted)
+            if (!cuts.TryGetValue(key, out task))
             {
                 Source read = Read(source);
-                task = Task.Run(() => Work(read, sign, seed) /* ? */);
+                task = GillaThreads.Run(() => Work(read, sign, seed, along));
                 cuts[key] = task;
             }
             return task.Result;
+        }
+        finally
+        {
+            CutMark.End();
+        }
+    }
+
+    // Both sides of the mesh along the plane start being cut on a worker thread (drop: no longer wanted).
+    public static void Begin(Mesh source, int seed, Along along, CancellationToken drop = default(CancellationToken))
+    {
+        Source r = null;
+        int[] sides = new int[] { 1, -1 };
+        for (int i = 0; i < sides.Length; i++)
+        {
+            int side = sides[i];
+            ValueTuple<string, int, int> key = (source.name + along.Key, side, seed);
+            if (cuts.ContainsKey(key))
+            {
+                continue;
+            }
+            if (r == null)
+            {
+                r = Read(source);
+            }
+            Source src = r;
+            cuts[key] = GillaThreads.Run(() => Work(src, side, seed, along), drop);
+        }
+    }
+
+    // Both sides along the plane are begun and done.
+    public static bool IsReady(Mesh source, int seed, Along along)
+    {
+        int[] sides = new int[] { 1, -1 };
+        for (int i = 0; i < sides.Length; i++)
+        {
+            Task<Half> task;
+            if (!cuts.TryGetValue((source.name + along.Key, sides[i], seed), out task) || !task.IsCompleted)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The cuts along the plane aren't wanted any more (the prepared middle ones are kept).
+    public static void Forget(Mesh source, int seed, Along along)
+    {
+        if (along.IsMiddle)
+        {
+            return;
+        }
+        int[] sides = new int[] { 1, -1 };
+        for (int i = 0; i < sides.Length; i++)
+        {
+            cuts.Remove((source.name + along.Key, sides[i], seed));
+        }
+    }
+
+    // Every cut of a seed is dropped, and the meshes made from the done ones destroyed.
+    public static void Drop(int seed)
+    {
+        List<ValueTuple<string, int, int>> keys = new List<ValueTuple<string, int, int>>();
+        foreach (KeyValuePair<ValueTuple<string, int, int>, Task<Half>> kv in cuts)
+        {
+            if (kv.Key.Item3 == seed)
+            {
+                keys.Add(kv.Key);
+            }
+        }
+        foreach (ValueTuple<string, int, int> key in keys)
+        {
+            Task<Half> task = cuts[key];
+            cuts.Remove(key);
+            if (task != null && task.Status == TaskStatus.RanToCompletion && task.Result != null)
+            {
+                task.Result.Gone();
+            }
         }
     }
 }

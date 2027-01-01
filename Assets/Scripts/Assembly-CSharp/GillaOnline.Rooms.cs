@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -46,11 +47,6 @@ public partial class GillaOnline
 
     private IEnumerator Find(string lobby, string prefix, int need, string region, Action<string, string> done)
     {
-        if (NetworkBootstrap.ShiftAuthNeeded)
-        {
-            done(null, "no list without a ticket");
-            yield break;
-        }
         FusionAppSettings config = PhotonAppSettings.Global.AppSettings.GetCopy();
         Photon.Realtime.AppSettings settings = ToRealtimeSettings(config);
         if (!string.IsNullOrEmpty(region))

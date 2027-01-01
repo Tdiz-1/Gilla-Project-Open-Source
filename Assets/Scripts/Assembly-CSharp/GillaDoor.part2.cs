@@ -1,20 +1,25 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
-using System.Collections.Generic;
+// Rebuilt from the decompiled build (round 3): the door's state changes (blown, pried), its slab moving each
+// frame, what it comes down on, where things pushed out of the slab go, and the blown slab flying off.
+using System;
 using System.Reflection;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 public partial class GillaDoor : MonoBehaviour
 {
+    // A monster blows it off its frame (not the keycard door, a BE THE MONSTER door, nor one past the 8th):
+    // it's open and blown for everyone, no longer pried. Not when it's already standing open.
     public bool Blow(Vector3 away)
     {
-        if (keycardOnly || modeMap || Blown || 7 < index)
+        if (keycardOnly || modeMap || Blown || index > 7)
         {
             return false;
         }
@@ -24,68 +29,65 @@ public partial class GillaDoor : MonoBehaviour
         }
         blowAway = away;
         Mask = (1 << index) | (1 << (index + BlownShift)) | Mask;
-        Mask = Mask & ~(1 << (index ^ PriedShift));
+        Mask = Mask & ~(1 << ((index & 31) ^ PriedShift));
         Changed();
         return true;
     }
 
-    private static void Changed()
+    // Blown, and off its frame here at once (not waiting for Update).
+    public bool Smash(Vector3 away)
     {
-        NetworkApe local = NetworkApe.Local;
-        Version = Version + 1;
-        By = local != null ? ApeOwner(local) : 0;
+        bool blew = Blow(away);
+        if (blew)
+        {
+            BlowOff();
+        }
+        return blew;
     }
 
-    // NetworkApe.owner is not accessible from here; read it by reflection.
-    private static int ApeOwner(NetworkApe ape) /* ? */
+    // The door whose slab this collider is part of.
+    public static GillaDoor SlabOf(Collider c)
     {
-        object v = ReadMember(ape, "owner");
-        return v is int i ? i : 0;
-    }
-
-    private static object ReadMember(object target, string name) /* ? */
-    {
-        if (target == null)
+        if (c == null)
         {
             return null;
         }
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        System.Type type = target.GetType();
-        while (type != null)
+        foreach (GillaDoor door in doors)
         {
-            FieldInfo f = type.GetField(name, flags);
-            if (f != null)
+            if (door != null && door.panel != null && c.transform.IsChildOf(door.panel))
             {
-                return f.GetValue(target);
+                return door;
             }
-            PropertyInfo p = type.GetProperty(name, flags);
-            if (p != null)
-            {
-                return p.GetValue(target);
-            }
-            type = type.BaseType;
         }
         return null;
     }
 
+    // The doors' states changed here: a newer version, by you.
+    private static void Changed()
+    {
+        NetworkApe local = NetworkApe.Local;
+        Version = Version + 1;
+        By = local != null ? local.owner : 0;
+    }
+
+    // A monster at this door (prying it), or standing in its doorway.
     private bool MonsterInDoorway()
     {
         Vector3 foot = Foot;
         Vector3 through = Through;
-        Vector3 up = Vector3.up;
-        Vector3 side = Vector3.Cross(up, through);
+        Vector3 side = Vector3.Cross(Vector3.up, through);
         foreach (MonsterBrain monster in MonsterBrain.All)
         {
             if (monster == null)
             {
                 continue;
             }
-            if (ReadMember(monster, "door") as GillaDoor == this) /* ? */
+            if (monster.PryDoor == this)
             {
                 return true;
             }
             Vector3 d = monster.transform.position - foot;
-            if (Mathf.Abs(Vector3.Dot(d, Through)) < Thickness * 0.5f + 0.9f
+            if (Mathf.Abs(Vector3.Dot(d, through)) < Thickness * 0.5f + 0.9f
                 && Mathf.Abs(Vector3.Dot(d, side)) < Width * 0.5f + 0.3f
                 && Mathf.Abs(d.y) < 2f)
             {
@@ -95,43 +97,13 @@ public partial class GillaDoor : MonoBehaviour
         return false;
     }
 
-    private static float PryCurve(float t)
+    // How far up the pried door is (0..1) this long (s) into its pried way up.
+    public static float PryCurve(float t)
     {
         return Spline.Eval(t, PryT, PryH);
     }
 
-    public static void Offer(int mask, int version, int by)
-    {
-        if (Version <= version)
-        {
-            if (Version == version && by <= By)
-            {
-                return;
-            }
-            Take(mask, version, by);
-        }
-    }
-
-    public static void NewRoom()
-    {
-        Mask = 0;
-        Version = 0;
-        By = -1;
-        masterOffSince = -1f;
-        NewModeRoom();
-        foreach (GillaDoor door in doors)
-        {
-            if (!door.modeMap)
-            {
-                door.Snap();
-            }
-            else
-            {
-                door.NewRound();
-            }
-        }
-    }
-
+    // Straight to where its state says it is (no moving there).
     private void Snap()
     {
         if (Blown)
@@ -144,10 +116,9 @@ public partial class GillaDoor : MonoBehaviour
         {
             BackIn();
         }
-        bool isOpen = IsOpen;
         moving = false;
         prying = false;
-        open = isOpen ? 1f : 0f;
+        open = IsOpen ? 1f : 0f;
         Place();
     }
 
@@ -174,12 +145,15 @@ public partial class GillaDoor : MonoBehaviour
             {
                 return;
             }
+            // Back in its frame blownResetSeconds after it went (each player a little apart, so they don't all
+            // send it at once), unless a monster's in the doorway.
             float stagger = 0f;
-            if (NetworkApe.Local != null)
+            NetworkApe local = NetworkApe.Local;
+            if (local != null)
             {
-                stagger = (ApeOwner(NetworkApe.Local) % 4) * 0.4f;
+                stagger = (local.owner % 4) * 0.4f;
             }
-            if (LeftToGo > 0f || Time.time - blownAt <= stagger + blownResetSeconds)
+            if (Time.time - blownAt <= stagger + blownResetSeconds)
             {
                 return;
             }
@@ -188,9 +162,7 @@ public partial class GillaDoor : MonoBehaviour
                 return;
             }
             Mask = Mask & ~((1 << (index + BlownShift)) | (1 << index));
-            NetworkApe local = NetworkApe.Local;
-            Version = Version + 1;
-            By = local != null ? ApeOwner(local) : 0;
+            Changed();
             return;
         }
         float target = IsOpen ? 1f : 0f;
@@ -201,43 +173,26 @@ public partial class GillaDoor : MonoBehaviour
             {
                 return;
             }
-            if (0.35f < Time.time - shakeFrom)
-            {
-                shakeFrom = -1f;
-            }
-            Place();
+            Shudder();
             return;
         }
-        bool skipSound = false;
         if (!moving)
         {
             moving = true;
-            if (target <= current || current != 0f)
+            if (target > current && current == 0f && (prying = Pried))
             {
-                prying = false;
+                PlayPry();
             }
             else
             {
-                prying = Pried;
-                if (prying)
-                {
-                    PlayPry();
-                    skipSound = true;
-                }
-            }
-            if (!skipSound)
-            {
+                prying = false;
                 Sfx.Play(moveSounds, panel.position, 1f, 0.95f, 1.05f);
             }
         }
         float heightBefore = Height();
         float from = open;
         float dt = Time.deltaTime;
-        float duration = prying ? PrySeconds : seconds;
-        if (duration <= 0.05f)
-        {
-            duration = 0.05f;
-        }
+        float duration = Mathf.Max(prying ? PrySeconds : seconds, 0.05f);
         float step = dt / duration;
         float next = from + (target - from >= 0f ? step : -step);
         if (Mathf.Abs(target - from) <= step)
@@ -267,6 +222,8 @@ public partial class GillaDoor : MonoBehaviour
         }
     }
 
+    // While it's shutting: your own body (not while joining, the kill cam busy or you a monster) and the dummies
+    // you own, within 4 m of its foot, are met by its edge where their shapes are under it (GillaDoor.Cut.cs).
     private void CrushUnder()
     {
         NetworkBootstrap boot = NetworkBootstrap.Instance;
@@ -274,55 +231,41 @@ public partial class GillaDoor : MonoBehaviour
         {
             return;
         }
-        // The shipped build's: what the slab's edge comes down through is cut, crushed or broken by the
-        // body's own shapes (GillaDoor.Cut.cs); the old crush below only when there's no body to judge by.
-        if (CutUnder())
+        KillCam kc = KillCam.Local;
+        if (kc != null && kc.head != null && !kc.Busy && !MonsterPlayer.IsMonster
+            && (kc.head.position - Foot).sqrMagnitude < 16f)
         {
-            return;
-        }
-        KillCam cam = KillCam.Local;
-        if (cam != null && cam.head != null && !cam.Busy && !MonsterPlayer.IsMonster)
-        {
-            Vector3 away;
-            if (Under(cam.head.position, MonsterPlayer.ApeSize, out away))
+            Dismemberment you = YourBody();
+            if (you != null)
             {
-                NetworkApe.Crushed(cam.head.position, away);
-                GillaBlast.CrushYou(cam.head.position + Vector3.up * 0.3f, away + Vector3.up * 0.5f);
-            }
-            else
-            {
-                CrushHands();   // Redux: a hand under a closing door loses its arm (GillaDoor.Arms.cs)
+                GillaWounds w = GillaWounds.On(you);
+                if (w != null && Meets(w))
+                {
+                    MeetYou(w, you, kc);
+                }
             }
         }
         GillaDummy[] dummies = GillaDummy.All.ToArray();
         for (int i = 0; i < dummies.Length; i++)
         {
-            GillaDummy dummy = dummies[i];
-            if (dummy == null)
+            GillaDummy d = dummies[i];
+            if (d == null || !d.Alive || !d.Standing || !d.Mine || d.tearing == null || d.head == null)
             {
                 continue;
             }
-            // GillaDummy.mode / Mode / blown are not accessible from here; read them by reflection.
-            object modeValue = ReadMember(dummy, "mode"); /* ? */
-            string modeName = modeValue != null ? modeValue.ToString() : null;
-            object blownValue = ReadMember(dummy, "blown"); /* ? */
-            bool dummyBlown = blownValue is bool b && b;
-            if (modeName != "Gone" && modeName == "Standing" && !dummyBlown && dummy.Mine)
+            if ((d.head.position - Foot).sqrMagnitude > 16f)
             {
-                if (dummy.tearing != null && dummy.head != null)
-                {
-                    Vector3 away;
-                    if (Under(dummy.head.position, 1f, out away))
-                    {
-                        NetworkApe.Crushed(dummy.head.position, away);
-                        GillaBlast.CrushDummy(dummy, dummy.head.position + Vector3.up * 0.3f, away + Vector3.up * 0.5f);
-                    }
-                }
+                continue;
+            }
+            GillaWounds w = GillaWounds.On(d.tearing);
+            if (w != null && Meets(w))
+            {
+                MeetDummy(w, d);
             }
         }
     }
 
-    public static bool OutOfSlabs(Transform thing, Bounds bounds, Rigidbody rb)
+    public static bool OutOfSlabs(Transform thing, Bounds bounds, Rigidbody rb = null)
     {
         Vector3 away;
         return OutOfSlabs(thing, bounds, rb, out away);
@@ -375,7 +318,9 @@ public partial class GillaDoor : MonoBehaviour
         return false;
     }
 
-    private bool Under(Vector3 head, float size, out Vector3 away)
+    // A head this size there is under the slab's edge as it comes down: in the doorway, and no lower than
+    // the edge is; which way out of the doorway it's pushed (away).
+    public bool Under(Vector3 head, float size, out Vector3 away)
     {
         Vector3 d = head - Foot;
         Vector3 through = Through;
@@ -399,6 +344,7 @@ public partial class GillaDoor : MonoBehaviour
         return false;
     }
 
+    // How far up the slab is (0..1): eased, or along the pried way up.
     private float Height()
     {
         float t = open;
@@ -409,18 +355,10 @@ public partial class GillaDoor : MonoBehaviour
         return Mathf.SmoothStep(0f, 1f, t);
     }
 
+    // The slab where it is now: raised by rise, and knocked (punched, BE THE MONSTER's map).
     private void Place()
     {
-        Transform p = panel;
-        Vector3 basePos = shut;
-        float r = rise;
-        float h = Height();
-        Vector3 knock = Knock();
-        p.localPosition = knock + basePos + Vector3.up * (r * h);
-        if (!modeMap)
-        {
-            return;
-        }
+        panel.localPosition = Knock() + shut + Vector3.up * (rise * Height());
         panel.localRotation = KnockTurn() * shutTurn;
     }
 
@@ -490,6 +428,7 @@ public partial class GillaDoor : MonoBehaviour
         }
     }
 
+    // Off its frame: flung away from what blew it (when it wasn't standing open), with its bang and sparks.
     private void BlowOff()
     {
         blownShown = true;
@@ -515,67 +454,76 @@ public partial class GillaDoor : MonoBehaviour
         Place();
     }
 
+    // Back in its frame: the flown slab gone, unpunched.
     private void BackIn()
     {
         blownShown = false;
         heldBy = -1;
+        punches = 0;
+        shakeFrom = -1f;
+        knockWay = Vector3.zero;
         if (flying != null)
         {
-            Object.Destroy(flying);
+            Destroy(flying);
         }
         ShowSlab(true);
     }
 
+    // The slab's renderers and colliders (those on to begin with) on or off.
     private void ShowSlab(bool on)
     {
         if (slabRenderers == null)
         {
-            slabRenderers = System.Array.FindAll(panel.GetComponentsInChildren<Renderer>(true), r => ShowSlab_b__168_0(r));
-            slabColliders = System.Array.FindAll(panel.GetComponentsInChildren<Collider>(true), c => ShowSlab_b__168_1(c));
+            slabRenderers = Array.FindAll(panel.GetComponentsInChildren<Renderer>(true), r => r.enabled);
+            slabColliders = Array.FindAll(panel.GetComponentsInChildren<Collider>(true), c => c.enabled);
         }
         for (int i = 0; i < slabRenderers.Length; i++)
         {
-            Renderer r = slabRenderers[i];
-            if (r != null)
+            if (slabRenderers[i] != null)
             {
-                r.enabled = on;
+                slabRenderers[i].enabled = on;
             }
         }
         for (int i = 0; i < slabColliders.Length; i++)
         {
-            Collider c = slabColliders[i];
-            if (c != null)
+            if (slabColliders[i] != null)
             {
-                c.enabled = on;
+                slabColliders[i].enabled = on;
             }
         }
     }
 
+    // Which way it flies when nothing said: along a forklift ramming it, else away from the monster
+    // (the map's within 4 m, else a monster player's head within 6 m), else through it.
     private Vector3 AwayFromMonster()
     {
         Vector3 foot = Foot;
+        if (GillaForklift.Ramming(foot, 6f, out Vector3 way))
+        {
+            return Vector3.Dot(way, Through) >= 0f ? Through : -Through;
+        }
         foreach (MonsterBrain monster in MonsterBrain.All)
         {
             if (monster == null)
             {
                 continue;
             }
-            if ((monster.transform.position - foot).sqrMagnitude < 16f)
+            Vector3 d = monster.transform.position - foot;
+            if (d.sqrMagnitude < 16f)
             {
-                Vector3 d = monster.transform.position - foot;
-                return Vector3.Dot(d, Through) >= 0f ? -Through : Through;
+                return Vector3.Dot(d, Through) < 0f ? Through : -Through;
             }
         }
         foreach (NetworkApe ape in NetworkApe.All)
         {
-            if (ape == null || !ape.IsMonster || ape.head /* ? */ == null)
+            if (ape == null || !ape.IsMonster || ape.head == null)
             {
                 continue;
             }
-            if ((ape.head.position - foot).sqrMagnitude < 36f)
+            Vector3 d = ape.head.position - foot;
+            if (d.sqrMagnitude < 36f)
             {
-                Vector3 d = ape.head.position - foot;
-                return Vector3.Dot(d, Through) >= 0f ? -Through : Through;
+                return Vector3.Dot(d, Through) < 0f ? Through : -Through;
             }
         }
         return Through;

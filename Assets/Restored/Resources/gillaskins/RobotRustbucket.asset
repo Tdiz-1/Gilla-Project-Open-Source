@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: RobotRustbucket
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 7278eee7d19e993439f0ea9f36cef2d1, type: 3}
+  albedo: {fileID: 2800000, guid: 296e29af85f8ab04ca0fedac59f9e3de, type: 3}
   emission: {fileID: 0}
   emissionColor: {r: 0, g: 0, b: 0, a: 1}
   parts: {fileID: 0}
-

@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -248,33 +249,46 @@ public partial class MonsterBrain : MonoBehaviour
     private void GatherTargets()
     {
         targets.Clear();
+        if (testing)
+        {
+            // A test's: after its one dummy only, and no one once its kill's done.
+            if (!testCalm && onlyPrey != null && onlyPrey.Standing && onlyPrey.head != null)
+            {
+                Target only = new Target();
+                only.head = onlyPrey.head;
+                only.dummy = onlyPrey;
+                targets.Add(only);
+            }
+            return;
+        }
         if (net != null && net.Live)
         {
             foreach (NetworkApe ape in NetworkApe.All)
             {
-                if (ape == null)
+                if (ape == null || ape.head == null || ape.IsMonster || ape.Busy)
+                {
                     continue;
-                if (ape.head == null || ape.IsMonster || ape.Busy)
-                    continue;
+                }
                 bool local = ape.IsLocal;
-                Transform head;
+                Transform head = ape.head;
                 if (local)
                 {
-                    head = KillCam.Local != null ? KillCam.Local.head : ape.head;
+                    if (KillCam.Local != null)
+                    {
+                        head = KillCam.Local.head;
+                    }
                     if (KillCam.Local == null || KillCam.Local.Busy || IgnoreLocal)
+                    {
                         continue;
-                }
-                else
-                {
-                    head = ape.head;
-                    if (InSpawnFromPast(head.position))
-                        continue;
+                    }
                 }
                 if (!GillaBackroomsSwitch.SameSide(head.position, transform.position))
+                {
                     continue;
+                }
                 Target t = new Target();
                 t.head = head;
-                t.player = ape.Object.InputAuthority /* ? */;
+                t.player = ape.ownerRef;
                 t.local = local;
                 t.voice = TestVoice >= 0f ? TestVoice : ape.VoiceLevel;
                 targets.Add(t);
@@ -292,7 +306,7 @@ public partial class MonsterBrain : MonoBehaviour
             Target t = new Target();
             t.head = KillCam.Local.head;
             t.local = true;
-            t.voice = localMic != null ? localMic.Level : 0f;
+            t.voice = localMic != null && !GillaVoiceChat.Off ? localMic.Level : 0f;
             targets.Add(t);
         }
 
@@ -494,6 +508,10 @@ public partial class MonsterBrain : MonoBehaviour
 
     private void StartKill(Target t)
     {
+        if (Trespassing)
+        {
+            return;
+        }
         if (t.local)
         {
             if (KillCam.Local == null)

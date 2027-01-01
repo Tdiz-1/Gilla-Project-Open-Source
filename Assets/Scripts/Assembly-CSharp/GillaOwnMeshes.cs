@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -15,6 +16,7 @@ public class GillaOwnMeshes : MonoBehaviour
     [System.NonSerialized] public List<Mesh> meshes = new List<Mesh>();
 
     // go owns m from now on (it's destroyed with go).
+    // RECOVERY: kept for project callers (not in build): the build's callers add the component and fill meshes themselves.
     public static void Own(GameObject go, Mesh m)
     {
         if (go == null || m == null)
@@ -41,6 +43,5 @@ public class GillaOwnMeshes : MonoBehaviour
                 Destroy(meshes[i]);
             }
         }
-        meshes.Clear();
     }
 }

@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Gilla_PvpHallBrick
+  m_Shader: {fileID: 4800000, guid: 462b2b54df73a0c4aab00999fd7ee8b5, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+      _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 82af3088d54f57b47b452ef8ae174346, type: 3}
+        m_Scale: {x: 0.29411763, y: 0.29411763}
+        m_Offset: {x: 0, y: 0}
+      _LightMap:
+        m_Texture: {fileID: 2800000, guid: 9079e043a7f9a3a40adf61b94559726d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: {}
+    m_Floats:
+      _Boost: 2
+      _Clock: -1
+      _FlashEvery: 12
+      _Flicker: 0
+      _LightScale: 4
+      _Shade: 0
+      _Snow: 0
+      _VoidFast: 0
+      _VoidHigh: -2.5
+      _VoidLow: -25
+    m_Colors:
+      _BaseColor: {r: 0.97, g: 0.9, b: 0.86, a: 1}
+      _Storm: {r: 0.8, g: 0.92, b: 1.28, a: 1}
+      _VoidColor: {r: 0.2, g: 0.23, b: 0.29, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 0

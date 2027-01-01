@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL and ARM64 of the shipped build).
 using System;
 using UnityEngine;
 using UnityEngine.XR;
@@ -46,10 +47,9 @@ public partial class PressKey : MonoBehaviour
 	private bool shownDown;
 	private float depth;
 	private float heldUntil;
-	// When it last came on (shown, or its board switched on): a finger already in it then doesn't press it,
-	// it has to come out and press again.
-	private float awakeAt = -10f;
-	private const float JustWoken = 0.35f;
+	// Until when the key sleeps (no finger near, nothing moving): FingerNear sets it from how far the
+	// nearest fingertip is, so far-off keys don't test fingers every frame.
+	private float awakeAt;
 
 	public bool IsDown
 	{
@@ -63,9 +63,30 @@ public partial class PressKey : MonoBehaviour
 		}
 	}
 
+	// Up and still: not moved down, not shown down, not touched and not held.
+	public bool Resting
+	{
+		get
+		{
+			if (depth > 0f)
+			{
+				return false;
+			}
+			if (shownDown || touching)
+			{
+				return false;
+			}
+			return Time.time >= heldUntil;
+		}
+	}
+
 	private void Awake()
 	{
-
+		// The first key with working fingertips gives them to the keys that have none.
+		if (Pointing(fingertips) && !Pointing(shared))
+		{
+			shared = fingertips;
+		}
 		rest = transform.localPosition;
 		box = GetComponent<BoxCollider>();
 		if (caps == null)
@@ -89,18 +110,14 @@ public partial class PressKey : MonoBehaviour
 		}
 	}
 
-	private void OnEnable()
-	{
-		awakeAt = Time.time;
-	}
-
 	private void Update()
 	{
-		if (!Pointing(fingertips))
+		// Asleep: nothing to show and no finger near enough to matter yet.
+		if (Time.time < awakeAt && depth <= 0f && !shownDown && !touching && Time.time >= heldUntil)
 		{
-			Borrow();
+			return;
 		}
-		if (depth <= 0f && !touching && heldUntil <= Time.time && !shownDown && !FingerNear())
+		if (depth <= 0f && !touching && Time.time >= heldUntil && !shownDown && !FingerNear())
 		{
 			if (XRSettings.isDeviceActive)
 			{
@@ -115,8 +132,8 @@ public partial class PressKey : MonoBehaviour
 				return;
 			}
 		}
-		int hand = TouchingHand(touching ? 0.004f : 0f);
-		if (hand >= 0 && !touching && Time.time - awakeAt >= JustWoken)
+		int hand = TouchingHand(touching ? Release : 0f);
+		if (hand >= 0 && !touching)
 		{
 			Press(hand);
 		}
@@ -141,20 +158,37 @@ public partial class PressKey : MonoBehaviour
 		ShowDown(IsDown);
 	}
 
+	// Whether a fingertip is within a metre. If not (in VR), the key sleeps a while: longer the farther
+	// the nearest fingertip is, at most half a second.
 	private bool FingerNear()
 	{
-		if (fingertips == null)
+		if ((fingertips == null || fingertips.Length == 0) && !Borrow())
 		{
 			return false;
 		}
 		Vector3 pos = transform.position;
-		for (int i = 0; i < fingertips.Length; i++)
+		Transform[] tips = fingertips;
+		float nearest = float.MaxValue;
+		for (int i = 0; i < tips.Length; i++)
 		{
-			Transform tip = fingertips[i];
-			if (tip != null && (tip.position - pos).sqrMagnitude < 1f)
+			Transform tip = tips[i];
+			if (tip == null)
+			{
+				continue;
+			}
+			float d = (tip.position - pos).sqrMagnitude;
+			if (d < NearEnough)
 			{
 				return true;
 			}
+			if (d < nearest)
+			{
+				nearest = d;
+			}
+		}
+		if (XRSettings.isDeviceActive && nearest < float.MaxValue)
+		{
+			awakeAt = Time.time + Mathf.Min((Mathf.Sqrt(nearest) - 1f) / 25f, 0.5f);
 		}
 		return false;
 	}
@@ -168,14 +202,14 @@ public partial class PressKey : MonoBehaviour
 		Matrix4x4 parentMatrix = transform.parent != null ? transform.parent.localToWorldMatrix : Matrix4x4.identity;
 		Matrix4x4 local = parentMatrix * Matrix4x4.TRS(rest, transform.localRotation, transform.localScale);
 		Matrix4x4 inv = local.inverse;
-		float scale = transform.lossyScale.y;
+		float scale = Mathf.Max(transform.lossyScale.y, 0.0001f);
 		Vector3 center = box.center;
 		Vector3 size = box.size;
 		float side = (fingerRadius + slack) / scale;
 		float halfY = size.y * 0.5f;
 		float zLimit = side + size.z * 0.5f;
 		float top = (fingerRadius + hover + slack) / scale + halfY;
-		float bottom = halfY - 0.05f / scale;
+		float bottom = halfY - DepthBelow / scale;
 		for (int i = 0; i < fingertips.Length; i++)
 		{
 			if (fingertips[i] == null)
@@ -193,7 +227,7 @@ public partial class PressKey : MonoBehaviour
 
 	public void Click()
 	{
-		heldUntil = Time.time + 0.12f;
+		heldUntil = Time.time + MinDownTime;
 		if (Pressed != null)
 		{
 			Pressed(this);
@@ -203,24 +237,16 @@ public partial class PressKey : MonoBehaviour
 
 	private void Press(int hand)
 	{
-		if (Allow != null)
+		// A hand that just let go of something one-armed doesn't press for a moment.
+		if (GillaOneArm.Resting(hand))
 		{
-			bool ok;
-			try
-			{
-				ok = Allow(this, hand);
-			}
-			catch (Exception e)
-			{
-				Debug.LogException(e);
-				ok = false;
-			}
-			if (!ok)
-			{
-				return;
-			}
+			return;
 		}
-		heldUntil = Time.time + 0.12f;
+		if (Allow != null && !Allow(this, hand))
+		{
+			return;
+		}
+		heldUntil = Time.time + MinDownTime;
 		if (Pressed != null)
 		{
 			Pressed(this);
@@ -264,6 +290,7 @@ public partial class PressKey : MonoBehaviour
 			GameObject go = new GameObject("KeySounds");
 			DontDestroyOnLoad(go);
 			voice = go.AddComponent<AudioSource>();
+			GillaAudioVolume.Route(voice, GillaAudioVolume.Kind.Sfx);
 			voice.playOnAwake = false;
 			voice.spatialBlend = 1f;
 			voice.priority = 0;

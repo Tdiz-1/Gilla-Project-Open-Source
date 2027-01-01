@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL + ARM64), checked method by method.
+// Puts loose things about the map (kinds, places), the keycard on its desk, and what's laid out on the
+// locked room's spots, and tidies what's lain untouched too long (GillaItem.Update asks Stays/lasts).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -84,6 +87,13 @@ public class GillaItemDirector : MonoBehaviour
         }
     }
 
+    // What the recycler's price board lists (GillaRecycler.Prices): one line per kind of thing the
+    // director lays about, its label and what a recycler pays for it, dearest first.
+    // TO TUNE THESE PRICES: they aren't in code. Each comes from the prefab's GillaItem component
+    // ("coins" field, the bolts a recycler pays; "label", the name shown). Open the item prefab
+    // (Assets/Recovered/gilla/items/Gilla_Item_*.prefab) and change GillaItem > Coins. Which things
+    // the director lays about, and how often, is the scene's GillaItemDirector > Kinds list
+    // (prefab + chance); its counts and timings are most / first / every / lasts / spotRefill.
     public ValueTuple<string, int>[] Prices()
     {
         return kinds
@@ -101,7 +111,8 @@ public class GillaItemDirector : MonoBehaviour
         return Nearest(p) < within;
     }
 
-    private static float Nearest(Vector3 p)
+    // internal: GillaItem asks it too (as the build does).
+    internal static float Nearest(Vector3 p)
     {
         float best = float.MaxValue;
         foreach (NetworkApe ape in NetworkApe.All)
@@ -281,7 +292,7 @@ public class GillaItemDirector : MonoBehaviour
         }
     }
 
-    private bool OnSpot(Vector3 p)
+    public bool OnSpot(Vector3 p)
     {
         int i = 0;
         for (; i < spots.Length; i++)
@@ -455,7 +466,7 @@ public class GillaItemDirector : MonoBehaviour
         NetworkObject netPrefab;
         if (kind.prefab.TryGetComponent<NetworkObject>(out netPrefab))
         {
-            NetworkObject spawned = runner.Spawn(netPrefab, position, rotation);
+            NetworkObject spawned = runner.Spawn(netPrefab, position, rotation, null, GillaItemNet.Made(GillaItemNet.Maker.Game));
             if (spawned != null)
             {
                 return spawned.GetComponent<GillaItem>();
@@ -466,38 +477,6 @@ public class GillaItemDirector : MonoBehaviour
             Debug.LogError("[GillaItemDirector] " + kind.prefab.name + " has no NetworkObject, so it can't go on the network");
         }
         return null;
-    }
-
-    public GillaItem MakeNow(int k, Vector3 at)
-    {
-        NetworkBootstrap bootstrap = NetworkBootstrap.Instance;
-        NetworkRunner r = null;
-        if (bootstrap != null)
-        {
-            r = bootstrap.Runner /* ? */;
-        }
-        NetworkRunner runner = null;
-        if (r != null)
-        {
-            if (r.IsRunning)
-            {
-                if (!r.IsSharedModeMasterClient)
-                {
-                    return null;
-                }
-                runner = r;
-            }
-        }
-        Kind kind;
-        if (k < 0 || k >= kinds.Length)
-        {
-            kind = null;
-        }
-        else
-        {
-            kind = kinds[k];
-        }
-        return Make(runner, kind, at);
     }
 
     private bool Spots_b__40_0(GillaItem i)

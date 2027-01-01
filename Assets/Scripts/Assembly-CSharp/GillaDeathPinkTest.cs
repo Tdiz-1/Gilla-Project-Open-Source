@@ -1,3 +1,11 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only test (never in a build): you die six ways, one after another, through the game's own KillCam (head
 // torn off, blown apart, cut in two by a door, both arms torn then the head, and twice more so the oldest bodies
 // are cleared away), each through to being back on your feet, and every renderer that would draw pink (an empty

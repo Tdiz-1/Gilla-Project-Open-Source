@@ -1,14 +1,27 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
-using System;
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
+// The recycler: what's thrown in its mouth (or lands on its lip) is pulled down between its rollers and
+// paid for in bolts (PlayFab bolts, through Coins.AddBolts).
+//
+// TUNING WHAT IT PAYS: the recycler holds no price table of its own. A thing pays its own GillaItem.coins
+// (the `coins` field on that item's prefab, default 5 in GillaItem.cs; a backpack adds its contents' bolts,
+// GillaBackpack.cs). GillaBoltShop.SellBack (shop price x SellsBack 0.35) is only what the shop *says* a
+// recycler pays back; nothing in this project copies it onto GillaItem.coins.
+// The "PAYS IN BOLTS" list on its screen is GillaItemDirector.Prices() (only what it shows, not what it pays).
+//
+// An item that's live in a room is "held": its bolts are paid only once the room has been sure for a while
+// that it's gone (ConfirmPaid, run by a small hidden HeldWatcher). Bodies and torn parts are eaten too
+// (GillaRecycler.Bodies.cs) but are worth no bolts.
 using System.Collections.Generic;
 using System.Linq;
+using Fusion;
 using UnityEngine;
 
 [ExecuteAlways]
@@ -25,6 +38,40 @@ public partial class GillaRecycler : MonoBehaviour
         public bool moves;
     }
 
+    private class Eaten
+    {
+        public GillaCorpse body;
+        public int part;
+        public Transform thing;
+        public float t;
+        public float takes;
+        public Vector3 from;
+        public Vector3 size;
+        public Vector3 spin;
+        public Quaternion turn;
+    }
+
+    // A live item's bolts, waiting till the room is sure it's gone (ConfirmPaid).
+    private class Paying
+    {
+        public string label;
+        public int coins;
+        public NetworkRunner runner;
+        public int fromTick;
+        public GillaItemNet net;
+        public int eats;
+        public GillaRecycler from;
+    }
+
+    // Runs ConfirmPaid every frame, recycler or not (made by Hold, kept across scenes).
+    private class HeldWatcher : MonoBehaviour
+    {
+        private void Update()
+        {
+            ConfirmPaid();
+        }
+    }
+
     [Header("Parts (GillaSetup.Recycler builds them)")]
     [Tooltip("The screen: a quad, its front -Z, scaled to the screen's size.")]
     public Renderer screen;
@@ -36,7 +83,7 @@ public partial class GillaRecycler : MonoBehaviour
     public Transform nip;
     [Tooltip("The way its front faces, in its own frame (its model's forward).")]
     public Vector3 front = Vector3.forward;
-    [Tooltip("What turns in its mouth (the two rollers, the back wall's gears), each round its axis (in its own frame) at its rate, for one of a roller's turns (the rollers -1 and 1, pulling in at their tops; the gears by their teeth).")]
+    [Tooltip("What turns in its mouth (the two rollers, the back wall's gears), each round its axis (in its own frame) at its rate, for one of a roller's turns.")]
     public Transform[] spinners = new Transform[0];
     public Vector3[] axes = new Vector3[0];
     public float[] rates = new float[0];
@@ -64,38 +111,50 @@ public partial class GillaRecycler : MonoBehaviour
     public AudioClip tickSound;
     public AudioClip bootSound;
     public AudioClip offSound;
-    private const int W = 512;
-    private const int H = 256;
-    private const float Swallowing = 0.65f;
-    private const float Recycling = 1f;
-    private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    private static readonly RectInt PriceRect = new RectInt(12, 30, 150, 132);
-    private static readonly RectInt WalletRect = new RectInt(12, 170, 150, 76);
-    private static readonly RectInt MainRect = new RectInt(172, 30, 328, 216);
-    private static readonly Color32 Black = new Color32(2, 6, 4, 255);
-    private static readonly Color32 Scan = new Color32(4, 12, 8, 255);
-    private static readonly Color32 Green = new Color32(60, 255, 120, 255);
-    private static readonly Color32 Dim = new Color32(20, 110, 55, 255);
-    private static readonly Color32 Dark = new Color32(8, 40, 20, 255);
-    private static readonly Color32 Yellow = new Color32(255, 230, 60, 255);
-    private static readonly Color32[] GreenText = new[] { new Color32(170, 255, 190, 255), new Color32(60, 235, 110, 255) };
-    private static readonly Color32[] DimText = new[] { new Color32(40, 150, 80, 255), new Color32(20, 110, 55, 255) };
-    private static readonly Color32[] BoltText = new[] { new Color32(240, 246, 252, 255), new Color32(160, 182, 205, 255) };
-    private static readonly List<GillaRecycler> all = new List<GillaRecycler>();
-    private readonly List<Going> going = new List<GillaRecycler.Going>();
-    private readonly Queue<(string label, int coins, bool mine)> waiting = new Queue<(string label, int coins, bool mine)>();
-    private readonly List<(string label, int coins)> log = new List<(string label, int coins)>();
+
+    private static readonly int BaseMap;
+    private static readonly int BaseColor;
+    private static readonly RectInt PriceRect;
+    private static readonly RectInt WalletRect;
+    private static readonly RectInt MainRect;
+    private static readonly Color32 Black;
+    private static readonly Color32 Scan;
+    private static readonly Color32 Green;
+    private static readonly Color32 Dim;
+    private static readonly Color32 Dark;
+    private static readonly Color32 Yellow;
+    private static readonly Color32[] GreenText;
+    private static readonly Color32[] DimText;
+    private static readonly Color32[] BoltText;
+    private static readonly List<GillaRecycler> all;
+    private readonly List<Going> going = new List<Going>();
+    private readonly List<Eaten> eating = new List<Eaten>();
+    private readonly Dictionary<(int, int), float> toldAt = new Dictionary<(int, int), float>();
+    private float nextBodyLook;
+    private static GillaGoreAssets gore;
+    private readonly Queue<(string label, int coins, bool mine, bool held)> waiting = new Queue<(string label, int coins, bool mine, bool held)>();
+    private static readonly List<Paying> confirming;
+    private static HeldWatcher heldWatcher;
+    private int heldCoins;
+    private int heldShown;
+    private int lastHeld = -1;
+    private readonly List<(string label, int coins, string icon)> log = new List<(string label, int coins, string icon)>();
+    private readonly Dictionary<string, int> kinds = new Dictionary<string, int>();
+    private readonly List<string> unpaid = new List<string>();
+    private bool mine;
+    private int total;
+    private int paidOut;
     private float shown = -1f;
+    private float paidAt = -1f;
+    private float countedF;
+    private float tickIn;
     private int counted;
     private float work;
     private float turned;
     private float awake;
     private float flash;
     private float nextDraw;
-    private int lastMode = -2;
-    private int lastPhase = -1;
-    private static int drawnFrame = -1;
+    private float wetAt = -10f;
     private bool wanted;
     private bool dirty = true;
     private Texture2D tex;
@@ -105,21 +164,77 @@ public partial class GillaRecycler : MonoBehaviour
     private ScreenFont title;
     private ScreenFont text;
     private AudioSource humming;
+    private AudioSource grinding;
+    private int grindClip = -1;
+    private float crunchedAt = -10f;
+    private float chimedAt = -10f;
     private ParticleSystem sparks;
     private Quaternion[] rest;
     private Color lampColour = new Color(0.12f, 0.55f, 0.2f, 1f);
     private int lastBalance = -1;
+    private int lastOwed = -1;
     private (string label, int coins)[] prices = new (string label, int coins)[0];
-    private static readonly Dictionary<string, (string[] rows, Color32 l, Color32 m, Color32 d)> Icons = new Dictionary<string, (string[] rows, Color32 l, Color32 m, Color32 d)> { { "GOLD BAR", (new[] { "...LLLLLL...", "..LMMMMMMM..", ".LMMMMMMMMD.", "LMMMMMMMMMMD", "MMMMMMMMMMMD", "DDDDDDDDDDDD" }, new Color32(255, 240, 150, 255), new Color32(240, 190, 40, 255), new Color32(160, 110, 20, 255)) }, { "DIAMOND", (new[] { "..LLLLLLL..", ".LLMMLMMLL.", "LLMMMLMMMLD", "DMMMMLMMMDD", ".DMMMLMMDD.", "..DMMLMDD..", "...DMLDD...", "....DMD....", ".....D....." }, new Color32(230, 250, 255, 255), new Color32(140, 220, 255, 255), new Color32(60, 150, 210, 255)) }, { "RUSTY COG", (new[] { "...M.M...", ".MMMMMMM.", "MMMDDDMMM", ".MMD.DMM.", "MMD...DMM", ".MMD.DMM.", "MMMDDDMMM", ".MMMMMMM.", "...M.M..." }, new Color32(230, 140, 80, 255), new Color32(190, 95, 45, 255), new Color32(120, 55, 25, 255)) }, { "BIG BOLT", (new[] { ".LLL........", "LMMML.......", "MMMMMMMMMMMM", "MMMMMDMDMDMD", "DMMMD.......", ".DDD........" }, new Color32(220, 225, 230, 255), new Color32(160, 165, 175, 255), new Color32(95, 100, 110, 255)) }, { "SCRAP PLATE", (new[] { "LLLLLLLL.L..", "LMMMMMMMMML.", "MMDMMMMMMMMM", "MMMMMMMMMMD.", "MMDMMMMMMMMM", "DDDDDDDDDD.." }, new Color32(200, 195, 190, 255), new Color32(150, 135, 125, 255), new Color32(110, 80, 60, 255)) } };
+    private static readonly Dictionary<string, (string[] rows, Color32 l, Color32 m, Color32 d)> Icons;
 
     private static Color32 C(byte r, byte g, byte b)
     {
         return new Color32(r, g, b, 255);
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ForgetHeld()
+    {
+        confirming.Clear();
+        heldWatcher = null;
+    }
+
+    // A live item's bolts, held till the room's sure it's gone; the watcher that pays them made once.
+    private static void Hold(Paying p)
+    {
+        confirming.Add(p);
+        if (heldWatcher != null)
+        {
+            return;
+        }
+        GameObject go = new GameObject("GillaRecyclerHeld");
+        go.hideFlags = HideFlags.HideInHierarchy;
+        Object.DontDestroyOnLoad(go);
+        heldWatcher = go.AddComponent<HeldWatcher>();
+    }
+
+    // Bolts held for you (all the recyclers'), not paid yet.
+    public static int Holding
+    {
+        get
+        {
+            int n = 0;
+            foreach (Paying p in confirming)
+            {
+                n += p.coins;
+            }
+            return n;
+        }
+    }
+
+    // Of them, this recycler's.
+    private int HeldHere
+    {
+        get
+        {
+            int n = 0;
+            foreach (Paying p in confirming)
+            {
+                if (p.from == this)
+                {
+                    n += p.coins;
+                }
+            }
+            return n;
+        }
+    }
+
     private void OnEnable()
     {
-
         if (!all.Contains(this))
         {
             all.Add(this);
@@ -133,15 +248,22 @@ public partial class GillaRecycler : MonoBehaviour
         {
             return;
         }
-        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, false);   // no mips: redrawn often, and building them on the CPU each time costs more than it gives
+        // in the editor: its screen drawn dark, as a preview
+        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, true);
         t.filterMode = FilterMode.Point;
         t.wrapMode = TextureWrapMode.Clamp;
         t.name = "GillaRecycle";
         t.hideFlags = HideFlags.DontSave;
         tex = t;
         px = new Color32[131072];
-        title = titleFont != null ? new ScreenFont(titleFont.text) : null;
-        text = textFont != null ? new ScreenFont(textFont.text) : null;
+        if (titleFont != null)
+        {
+            title = new ScreenFont(titleFont.text);
+        }
+        if (textFont != null)
+        {
+            text = new ScreenFont(textFont.text);
+        }
         awake = 0f;
         Draw();
     }
@@ -152,43 +274,49 @@ public partial class GillaRecycler : MonoBehaviour
         {
             return;
         }
-        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, false);   // no mips: redrawn often, and building them on the CPU each time costs more than it gives
+        Texture2D t = new Texture2D(512, 256, TextureFormat.RGBA32, true);
         t.filterMode = FilterMode.Point;
         t.wrapMode = TextureWrapMode.Clamp;
         t.name = "GillaRecycle";
         tex = t;
         px = new Color32[131072];
-        title = titleFont != null ? new ScreenFont(titleFont.text) : null;
-        text = textFont != null ? new ScreenFont(textFont.text) : null;
-        rest = spinners.Select(s => s != null ? s.localRotation : Quaternion.identity).ToArray();
-        if (body != null && lampSlot >= 0 && lampSlot < body.sharedMaterials.Length)
+        if (titleFont != null)
         {
-            if (body.sharedMaterials[lampSlot] != null)
-            {
-                lampColour = body.sharedMaterials[lampSlot].GetColor(BaseColor);
-            }
+            title = new ScreenFont(titleFont.text);
         }
-        IEnumerable<(string label, int coins)> list;
+        if (textFont != null)
+        {
+            text = new ScreenFont(textFont.text);
+        }
+        rest = spinners.Select(s => s != null ? s.localRotation : Quaternion.identity).ToArray();
+        if (body != null && lampSlot >= 0 && lampSlot < body.sharedMaterials.Length && body.sharedMaterials[lampSlot] != null)
+        {
+            lampColour = body.sharedMaterials[lampSlot].GetColor(BaseColor);
+        }
+        // The price list on its screen: the director's (GillaItemDirector.Prices), else the dearest five
+        // kinds of item about (each kind's own coins).
         if (GillaItemDirector.Instance != null)
         {
-            list = GillaItemDirector.Instance.Prices();
+            prices = GillaItemDirector.Instance.Prices().Take(5).ToArray(); // the box fits five rows, as the build shows
         }
         else
         {
-            list = GillaItem.All
+            prices = GillaItem.All
                 .Where(i => !i.keeps && i.recycles)
                 .GroupBy(i => i.label)
-                .Select(g => (g.Key, g.First().coins /* ? */))
+                .Select(g => (g.Key, g.First().coins))
                 .OrderByDescending(p => p.Item2)
-                .ThenBy(p => p.Item1);
+                .ThenBy(p => p.Item1)
+                .Take(5)
+                .ToArray();
         }
-        prices = list.Take(5).ToArray();
         if (hum != null)
         {
             humming = gameObject.AddComponent<AudioSource>();
             humming.clip = hum;
+            GillaAudioVolume.Route(humming);
             humming.loop = true;
-            humming.volume = 0.2f;
+            humming.volume = 0.12f;
             humming.spatialBlend = 1f;
             humming.minDistance = 1.2f;
             humming.maxDistance = 14f;
@@ -215,31 +343,27 @@ public partial class GillaRecycler : MonoBehaviour
         Count(dt);
         Spin(dt);
         Lamps(dt);
-        if (Coins.Bolts != lastBalance)
+        if (Coins.Bolts != lastBalance || GillaCloud.OwedBolts != lastOwed || Holding != lastHeld)
         {
             lastBalance = Coins.Bolts;
-            dirty = true;
-        }
-        int owed = GillaCloud.OwedBolts;
-        if (owed != lastOwed)
-        {
-            lastOwed = owed;
+            lastOwed = GillaCloud.OwedBolts;
+            lastHeld = Holding;
             dirty = true;
         }
         bool animating;
-        if ((awake > 0f && awake < 1f) || shown >= 0f)
+        if (awake > 0f && awake < 1f)
+        {
+            animating = true;
+        }
+        else if (shown >= 0f)
         {
             animating = true;
         }
         else
         {
-            animating = false;
-            if (wanted)
-            {
-                animating = awake >= 1f;
-            }
+            animating = wanted && awake >= 1f;
         }
-        if (!animating && !dirty)
+        if (!(animating | dirty))
         {
             return;
         }
@@ -247,59 +371,8 @@ public partial class GillaRecycler : MonoBehaviour
         {
             return;
         }
-        // one recycler redraws a frame (they take turns), and not while no camera sees its screen
-        // (it stays dirty, so it's drawn as soon as it's seen again)
-        if (drawnFrame == Time.frameCount)
-        {
-            return;
-        }
-        if (screen != null && !screen.isVisible)
-        {
-            return;
-        }
-        // only animating: redrawn only when what moves on it moved on (the boot's lines mark it dirty)
-        int mode;
-        int phase;
-        Look(out mode, out phase);
-        if (!dirty && mode >= 0 && mode == lastMode && phase == lastPhase)
-        {
-            return;
-        }
-        lastMode = mode;
-        lastPhase = phase;
         nextDraw = Time.time + 0.1f;
-        drawnFrame = Time.frameCount;
         Draw();
-    }
-
-    // What moves on the screen as it animates: which page is up (-1 booting or going dark, always
-    // redrawn), and where its animation's at (the chevrons' crawl, the recycling dots/bar/stripes,
-    // the done page's flash and how many more are coming).
-    private void Look(out int mode, out int phase)
-    {
-        if (awake < 1f)
-        {
-            mode = -1;
-            phase = 0;
-            return;
-        }
-        if (shown < 0f)
-        {
-            mode = 1;
-            phase = (int)(Time.time * 30f) % 26;
-            return;
-        }
-        if (shown < 1f)
-        {
-            mode = 2;
-            int dots = (int)(shown * 6f) % 4;
-            int fill = Mathf.RoundToInt(Mathf.Clamp01(shown) * (MainRect.width - 52));
-            int stripes = (int)(Time.time * 40f) % 12;   // the bar's stripes repeat every 12 steps
-            phase = dots + 4 * stripes + 48 * fill;
-            return;
-        }
-        mode = 3;
-        phase = (0.3f < flash ? 1 : 0) + 2 * (going.Count + eating.Count + waiting.Count);
     }
 
     public Vector3 Front
@@ -329,7 +402,31 @@ public partial class GillaRecycler : MonoBehaviour
             {
                 return default;
             }
-            return log[0];
+            return (log[0].label, log[0].coins);
+        }
+    }
+
+    // Whether a batch is up on its screen.
+    public bool Showing
+    {
+        get { return shown >= 0f; }
+    }
+
+    // The wallet's note: bolts held for you (saving), else what the server still owes.
+    public static string OwedNote
+    {
+        get
+        {
+            if (Holding > 0)
+            {
+                return "+" + Holding.ToString("N0") + " SAVING...";
+            }
+            int owed = GillaCloud.OwedBolts;
+            if (owed < 1)
+            {
+                return null;
+            }
+            return owed.ToString("N0") + " SAVING...";
         }
     }
 
@@ -343,84 +440,30 @@ public partial class GillaRecycler : MonoBehaviour
         return Mathf.Abs(l.x) <= 0.5f && Mathf.Abs(l.y) <= 0.5f && Mathf.Abs(l.z) <= 0.5f;
     }
 
-    // The things that could go in (yours, loose, not swallowed) and where they are: gathered once a
-    // frame for all the recyclers, not once for each of them.
-    private static readonly List<GillaItem> loose = new List<GillaItem>();
-    private static readonly List<Vector3> looseAt = new List<Vector3>();
-    private static int looseFrame = -1;
-
-    private static bool CouldGoIn(GillaItem item)
-    {
-        if (item.keeps || !item.recycles /* ? */)
-        {
-            return false;
-        }
-        // Restored from the original: skip what's gone, already swallowed or still in a hand.
-        if (item.Gone || item.Swallowed || item.Hand >= 0)
-        {
-            return false;
-        }
-        return item.Mine;
-    }
-
-    private static void GatherLoose()
-    {
-        if (looseFrame == Time.frameCount)
-        {
-            return;
-        }
-        looseFrame = Time.frameCount;
-        loose.Clear();
-        looseAt.Clear();
-        foreach (GillaItem item in GillaItem.All)
-        {
-            if (CouldGoIn(item))
-            {
-                loose.Add(item);
-                looseAt.Add(item.transform.position);
-            }
-        }
-    }
-
-    // Inside, with the box's world-to-local matrix taken once (the same test as Inside(box, p)).
-    private static bool Inside(bool has, ref Matrix4x4 toBox, Vector3 p)
-    {
-        if (!has)
-        {
-            return false;
-        }
-        Vector3 l = toBox.MultiplyPoint3x4(p);
-        return Mathf.Abs(l.x) <= 0.5f && Mathf.Abs(l.y) <= 0.5f && Mathf.Abs(l.z) <= 0.5f;
-    }
-
+    // What's yours, loose (not kept, recyclable, not gone, not swallowed, in no hand, not worn) and in its
+    // mouth or on its lip: swallowed, told to the room, and pulled down.
     private void Swallow()
     {
-        GatherLoose();
-        if (loose.Count == 0)
+        foreach (GillaItem item in GillaItem.All)
         {
-            return;
-        }
-        bool hasMouth = mouth != null;
-        bool hasLip = lip != null;
-        Matrix4x4 toMouth = hasMouth ? mouth.worldToLocalMatrix : Matrix4x4.identity;
-        Matrix4x4 toLip = hasLip ? lip.worldToLocalMatrix : Matrix4x4.identity;
-        for (int i = 0; i < loose.Count; i++)
-        {
-            GillaItem item = loose[i];
-            Vector3 p = looseAt[i];
-            if (Inside(hasMouth, ref toMouth, p) || Inside(hasLip, ref toLip, p))
+            if (item == null || item.keeps || !item.recycles || item.Gone || item.Swallowed || item.Hand >= 0 || item.Worn)
             {
-                // checked again: another recycler may have taken it this frame, or it was grabbed since
-                if (item == null || !CouldGoIn(item))
-                {
-                    continue;
-                }
-                item.Swallow(all.IndexOf(this));
-                Begin(item, true);
+                continue;
             }
+            if (!item.Mine)
+            {
+                continue;
+            }
+            if (!Inside(mouth, item.transform.position) && !Inside(lip, item.transform.position))
+            {
+                continue;
+            }
+            item.Swallow(all.IndexOf(this));
+            Begin(item, true);
         }
     }
 
+    // Someone else's thing that went in here (GillaItemNet tells): shown going down, not moved.
     public void Watch(GillaItem item)
     {
         if (going.Exists(g => g.item == item))
@@ -437,58 +480,81 @@ public partial class GillaRecycler : MonoBehaviour
         g.from = item.transform.position;
         g.turn = item.transform.rotation;
         g.size = item.transform.localScale;
-        Vector3 axis = UnityEngine.Random.onUnitSphere;
-        float speed = UnityEngine.Random.Range(220f, 420f);
+        g.spin = Random.onUnitSphere * Random.Range(220f, 420f);
         g.moves = moves;
-        g.spin = axis * speed;
         going.Add(g);
-        // its grinding: Grind() keeps the rollers' grind going while anything's going down
         dirty = true;
     }
 
     private void GoDown(float dt)
     {
-        int index = going.Count;
-        if (index - 1 >= 0)
+        for (int index = going.Count - 1; index >= 0; index--)
         {
-            do
+            Going g = going[index];
+            if (g.item == null)
             {
-                index--;
-                Going g = going[index];
-                if (g.item == null)
+                going.RemoveAt(index);
+                continue;
+            }
+            g.t += dt / 0.65f;
+            // RECOVERY: unsure — the build eases k once more past the smoothstep; read as a plain smoothstep
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(g.t));
+            Transform target = nip != null ? nip : mouth;
+            Vector3 at = target.position;
+            if (g.moves)
+            {
+                Transform tr = g.item.transform;
+                tr.position = Vector3.Lerp(g.from, at, k) + Random.insideUnitSphere * (k * 0.012f);
+                tr.rotation = Quaternion.Euler(g.spin * g.t) * g.turn;
+                tr.localScale = g.size * (1f - 0.88f * Mathf.Min(k * k, 1f));
+            }
+            if (k > 0.35f)
+            {
+                Spark(at, dt);
+            }
+            if (g.t < 1f)
+            {
+                continue;
+            }
+            going.RemoveAt(index);
+            GillaItem item = g.item;
+            GillaItemNet net = item.Net;
+            bool live = net != null && net.Live;
+            if (g.moves && net != null && live)
+            {
+                // another player took it over before it was out: not ours to recycle
+                if (net.Object == null || !net.Object.HasStateAuthority)
                 {
-                    going.RemoveAt(index);
+                    continue;
                 }
-                else
-                {
-                    g.t += dt / 0.65f;
-                    float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(g.t));
-                    Transform target = nip != null ? nip : mouth;
-                    Vector3 at = target.position;
-                    if (g.moves)
-                    {
-                        Transform tr = g.item.transform;
-                        tr.position = Vector3.Lerp(g.from, at, k) + UnityEngine.Random.insideUnitSphere * (k * 0.012f);
-                        tr.rotation = Quaternion.Euler(g.spin * g.t) * g.turn;
-                        tr.localScale = g.size * (1f - 0.88f * Mathf.Min(k * k, 1f));
-                    }
-                    if (k > 0.35f)
-                    {
-                        Spark(at, dt);
-                    }
-                    if (g.t >= 1f)
-                    {
-                        if (g.moves)
-                        {
-                            g.item.Recycle();
-                        }
-                        going.RemoveAt(index);
-                        GillaItem it = g.item;
-                        waiting.Enqueue((it.label, it.coins /* ? */, it.PaysMe));
-                        Crunch(at, 0.8f);
-                    }
-                }
-            } while (index > 0);
+            }
+            if (g.moves)
+            {
+                item.Recycle();
+            }
+            if (g.moves && live && item.PaysMe)
+            {
+                // live in a room: paid once the room's sure it's gone (ConfirmPaid)
+                Paying p = new Paying();
+                p.label = item.label;
+                p.coins = item.coins;
+                p.runner = net.Runner;
+                p.fromTick = net.Runner != null ? net.Runner.LatestServerTick.Raw : 0;
+                p.net = net;
+                p.eats = net.Swallows;
+                p.from = this;
+                Hold(p);
+                waiting.Enqueue((item.label, item.coins, true, true));
+            }
+            else
+            {
+                waiting.Enqueue((item.label, item.coins, item.PaysMe, false));
+            }
+            if (crunch != null && crunch.Length != 0 && Time.time - crunchedAt >= 0.6f)
+            {
+                crunchedAt = Time.time;
+                Sfx.Play(crunch, at, 0.4f, 0.9f, 1.1f);
+            }
         }
         float goal;
         float rate;
@@ -507,7 +573,8 @@ public partial class GillaRecycler : MonoBehaviour
 
     private void Spin(float dt)
     {
-        turned = (turned + Mathf.Lerp(idleSpeed, workSpeed, Mathf.Clamp01(work)) * dt) % 36000f;
+        float w = Mathf.Clamp01(work);
+        turned = Mathf.Repeat(turned + (idleSpeed + (workSpeed - idleSpeed) * w) * dt, 36000f);
         for (int i = 0; i < spinners.Length && i < axes.Length && i < rates.Length; i++)
         {
             if (spinners[i] != null)
@@ -517,16 +584,16 @@ public partial class GillaRecycler : MonoBehaviour
         }
         if (humming != null)
         {
-            humming.pitch = Mathf.Lerp(0.92f, 1.3f, Mathf.Clamp01(work));
+            humming.pitch = 0.92f + 0.38f * Mathf.Clamp01(work);
         }
     }
 
     private void Lamps(float dt)
     {
         flash = Mathf.MoveTowards(flash, 0f, dt * 1.5f);
-        float pulse = Mathf.Sin(Time.time * 1.6f) * 0.3f + 0.7f;
+        float pulse = 0.7f + 0.3f * Mathf.Sin(Time.time * 1.6f);
         float blink = Mathf.PingPong(Time.time * 6f, 1f);
-        float level = Mathf.Lerp(pulse, blink * 2.3f + 0.9f, Mathf.Clamp01(work)) + flash * 3f;
+        float level = Mathf.Lerp(pulse, 0.9f + blink * 2.3f, Mathf.Clamp01(work)) + flash * 3f;
         if (body != null && lampSlot >= 0)
         {
             if (lampBlock == null)
@@ -545,29 +612,21 @@ public partial class GillaRecycler : MonoBehaviour
         beacon.enabled = beacon.intensity > 0.02f;
     }
 
+    // It boots when your head's near (or it's busy), and goes dark when you're gone.
     private void Wake(float dt)
     {
         Transform head = Camera.main != null ? Camera.main.transform : null;
-        float dist;
-        if (head != null && screen != null)
-        {
-            dist = Vector3.Distance(head.position, screen.transform.position);
-        }
-        else
-        {
-            dist = 99f;
-        }
-        bool was = wanted;
+        float dist = head != null && screen != null ? Vector3.Distance(head.position, screen.transform.position) : 99f;
         bool want;
         if (dist < wakeRange)
         {
             want = true;
         }
-        else if (dist < wakeRange + 2f && was)
+        else if (wanted && dist < wakeRange + 2f)
         {
             want = true;
         }
-        else if (going.Count >= 1 || eating.Count >= 1)
+        else if (going.Count > 0 || eating.Count > 0)
         {
             want = true;
         }
@@ -575,10 +634,10 @@ public partial class GillaRecycler : MonoBehaviour
         {
             want = shown >= 0f;
         }
-        if (was != want)
+        if (want != wanted)
         {
             wanted = want;
-            Play(want ? bootSound : offSound, 0.6f);
+            Play(want ? bootSound : offSound, 0.35f);
         }
         float before = awake;
         awake = Mathf.MoveTowards(awake, wanted ? 1f : 0f, dt / (wanted ? 0.7f : 0.25f));
@@ -601,21 +660,19 @@ public partial class GillaRecycler : MonoBehaviour
         ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams();
         Vector3 f = Front;
         Vector3 side = Vector3.Cross(Vector3.up, f);
-        if (UnityEngine.Random.value < dt * 60f)
+        if (Random.value >= dt * 60f)
         {
-            int count = UnityEngine.Random.Range(1, 4);
-            for (int i = 0; i < count; i++)
-            {
-                float s = UnityEngine.Random.Range(-0.3f, 0.3f);
-                emit.position = at + side * s + Vector3.up * 0.06f;
-                float up = UnityEngine.Random.Range(0.8f, 2.4f);
-                float out_ = UnityEngine.Random.Range(0.3f, 1.6f);
-                float across = UnityEngine.Random.Range(-0.8f, 0.8f);
-                emit.velocity = Vector3.up * up + f * out_ + side * across;
-                emit.startLifetime = UnityEngine.Random.Range(0.3f, 0.7f);
-                emit.startSize = UnityEngine.Random.Range(0.012f, 0.025f);
-                sparks.Emit(emit, 1);
-            }
+            return;
+        }
+        int count = Random.Range(1, 4);
+        for (int i = 0; i < count; i++)
+        {
+            float s = Random.Range(-0.3f, 0.3f);
+            emit.position = at + side * s + Vector3.up * 0.06f;
+            emit.velocity = Vector3.up * Random.Range(0.8f, 2.4f) + f * Random.Range(0.3f, 1.6f) + side * Random.Range(-0.8f, 0.8f);
+            emit.startLifetime = Random.Range(0.3f, 0.7f);
+            emit.startSize = Random.Range(0.012f, 0.025f);
+            sparks.Emit(emit, 1);
         }
     }
 }

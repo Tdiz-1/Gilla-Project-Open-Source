@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL / ARM64 of VoicePitch), not the original source; checked against it in round 3.
+// Shifts a voice's pitch on the audio thread without changing its speed: two read heads crossfading over a
+// short delay line (Line), the pitch gliding in, and the effect fading out to the dry voice at pitch 1.
 using System;
 using UnityEngine;
 

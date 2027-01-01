@@ -1,10 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// OWNER TOOL SUPPORT (not in the build): kept only because GorillaSim (the owner's WASD tool) calls Off/Stump.
+// Nothing else uses it. It reads the rebuilt DismemberGroup, so it adds no gore of its own.
 // Your arms that are off (torn, sawn, cut by a door): their hands can't be used. While an arm's off, its hand
 // is pinned at the stump (the shoulder) whatever tries to move it (the headset's controller: TrackedPose; the
 // desktop controls: GorillaSim), the locomotion leaves it out (Player.leftHandDisabled / rightHandDisabled,

@@ -1,5 +1,6 @@
 <!--
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -42,7 +43,7 @@ Give items or coins by hand under Players > the player > Inventory (V2), by Frie
 
 The poll board in Main asks the CloudScript's `Poll` and `PollVote` functions (upload and deploy the newest
 `CloudScript/gilla_cloudscript.js`; on either economy). The question is the text of the paste at `POLL_URL` near the end of
-that file (now `https://pastebin.com/raw/5kjiCh5U`): edit the paste to ask something new and the votes start again from 0;
+that file (empty in the open-source script: set it to your own paste's raw link): edit the paste to ask something new and the votes start again from 0;
 an empty paste means no poll. The server reads the paste at most once a minute, and the boards ask every few minutes.
 Each player has one YES / NO vote and can switch it. Votes are kept in Title Internal Data (`Gilla.PollVotes.0` .. `.F`,
 plus `Gilla.PollQuestion`), and each player's own vote in their internal data (`Gilla.PollVote`). To start the same question

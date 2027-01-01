@@ -1,13 +1,16 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled build (ISIL). The desktop free camera: P flies a camera of its own around the
+// map (right mouse looks, WASD/QE fly, scroll sets the speed); a left click presses the buttons and keys it
+// points at, breaks glass or shoves loose rigidbodies; T brings your player to the floor under it.
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
@@ -50,40 +53,6 @@ public partial class GillaFreecam : MonoBehaviour
     public Camera View
     {
         get { return cam; }
-    }
-
-    private const BindingFlags AnyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-
-    private static object Peek(object o, string name)
-    {
-        if (o == null) return null;
-        Type t = o.GetType();
-        FieldInfo f = t.GetField(name, AnyMember);
-        if (f != null) return f.GetValue(o);
-        PropertyInfo p = t.GetProperty(name, AnyMember);
-        if (p != null) return p.GetValue(o);
-        return null;
-    }
-
-    private static void Poke(object o, string name, object value)
-    {
-        if (o == null) return;
-        Type t = o.GetType();
-        PropertyInfo p = t.GetProperty(name, AnyMember);
-        if (p != null)
-        {
-            MethodInfo set = p.GetSetMethod(true);
-            if (set != null) set.Invoke(set.IsStatic ? null : o, new object[] { value });
-            return;
-        }
-        FieldInfo f = t.GetField(name, AnyMember);
-        if (f != null) f.SetValue(f.IsStatic ? null : o, value);
-    }
-
-    private static bool GlassBroken(GillaGlass g)
-    {
-        object v = Peek(g, "broken") /* ? */;
-        return v is bool b && b;
     }
 
     private void Start()
@@ -370,31 +339,19 @@ public partial class GillaFreecam : MonoBehaviour
         if (picked)
         {
             GillaGlass glass = hit.collider.GetComponentInParent<GillaGlass>();
-            if (glass != null && !GlassBroken(glass) /* ? */)
+            if (glass != null)
             {
                 label = "glass: a click breaks it";
                 Vector3 at = hit.point;
                 Vector3 push = ray.direction * 4f;
-                return () =>
-                {
-                    if (!GlassBroken(glass) /* ? */)
-                    {
-                        Poke(glass, "LastBreak", "a click") /* ? */;
-                        glass.Break(at, push);
-                        NetworkApe ape = NetworkApe.Local;
-                        if (ape != null && ape.Object != null && ape.Object.Runner && ape.Object.Runner.Exists(ape.Object) /* ? */)
-                        {
-                            ape.RPC_BreakGlass(Convert.ToInt32(Peek(glass, "id")) /* ? */, at, push);
-                        }
-                    }
-                };
+                return () => glass.Click(at, push);
             }
             MonsterBrain brain = hit.collider.GetComponentInParent<MonsterBrain>();
             if (brain != null)
             {
-                string s = string.Format("{0}, {1}: ", brain.name.Replace("(Clone)", ""), brain.state /* ? */);
+                string s = string.Format("{0}, {1}: ", brain.name.Replace("(Clone)", ""), brain.state);
                 string how;
-                if (brain.net /* ? */ != null && brain.net.Live)
+                if (brain.net != null && brain.net.Live)
                 {
                     how = brain.net.IsAuthority ? "on the network, run by you" : "on the network, the master client's puppet";
                 }
@@ -453,7 +410,7 @@ public partial class GillaFreecam : MonoBehaviour
             p.radius = 0.16f;
             p.press = b.Click;
             string extra = "";
-            if (b.door /* ? */ != null)
+            if (b.door != null)
             {
                 extra = " (" + b.door.name + ")";
             }
@@ -466,20 +423,19 @@ public partial class GillaFreecam : MonoBehaviour
             p.thing = k;
             p.radius = 0.03f;
             p.press = k.Click;
-            p.label = "key " + Peek(k, "key") /* ? */;
+            p.label = "key " + k.id;
             pressables.Add(p);
         }
         foreach (BecomeMonsterButton m in UnityEngine.Object.FindObjectsByType<BecomeMonsterButton>(FindObjectsSortMode.None))
         {
             Pressable p = new Pressable();
             p.thing = m;
-            p.radius = m.radius /* ? */;
+            p.radius = m.radius;
             p.press = m.Click;
             string s = "BE THE APE button";
-            int index = Convert.ToInt32(Peek(m, "index")) /* ? */;
-            if (index != 0)
+            if (m.monster != 0)
             {
-                s = "BE THE MONSTER button " + index.ToString();
+                s = "BE THE MONSTER button " + m.monster.ToString();
             }
             p.label = s;
             pressables.Add(p);
@@ -488,10 +444,10 @@ public partial class GillaFreecam : MonoBehaviour
         {
             Pressable p = new Pressable();
             p.thing = m;
-            p.radius = m.radius /* ? */;
+            p.radius = m.radius;
             p.press = m.Click;
             string s = "clear the spawned monsters";
-            if (m.prefab /* ? */ != null)
+            if (m.prefab != null)
             {
                 s = "spawn " + m.prefab.name;
             }
@@ -502,9 +458,9 @@ public partial class GillaFreecam : MonoBehaviour
         {
             Pressable p = new Pressable();
             p.thing = r;
-            p.radius = r.radius /* ? */;
+            p.radius = r.radius;
             p.press = r.Click;
-            p.label = "rip stand: " + r.action /* ? */.ToString();
+            p.label = "rip stand: " + r.action.ToString();
             pressables.Add(p);
         }
         foreach (GillaModeButton g in UnityEngine.Object.FindObjectsByType<GillaModeButton>(FindObjectsSortMode.None))
@@ -513,7 +469,7 @@ public partial class GillaFreecam : MonoBehaviour
             p.thing = g;
             p.radius = 0.12f;
             p.press = g.Click;
-            p.label = "PLAY (to the " + Peek(g, "lobby") /* ? */ + " lobby)";
+            p.label = "PLAY (to the " + g.room + " lobby)";
             pressables.Add(p);
         }
         return pressables;

@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: PickaxeAmethyst
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: b9e7ff9f7560b5f4496c69381039daba, type: 3}
-  emission: {fileID: 2800000, guid: 2f95fa20131701043a94eccb3260a974, type: 3}
+  albedo: {fileID: 2800000, guid: de83e7c8aff473e4b8061e5af9f90cae, type: 3}
+  emission: {fileID: 2800000, guid: e765b3666f4520a4f8028d6e598229b1, type: 3}
   emissionColor: {r: 2.4, g: 2.4, b: 2.4, a: 1}
   parts: {fileID: 0}
-

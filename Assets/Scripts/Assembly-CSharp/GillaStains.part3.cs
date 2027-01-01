@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
+// The static set-up, and Rasterise: one triangle of a piece drawn into the sheet in UV space, every
+// texel inside it taking the strongest of the near blots that reach it and face its way.
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -53,18 +56,18 @@ public static partial class GillaStains
         float len20 = (float)Math.Sqrt((u0.x - u2.x) * (u0.x - u2.x) + (u0.y - u2.y) * (u0.y - u2.y));
         float minX = Math.Min(u0.x, Math.Min(u1.x, u2.x));
         float maxX = Math.Max(u0.x, Math.Max(u1.x, u2.x));
-        int x1 = Math.Min((int)(maxX + 0.5f), 255);
+        int x1 = Math.Min(Mathf.CeilToInt(maxX + 0.5f), 255);
         float minY = Math.Min(u0.y, Math.Min(u1.y, u2.y));
         float maxY = Math.Max(u0.y, Math.Max(u1.y, u2.y));
-        int y0 = Mathf.Max((int)(minY - 1.5f), 0);
-        int y1 = Math.Min((int)(maxY + 0.5f), 255);
+        int y0 = Mathf.Max(Mathf.FloorToInt(minY - 1.5f), 0);
+        int y1 = Math.Min(Mathf.CeilToInt(maxY + 0.5f), 255);
         if (y0 > y1)
         {
             return;
         }
         float inv = 1f / (cross1 - cross2);
         float absInv = Math.Abs(inv);
-        int x0 = Mathf.Max((int)(minX - 1.5f), 0);
+        int x0 = Mathf.Max(Mathf.FloorToInt(minX - 1.5f), 0);
         float lim01 = -((float)Math.Sqrt(e01x * e01x + e01y * e01y) * absInv);
         float len12 = (float)Math.Sqrt((u2.x - u1.x) * (u2.x - u1.x) + (u2.y - u1.y) * (u2.y - u1.y));
 
@@ -114,12 +117,24 @@ public static partial class GillaStains
                         float facing = (Vector3.Dot(normal, blot.faces) + 0.15f) * 3f;
                         if (facing > 0f)
                         {
-                            int idx = y * 1024 + x * 4 + blot.channel;
+                            int texel = y * 1024 + x * 4;
                             facing = Math.Min(facing, 1f);
-                            float v = Math.Min((1f - (float)Math.Sqrt(dist2) / r) * 3f * facing, 1f);
-                            if (px[idx] < (int)(v * 255f))
+                            int v = (int)(Math.Min((1f - (float)Math.Sqrt(dist2) / r) * 3f * facing, 1f) * 255f);
+                            if (blot.channel == 4)
                             {
-                                px[idx] = (byte)(int)(v * 255f);
+                                // snow: white (B) and A together
+                                if (v > px[texel | 2])
+                                {
+                                    px[texel | 2] = (byte)v;
+                                }
+                                if (v > px[texel | 3])
+                                {
+                                    px[texel | 3] = (byte)v;
+                                }
+                            }
+                            else if (v > px[texel + blot.channel])
+                            {
+                                px[texel + blot.channel] = (byte)v;
                             }
                         }
                         haveNormal = true;

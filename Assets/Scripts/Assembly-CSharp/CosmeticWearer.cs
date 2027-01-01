@@ -1,15 +1,17 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
+// Wears an ape's cosmetics: one per slot (CosmeticSlot), put on its bones; a skin swaps the fur, eyes and
+// blood, can add suit pieces over the body and effects (FX_*) on its bones; a toy sits on the spine or in a
+// hand. Your own ape wears what you're wearing (local: Cosmetics), others are told (Show / HoldToy).
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using UnityEngine;
 
 public partial class CosmeticWearer : MonoBehaviour
@@ -21,22 +23,24 @@ public partial class CosmeticWearer : MonoBehaviour
     private Dismemberment body;
     private SkinnedMeshRenderer skin;
     private SkinnedMeshRenderer eyes;
-    private readonly List<(SkinnedMeshRenderer suit, Renderer under)> suits = new List<ValueTuple<SkinnedMeshRenderer, Renderer>>();
+    private readonly List<(SkinnedMeshRenderer suit, Renderer under)> suits = new List<(SkinnedMeshRenderer, Renderer)>();
     private int eyeSlot = -1;
     private Transform headBone;
     private Transform spineBone;
     private Transform handL;
     private Transform handR;
     private Transform knucklesL;
+    private Transform pinkieL;
+    private Transform forearmL;
     private readonly byte[] ids = new byte[Cosmetics.Slots];
     private readonly List<GameObject>[] worn = new List<GameObject>[Cosmetics.Slots];
     private readonly List<Renderer> onHead = new List<Renderer>();
     private bool headChanged = true;
     private MaterialPropertyBlock eyeBlock;
     private MaterialPropertyBlock furBlock;
-    private readonly List<(Transform bone, Vector3 rest)> eyeBones = new List<ValueTuple<Transform, Vector3>>();
+    private readonly List<(Transform bone, Vector3 rest)> eyeBones = new List<(Transform, Vector3)>();
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    private readonly List<(Renderer r, int slot)> furSlots = new List<ValueTuple<Renderer, int>>();
+    private readonly List<(Renderer r, int slot)> furSlots = new List<(Renderer, int)>();
     private readonly Dictionary<Renderer, Material[]> beforeSkin = new Dictionary<Renderer, Material[]>();
     private CosmeticSkin look;
     private Material eyeBefore;
@@ -46,53 +50,52 @@ public partial class CosmeticWearer : MonoBehaviour
     private float eyeSize = 1f;
     private float eyeOut;
     private ApeColor colour;
+    private float colourLookAt;
     private Color shownFur;
+    private bool earsTucked;
     private CosmeticToy toy;
     private int toyState;
+    private int toyBites;
+    private int toyBitesShown;
+    private int toyTwirlHand;
     private Transform toyLeft;
     private Transform toyRight;
     private Vector3 toyFromPos;
     private Quaternion toyFromRot;
     private Quaternion toyRest;
-    private Vector3 toyRestPos;   // where it rests on the spine (CosmeticToy.RestPose)
-    private float toyHome = 1f;
+    private float toyHome;
     private float toyPop = 1f;
     private bool toyOnBody = true;
     private bool toyWasAway;
-    private static readonly string[] OverEyes = new[] { "Glasses", "Goggles", "Shades", "Visor", "Mask" };
-    private Action<ApePart, GameObject> onTornHandler; /* ? */
+    private bool toyWasEaten;
+    private GillaHotDog dog;
+    private HandPoser fingersL;
+    private HandPoser fingersR;
+    // What's worn over the body that's been made without the arms when they're torn off (and its whole mesh).
+    private readonly List<(SkinnedMeshRenderer smr, Mesh whole)> trims = new List<(SkinnedMeshRenderer, Mesh)>();
+    private static readonly Dictionary<(Mesh, int), Mesh> armless = new Dictionary<(Mesh, int), Mesh>();
+    // The skin-coloured parts of what's worn (Skin_*), in the fur's material with their own texture.
+    private readonly Dictionary<Texture, Material> skinLooks = new Dictionary<Texture, Material>();
+    private static readonly int FurMask = Shader.PropertyToID("_FurMask");
+    private CosmeticSkin fittedTo;
+    private static readonly List<Material> matsNow = new List<Material>();
 
     public ApeFace Face { get; private set; }
 
-    private static bool WearSuit_b__64_0(SkinnedMeshRenderer p)
-    {
-        return p.name == "Gilla_Torso";
-    }
-
-    private static bool WearSuit_b__1(CosmeticSkin info, int i, SkinnedMeshRenderer p)
-    {
-        return p.name == info.suitPieces[i];
-    }
-
     private void Awake()
     {
-
         for (int i = 0; i < worn.Length; i++)
         {
             worn[i] = new List<GameObject>();
         }
         body = GetComponent<Dismemberment>();
-        SkinnedMeshRenderer[] renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
-        for (int r = 0; r < renderers.Length; r++)
+        foreach (SkinnedMeshRenderer smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
-            SkinnedMeshRenderer smr = renderers[r];
             if (skin == null)
             {
-                Transform[] bones = smr.bones;
-                for (int b = 0; b < bones.Length; b++)
+                foreach (Transform b in smr.bones)
                 {
-                    Transform bone = bones[b];
-                    if (bone != null && bone.name == "head")
+                    if (b != null && b.name == "head")
                     {
                         skin = smr;
                         break;
@@ -102,7 +105,10 @@ public partial class CosmeticWearer : MonoBehaviour
             Material[] mats = smr.sharedMaterials;
             for (int m = 0; m < mats.Length; m++)
             {
-                if (mats[m] == null) continue;
+                if (mats[m] == null)
+                {
+                    continue;
+                }
                 if (mats[m].name.Contains("Eye"))
                 {
                     if (smr.name.Contains("Head"))
@@ -119,43 +125,20 @@ public partial class CosmeticWearer : MonoBehaviour
         }
         if (skin != null)
         {
-            Transform[] bones = skin.bones;
-            for (int b = 0; b < bones.Length; b++)
+            foreach (Transform b in skin.bones)
             {
-                Transform bone = bones[b];
-                if (bone == null) continue;
-                if (bone.name == "head")
+                if (b == null)
                 {
-                    headBone = bone;
+                    continue;
                 }
-                else if (bone.name == "spine")
-                {
-                    spineBone = bone;
-                }
-                else if (bone.name == "hand_L")
-                {
-                    handL = bone;
-                }
-                else if (bone.name == "hand_R")
-                {
-                    handR = bone;
-                }
-                else if (bone.name == "index1_L")
-                {
-                    knucklesL = bone;
-                }
-                else if (bone.name == "pinkie1_L")
-                {
-                    pinkieL = bone;
-                }
-                else if (bone.name == "lowerarm_L")
-                {
-                    forearmL = bone;
-                }
-                else if (bone.name == "eye_L" || bone.name == "eye_R")
-                {
-                    eyeBones.Add((bone, bone.localScale));
-                }
+                if (b.name == "head") headBone = b;
+                else if (b.name == "spine") spineBone = b;
+                else if (b.name == "hand_L") handL = b;
+                else if (b.name == "hand_R") handR = b;
+                else if (b.name == "lowerarm_L") forearmL = b;
+                else if (b.name == "index1_L") knucklesL = b;
+                else if (b.name == "pinkie1_L") pinkieL = b;
+                else if (b.name == "eye_L" || b.name == "eye_R") eyeBones.Add((b, b.localScale));
             }
         }
         Face = GetComponentInChildren<ApeFace>(true);
@@ -163,15 +146,23 @@ public partial class CosmeticWearer : MonoBehaviour
         {
             Face = GetComponentInParent<ApeFace>();
         }
-        FindFingers();
         if (body != null)
         {
-            if (onTornHandler == null)
-            {
-                onTornHandler = (part, piece) => OnTorn((int)part, piece); /* ? */
-            }
-            body.PartTorn += onTornHandler;
+            body.PartTorn += OnTorn;
             body.PartsReset += PutBack;
+        }
+        // Another player's ape: its hands close round the toy it holds (HandPoser.toyGrip).
+        NetworkApe ape = GetComponentInParent<NetworkApe>(true);
+        if (ape != null)
+        {
+            if (ape.fingersL != null && ape.fingersL.remote)
+            {
+                fingersL = ape.fingersL;
+            }
+            if (ape.fingersR != null && ape.fingersR.remote)
+            {
+                fingersR = ape.fingersR;
+            }
         }
     }
 
@@ -179,45 +170,52 @@ public partial class CosmeticWearer : MonoBehaviour
     {
         if (body != null)
         {
-            if (onTornHandler != null)
-            {
-                body.PartTorn -= onTornHandler; /* ? */
-            }
+            body.PartTorn -= OnTorn;
             body.PartsReset -= PutBack;
+        }
+        foreach (Material m in skinLooks.Values)
+        {
+            if (m != null)
+            {
+                Gone(m);
+            }
         }
     }
 
     private void Update()
     {
-        if (local)
+        if (!local)
         {
-            for (int slot = 0; slot != Cosmetics.Slots; slot++)
-            {
-                Put((CosmeticSlot)slot, Cosmetics.In((CosmeticSlot)slot));
-            }
-            NetworkBootstrap nb = NetworkBootstrap.Instance;
-            if (nb != null)
-            {
-                TakeToyState(GillaToys.NetState);
-                toyLeft = nb.leftHand;
-                toyRight = nb.rightHand;
-            }
+            return;
+        }
+        for (int slot = 0; slot < Cosmetics.Slots; slot++)
+        {
+            Put((CosmeticSlot)slot, Cosmetics.In((CosmeticSlot)slot));
+        }
+        NetworkBootstrap nb = NetworkBootstrap.Instance;
+        if (nb != null)
+        {
+            byte state = GillaToys.NetState;
+            toyState = state & 3;
+            toyBites = (state >> 2) & 63;
+            toyLeft = nb.leftHand;
+            toyRight = nb.rightHand;
         }
     }
 
     private void LateUpdate()
     {
+        HideBack(backHidden != null ? backHidden() : (local && GillaBackpack.WornByYou));
+        if (eyesBared != EyesBare)
+        {
+            BareEyes(EyesBare);
+        }
         if (look != null)
         {
             KeepSkin();
         }
         KeepEars();
-        HideBack(BackCovered());
-        if (eyesBared != EyesBare)
-        {
-            BareEyes(EyesBare);
-        }
-        foreach (var (suit, under) in suits)
+        foreach ((SkinnedMeshRenderer suit, Renderer under) in suits)
         {
             if (suit != null && under != null && suit.enabled != under.enabled)
             {
@@ -239,10 +237,9 @@ public partial class CosmeticWearer : MonoBehaviour
 
     public void Show(byte[] bySlot)
     {
-        for (int i = 0; i < bySlot.Length; i++)
+        for (int i = 0; i < bySlot.Length && i != Cosmetics.Slots; i++)
         {
             Put((CosmeticSlot)i, bySlot[i]);
-            if (i + 1 == Cosmetics.Slots) return;
         }
     }
 
@@ -265,6 +262,7 @@ public partial class CosmeticWearer : MonoBehaviour
         }
     }
 
+    // The top of what's worn on the head, in world height.
     public bool TopOfHead(out float top)
     {
         top = float.MinValue;
@@ -278,10 +276,8 @@ public partial class CosmeticWearer : MonoBehaviour
                 {
                     if (go.transform.IsChildOf(headBone))
                     {
-                        Renderer[] rs = go.GetComponentsInChildren<Renderer>(true);
-                        for (int i = 0; i < rs.Length; i++)
+                        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
                         {
-                            Renderer r = rs[i];
                             if (r is MeshRenderer || r is SkinnedMeshRenderer)
                             {
                                 onHead.Add(r);
@@ -302,12 +298,11 @@ public partial class CosmeticWearer : MonoBehaviour
         return float.MinValue < top;
     }
 
+    // Something worn covers the eyes.
     public bool CoversEyes
     {
         get
         {
-            // Bared (a mimic showing its eyes), nothing worn over them is showing.
-            if (EyesBare) return false;
             for (int i = 0; i < ids.Length; i++)
             {
                 if (OverTheEyes(CosmeticCatalog.Of(ids[i])))
@@ -319,17 +314,74 @@ public partial class CosmeticWearer : MonoBehaviour
         }
     }
 
+    // Worn over the eyes: anything on the face but what's clear of them, and glasses, goggles and the like.
     public static bool OverTheEyes(CosmeticCatalog.Entry e)
     {
-        if (e == null) return false;
-        // Everything on the face is over the eyes but what's worn under them (a pacifier).
-        if (e.slot == CosmeticSlot.Face && !UnderTheEyes(e.name)) return true;
+        if (e == null)
+        {
+            return false;
+        }
+        if (e.slot == CosmeticSlot.Face && Array.IndexOf(ClearOfEyes, e.name) < 0)
+        {
+            return true;
+        }
         return Array.Exists(OverEyes, w => e.name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
     }
 
+    // How bulky what's on the chest is (0 nothing, 1 a top or a suit, 2 the Santa jacket, 3 the snowman suit):
+    // what a strap over it fits round (GillaHotBarrel).
+    public int ChestBulk
+    {
+        get
+        {
+            CosmeticCatalog.Entry s = CosmeticCatalog.Of(ids[(int)CosmeticSlot.Skin]);
+            if (s != null)
+            {
+                if (s.name == "SnowmanSuit")
+                {
+                    return 3;
+                }
+                if (s.name == "SantaJacket")
+                {
+                    return 2;
+                }
+            }
+            if (look != null && (look.suitTrim != null || (look.suitMeshes != null && look.suitMeshes.Length != 0)))
+            {
+                return 1;
+            }
+            CosmeticCatalog.Entry b = CosmeticCatalog.Of(ids[(int)CosmeticSlot.Body]);
+            if (b == null)
+            {
+                return 0;
+            }
+            return Array.IndexOf(ClearOfChest, b.name) < 0 ? 1 : 0;
+        }
+    }
+
+    // Something worn shuts the mouth.
+    private bool ShutsMouth
+    {
+        get
+        {
+            for (int i = 0; i < ids.Length; i++)
+            {
+                CosmeticCatalog.Entry e = CosmeticCatalog.Of(ids[i]);
+                if (e != null && e.shutsMouth)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    // Where the toy is (bits 0-1: 0 on the body, 1 left hand, 2 right hand, 3 away; the rest the hot dog's
+    // bites out of it), and the hands it can be in.
     public void HoldToy(int state, Transform left, Transform right)
     {
-        TakeToyState(state);
+        toyState = state & 3;
+        toyBites = state >> 2;
         toyLeft = left;
         toyRight = right;
     }
@@ -337,36 +389,20 @@ public partial class CosmeticWearer : MonoBehaviour
     public void Put(CosmeticSlot slot, byte id, bool again = false)
     {
         int s = (int)slot;
-        int newId = id;
-        if (skinOnly && slot != CosmeticSlot.Skin)
-        {
-            newId = 0;
-        }
-        CosmeticCatalog.Entry entry = CosmeticCatalog.Of(newId);
-        if (!string.IsNullOrEmpty(entry != null ? entry.wornWith : null))
-        {
-            newId = 0;
-        }
+        // Your first-person body wears only what it sees (the body, back and skin).
+        byte want = skinOnly && !FirstPersonSees(slot) ? (byte)0 : id;
+        CosmeticCatalog.Entry e0 = CosmeticCatalog.Of(want);
+        // What comes with a skin (wornWith) is only worn by it.
+        byte newId = e0 != null && string.IsNullOrEmpty(e0.wornWith) ? want : (byte)0;
         if (ids[s] == newId && !again)
         {
             return;
         }
-        ids[s] = (byte)newId;
+        ids[s] = newId;
         headChanged = true;
         if (Face != null)
         {
-            Face.EyesCovered = CoversEyes;
-            Face.MouthShut = ShutsMouth;
-        }
-        // What's new on the back or over the eyes is hidden again if it should be (next LateUpdate).
-        if (slot == CosmeticSlot.Back)
-        {
-            hiddenBack.Clear();
-            backHidden = null;
-        }
-        if (eyesBared)
-        {
-            BareEyes(false);
+            Face.EyesCovered = !eyesBared && CoversEyes;
         }
         foreach (GameObject go in worn[s])
         {
@@ -378,95 +414,353 @@ public partial class CosmeticWearer : MonoBehaviour
         worn[s].Clear();
         CosmeticCatalog.Entry e = CosmeticCatalog.Of(newId);
         bool isToy = false;
-        if (s < 6)
+        bool hat = false;
+        switch (slot)
         {
-            if (slot == CosmeticSlot.Face)
-            {
+            case CosmeticSlot.Head:
+            case CosmeticSlot.Face:
                 if (Face != null)
                 {
                     Face.MouthShut = ShutsMouth;
                 }
-            }
-            else if (slot == CosmeticSlot.Eyes)
-            {
+                if (slot == CosmeticSlot.Head)
+                {
+                    earsTucked = e != null && e.tucksEars;
+                    KeepEars();
+                    hat = true;
+                }
                 if (e == null)
                 {
-                    eyeTex = null;
-                    eyeMat = null;
-                    eyeSize = 1f;
-                    eyeOut = 0f;
+                    return;
                 }
-                else
-                {
-                    eyeTex = e.eyeTexture;
-                    eyeMat = e.eyeMaterial;
-                    eyeSize = e.eyeScale;
-                    eyeOut = e.eyeTurn;
-                }
+                break;
+            case CosmeticSlot.Eyes:
+                eyeTex = e != null ? e.eyeTexture : null;
+                eyeMat = e != null ? e.eyeMaterial : null;
+                eyeSize = e != null ? e.eyeScale : 1f;
+                eyeOut = e != null ? e.eyeTurn : 0f;
                 Eyes();
                 return;
-            }
+            case CosmeticSlot.Skin:
+                Skin(e);
+                if (ArmsOff)
+                {
+                    TrimArms();
+                }
+                return;
+            case CosmeticSlot.Toy:
+                toy = null;
+                dog = null;
+                toyTwirlHand = 0;
+                ToyFingers(-1);
+                CloseShown(null);
+                isToy = true;
+                break;
+        }
+        if (e == null || e.prefab == null || skin == null)
+        {
+            return;
+        }
+        // A skin that has its own (a hood) hides what would sit there.
+        if (look != null && look.Hides(e.name))
+        {
+            return;
+        }
+        GameObject made = Instantiate(e.prefab);
+        made.name = e.prefab.name;
+        CosmeticToy madeToy = isToy ? made.GetComponent<CosmeticToy>() : null;
+        Transform bone;
+        if (madeToy != null && madeToy.onArm)
+        {
+            bone = forearmL;
+        }
+        else if (slot == CosmeticSlot.Body || slot == CosmeticSlot.Back || isToy)
+        {
+            bone = spineBone;
         }
         else
         {
-            if (slot == CosmeticSlot.Skin)
-            {
-                Skin(e);
-                return;
-            }
-            if (slot == CosmeticSlot.Toy)
-            {
-                ToyFingers(-1);
-                toy = null;
-                dog = null;
-                toyBitesShown = 0;
-                isToy = true;
-            }
+            bone = headBone;
         }
-        if (e != null && e.prefab != null && skin != null)
+        Attach(made, bone);
+        // A skin that's taller on top (hatRise) lifts the hat.
+        if (hat && look != null && look.hatRise != Vector3.zero && headBone != null)
         {
-            GameObject go = UnityEngine.Object.Instantiate(e.prefab);
-            go.name = e.prefab.name;
-            Transform bone = (slot == CosmeticSlot.Body || slot == CosmeticSlot.Back || isToy) ? spineBone : headBone;
-            Attach(go, bone);
-            worn[s].Add(go);
-            if (isToy)
-            {
-                toy = go.GetComponent<CosmeticToy>();
-                dog = go.GetComponent<GillaHotDog>();
-                CosmeticToy.RestPose(go, out Vector3 restPos, out Quaternion restTurn);
-                go.transform.localPosition = restPos;
-                go.transform.localRotation = go.transform.localRotation * restTurn;
-                toyRestPos = restPos;
-                toyRest = go.transform.localRotation;
-                toyHome = 1f;
-                toyOnBody = true;
-            }
-            bool show;
-            if (body != null)
-            {
-                show = ((uint)s > 1 && slot != CosmeticSlot.Mouth) || !body.IsTorn(ApePart.Head);   // the head's, face's and mouth's go with the head
-            }
-            else
-            {
-                show = true;
-            }
+            made.transform.localPosition = OnBone(skin, headBone) * look.hatRise;
+        }
+        OnSkeleton(made);
+        DressSkinParts(made);
+        if (Face != null)
+        {
+            FaceFollow(Face, made);
+        }
+        worn[s].Add(made);
+        if (isToy)
+        {
+            toy = made.GetComponent<CosmeticToy>();
+            dog = made.GetComponent<GillaHotDog>();
+            toyBitesShown = 0;
+            toyRest = made.transform.localRotation;
+            toyHome = 1f;
+            toyOnBody = true;
+        }
+        // The head's, face's and mouth's go with a torn-off head.
+        bool hide = body != null && body.IsTorn(ApePart.Head) && OnHead(slot);
+        foreach (GameObject g in worn[s])
+        {
+            g.SetActive(!hide);
+        }
+        if (eyesBared && OverTheEyes(e))
+        {
             foreach (GameObject g in worn[s])
             {
-                g.SetActive(show);
+                if (g.activeSelf)
+                {
+                    g.SetActive(false);
+                    hiddenEyes.Add(g);
+                }
             }
-            shownFur = new Color(0f, 0f, 0f, 0f);
+        }
+        shownFur = default;
+        if (ArmsOff)
+        {
+            TrimArms();
         }
     }
 
-    private static void Gone(GameObject go)
+    // What's worn follows the face (its mouth shapes move with the face's: ApeFace.Follow).
+    private static void FaceFollow(ApeFace face, GameObject go)
+    {
+        if (face != null) face.Follow(go);
+    }
+
+    // What your own first-person body shows (the body, back and skin).
+    private static bool FirstPersonSees(CosmeticSlot slot)
+    {
+        return slot == CosmeticSlot.Body || slot == CosmeticSlot.Back || slot == CosmeticSlot.Skin;
+    }
+
+    private bool ArmsOff
+    {
+        get { return body != null && (body.IsTorn(ApePart.ArmL) || body.IsTorn(ApePart.ArmR)); }
+    }
+
+    // What's worn over the body (that your first-person body sees) loses its triangles on a torn-off arm.
+    private void TrimArms()
+    {
+        int off = body == null ? 0 : (body.IsTorn(ApePart.ArmL) ? 1 : 0) | (body.IsTorn(ApePart.ArmR) ? 2 : 0);
+        trims.RemoveAll(t => t.smr == null);
+        for (int s = 0; s < worn.Length; s++)
+        {
+            foreach (GameObject go in worn[s])
+            {
+                if (go == null || !FirstPersonSees((CosmeticSlot)s))
+                {
+                    continue;
+                }
+                foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (suits.Exists(x => x.suit == smr))
+                    {
+                        continue;
+                    }
+                    int i = trims.FindIndex(t => t.smr == smr);
+                    Mesh want;
+                    if (i < 0)
+                    {
+                        if (off == 0 || smr.sharedMesh == null)
+                        {
+                            continue;
+                        }
+                        trims.Add((smr, smr.sharedMesh));
+                        want = Armless(trims[trims.Count - 1].whole, smr.bones, off);
+                    }
+                    else
+                    {
+                        want = off == 0 ? trims[i].whole : Armless(trims[i].whole, smr.bones, off);
+                    }
+                    if (smr.sharedMesh != want)
+                    {
+                        smr.sharedMesh = want;
+                    }
+                }
+            }
+        }
+    }
+
+    // The mesh without its triangles on the arms that are off (1 left, 2 right), made once and shared.
+    private static Mesh Armless(Mesh whole, Transform[] bones, int off)
+    {
+        if (whole == null || !whole.isReadable)
+        {
+            return whole;
+        }
+        if (armless.TryGetValue((whole, off), out Mesh made) && made != null)
+        {
+            return made;
+        }
+        bool[] gone = new bool[bones.Length];
+        bool any = false;
+        for (int i = 0; i < bones.Length; i++)
+        {
+            for (Transform t = bones[i]; t != null; t = t.parent)
+            {
+                if (((off & 1) != 0 && t.name == "upperarm_L") || ((off & 2) != 0 && t.name == "upperarm_R"))
+                {
+                    gone[i] = true;
+                    any = true;
+                    break;
+                }
+            }
+        }
+        if (!any)
+        {
+            return whole;
+        }
+        BoneWeight[] w = whole.boneWeights;
+        if (w.Length != whole.vertexCount)
+        {
+            return whole;
+        }
+        made = Instantiate(whole);
+        made.name = whole.name + " (armless)";
+        made.hideFlags = HideFlags.DontSave;
+        List<int> keep = new List<int>();
+        for (int sub = 0; sub < whole.subMeshCount; sub++)
+        {
+            int[] tris = whole.GetTriangles(sub);
+            keep.Clear();
+            for (int k = 2; k < tris.Length; k += 3)
+            {
+                if (OnArm(w[tris[k - 2]], gone) || OnArm(w[tris[k - 1]], gone) || OnArm(w[tris[k]], gone))
+                {
+                    continue;
+                }
+                keep.Add(tris[k - 2]);
+                keep.Add(tris[k - 1]);
+                keep.Add(tris[k]);
+            }
+            made.SetTriangles(keep, sub, false);
+        }
+        armless[(whole, off)] = made;
+        return made;
+    }
+
+    private static bool OnArm(BoneWeight w, bool[] gone)
+    {
+        return w.boneIndex0 >= 0 && w.boneIndex0 < gone.Length && gone[w.boneIndex0];
+    }
+
+    // The skin-coloured parts of a cosmetic (Skin_*) drawn in the ape's fur material with their own texture,
+    // tinted the ape's colour.
+    private void DressSkinParts(GameObject go)
+    {
+        Material fur = null;
+        foreach ((Renderer r, int slot) in furSlots)
+        {
+            if (r == null)
+            {
+                continue;
+            }
+            Material[] mats = r.sharedMaterials;
+            if (slot < mats.Length && mats[slot] != null)
+            {
+                fur = mats[slot];
+                break;
+            }
+        }
+        if (fur == null)
+        {
+            return;
+        }
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer))
+            {
+                continue;
+            }
+            if (!r.name.StartsWith("Skin_") || r.sharedMaterial == null)
+            {
+                continue;
+            }
+            Texture tex = r.sharedMaterial.mainTexture;
+            if (tex == null)
+            {
+                continue;
+            }
+            if (!skinLooks.TryGetValue(tex, out Material m) || m == null || m.shader != fur.shader)
+            {
+                if (m != null)
+                {
+                    Gone(m);
+                }
+                m = new Material(fur);
+                m.name = fur.name + " " + tex.name;
+                m.mainTexture = tex;
+                m.SetFloat(FurMask, 1f);
+                if (colour == null)
+                {
+                    colour = FindColour();
+                }
+                m.SetColor(CosmeticSkin.FurColor, colour != null ? colour.furColor : new Color(0.3f, 0.585f, 0.155f, 1f));
+                skinLooks[tex] = m;
+            }
+            r.sharedMaterial = m;
+        }
+    }
+
+    private static void Gone(UnityEngine.Object go)
     {
         if (Application.isPlaying)
         {
-            UnityEngine.Object.Destroy(go);
+            Destroy(go);
             return;
         }
-        UnityEngine.Object.DestroyImmediate(go);
+        DestroyImmediate(go);
+    }
+
+    // A cosmetic rigged to its own copy of the skeleton (a "Bones" child) is moved onto the ape's bones.
+    private void OnSkeleton(GameObject go)
+    {
+        Transform root = go.transform.Find("Bones");
+        if (root == null || skin == null)
+        {
+            return;
+        }
+        Dictionary<string, Transform> byName = new Dictionary<string, Transform>();
+        foreach (Transform b in skin.bones)
+        {
+            if (b != null && !byName.ContainsKey(b.name))
+            {
+                byName.Add(b.name, b);
+            }
+        }
+        foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            Transform[] bones = smr.bones;
+            bool all = bones.Length != 0;
+            for (int i = 0; i < bones.Length && all; i++)
+            {
+                all = bones[i] != null && bones[i].IsChildOf(root);
+            }
+            if (!all)
+            {
+                continue;
+            }
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (byName.TryGetValue(bones[i].name, out Transform t) && t != null)
+                {
+                    bones[i] = t;
+                }
+            }
+            smr.bones = bones;
+            if (smr.rootBone != null && byName.TryGetValue(smr.rootBone.name, out Transform rt) && rt != null)
+            {
+                smr.rootBone = rt;
+            }
+            smr.updateWhenOffscreen = true;
+        }
     }
 
     private void Attach(GameObject go, Transform bone)
@@ -497,18 +791,19 @@ public partial class CosmeticWearer : MonoBehaviour
         {
             body.SetCaps();
         }
-        foreach (var (r, slot) in furSlots)
+        foreach ((Renderer r, int slot) in furSlots)
         {
-            if (r != null)
+            if (r == null)
             {
-                if (furBlock == null)
-                {
-                    furBlock = new MaterialPropertyBlock();
-                }
-                r.GetPropertyBlock(furBlock, slot);
-                furBlock.Clear();
-                r.SetPropertyBlock(furBlock, slot);
+                continue;
             }
+            if (furBlock == null)
+            {
+                furBlock = new MaterialPropertyBlock();
+            }
+            r.GetPropertyBlock(furBlock, slot);
+            furBlock.Clear();
+            r.SetPropertyBlock(furBlock, slot);
         }
         if (eyes != null && eyeBefore != null)
         {
@@ -523,20 +818,27 @@ public partial class CosmeticWearer : MonoBehaviour
         }
         bloodBefore = null;
         look = null;
-        shownFur = new Color(0f, 0f, 0f, 0f);
+        shownFur = default;
         suits.Clear();
-        GameObject prefab = e == null ? null : e.prefab;
-        CosmeticSkin info = null;
-        if (prefab != null)
-        {
-            info = prefab.GetComponent<CosmeticSkin>();
-        }
+        GameObject prefab = e != null ? e.prefab : null;
+        CosmeticSkin info = prefab != null ? prefab.GetComponent<CosmeticSkin>() : null;
+        // A skin that lifts the hat or hides things (or the one it replaces did): what's on the head goes on again.
+        bool refit = (Refits(fittedTo) || Refits(info)) && !skinOnly;
+        fittedTo = info;
         if (info == null || skin == null)
         {
             Eyes();
+            if (refit)
+            {
+                Refit();
+            }
             return;
         }
         look = info;
+        if (refit)
+        {
+            Refit();
+        }
         if (colour == null)
         {
             colour = FindColour();
@@ -556,9 +858,12 @@ public partial class CosmeticWearer : MonoBehaviour
             else if (fx.name == "FX_Spine") bone = spineBone;
             else if (fx.name == "FX_Hand_L") bone = handL;
             else if (fx.name == "FX_Hand_R") bone = handR;
-            else bone = null;
-            if (bone == null) continue;
-            GameObject go = UnityEngine.Object.Instantiate(fx.gameObject);
+            else continue;
+            if (bone == null)
+            {
+                continue;
+            }
+            GameObject go = Instantiate(fx.gameObject);
             go.name = fx.name;
             go.transform.SetParent(bone, false);
             go.transform.localPosition = OnBone(skin, bone) * fx.localPosition;
@@ -566,18 +871,27 @@ public partial class CosmeticWearer : MonoBehaviour
             go.transform.localScale = fx.localScale;
             Layer(go, skin.gameObject.layer);
             go.SetActive(!TornFor(fx.name));
-            worn[6].Add(go);
+            worn[(int)CosmeticSlot.Skin].Add(go);
         }
-        if (e != null && !skinOnly)
+        // What comes with the skin (its wornWith cosmetics).
+        foreach (CosmeticCatalog.Entry with in CosmeticCatalog.WornWith(e.name))
         {
-            foreach (CosmeticCatalog.Entry with in CosmeticCatalog.WornWith(e.name))
+            if (skinOnly && !FirstPersonSees(with.slot))
             {
-                GameObject go = UnityEngine.Object.Instantiate(with.prefab);
-                go.name = with.prefab.name;
-                Transform bone = (with.slot == CosmeticSlot.Body || with.slot == CosmeticSlot.Back || with.slot == CosmeticSlot.Toy) ? spineBone : headBone;
-                Attach(go, bone);
-                worn[6].Add(go);
+                continue;
             }
+            GameObject go = Instantiate(with.prefab);
+            go.name = with.prefab.name;
+            Transform bone = (with.slot == CosmeticSlot.Body || with.slot == CosmeticSlot.Back || with.slot == CosmeticSlot.Toy) ? spineBone : headBone;
+            Attach(go, bone);
+            worn[(int)CosmeticSlot.Skin].Add(go);
         }
     }
+
+    // Worn over the eyes (when it isn't on the face).
+    private static readonly string[] OverEyes = new string[] { "Glasses", "Goggles", "Shades", "Visor", "Mask" };
+    // Worn on the face but clear of the eyes.
+    private static readonly string[] ClearOfEyes = new string[] { "ClownNose", "RudolphNose", "CarrotNose", "ElfEars", "Blush" };
+    // Worn on the body but clear of the chest (a strap fits over them).
+    private static readonly string[] ClearOfChest = new string[] { "BowTie", "Necktie", "GoldChain", "IcedChain", "Scarf", "Bandana", "OGBadge", "DragonTail", "Diaper", "DuckFloat", "TangledLights", "Bandages" };
 }

@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -130,7 +131,7 @@ public static class GillaStandShots
                         if (t.show == null) continue;
                         t.show.PoseAt(0f);
                         if (softenField != null) softenField.SetValue(t.show, 1f);
-                        if (f == 0) Debug.Log("[StandShots] BODY " + t.show.DescribeBody());
+                        if (f == 0) Debug.Log("[StandShots] BODY " + t.show.name);   // the rebuilt StandShow has no DescribeBody (an editor-only helper)
                         float len = loopField != null ? (float)loopField.GetValue(t.show) : 8f;
                         t.show.PoseAt(len * f / Frames);
                         Draw(t);

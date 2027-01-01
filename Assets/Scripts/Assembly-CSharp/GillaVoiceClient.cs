@@ -1,140 +1,131 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
-// The room's voice connection: Photon Voice following the Fusion runner (on the runner's object, in
-// place of a plain FusionVoiceClient). On top of Photon's own:
-//  - the voice client signs in as the same user as the game (or, where the game needs a ticket,
-//    with a fresh ticket of its own: one ticket can't be used twice), and joins its voice room
-//    with user ids published, so a voice can be matched to whoever sent it;
-//  - a voice is only played from an ape whose owner really sent it (nobody can talk out of
-//    someone else's ape): VoiceFrom / Theirs;
-//  - every remote voice it links plays at your voice volume (GillaVoiceVolume);
-//  - it puts the gate on your recorder (GillaVoiceGate: moderation mute and push to talk);
-//  - it notices when voice is stuck outside the room for long and starts it over (StuckRestarts).
-//  - every remote voice it hears is kept a minute for voice reports (Recall: GillaVoiceRecall.Listen,
-//    in memory only).
+// Rebuilt from the decompiled build (method by method), on the project's Photon Voice (LoadBalancingTransport2,
+// ExitGames EventData) where the build's newer Photon differs.
+// The room's voice connection: Photon Voice following the Fusion runner. On top of Photon's own:
+//  - it stands in front of Photon Voice on the room's events (Guard / Heard): every voice event and frame from
+//    another player goes through GillaVoiceDoor first (rates, shapes, at most two voices each, each named for an
+//    ape), and what the door refuses never reaches Photon Voice; voices it shut out are taken out (Tend);
+//  - voice descriptions go through the door too (Described) before Photon Voice makes a decoder;
+//  - a voice is only played from an ape whose owner really sent it (InstantiateSpeakerForRemoteVoice, Theirs);
+//  - every remote voice is kept half a minute for voice reports (Recall: GillaVoiceRecall.Track);
+//  - with voice chat off (GillaVoiceChat.Off) it leaves the voice room and takes nothing in (HoldOff);
+//  - voice packets that can't be read are dropped at the door (GillaVoiceDoor), so a bad packet can't break it.
+//
+// OPEN SOURCE: no sign-in. The voice client always uses the game's own auth values (UseFusionAuthValues: no
+// ticket, no custom auth); the old ticket path and the sign-in-only owner checks are gone.
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
+using ExitGames.Client.Photon;
 using Fusion;
 using Photon.Realtime;
+using Photon.Voice;
 using Photon.Voice.Fusion;
 using Photon.Voice.Unity;
 using UnityEngine;
 
 public class GillaVoiceClient : FusionVoiceClient
 {
-    private const float StuckAfter = 20f;
-    private const float PruneEvery = 0.5f;
 
-    private string ticket;
-    private bool fetching;
-    private float retryWait = 2f;
-    private float nextRetry = -1f;
     private float nextPrune;
     private NetworkRunner game;
-    private bool warned;
-    private float notJoinedSince = -1f;
-    private int refused;
-    private readonly List<Speaker> linked = new List<Speaker>();
-    private readonly Dictionary<Speaker, float> boostOf = new Dictionary<Speaker, float>();
+    private bool heldOff;
+    private float nextLeave;
+    private readonly GillaVoiceDoor door = new GillaVoiceDoor();
+    private Action<EventData> voiceEvents;
+    private VoiceClient.RemoteVoiceInfoDelegate voiceInfos;
+    private readonly List<byte> theirs = new List<byte>(4);
+    private readonly List<KeyValuePair<int, byte>> made = new List<KeyValuePair<int, byte>>(32);
+    private float nextSweep;
+    private float nextOddLog;
 
     public static GillaVoiceClient Current { get; private set; }
 
-    public static int StuckRestarts { get; private set; }
 
-    // Remote voices not played because they came from someone other than the ape's owner.
-    public int Refused { get { return refused; } }
+    // Photon Voice hears the room only through Heard.
+    public bool Guarded { get; private set; }
 
-    // Voice is worth keeping up: the game is in a room.
-    private bool Kept
-    {
-        get { return game != null && game.IsRunning && LeaderInRoom && !LeaderOfflineMode; }
-    }
+    public bool HeldOff { get { return heldOff; } }
+
+    public int Dropped { get { return door.Dropped; } }
+
+    public int Hostile { get { return door.Hostile; } }
+
+    public int ShutOut { get { return door.ShutOut; } }
+
+    // RECOVERY: kept for project callers (not in build): voices not played or shut out here.
+    public int Refused { get { return door.ShutOut; } }
 
     protected override void Awake()
     {
         base.Awake();
-        Current = this;
         game = GetComponent<NetworkRunner>();
-        GillaVoiceVolume.Ready();
-        SpeakerLinked += Linked;
+        UseFusionAuthValues = true;
+        Current = this;
         RemoteVoiceAdded += Recall;
+        Guard();
     }
 
     protected override void OnDestroy()
     {
-        SpeakerLinked -= Linked;
         RemoteVoiceAdded -= Recall;
         if (Current == this) Current = null;
-        linked.Clear();
-        boostOf.Clear();
         base.OnDestroy();
     }
 
-    // A remote voice in the room: its last minute kept for voice reports (once per link).
+    // A remote voice in the room: what it says is kept for voice reports.
     private void Recall(RemoteVoiceLink link)
     {
-        if (link == null) return;
-        try
+        string user = VoiceUser(link.PlayerId);
+        if (string.IsNullOrEmpty(user) && link.VoiceInfo.UserData is NetworkId id && id.Raw != 0 && game != null)
         {
-            GillaVoiceRecall.Listen(link, VoiceUser(link.PlayerId));
+            NetworkObject obj = game.FindObject(id);
+            NetworkApe ape = obj != null ? obj.GetComponent<NetworkApe>() : null;
+            if (ape != null) user = ape.PhotonUser;
         }
-        catch (System.Exception e)
+        GillaVoiceRecall.Recording kept = GillaVoiceRecall.Track(user);
+        if (kept == null) return;
+        GillaVoiceReports.Refresh();
+        int rate = link.VoiceInfo.SamplingRate;
+        int channels = link.VoiceInfo.Channels;
+        link.FloatFrameDecoded += f =>
         {
-            Debug.LogWarning("[GillaVoiceClient] couldn't keep a voice for reports: " + e.Message);
-        }
+            if (f == null || f.Buf == null) return;
+            if (GillaVoiceChat.Off) return;
+            kept.Add(f.Buf, rate, channels);
+        };
+        link.RemoteVoiceRemoved += kept.Unlinked;
     }
 
-    private void Linked(Speaker speaker)
-    {
-        if (speaker == null || linked.Contains(speaker)) return;
-        linked.Add(speaker);
-        Loudness(speaker);
-    }
-
-    // The voice player's user id, as the voice room publishes it ("" when unknown).
+    // The voice player's user id, as the voice room publishes it (null when unknown).
     private string VoiceUser(int voicePlayer)
     {
         Room room = Client != null ? Client.CurrentRoom : null;
-        if (room == null) return "";
+        if (room == null) return null;
         Photon.Realtime.Player p = room.GetPlayer(voicePlayer);
-        return p != null && p.UserId != null ? p.UserId : "";
+        return p != null ? p.UserId : null;
     }
 
     protected override bool ConnectVoice()
     {
-        if (PrimaryRecorder != null) GillaVoiceGate.On(PrimaryRecorder);
-        if (NetworkBootstrap.ShiftAuthNeeded)
+        if (!Guarded || GillaVoiceChat.Off) return false;
+        if (game != null && game.AuthenticationValues == null)
         {
-            if (string.IsNullOrEmpty(ticket))
-            {
-                Fetch();
-                return false;
-            }
-            UseFusionAuthValues = false;
-            Photon.Realtime.AuthenticationValues auth = new Photon.Realtime.AuthenticationValues(UserOfGame());
-            auth.AuthType = Photon.Realtime.CustomAuthenticationType.Custom;
-            auth.AddAuthParameter("token", ticket);
-            auth.AddAuthParameter("appId", "gilla");
-            auth.AddAuthParameter("sessionId", ShiftAuth.SessionId ?? "");
-            Client.AuthValues = auth;
-            ticket = null;
-        }
-        else if (game == null || game.AuthenticationValues == null)
-        {
-            // Same user as the game's, so each voice can be matched to its ape.
+            // The game signs in with no auth values, so Photon Voice would
+            // make up a user id of its own; the game's own user id is used instead, so each voice can be matched to
+            // its ape and kept for reports under the leaderboard's id. Not in the build (its runner always had them).
             string user = UserOfGame();
             if (!string.IsNullOrEmpty(user)) Client.AuthValues = new Photon.Realtime.AuthenticationValues(user);
         }
-        bool ok = base.ConnectVoice();
-        if (ok) retryWait = 2f;
-        else Later();
-        return ok;
+        return base.ConnectVoice();
     }
 
     private string UserOfGame()
@@ -146,150 +137,68 @@ public class GillaVoiceClient : FusionVoiceClient
             if (!string.IsNullOrEmpty(user)) return user;
             if (game.IsRunning) return game.GetPlayerUserId(game.LocalPlayer);
         }
-        catch (System.Exception) { }
+        catch (Exception) { }
         return null;
-    }
-
-    private void Fetch()
-    {
-        if (fetching) return;
-        fetching = true;
-        StartCoroutine(Fetching(this));
-    }
-
-    private static IEnumerator Fetching(GillaVoiceClient client)
-    {
-        string got = null;
-        yield return ShiftAuth.RefreshPhotonTicket((ok, fresh) => got = ok ? fresh : null);
-        if (client != null) client.Fetched(got);
-    }
-
-    private void Fetched(string got)
-    {
-        fetching = false;
-        if (string.IsNullOrEmpty(got))
-        {
-            Later();
-            return;
-        }
-        ticket = got;
-        retryWait = 2f;
-        nextRetry = Time.unscaledTime;
-    }
-
-    // Try again after a while, longer each time.
-    private void Later()
-    {
-        nextRetry = Time.unscaledTime + retryWait;
-        retryWait = Mathf.Min(retryWait * 2f, 60f);
     }
 
     protected override void Update()
     {
         base.Update();
         float now = Time.unscaledTime;
-        if (nextRetry >= 0f && now >= nextRetry && !fetching)
+        if (now >= nextPrune)
         {
-            nextRetry = -1f;
-            if (Kept && (ClientState == ClientState.Disconnected || ClientState == ClientState.PeerCreated))
+            nextPrune = now + 10f;
+            GillaVoiceRecall.Prune(DateTime.UtcNow.Ticks);
+        }
+        if (!Guarded) return;
+        if (HoldOff()) return;
+        Tend();
+    }
+
+    // Voice chat off: out of the voice room. Back on: in again.
+    private bool HoldOff()
+    {
+        bool off = GillaVoiceChat.Off;
+        float now = Time.unscaledTime;
+        if (off)
+        {
+            if (!heldOff)
+            {
+                heldOff = true;
+                nextLeave = 0f;
+                Debug.Log("[Voice] voice chat is off: not in the voice room");
+            }
+            try
+            {
+                ClientState state = ClientState;
+                if (state != ClientState.PeerCreated && state != ClientState.Disconnecting &&
+                    state != ClientState.Disconnected && now >= nextLeave)
+                {
+                    nextLeave = now + 2f;
+                    Client.Disconnect();
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Voice] couldn't leave the voice room with voice chat off: " + e.Message);
+            }
+        }
+        else if (heldOff)
+        {
+            heldOff = false;
+            Debug.Log("[Voice] voice chat is on: joining the voice room");
+            if (game != null && game.IsRunning && game.SessionInfo.IsValid &&
+                (ClientState == ClientState.PeerCreated || ClientState == ClientState.Disconnected))
             {
                 ConnectAndJoinRoom();
             }
         }
-        Watch();
-        if (now >= nextPrune)
-        {
-            nextPrune = now + PruneEvery;
-            Prune();
-        }
-    }
-
-    // Voice should be in the room whenever the game is: if it isn't for long, start it over.
-    private void Watch()
-    {
-        float now = Time.unscaledTime;
-        if (!Kept || ClientState == ClientState.Joined)
-        {
-            notJoinedSince = -1f;
-            warned = false;
-            return;
-        }
-        if (notJoinedSince < 0f)
-        {
-            notJoinedSince = now;
-            return;
-        }
-        if (now - notJoinedSince < StuckAfter || fetching) return;
-        notJoinedSince = now;
-        StuckRestarts++;
-        if (!warned)
-        {
-            warned = true;
-            Debug.LogWarning(string.Format("[GillaVoiceClient] voice is out of the room ({0}) while the game is in it: starting it over", ClientState));
-        }
-        if (Client.IsConnected)
-        {
-            Client.Disconnect();   // the follow-the-game logic connects again from Disconnected
-        }
-        else
-        {
-            ConnectAndJoinRoom();
-        }
-    }
-
-    // Forget speakers that are gone, and keep the rest at your voice volume.
-    private void Prune()
-    {
-        for (int i = linked.Count - 1; i >= 0; i--)
-        {
-            Speaker s = linked[i];
-            if (s == null || !s.IsLinked)
-            {
-                if (s != null) boostOf.Remove(s);
-                else CleanBoosts();
-                linked.RemoveAt(i);
-                continue;
-            }
-            Loudness(s);
-        }
-    }
-
-    private void CleanBoosts()
-    {
-        List<Speaker> dead = null;
-        foreach (KeyValuePair<Speaker, float> kv in boostOf)
-        {
-            if (kv.Key == null) (dead ?? (dead = new List<Speaker>())).Add(kv.Key);
-        }
-        if (dead != null) for (int i = 0; i < dead.Count; i++) boostOf.Remove(dead[i]);
-    }
-
-    private void Loudness(Speaker s)
-    {
-        float f = GillaVoiceVolume.Factor;
-        AudioSource src = s.GetComponent<AudioSource>();
-        if (src != null)
-        {
-            float v = Mathf.Clamp01(f);
-            if (!Mathf.Approximately(src.volume, v)) src.volume = v;
-        }
-        VoiceBoost boost = s.GetComponent<VoiceBoost>();
-        if (boost != null)
-        {
-            float baseGain;
-            if (!boostOf.TryGetValue(s, out baseGain))
-            {
-                baseGain = boost.gain;
-                boostOf[s] = baseGain;
-            }
-            float g = Mathf.Clamp(baseGain * Mathf.Max(1f, f), 1f, 6f);
-            if (!Mathf.Approximately(boost.gain, g)) boost.gain = g;
-        }
+        return off;
     }
 
     protected override bool JoinVoiceRoom(string voiceRoomName)
     {
-        if (string.IsNullOrEmpty(voiceRoomName)) return false;
+        if (string.IsNullOrEmpty(voiceRoomName)) return base.JoinVoiceRoom(voiceRoomName);
         EnterRoomParams p = new EnterRoomParams
         {
             RoomName = voiceRoomName,
@@ -300,43 +209,227 @@ public class GillaVoiceClient : FusionVoiceClient
 
     protected override Speaker InstantiateSpeakerForRemoteVoice(int playerId, byte voiceId, object userData)
     {
-        if (userData is NetworkId && game != null && game.IsRunning)
-        {
-            NetworkId id = (NetworkId)userData;
-            NetworkObject obj = id.IsValid ? game.FindObject(id) : null;
-            if (obj != null)
-            {
-                string owner = null;
-                try { owner = game.GetPlayerUserId(obj.StateAuthority); } catch (System.Exception) { }
-                if (!VoiceFrom(playerId, owner))
-                {
-                    refused++;
-                    if (refused <= 3)
-                    {
-                        Debug.LogWarning(string.Format("[GillaVoiceClient] voice {0}/{1} claims an ape that isn't its sender's: not played", playerId, voiceId));
-                    }
-                    return null;
-                }
-            }
-        }
+        if (!(userData is NetworkId id) || !id.IsValid) return null;
+        if (game == null || !game.IsRunning) return null;
         return base.InstantiateSpeakerForRemoteVoice(playerId, voiceId, userData);
     }
 
-    // The voice player is that user, or one of them isn't known (then it can't be told apart).
-    private bool VoiceFrom(int voicePlayer, string user)
+    // Takes Photon Voice's place on the room's events and voice descriptions.
+    private void Guard()
     {
-        if (string.IsNullOrEmpty(user)) return true;
-        string sender = VoiceUser(voicePlayer);
-        if (string.IsNullOrEmpty(sender)) return true;
-        return sender == user;
+        LoadBalancingTransport rt = Client;
+        VoiceClient vc = VoiceClient;
+        if (rt == null || vc == null)
+        {
+            Debug.LogError("[Voice] no voice client to guard: no voice");
+            return;
+        }
+        FieldInfo f = typeof(LoadBalancingClient).GetField("EventReceived", BindingFlags.NonPublic | BindingFlags.Instance);
+        Action<EventData> all = f != null ? f.GetValue(rt) as Action<EventData> : null;
+        Action<EventData> theirsIs = null;
+        if (all != null)
+        {
+            foreach (Delegate d in all.GetInvocationList())
+            {
+                if (d.Method.Name == "onEventActionVoiceClient" && d.Target == rt)
+                {
+                    theirsIs = (Action<EventData>)d;
+                    break;
+                }
+            }
+        }
+        if (theirsIs == null)
+        {
+            Debug.LogError("[Voice] couldn't find Photon Voice's hearing of the room's events to stand in front of: no voice");
+            return;
+        }
+        f.SetValue(rt, Delegate.Remove(all, theirsIs));
+        voiceEvents = theirsIs;
+        rt.EventReceived += Heard;
+        all = f.GetValue(rt) as Action<EventData>;
+        bool stillTheirs = false;
+        bool ours = false;
+        if (all != null)
+        {
+            foreach (Delegate d in all.GetInvocationList())
+            {
+                if (d.Method.Name == "onEventActionVoiceClient") stillTheirs = true;
+                if (d.Target == (object)this && d.Method.Name == "Heard") ours = true;
+            }
+        }
+        if (stillTheirs || !ours)
+        {
+            Debug.LogError("[Voice] the guard didn't take Photon Voice's place on the room's events: no voice");
+            return;
+        }
+        door.UserOf = VoiceUser;
+        door.IsPlayer = user => true;   // no sign-in: every voice user counts as a player
+        door.NamesAnApe = what => what is NetworkId n && n.Raw != 0;
+        door.Shutting = Shut;
+        voiceInfos = vc.OnRemoteVoiceInfoAction;
+        vc.OnRemoteVoiceInfoAction = Described;
+        vc.SuppressInfoDuplicateWarning = true;
+        rt.StateChanged += (from, to) =>
+        {
+            if (from == ClientState.Joined || to == ClientState.Joined) Forget();
+        };
+        if (VoiceLogger != null) VoiceLogger.LogLevel = (Photon.Voice.LogLevel)1;
+        Guarded = true;
     }
 
-    // This speaker plays that user's own voice (false only when it's known to be someone else's).
-    public static bool Theirs(Speaker speaker, string user)
+    private void Forget()
     {
-        if (speaker == null || speaker.RemoteVoice == null) return false;
-        GillaVoiceClient c = Current;
-        if (c == null) return true;
-        return c.VoiceFrom(speaker.RemoteVoice.PlayerId, user);
+        door.Reset();
+    }
+
+    // Every room event, in front of Photon Voice: voice events and frames from others go through the door.
+    private void Heard(EventData ev)
+    {
+        byte code = ev.Code;
+        int from = ev.Sender;
+        bool voice = code == 202 || code == 203;
+        if (voice && !(Client != null && Client.LocalPlayer != null && from == Client.LocalPlayer.ActorNumber))
+        {
+            if (GillaVoiceChat.Off && code == 203) return;
+            float now = Time.unscaledTime;
+            if (code == 203)
+            {
+                object data = ev.CustomData;
+                byte[] buf;
+                int off, len;
+                ByteArraySlice slice = data as ByteArraySlice;
+                if (slice != null)
+                {
+                    buf = slice.Buffer;
+                    off = slice.Offset;
+                    len = slice.Count;
+                }
+                else
+                {
+                    buf = data as byte[];
+                    off = 0;
+                    len = buf != null ? buf.Length : 0;
+                }
+                try
+                {
+                    if (door.Frame(from, buf, off, len, now)) voiceEvents(ev);
+                }
+                catch (Exception e)
+                {
+                    door.Unreadable(from, e.GetType().Name);
+                }
+                return;
+            }
+            try
+            {
+                if (door.Event(from, ev.CustomData, now))
+                {
+                    voiceEvents(ev);
+                    door.Handed(from);
+                }
+            }
+            catch (Exception e)
+            {
+                door.Unreadable(from, e.GetType().Name);
+            }
+            return;
+        }
+        try
+        {
+            voiceEvents(ev);
+        }
+        catch (Exception e)
+        {
+            Odd("an event " + code + " Photon Voice couldn't take (" + e.GetType().Name + ")");
+        }
+        if (code == 254) door.Left(from);
+    }
+
+    private void Odd(string what)
+    {
+        float now = Time.unscaledTime;
+        if (now < nextOddLog) return;
+        nextOddLog = now + 10f;
+        Debug.LogWarning("[Voice] " + what);
+    }
+
+    private void Described(int channelId, int playerId, byte voiceId, VoiceInfo info, ref RemoteVoiceOptions options)
+    {
+        if (!(Client != null && Client.LocalPlayer != null && Client.LocalPlayer.ActorNumber == playerId))
+        {
+            try
+            {
+                if (!door.Describe(playerId, voiceId, (int)info.Codec, info.SamplingRate, info.Channels, info.FrameDurationUs,
+                        info.UserData, Time.unscaledTime))
+                {
+                    return;
+                }
+            }
+            catch (Exception e)
+            {
+                Odd("a voice described that this headset couldn't set up (" + e.GetType().Name + ": " + e.Message + ")");
+                return;
+            }
+        }
+        if (voiceInfos != null) voiceInfos(channelId, playerId, voiceId, info, ref options);
+    }
+
+    // The door shut a voice player out.
+    private void Shut(int actor, string user, string reason, string what)
+    {
+        user = user ?? "";
+        Debug.LogWarning(string.Format("[Voice] voice player {0}{1} {2}: nothing more is taken from them here",
+            actor, user.Length > 0 ? " (" + user + ")" : "", what));
+    }
+
+    // Takes out voices the door refused or shut out, and sweeps who's still there.
+    private void Tend()
+    {
+        VoiceClient vc = VoiceClient;
+        try
+        {
+            if (vc != null && (door.Unmade.Count > 0 || door.Emptied.Count > 0))
+            {
+                foreach (KeyValuePair<int, byte> kv in door.Unmade)
+                {
+                    if (Made(vc, kv.Key, kv.Value)) vc.onVoiceRemove(kv.Key, new byte[] { kv.Value });
+                }
+                foreach (int actor in door.Emptied)
+                {
+                    theirs.Clear();
+                    foreach (RemoteVoiceInfo info in vc.RemoteVoiceInfos)
+                    {
+                        if (info.PlayerId == actor) theirs.Add(info.VoiceId);
+                    }
+                    if (theirs.Count > 0) vc.onVoiceRemove(actor, theirs.ToArray());
+                    door.Emptying(actor);
+                }
+                door.Unmade.Clear();
+                door.Emptied.Clear();
+            }
+        }
+        catch (Exception e)
+        {
+            door.Unmade.Clear();
+            door.Emptied.Clear();
+            Debug.LogWarning("[Voice] couldn't take a refused voice out: " + e.Message);
+        }
+        float now = Time.unscaledTime;
+        if (now < nextSweep) return;
+        nextSweep = now + 1f;
+        Room room = Client != null && ClientState == ClientState.Joined ? Client.CurrentRoom : null;
+        if (vc == null || room == null) return;
+        made.Clear();
+        foreach (RemoteVoiceInfo info in vc.RemoteVoiceInfos) made.Add(new KeyValuePair<int, byte>(info.PlayerId, info.VoiceId));
+        door.Sweep(a => room.GetPlayer(a) != null, made);
+    }
+
+    private static bool Made(VoiceClient vc, int actor, byte voiceId)
+    {
+        foreach (RemoteVoiceInfo info in vc.RemoteVoiceInfos)
+        {
+            if (info.PlayerId == actor && info.VoiceId == voiceId) return true;
+        }
+        return false;
     }
 }

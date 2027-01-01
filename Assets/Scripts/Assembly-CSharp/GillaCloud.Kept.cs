@@ -1,10 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// RECOVERY: kept for project callers (not in build). The rebuilt build's profile reads only "Worn" and "Colour";
+// its stash goes through the server queue ("K:" StashPut / "T:" StashTake). This project part stays because
+// GillaStashSave and GillaCaveFuses still save through it.
 // What's kept on the account besides the profile (as the shipped build kept them, in the player's PlayFab
 // user data): your stash (GillaStashSave, key "Stash") and the dig site's fuses you've put in
 // (GillaCaveFuses, key "CaveFuses"). They're read with the profile at sign-in (LoadProfile) and saved

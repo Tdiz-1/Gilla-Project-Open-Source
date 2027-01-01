@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: PickaxeGeode
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 70ef066662d92a549b33383e038a301b, type: 3}
-  emission: {fileID: 2800000, guid: 9531d15f26084984ca805d2c4422a506, type: 3}
+  albedo: {fileID: 2800000, guid: 1a11becc279c2214a955264512ed8cbd, type: 3}
+  emission: {fileID: 2800000, guid: 0223477dcbf8afe49a300e61ba4b6b82, type: 3}
   emissionColor: {r: 2.2, g: 2.2, b: 2.2, a: 1}
-  parts: {fileID: 1709254077376921, guid: 49d8d19d02f848b4bb96c48bbc9f0f1e, type: 2}
-
+  parts: {fileID: 1709254077376921, guid: aa02e2a4e57aea843b2fc8b1e8079a72, type: 2}

@@ -1,45 +1,44 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's dripping: made once at start (Make), it keeps every hurt body near you dripping
-// (a stump or a wound, oftener the more is off or open: Every), pools spreading under bodies that lie
-// (or stand) still while they bleed (GillaSplatter.Pool / Resize, kept while the body's there), lets
-// a pool go when the body's healed or moves off it, and washes your blood off in water.
-// Nothing shows without the gore assets (GillaSplatter / Blood do nothing then).
+// Rebuilt from the decompiled build (IL2CPP, GillaDrips).
+// Made once at start (Make). Every frame it keeps each hurt body near you dripping blood (from a stump
+// or a wound, oftener with more off or open: Every), if that body shows blood (GillaBloodied). Five
+// times a second it pools blood under dead bodies (GillaCorpse) that lie still, the pool spreading as
+// big as fits there (GillaSplatter.Pool / Resize), and washes the blood off apes standing in a splash
+// pool (Washes). Every 5 s it forgets the bodies that are gone (Tidy).
 using System.Collections.Generic;
 using UnityEngine;
 
 public class GillaDrips : MonoBehaviour
 {
-    private const float LookEvery = 0.1f;   // how often the bodies are looked at
+    private const float LookEvery = 0.2f;   // pools and washes are looked at this often
     private const float TidyEvery = 5f;
-    private const float Seen = 14f;         // drips further than this from your eyes aren't made
-    private const float StillFor = 1.5f;    // lying still this long before a pool starts
-    private const float StandFor = 3f;      // a body that stands still bleeding: a pool under it, later
-    private const float Moved = 0.25f;      // further than this (flat) and it's somewhere else now
-    private const float PoolFrom = 0.12f;   // a pool's first size (m across)
-    private const float PoolMost = 1.1f;    // under a body lying there
-    private const float StandMost = 0.45f;  // under one standing
-    private const float Spreads = 0.035f;   // m across a second
+    private const float SeenSqr = 484f;     // drips further than 22 m from your eyes aren't made
+    private const float StillSqr = 0.0009f; // a body that moved less than 3 cm is lying still
+    private const float StillFor = 1f;      // lying still this long before a pool starts
+    private const float MovedSqr = 0.0625f; // further than 25 cm (flat) from its pool: it's left it
+    private const float NewPoolSqr = 0.2025f; // a new pool only 45 cm (flat) from the last one
+    private const float PoolFrom = 0.14f;   // a pool's first size
+    private const float SpreadsFor = 16f;   // seconds a pool spreads for (1 / 0.0625)
     private const int PoolsEach = 3;        // pools one body may make (moved about), before it's dry
-    private static GillaDrips made;
     private readonly Dictionary<Dismemberment, float> nextDrip = new Dictionary<Dismemberment, float>();
-    private readonly Dictionary<Object, Lying> lying = new Dictionary<Object, Lying>();
+    private readonly Dictionary<GillaCorpse, Lying> lying = new Dictionary<GillaCorpse, Lying>();
     private readonly List<Dismemberment> goneCopies = new List<Dismemberment>();
-    private readonly List<Object> goneBodies = new List<Object>();
+    private readonly List<GillaCorpse> goneBodies = new List<GillaCorpse>();
     private float nextLook;
     private float nextTidy;
-    private bool washedHere;
 
     private class Lying
     {
         public Vector3 at;
         public Vector3 poolAt;
-        public float since;
+        public float since = -1f;
         public float poolFrom;
         public float room;
         public int pool = -1;
@@ -47,61 +46,47 @@ public class GillaDrips : MonoBehaviour
         public bool spreading;
     }
 
+    // RECOVERY: unsure — the dump doesn't show attributes; the project's AfterSceneLoad is kept.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Make()
     {
-        if (made != null)
-        {
-            return;
-        }
         GameObject go = new GameObject("GillaDrips");
-        go.hideFlags = HideFlags.DontSave;
-        DontDestroyOnLoad(go);
-        made = go.AddComponent<GillaDrips>();
-    }
-
-    private void OnDestroy()
-    {
-        if (made == this)
-        {
-            made = null;
-        }
+        Object.DontDestroyOnLoad(go);
+        go.AddComponent<GillaDrips>();
     }
 
     private void Update()
     {
         float now = Time.time;
-        if (now >= nextLook)
+        Camera cam = Camera.main;
+        Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
+        float seen = cam != null ? SeenSqr : float.PositiveInfinity;
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (boot != null && boot.tearing != null && !MonsterPlayer.IsMonster)
         {
-            nextLook = now + LookEvery;
-            Camera cam = Camera.main;
-            Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
-            float seen = cam != null ? Seen : float.MaxValue;
-            NetworkBootstrap boot = NetworkBootstrap.Instance;
-            if (boot != null && boot.tearing != null && !MonsterPlayer.IsMonster)
-            {
-                Drips(Painter(boot.tearing), now, eye, seen);
-            }
-            List<NetworkApe> apes = NetworkApe.All;
-            for (int i = 0; i < apes.Count; i++)
-            {
-                NetworkApe ape = apes[i];
-                if (ape != null && ape != NetworkApe.Local)
-                {
-                    Drips(ape.tearing, now, eye, seen);
-                }
-            }
-            List<GillaDummy> dummies = GillaDummy.All;
-            for (int i = 0; i < dummies.Count; i++)
-            {
-                if (dummies[i] != null)
-                {
-                    Drips(dummies[i].tearing, now, eye, seen);
-                }
-            }
-            Pools(now);
-            Washes();
+            Drips(Painter(boot.tearing), now, eye, seen);
         }
+        foreach (NetworkApe ape in NetworkApe.All)
+        {
+            if (ape != null && ape != NetworkApe.Local && !ape.IsMonster)
+            {
+                Drips(ape.tearing, now, eye, seen);
+            }
+        }
+        foreach (GillaDummy dummy in GillaDummy.All)
+        {
+            if (dummy != null)
+            {
+                Drips(dummy.tearing, now, eye, seen);
+            }
+        }
+        if (now < nextLook)
+        {
+            return;
+        }
+        nextLook = now + LookEvery;
+        Pools(now);
+        Washes();
         if (now >= nextTidy)
         {
             nextTidy = now + TidyEvery;
@@ -109,7 +94,7 @@ public class GillaDrips : MonoBehaviour
         }
     }
 
-    // That body drips, now and then, from a stump or a wound; standing still a while it pools.
+    // That body drips, now and then, from a stump or a wound, if it's near and shows blood.
     private void Drips(Dismemberment copy, float now, Vector3 eye, float seen)
     {
         if (copy == null || !copy.isActiveAndEnabled)
@@ -119,62 +104,88 @@ public class GillaDrips : MonoBehaviour
         int off = copy.Off;
         GillaWounds w = copy.GetComponent<GillaWounds>();
         int hurt = w != null ? w.Count : 0;
-        if (off == 0 && hurt == 0)
+        if ((hurt | off) == 0)
         {
             nextDrip.Remove(copy);
-            return;
-        }
-        Standing(copy, now, off > 0);
-        if (seen < float.MaxValue && (copy.transform.position - eye).sqrMagnitude > seen * seen)
-        {
             return;
         }
         float when;
         if (!nextDrip.TryGetValue(copy, out when))
         {
-            nextDrip[copy] = now + Random.Range(0.2f, 1f);
+            nextDrip[copy] = now + Every(off, hurt) * 0.5f;   // the first comes sooner
             return;
         }
-        if (now < when)
+        if (when > now)
         {
             return;
         }
-        nextDrip[copy] = now + Every(off, hurt) * Random.Range(0.6f, 1.4f);
-        int pick = Random.Range(0, 1024);
+        nextDrip[copy] = now + Every(off, hurt);
+        if ((copy.transform.position - eye).sqrMagnitude > seen)
+        {
+            return;
+        }
+        if (!GillaBloodied.On(copy).Showing)
+        {
+            return;
+        }
         Vector3 at;
-        bool stump = off > 0 && (hurt == 0 || Random.value < 0.65f);
-        bool found = stump ? copy.StumpNow(pick, out at) : WoundAt(w, pick, out at);
-        if (!found)
+        float size;
+        bool wound;
+        int pick;
+        if (off > 0)
         {
-            stump = true;
+            if (hurt == 0)
+            {
+                pick = Random.Range(0, 64);
+                wound = false;
+            }
+            else
+            {
+                float v = Random.value;
+                pick = Random.Range(0, 64);
+                wound = v >= 0.75f;     // a quarter of the drips come from a wound, the rest a stump
+            }
+        }
+        else
+        {
+            pick = Random.Range(0, 64);
+            wound = true;
+        }
+        if (wound)
+        {
+            if (!w.WoundNow(pick, out at))
+            {
+                return;
+            }
+            size = Random.Range(0.11f, 0.15f);
+        }
+        else
+        {
             if (!copy.StumpNow(pick, out at))
             {
                 return;
             }
+            size = Random.Range(0.14f, 0.19f);
         }
-        GillaSplatter.Drip(at + Vector3.down * 0.01f, stump ? 0.05f : 0.03f);
+        GillaSplatter.Drip(at, size);
     }
 
-    // Seconds between drips: oftener with more off and more open.
+    // Seconds to the next drip: a stump drips every 0.65 s or so, wounds oftener the more are open.
     private static float Every(int off, int hurt)
     {
-        float rate = off * 0.9f + Mathf.Min(hurt, 8) * 0.35f;
-        if (rate <= 0f)
-        {
-            return 4f;
-        }
-        return Mathf.Clamp(1f / rate, 0.25f, 4f);
+        float e = off > 0 ? 0.65f : 2f / (1f + (hurt - 1) * 0.4f);
+        return e * Random.Range(0.75f, 1.3f);
     }
 
     // The copy of a rig that's seen in the world (it makes the pieces), else the first that's on.
     private static Dismemberment Painter(DismemberGroup group)
     {
-        if (group == null || group.copies == null)
+        Dismemberment[] copies = group.copies;
+        if (copies == null || copies.Length < 1)
         {
             return null;
         }
         Dismemberment first = null;
-        Dismemberment[] copies = group.copies;
         for (int i = 0; i < copies.Length; i++)
         {
             Dismemberment c = copies[i];
@@ -186,262 +197,163 @@ public class GillaDrips : MonoBehaviour
             {
                 return c;
             }
-            if (first == null)
-            {
-                first = c;
-            }
+            first = first != null ? first : c;
         }
         return first;
     }
 
-    // A bleeding body that stands still a while: a small pool under it (it goes when they move off).
-    private void Standing(Dismemberment copy, float now, bool stumps)
-    {
-        Lying l;
-        Vector3 at = copy.transform.position;
-        if (!lying.TryGetValue(copy, out l))
-        {
-            l = new Lying();
-            l.at = at;
-            l.since = now;
-            lying[copy] = l;
-            return;
-        }
-        if (Flat(at - l.at).sqrMagnitude > Moved * Moved)
-        {
-            LetGo(l);
-            l.at = at;
-            l.since = now;
-            return;
-        }
-        if (!stumps)
-        {
-            return;   // a few wounds only drip
-        }
-        if (l.pool < 0)
-        {
-            if (now - l.since < StandFor || l.pools >= PoolsEach)
-            {
-                return;
-            }
-            RaycastHit hit;
-            if (!Under(copy, out hit))
-            {
-                l.since = now;
-                return;
-            }
-            StartPool(l, hit, copy, StandMost, now);
-            return;
-        }
-        Spread(l, now);
-    }
-
-    // Bodies lying still in their blood: a pool spreads under each, as big as fits there.
+    // Dead bodies lying still: a pool spreads under each (up to 3 as it's moved about).
     private void Pools(float now)
     {
-        List<GillaCorpse> all = GillaCorpse.All;
-        for (int i = 0; i < all.Count; i++)
+        foreach (GillaCorpse c in GillaCorpse.All)
         {
-            GillaCorpse c = all[i];
             if (c == null)
             {
                 continue;
             }
-            Vector3 middle = c.MiddleNow;
+            Rigidbody body;
+            if (!c.TryGetComponent<Rigidbody>(out body))
+            {
+                continue;
+            }
             Lying l;
             if (!lying.TryGetValue(c, out l))
             {
                 l = new Lying();
-                l.at = middle;
-                l.since = now;
                 lying[c] = l;
+            }
+            Vector3 mid = body.worldCenterOfMass;
+            bool held = c.InAHand || c.Recycling(0);
+            if (l.spreading)
+            {
+                float t = Mathf.Clamp01((now - l.poolFrom) * (1f / SpreadsFor));
+                bool moved = held || Flat(mid - l.poolAt).sqrMagnitude > MovedSqr;
+                float k = Mathf.Clamp01(1f - (1f - t) * (1f - t));   // fast at first, then slower
+                bool ok = GillaSplatter.Resize(l.pool, (l.room - PoolFrom) * k + PoolFrom);
+                if (t >= 1f || !ok || moved)
+                {
+                    l.spreading = false;
+                }
+            }
+            if (held)
+            {
+                l.since = -1f;
                 continue;
             }
-            if (c.InAHand || c.GoingNow.sqrMagnitude > 0.04f || Flat(middle - l.at).sqrMagnitude > Moved * Moved)
+            if (l.since < 0f || (mid - l.at).sqrMagnitude > StillSqr)
             {
-                LetGo(l);
-                l.at = middle;
+                l.at = mid;
                 l.since = now;
                 continue;
             }
-            if (!Bleeds(c))
+            if (now - l.since < StillFor || l.spreading || l.pools > PoolsEach - 1)
             {
                 continue;
             }
-            if (l.pool < 0)
+            if (l.pool >= 0 && Flat(mid - l.poolAt).sqrMagnitude < NewPoolSqr)
             {
-                if (now - l.since < StillFor || l.pools >= PoolsEach)
-                {
-                    continue;
-                }
-                RaycastHit hit;
-                if (!Floor(middle + Vector3.up * 0.1f, 2f, c.transform, out hit))
-                {
-                    l.since = now;   // nothing under it (or it's on itself): look again later
-                    continue;
-                }
-                StartPool(l, hit, c, PoolMost, now);
                 continue;
             }
-            Spread(l, now);
-        }
-    }
-
-    private static bool Bleeds(GillaCorpse c)
-    {
-        if (c.Ripped || c.IsHalf)
-        {
-            return true;
-        }
-        for (int p = 1; p < GillaCorpse.Parts; p++)
-        {
-            if (c.IsOff(p))
+            RaycastHit hit;
+            if (!Physics.Raycast(mid + Vector3.up * 0.1f, Vector3.down, out hit, 2f, GillaSplatter.Solid, QueryTriggerInteraction.Ignore))
             {
-                return true;
+                continue;
             }
+            float most = c.IsHalf ? 0.75f : 0.95f;
+            float room;
+            int pool = GillaSplatter.Pool(hit.point, hit.normal, hit.collider, PoolFrom, most, c, out room);
+            if (pool < 0)
+            {
+                l.since = now;
+                continue;
+            }
+            l.spreading = true;
+            l.poolAt = hit.point;
+            l.poolFrom = now;
+            l.room = room;
+            l.pool = pool;
+            l.pools++;
         }
-        GillaWounds w = c.Hurt;
-        return w != null && w.Count > 0;
-    }
-
-    private static void StartPool(Lying l, RaycastHit hit, Object keptBy, float most, float now)
-    {
-        l.poolAt = hit.point;
-        l.poolFrom = now;
-        l.pool = GillaSplatter.Pool(hit.point, hit.normal, hit.collider, PoolFrom, most, keptBy, out l.room);
-        l.pools++;
-        l.spreading = l.pool >= 0 && l.room > PoolFrom;
-    }
-
-    private static void Spread(Lying l, float now)
-    {
-        if (!l.spreading)
-        {
-            return;
-        }
-        float size = Mathf.Min(l.room, PoolFrom + (now - l.poolFrom) * Spreads);
-        if (!GillaSplatter.Resize(l.pool, size))
-        {
-            l.pool = -1;
-            l.spreading = false;
-            return;
-        }
-        if (size >= l.room)
-        {
-            l.spreading = false;
-        }
-    }
-
-    // The pool's not kept any more (it fades in its own time).
-    private static void LetGo(Lying l)
-    {
-        if (l.pool >= 0)
-        {
-            GillaSplatter.Unkeep(l.pool);
-        }
-        l.pool = -1;
-        l.spreading = false;
     }
 
     private static Vector3 Flat(Vector3 v)
     {
-        return new Vector3(v.x, 0f, v.z);
+        v.y = 0f;
+        return v;
     }
 
-    // Healed bodies' pools go; your own blood washes off in water.
+    // Apes standing in a splash pool get their blood washed off (yours too: then the others hear it).
     private void Washes()
     {
-        foreach (KeyValuePair<Object, Lying> kv in lying)
+        if (GillaSplashPool.All.Count == 0)
         {
-            Dismemberment copy = kv.Key as Dismemberment;
-            if (copy == null || kv.Value.pool < 0)
+            return;
+        }
+        Vector3 at;
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (boot != null && boot.tearing != null && boot.tearing.copies != null && !MonsterPlayer.IsMonster)
+        {
+            Dismemberment you = Painter(boot.tearing);
+            if (you != null && Under(you, out at) && Bloody(boot.tearing.copies))
+            {
+                Dismemberment[] copies = boot.tearing.copies;
+                for (int i = 0; i < copies.Length; i++)
+                {
+                    GillaBloodied b;
+                    if (copies[i] != null && copies[i].TryGetComponent<GillaBloodied>(out b))
+                    {
+                        b.Clear();
+                    }
+                }
+                NetworkApe.WashedYou();
+                Blood.Cloud(at);
+            }
+        }
+        foreach (NetworkApe ape in NetworkApe.All)
+        {
+            if (ape == null || ape == NetworkApe.Local || ape.IsMonster)
             {
                 continue;
             }
-            GillaWounds w = copy.GetComponent<GillaWounds>();
-            if (copy.Off == 0 && (w == null || w.Count == 0))
+            if (ape.tearing == null || !ape.tearing.isActiveAndEnabled || !Under(ape.tearing, out at))
             {
-                LetGo(kv.Value);
-                kv.Value.pools = 0;
+                continue;
             }
-        }
-        if (!GillaCaveWater.InWater)
-        {
-            washedHere = false;
-            return;
-        }
-        if (washedHere)
-        {
-            return;
-        }
-        NetworkBootstrap boot = NetworkBootstrap.Instance;
-        if (boot == null || boot.tearing == null || !Bloody(boot.tearing.copies))
-        {
-            return;
-        }
-        washedHere = true;
-        Dismemberment[] copies = boot.tearing.copies;
-        for (int i = 0; i < copies.Length; i++)
-        {
-            if (copies[i] != null)
+            GillaBloodied b;
+            if (!ape.tearing.TryGetComponent<GillaBloodied>(out b) || !b.Bloody)
             {
-                GillaBloodied.On(copies[i]).Clear();
+                continue;
             }
+            b.Clear();
+            Blood.Cloud(at);
         }
-        NetworkApe.WashedYou();
     }
 
-    // The floor under that body (straight down from it, not itself).
-    private static bool Under(Dismemberment copy, out RaycastHit at)
+    // Is that body's root in a splash pool? `at`: on the water's surface there.
+    private static bool Under(Dismemberment copy, out Vector3 at)
     {
-        Transform self = copy.transform;
-        DismemberGroup group = copy.GetComponentInParent<DismemberGroup>();
-        if (group != null)
-        {
-            self = group.transform;
-        }
-        return Floor(copy.transform.position + Vector3.up * 0.2f, 3f, self, out at);
-    }
-
-    private static bool Floor(Vector3 from, float far, Transform self, out RaycastHit at)
-    {
-        RaycastHit[] hits = Physics.RaycastAll(from, Vector3.down, far, GillaSplatter.Solid, QueryTriggerInteraction.Ignore);
-        float best = float.MaxValue;
-        at = default(RaycastHit);
-        bool found = false;
-        for (int i = 0; i < hits.Length; i++)
-        {
-            Collider col = hits[i].collider;
-            if (col == null || (self != null && col.transform.IsChildOf(self)) || col.attachedRigidbody != null && !col.attachedRigidbody.isKinematic)
-            {
-                continue;   // itself, or something loose (another body, a piece)
-            }
-            if (hits[i].distance < best)
-            {
-                best = hits[i].distance;
-                at = hits[i];
-                found = true;
-            }
-        }
-        return found;
-    }
-
-    // Something's landed on one of them.
-    private static bool Bloody(Dismemberment[] copies)
-    {
-        if (copies == null)
+        at = Vector3.zero;
+        Dismemberment.Part part = copy.Find((ApePart)0);
+        if (part == null || part.joint == null)
         {
             return false;
         }
+        Vector3 p = part.joint.position;
+        GillaSplashPool pool = GillaSplashPool.At(p);
+        if (pool == null || !pool.In(p, 0.02f))
+        {
+            return false;
+        }
+        at = new Vector3(p.x, pool.Surface + 0.01f, p.z);
+        return true;
+    }
+
+    private static bool Bloody(Dismemberment[] copies)
+    {
         for (int i = 0; i < copies.Length; i++)
         {
-            Dismemberment c = copies[i];
-            if (c == null)
-            {
-                continue;
-            }
-            GillaBloodied b = c.GetComponent<GillaBloodied>();
-            if (b != null && b.Bloody)
+            GillaBloodied b;
+            if (copies[i] != null && copies[i].TryGetComponent<GillaBloodied>(out b) && b.Bloody)
             {
                 return true;
             }
@@ -449,60 +361,32 @@ public class GillaDrips : MonoBehaviour
         return false;
     }
 
-    // Forget what's gone.
+    // Forget the bodies that are gone.
     private void Tidy()
     {
         goneCopies.Clear();
-        foreach (KeyValuePair<Dismemberment, float> kv in nextDrip)
+        foreach (Dismemberment copy in nextDrip.Keys)
         {
-            if (kv.Key == null)
+            if (copy == null)
             {
-                goneCopies.Add(kv.Key);
+                goneCopies.Add(copy);
             }
         }
-        for (int i = 0; i < goneCopies.Count; i++)
+        foreach (Dismemberment copy in goneCopies)
         {
-            nextDrip.Remove(goneCopies[i]);
-        }
-        goneCopies.Clear();
-        goneBodies.Clear();
-        foreach (KeyValuePair<Object, Lying> kv in lying)
-        {
-            if (kv.Key == null)
-            {
-                goneBodies.Add(kv.Key);
-            }
-        }
-        for (int i = 0; i < goneBodies.Count; i++)
-        {
-            lying.Remove(goneBodies[i]);
+            nextDrip.Remove(copy);
         }
         goneBodies.Clear();
-    }
-
-    // A wound's world position (GillaWounds.WoundNow in the shipped build), when GillaWounds has it.
-    private delegate bool WoundNowFn(GillaWounds w, int pick, out Vector3 at);
-    private static WoundNowFn woundNow;
-    private static bool woundNowLooked;
-
-    private static bool WoundAt(GillaWounds w, int pick, out Vector3 at)
-    {
-        at = Vector3.zero;
-        if (w == null || w.Count == 0)
+        foreach (GillaCorpse c in lying.Keys)
         {
-            return false;
-        }
-        if (!woundNowLooked)
-        {
-            woundNowLooked = true;
-            System.Reflection.MethodInfo m = typeof(GillaWounds).GetMethod("WoundNow",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
-                null, new System.Type[] { typeof(int), typeof(Vector3).MakeByRefType() }, null);
-            if (m != null && m.ReturnType == typeof(bool))
+            if (c == null)
             {
-                woundNow = (WoundNowFn)System.Delegate.CreateDelegate(typeof(WoundNowFn), m, false);
+                goneBodies.Add(c);
             }
         }
-        return woundNow != null && woundNow(w, pick, out at);
+        foreach (GillaCorpse c in goneBodies)
+        {
+            lying.Remove(c);
+        }
     }
 }

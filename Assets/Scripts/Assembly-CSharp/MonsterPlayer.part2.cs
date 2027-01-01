@@ -1,38 +1,453 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of the shipped Gilla build), not the original source.
+// MonsterPlayer, part: core: Local/Current/ApeSize, rooms, Awake..LateUpdate, becoming and sizing (#286-#344). Methods are in the build's order (#n = the method's place in the build's list).
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
+using Fusion;
 
-public partial class MonsterPlayer : MonoBehaviour
+public partial class MonsterPlayer
 {
+    // #290
+    public static bool IsMonster => Current != 0;
+
+    // #291
+    public static bool Fingertip(bool right, out Vector3 tip)
+    {
+        tip = Vector3.zero;
+        MonsterAvatar w = Local != null && Current != 0 ? Local.worn : null;
+        return w != null && w.Fingertip(right, out tip);
+    }
+
+    // #298
+    private static bool MenuShoves => !IsMonster && !OwnerPunches;
+
+    // #299
+    public static bool ApePunchesOffHere => NetworkBootstrap.Instance != null && NetworkBootstrap.Instance.Kind != NetworkBootstrap.Lobby.Regular;
+
+    // #300
+    public static bool InSpawnRoom(Vector3 at) => GillaDynamite.InSpawn(at);
+
+    // #301
+    public static bool FistsOffInSpawn => Local != null && Local.SpawnRoomHolds;
+
+    // #302
+    private bool SpawnRoomHolds => head != null && InSpawnRoom(head.position) && !ModMenuLowerPalm;
+
+    // #303
+    public static bool InShop(Vector3 at) => GillaBoombox.InShopArea(at);
+
+    // #304
+    public static bool NoPunchingAt(Vector3 at) => InSpawnRoom(at) || InShop(at);
+
+    // #305
+    public static bool FistsOffInShop => Local != null && Local.ShopHolds;
+
+    // #306
+    private bool ShopHolds => head != null && InShop(head.position) && !ModMenuLowerPalm;
+
+    // The build's ModMenuAccess.LowerPalm (the owner menu's on).
+    private static bool ModMenuLowerPalm => ModMenuAccess.LowerPalm;
+
+    // #307
+    public float JumpOfEyes => entry != null && MonsterPick.For(entry) ? 0.75f : 0.45f;
+
+    // #308
+    public bool CrouchClicked => crouchOn;
+
+    // #309
+    public float CrouchedNow => crouchK;
+
+    // #310
+    public float CrouchDropNow => crouchDrop;
+
+    // #311
+    public MonsterAvatar WornBody => worn;
+
+    // #312
+    private float FeetDown => lift - crouchDrop;
+
+    // #313
+    public static void BodyRekeyed(int from, int to)
+    {
+        if (Local == null) return;
+        for (int k = 0; k < Local.bodyOf.Length; k++)
+        {
+            if (Local.bodyOf[k] == from)
+                Local.bodyOf[k] = to;
+        }
+        if (Local.ripBody == from)
+            Local.ripBody = to;
+    }
+
+    // #314
+    private void Awake()
+    {
+        Local = this;
+        TestEachFrame = null;
+        ApeSize = 1f;
+        TestRightStick = null;
+    }
+
+    // #315
+    private void Start()
+    {
+        PrepareRips();
+    }
+
+    // #316
+    private void OnDestroy()
+    {
+        if (hookLeft != null)
+            Destroy(hookLeft.gameObject);
+        if (Local == this)
+        {
+            Local = null;
+            Current = 0;
+        }
+    }
+
+    // #317
+    public void Become(int monster)
+    {
+        if (Current == monster) return;
+        if (KillCam.Local != null && KillCam.Local.Busy) return;
+        RigChanging?.Invoke();
+        Turn(monster);
+        RigChanged?.Invoke();
+    }
+
+    // #318
+    private void Turn(int monster)
+    {
+        LetGoWall(false);
+        LetGoHand(false);
+        StopSqueezes();
+        ForgetReach();
+        if (KillCam.Local != null)
+            KillCam.Local.Heal();
+        if (Current != 0)
+        {
+            BackToApe();
+        }
+        else if (monster != 0)
+        {
+            ApeLetGo(false);
+            Resize(1f, false);
+        }
+
+        MonsterCatalog.Entry e = MonsterCatalog.Of(monster);
+        if (e == null) return;
+        entry = e;
+        Current = monster;
+
+        if (apeBodies != null)
+        {
+            for (int i = 0; i < apeBodies.Length; i++)
+            {
+                if (apeBodies[i] != null)
+                    apeBodies[i].SetActive(false);
+            }
+        }
+
+        worn = MonsterAvatar.Create(e, null, head, leftFollower, rightFollower, true);
+        GillaMonsterSkins.Apply(worn.gameObject, GillaMonsterSkins.WornIndex(monster));
+        wornSkins = GillaMonsterSkins.Version;
+        worn.leftAim = leftTarget;
+        worn.rightAim = rightTarget;
+        if (e.legs)
+        {
+            worn.standsOn = FeetMark();
+            Walk(e);
+        }
+        else
+        {
+            Crawl(e);
+        }
+
+        lastL = leftFollower.position;
+        lastR = rightFollower.position;
+        lastRealL = RealHand(false);
+        lastRealR = RealHand(true);
+        armWas[0] = transform.InverseTransformPoint(lastRealL);
+        armWas[1] = transform.InverseTransformPoint(lastRealR);
+        drawnWas[0] = transform.InverseTransformPoint(lastL);
+        drawnWas[1] = transform.InverseTransformPoint(lastR);
+        turnWas = transform.rotation;
+        ForgetHard();
+        Buzz(XRNode.LeftHand, 0.6f, 0.2f);
+        Buzz(XRNode.RightHand, 0.6f, 0.2f);
+        Debug.Log("[MonsterPlayer] you're " + e.name);
+    }
+
+    // #319
+    private static void PrepareRips()
+    {
+        NetworkBootstrap nb = NetworkBootstrap.Instance;
+        if (nb == null || nb.tearing == null) return;
+        Dismemberment[] copies = nb.tearing.copies;
+        if (copies == null) return;
+        for (int i = 0; i < copies.Length; i++)
+        {
+            Dismemberment b = copies[i];
+            if (b != null && b.spawnPieces)
+                GillaRip.Prepare(b);
+        }
+    }
+
+    // #320
+    private void Walk(MonsterCatalog.Entry e)
+    {
+        standHeadY = head.localPosition.y;
+        eyeLevel = EyeLevelTracking(standHeadY);
+        standHeight = eyeLevel ? 1.6f : Mathf.Max(standHeadY, 1.45f);
+        lift = 0f;
+        tallerFor = 0f;
+        jumpArmed = true;
+        crouchOn = false;
+        crouchK = 0f;
+        crouchDrop = 0f;
+        groundedAt = -10f;
+        jumpAskedAt = -10f;
+        walkingAt = 0f;
+        roomVel = Vector3.zero;
+        roomWas = head.localPosition;
+
+        Vector3 floor = FloorUnder(head.position);
+        locomotionWasOn = locomotion == null || locomotion.enabled;
+        if (locomotion != null)
+            locomotion.enabled = false;
+        Freeze(true);
+        transform.position = new Vector3(transform.position.x, floor.y, transform.position.z);
+        if (body != null)
+            body.position = transform.position;
+        Physics.SyncTransforms();
+
+        CharacterController old = GetComponent<CharacterController>();
+        if (old != null)
+            DestroyImmediate(old);
+        walker = gameObject.AddComponent<CharacterController>();
+        walker.slopeLimit = 45f;
+        walker.excludeLayers = 4;
+
+        standEyes = e.eyeHeight;
+        Size(standEyes);
+        Lift(standEyes);
+        // RECOVERY: unsure — which of the two words goes with eyeLevel is read from the order the build loads them, not its branch.
+        Debug.Log(string.Format("[MonsterPlayer] on its legs: your head {0:0.00} m up in the headset's space ({1}), the floor at ", standHeadY, eyeLevel ? "from where it started" : "from the floor")
+            + string.Format("{0:0.00}, the rig at {1:0.00} (x{2:0.00}, lifted {3:0.00}), your eyes at {4:0.00}", floor.y, transform.position.y, transform.localScale.x, lift, head.position.y));
+        fitted = false;
+        wornFor = 0f;
+        vy = 0f;
+        planar = Vector3.zero;
+    }
+
+    // #321
+    private void Size(float eyeHeight)
+    {
+        float k = Mathf.Clamp(eyeHeight / standHeight, 0.5f, 2f) * ApeSize;
+        ScaleAboutHead(k);
+        standCapsule = (eyeHeight + 0.15f) * ApeSize / k;
+        walker.radius = Mathf.Min(eyeHeight * 0.2f, 0.3f) * ApeSize / k;
+        walker.skinWidth = walker.radius * 0.1f;
+        walker.stepOffset = ApeSize * 0.3f / k;
+        CrouchCapsule();
+    }
+
+    // #322
+    private void Lift(float eyeHeight)
+    {
+        float rise = Mathf.Max(ApeSize * eyeHeight - standHeadY * transform.localScale.y, 0f);
+        transform.position += Vector3.up * (rise - lift);
+        if (body != null)
+            body.position = transform.position;
+        lift = rise;
+        PlaceFeet();
+        Physics.SyncTransforms();
+    }
+
+    // #323
+    private void Crouch(bool held, float dt)
+    {
+        float target = held ? 1f : 0f;
+        if (!held && crouchK > 0f && !Headroom())
+            target = crouchK;
+        crouchK = Mathf.MoveTowards(crouchK, target, dt * 4f);
+        float depth = standEyes * ApeSize * 0.48f;
+        if (worn != null && worn.CrouchMost > 0.01f)
+            depth = Mathf.Min(depth, worn.CrouchMost);
+        float drop = depth * crouchK;
+        if (Mathf.Abs(drop - crouchDrop) < 1e-5f) return;
+        transform.position -= Vector3.up * (drop - crouchDrop);
+        if (body != null)
+            body.position = transform.position;
+        crouchDrop = drop;
+        CrouchCapsule();
+        PlaceFeet();
+        Physics.SyncTransforms();
+    }
+
+    // #324
+    private void CrouchCapsule()
+    {
+        if (walker == null) return;
+        float s = Mathf.Max(transform.localScale.y, 0.0001f);
+        walker.height = Mathf.Max(standCapsule - crouchDrop / s, 2f * walker.radius + walker.skinWidth);
+    }
+
+    // #325
+    private bool Headroom()
+    {
+        if (walker == null) return true;
+        float s = Mathf.Max(transform.localScale.y, 0.0001f);
+        float r = s * walker.radius;
+        Vector3 c = transform.TransformPoint(walker.center);
+        Vector3 bottom = c - Vector3.up * (s * (walker.height * 0.5f) - r) + Vector3.up * (s * walker.skinWidth + 0.02f);
+        float rise = Mathf.Max(s * standCapsule - (r + r) - s * walker.skinWidth + -0.02f, 0f);
+        Vector3 top = bottom + Vector3.up * rise;
+        return !Physics.CheckCapsule(bottom, top, r * 0.95f, -7941, QueryTriggerInteraction.Ignore);
+    }
+
+    // #326
+    private void FollowHead()
+    {
+        if (walker == null || head == null) return;
+        float s = transform.localScale.y;
+        Vector3 from = transform.TransformPoint(walker.center);
+        Vector3 to = transform.TransformPoint(new Vector3(head.localPosition.x, walker.center.y, head.localPosition.z));
+        Vector3 d = Vector3.ProjectOnPlane(to - from, Vector3.up);
+        float dist = d.magnitude;
+        if (dist < 0.0001f) return;
+        s = Mathf.Max(s, 0.0001f);
+        float r = s * walker.radius;
+        float half = Mathf.Max(s * (walker.height * 0.5f) - r, 0f);
+        Vector3 top = from + Vector3.up * half;
+        Vector3 bottom = from - Vector3.up * half;
+        bottom.y = Mathf.Min(bottom.y + s * walker.stepOffset, top.y);
+        Vector3 dir = d / dist;
+        if (Physics.CapsuleCast(top, bottom, r * 0.95f, dir, out RaycastHit hit, dist, -7941, QueryTriggerInteraction.Ignore))
+        {
+            float free = Mathf.Max(hit.distance - s * walker.skinWidth, 0f);
+            transform.position = transform.position - dir * (dist - free);
+            if (body != null)
+                body.position = transform.position;
+            Physics.SyncTransforms();
+        }
+    }
+
+    // #327
+    private void PlaceFeet()
+    {
+        float s = Mathf.Max(transform.localScale.y, 0.0001f);
+        if (feetMark != null)
+            feetMark.localPosition = Vector3.down * ((lift - crouchDrop) / s);
+        if (walker != null)
+        {
+            float x = head.localPosition.x;
+            float h = walker.height;
+            float skin = walker.skinWidth;
+            walker.center = new Vector3(x, h * 0.5f + skin - (lift - crouchDrop) / s, head.localPosition.z);
+        }
+    }
+
+    // #328
+    private Transform FeetMark()
+    {
+        if (feetMark == null)
+        {
+            feetMark = new GameObject("MonsterFeet").transform;
+            feetMark.SetParent(transform, false);
+        }
+        feetMark.localPosition = Vector3.zero;
+        feetMark.localRotation = Quaternion.identity;
+        return feetMark;
+    }
+
+    // #329
+    private static bool EyeLevelTracking(float headY)
+    {
+        if (EyeLevelForTest) return true;
+        List<XRInputSubsystem> subsystems = new List<XRInputSubsystem>();
+        SubsystemManager.GetSubsystems(subsystems);
+        foreach (XRInputSubsystem s in subsystems)
+        {
+            if (s == null || !s.running) continue;
+            TrackingOriginModeFlags mode = s.GetTrackingOriginMode();
+            if ((mode & TrackingOriginModeFlags.Floor) != 0) return false;
+            if ((mode & TrackingOriginModeFlags.Device) != 0) return true;
+        }
+        return XRSettings.isDeviceActive && headY < 0.75f;
+    }
+
+    // #330
+    private void Crawl(MonsterCatalog.Entry e)
+    {
+        float k = e.hangs && e.reach > 0f ? e.reach / apeReach : e.eyeHeight / apeEyeHeight;
+        k = Mathf.Clamp(k, 0.2f, 3.5f);
+
+        maxArm = locomotion.maxArmLength;
+        unstick = locomotion.unStickDistance;
+        minCast = locomotion.minimumRaycastDistance;
+        velLimit = locomotion.velocityLimit;
+        maxJump = locomotion.maxJumpSpeed;
+        jumpBy = locomotion.jumpMultiplier;
+        offL = locomotion.leftHandOffset;
+        offR = locomotion.rightHandOffset;
+
+        locomotion.maxArmLength *= k;
+        locomotion.unStickDistance *= k;
+        locomotion.velocityLimit *= k;
+        locomotion.maxJumpSpeed *= faster;
+        locomotion.jumpMultiplier *= faster;
+        locomotion.minimumRaycastDistance *= k;
+        locomotion.leftHandOffset *= k;
+        locomotion.rightHandOffset *= k;
+        crawlSize = k;
+
+        Vector3 floor = FloorUnder(head.position);
+        ScaleAboutHead(k);
+        float eyes = e.hangs ? k * apeEyeHeight : e.eyeHeight;
+        Settle(floor.y + eyes + 0.05f);
+        crawling = true;
+    }
+
+    // #331
     private void BackToApe()
     {
-        MonsterPick.Disarm();
+        LetGoWall(false);
+        LetGoHand(false);
+        ForgetReach();
         DropBoth(Vector3.zero);
+        DropStacked(0, Vector3.zero);
+        DropStacked(1, Vector3.zero);
         LetGoSlab(Vector3.zero);
         for (int i = 0; i < 2; i++)
         {
             if (bodyOf[i] >= 0)
-            {
                 LetGoBody(i == 1, Vector3.zero);
-            }
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            if (pieceIn[i] != null)
+                LetGoPiece(i == 1, Vector3.zero);
         }
         ripBody = -1;
         deadBody[0] = -1;
         deadBody[1] = -1;
+        MonsterPick.Disarm();
+
         if (worn != null)
-        {
             Destroy(worn.gameObject);
-        }
         worn = null;
-        ForgetMoves();
+
         Vector3 floor = FloorUnder(head.position);
         if (walker != null)
         {
@@ -40,57 +455,64 @@ public partial class MonsterPlayer : MonoBehaviour
             Destroy(walker);
             walker = null;
         }
+        if (feetMark != null)
+        {
+            Destroy(feetMark.gameObject);
+            feetMark = null;
+        }
+        transform.position = transform.position - Vector3.up * (lift - crouchDrop);
+        crouchOn = false;
+        eyeLevel = false;
+        lift = 0f;
+        walkingAt = -1f;
+        crouchK = 0f;
+        crouchDrop = 0f;
+
         if (crawling)
         {
             locomotion.minimumRaycastDistance = minCast;
-            locomotion.velocityLimit = velLimit;
-            locomotion.maxJumpSpeed = maxJump;
             locomotion.maxArmLength = maxArm;
             locomotion.unStickDistance = unstick;
+            locomotion.velocityLimit = velLimit;
+            locomotion.maxJumpSpeed = maxJump;
             locomotion.jumpMultiplier = jumpBy;
             locomotion.leftHandOffset = offL;
             locomotion.rightHandOffset = offR;
             crawling = false;
         }
+
         crawlSize = 1f;
         ApeSize = 1f;
         ScaleAboutHead(1f);
         Freeze(false);
         Settle(floor.y + apeEyeHeight + 0.1f);
         if (locomotion != null)
-        {
             locomotion.enabled = locomotionWasOn;
-        }
         locomotionWasOn = true;
-        for (int i = 0; i < apeBodies.Length; i++)
+
+        if (apeBodies != null)
         {
-            GameObject go = apeBodies[i];
-            if (go != null)
+            for (int i = 0; i < apeBodies.Length; i++)
             {
-                go.SetActive(true);
+                if (apeBodies[i] != null)
+                    apeBodies[i].SetActive(true);
             }
         }
         entry = null;
         Current = 0;
     }
 
+    // #332
     private void Freeze(bool on)
     {
         if (locomotion != null)
         {
             if (locomotion.headCollider != null)
-            {
                 locomotion.headCollider.enabled = !on;
-            }
             if (locomotion.bodyCollider != null)
-            {
                 locomotion.bodyCollider.enabled = !on;
-            }
         }
-        if (body == null)
-        {
-            return;
-        }
+        if (body == null) return;
         if (on)
         {
             interp = body.interpolation;
@@ -105,571 +527,275 @@ public partial class MonsterPlayer : MonoBehaviour
         }
     }
 
-    public bool SetApeSize(float s, bool needsRoom)
+    // #333
+    public bool SetApeSize(float s, bool needsRoom = false)
     {
         s = Mathf.Clamp(s, 0.05f, 3f);
-        if (locomotion == null)
-        {
-            return true;
-        }
-        if (KillCam.Local != null && KillCam.Local.Busy)
-        {
-            return true;
-        }
-        if (!Mathf.Approximately(ApeSize, s))
-        {
-            RigChanging?.Invoke();
-            bool ok = Resize(s, needsRoom);
-            RigChanged?.Invoke();
-            return ok;
-        }
-        return true;
+        if (locomotion == null) return true;
+        if (KillCam.Local != null && KillCam.Local.Busy) return true;
+        if (Mathf.Approximately(s, ApeSize)) return true;
+        RigChanging?.Invoke();
+        bool ok = Resize(s, needsRoom);
+        RigChanged?.Invoke();
+        return ok;
     }
 
+    // #334
     private bool Resize(float s, bool needsRoom)
     {
-        Vector3 at = Vector3.zero;
-        RaycastHit hit = default;
         s = Mathf.Clamp(s, 0.05f, 3f);
-        if (!Mathf.Approximately(ApeSize, s))
+        if (Mathf.Approximately(s, ApeSize)) return true;
+        float was = ApeSize;
+
+        if (walker != null)
         {
-            float was = ApeSize;
-            if (walker == null)
+            if (needsRoom && Physics.Raycast(head.position, Vector3.up, out RaycastHit up, 60f, -5893, QueryTriggerInteraction.Ignore))
             {
-                float k = s / was;
-                if (!HeadAtSize(k, out at) && needsRoom)
-                {
+                float feet = transform.position.y - (lift - crouchDrop);
+                if (feet + s * (standEyes + 0.15f) > up.point.y)
                     return false;
-                }
-                locomotion.minimumRaycastDistance *= k;
-                locomotion.velocityLimit *= k;
-                locomotion.maxJumpSpeed *= k;
-                locomotion.maxArmLength *= k;
-                locomotion.unStickDistance *= k;
-                locomotion.leftHandOffset = locomotion.leftHandOffset * k;
-                locomotion.rightHandOffset = locomotion.rightHandOffset * k;
-                ApeSize = s;
-                if (worn != null)
-                {
-                    worn.sizeBy = s;
-                }
-                transform.localScale = Vector3.one * (s * crawlSize);
-                Transform t = transform;
-                t.position = t.position + (at - head.position);
-                if (body != null)
-                {
-                    body.position = transform.position;
-                    body.linearVelocity = Vector3.zero;
-                }
-                Physics.SyncTransforms();
-                locomotion.InitializeValues();
-                return true;
-            }
-            if (needsRoom)
-            {
-                if (Physics.Raycast(head.position, Vector3.up, out hit, 60f, -5893, QueryTriggerInteraction.Ignore))
-                {
-                    if (hit.point.y < transform.position.y + s * (standEyes + 0.15f))
-                    {
-                        return false;
-                    }
-                }
             }
             ApeSize = s;
             Size(standEyes);
+            Lift(standEyes);
             if (worn != null)
-            {
                 worn.sizeBy = s;
-            }
+            return true;
         }
-        return true;
-    }
 
-    private bool HeadAtSize(float k, out Vector3 at)
-    {
-        RaycastHit up = default;
-        RaycastHit down = default;
-        at = head.position;
-        int layerMask = locomotion.locomotionEnabledLayers.value;
-        float radius;
-        if (locomotion.headCollider != null)
-        {
-            radius = locomotion.headCollider.radius * locomotion.headCollider.transform.lossyScale.x;
-        }
-        else
-        {
-            radius = 0.1f;
-        }
-        float y;
-        float least;
-        float startY;
-        if (Physics.Raycast(at, Vector3.down, out down, 60f, layerMask, QueryTriggerInteraction.Ignore))
-        {
-            startY = at.y;
-            least = radius * k + down.point.y + 0.01f;
-            y = Mathf.Max(down.point.y + (startY - down.point.y) * k, least);
-        }
-        else
-        {
-            startY = at.y;
-            least = float.NegativeInfinity;
-            y = startY;
-        }
-        bool hitUp = Physics.Raycast(new Vector3(at.x, startY, at.z), Vector3.up, out up, 60f, layerMask, QueryTriggerInteraction.Ignore);
-        float most = hitUp ? (up.point.y - radius * k) - 0.01f : float.PositiveInfinity;
-        y = Mathf.Min(y, most);
-        at.y = Mathf.Max(least, y);
-        return least <= most;
-    }
+        float k = s / was;
+        if (!HeadAtSize(k, out Vector3 at) && needsRoom)
+            return false;
 
-    private void ScaleAboutHead(float s)
-    {
-        Vector3 was = head.position;
-        transform.localScale = Vector3.one * s;
-        Vector3 now = head.position;
-        Transform t = transform;
-        Vector3 p = t.position;
-        t.position = new Vector3(was.x - now.x + p.x, p.y + 0f, was.z - now.z + p.z);
-        if (body != null)
-        {
-            body.position = transform.position;
-        }
-        Physics.SyncTransforms();
-    }
+        locomotion.maxArmLength *= k;
+        locomotion.unStickDistance *= k;
+        locomotion.velocityLimit *= k;
+        locomotion.maxJumpSpeed *= k;
+        locomotion.minimumRaycastDistance *= k;
+        locomotion.leftHandOffset *= k;
+        locomotion.rightHandOffset *= k;
 
-    private void Settle(float eyeY)
-    {
-        Transform t = transform;
-        Vector3 p = t.position;
-        t.position = p + Vector3.up * (eyeY - head.position.y);
+        ApeSize = s;
+        if (worn != null)
+            worn.sizeBy = s;
+        transform.localScale = Vector3.one * (s * crawlSize);
+        transform.position = transform.position + (at - head.position);
         if (body != null)
         {
             body.position = transform.position;
             body.linearVelocity = Vector3.zero;
         }
         Physics.SyncTransforms();
-        if (locomotion == null)
-        {
-            return;
-        }
         locomotion.InitializeValues();
+        return true;
     }
 
-    private void Update()
+    // #335
+    private bool HeadAtSize(float k, out Vector3 at)
     {
-        TestEachFrame?.Invoke();
-        if (ApeSize < 1f)
-        {
-            if (Current == 0 || crawling)
-            {
-                if (body != null && !body.isKinematic && body.useGravity)
-                {
-                    body.AddForce(Physics.gravity * (ApeSize - 1f), ForceMode.Acceleration);
-                }
-            }
-        }
-        if (Current != 0)
-        {
-            if (entry == null)
-            {
-                return;
-            }
-            float dt = Time.deltaTime;
-            if (KillCam.Local != null && KillCam.Local.Busy)
-            {
-                return;
-            }
-            dt = Mathf.Max(dt, 0.0001f);
-            backT = WantsBack ? dt + backT : 0f;
-            if (backHold < backT)
-            {
-                backT = 0f;
-                if (Current != 0)
-                {
-                    if (KillCam.Local != null && KillCam.Local.Busy)
-                    {
-                        return;
-                    }
-                    RigChanging?.Invoke();
-                    Turn(0);
-                    RigChanged?.Invoke();
-                }
-                return;
-            }
-            if (walker != null)
-            {
-                WalkOn(dt);
-            }
-            if (entry.grabs)
-            {
-                GillaRip.MakeOneMore();
-            }
-            Hands(dt);
-            // the Pickaxe: its pick kept in its right hand (MonsterPick), thrown on the trigger (MonsterPickThrow)
-            if (MonsterPick.For(entry) && worn != null)
-            {
-                MonsterPick.Keep(MonsterPick.HandOf(worn));
-                MonsterPickThrow.Tick(worn, head);
-            }
-            else
-            {
-                MonsterPick.Disarm();
-            }
-            return;
-        }
-        MonsterPick.Disarm();
-        if (slabDoor != null)
-        {
-            LetGoSlab(Vector3.zero);
-        }
-        bool notHere = !ApePunchesOffHere;
-        if (!(OwnerPunches && notHere))
-        {
-            if (!(MenuPunches && notHere))
-            {
-                ApeBodies();   // Redux: an ape can hold bodies and torn-off parts (MonsterPlayer.ApeBodies.cs)
-                return;
-            }
-            ApeLetGo();
-            MenuFists();
-            return;
-        }
-        ApePunches();
-    }
+        at = head.position;
+        int mask = locomotion.locomotionEnabledLayers;
+        float r;
+        if (locomotion.headCollider != null)
+            r = locomotion.headCollider.radius * locomotion.headCollider.transform.lossyScale.x * k;
+        else
+            r = k * 0.1f;
 
-    public void Snared(float seconds)
-    {
-        snaredTill = Time.time + seconds;
-        snaredAt = transform.position;
-    }
-
-    private void LateUpdate()
-    {
-        if (Current == 0 || snaredTill <= Time.time)
+        float y;
+        float lowest;
+        if (Physics.Raycast(at, Vector3.down, out RaycastHit down, 60f, mask, QueryTriggerInteraction.Ignore))
         {
-            if (wasSnared)
-            {
-                if (locomotion != null && locomotion.enabled)
-                {
-                    locomotion.InitializeValues();
-                }
-            }
-            wasSnared = false;
+            float floor = down.point.y;
+            lowest = r + floor + 0.01f;
+            float want = floor + (at.y - floor) * k;
+            y = want > lowest ? want : lowest;
         }
         else
         {
-            wasSnared = true;
-            transform.position = snaredAt;
-            if (body != null)
+            lowest = float.NegativeInfinity;
+            y = at.y;
+        }
+
+        bool roof = Physics.Raycast(at, Vector3.up, out RaycastHit upHit, 60f, mask, QueryTriggerInteraction.Ignore);
+        float highest = roof ? upHit.point.y - r + -0.01f : float.PositiveInfinity;
+        float placed = y < highest ? y : highest;
+        placed = lowest > placed ? lowest : placed;
+        at.y = placed;
+        return highest >= lowest;
+    }
+
+    // #336
+    private void ScaleAboutHead(float s)
+    {
+        Vector3 was = head.position;
+        transform.localScale = Vector3.one * s;
+        Vector3 now = head.position;
+        transform.position = transform.position + new Vector3(was.x - now.x, 0f, was.z - now.z);
+        if (body != null)
+            body.position = transform.position;
+        Physics.SyncTransforms();
+    }
+
+    // #337
+    private void Settle(float eyeY)
+    {
+        transform.position = transform.position + Vector3.up * (eyeY - head.position.y);
+        if (body != null)
+        {
+            body.position = transform.position;
+            body.linearVelocity = Vector3.zero;
+        }
+        Physics.SyncTransforms();
+        if (locomotion != null)
+            locomotion.InitializeValues();
+    }
+
+    // #338
+    private void Update()
+    {
+        TestEachFrame?.Invoke();
+
+        if (worn != null && wornSkins != GillaMonsterSkins.Version)
+        {
+            wornSkins = GillaMonsterSkins.Version;
+            GillaMonsterSkins.Apply(worn.gameObject, GillaMonsterSkins.WornIndex(Current));
+        }
+
+        // A small ape falls slower: part of its weight taken off.
+        if (ApeSize < 1f && (Current == 0 || crawling) && body != null && !body.isKinematic && body.useGravity)
+            body.AddForce(Physics.gravity * (ApeSize + -1f), ForceMode.Acceleration);
+
+        if (Current == 0)
+        {
+            if (slabDoor != null)
+                LetGoSlab(Vector3.zero);
+            bool spawn = SpawnRoomHolds;
+            bool shop = ShopHolds;
+            bool off = ApePunchesOffHere || spawn || shop;
+            bool tell;
+            if (ApePunchesOffHere) tell = false;
+            else if (OwnerPunches) tell = true;
+            else tell = MenuPunches;
+            bool fists = !off;
+            SaySpawnRoom(spawn && tell);
+            SayShop(shop && tell);
+            if (OwnerPunches && fists)
             {
-                body.position = snaredAt;
-                if (!body.isKinematic)
-                {
-                    body.linearVelocity = Vector3.zero;
-                }
+                ApePunches();
+                return;
             }
-            if (struggleBuzz <= Time.time)
-            {
-                struggleBuzz = Time.time + UnityEngine.Random.Range(0.25f, 0.6f);
-                XRNode[] nodes = new XRNode[] { XRNode.LeftHand, XRNode.RightHand };
-                for (int i = 0; i < nodes.Length; i++)
-                {
-                    InputDevice device = InputDevices.GetDeviceAtXRNode(nodes[i]);
-                    device.SendHapticImpulse(0u, 0.35f, 0.08f);
-                }
-            }
+            bool carries = Carries;
+            ApeLetGo(carries);
+            ApeHands(MenuPunches && fists, carries);
+            return;
+        }
+
+        if (entry == null) return;
+        float dt = Time.deltaTime;
+        if ((wallIn || handIn) && KillCam.Local != null && KillCam.Local.Busy)
+        {
+            LetGoWall(false);
+            LetGoHand(false);
+        }
+        if (KillCam.Local != null && KillCam.Local.Busy)
+        {
+            StandStill();
+            return;
+        }
+        dt = Mathf.Max(dt, 0.0001f);
+        backT = WantsBack ? backT + dt : 0f;
+        if (backT > backHold)
+        {
+            backT = 0f;
+            Become(0);
+            return;
+        }
+        if (walker != null)
+            WalkOn(dt);
+        if (entry.grabs)
+            GillaRip.MakeOneMore();
+        if (MonsterPick.For(entry) && worn != null)
+            MonsterPick.Keep(worn.RightHandBone);
+        Hands(dt);
+    }
+
+    // #339
+    public void Snared(float seconds)
+    {
+        LetGoWall(false);
+        LetGoHand(false);
+        snaredTill = Time.time + seconds;
+        snaredAt = transform.position;
+        snaredHead = head != null ? head.position : transform.position;
+    }
+
+    // #340
+    private void LateUpdate()
+    {
+        if (Current == 0 || Time.time >= snaredTill)
+        {
+            if (wasSnared && locomotion != null && locomotion.enabled)
+                locomotion.InitializeValues();
+            wasSnared = false;
+            return;
+        }
+
+        wasSnared = true;
+        Vector3 at = snaredAt;
+        if (head != null)
+        {
+            Vector3 h = head.position;
+            Vector3 p = transform.position;
+            at.x = snaredHead.x - (h.x - p.x);
+            at.z = snaredHead.z - (h.z - p.z);
+        }
+        transform.position = at;
+        if (body != null)
+        {
+            body.position = at;
+            if (!body.isKinematic)
+                body.linearVelocity = Vector3.zero;
+        }
+        if (locomotion != null && locomotion.enabled)
+            locomotion.InitializeValues();
+
+        if (Time.time >= struggleBuzz)
+        {
+            struggleBuzz = Time.time + UnityEngine.Random.Range(0.25f, 0.6f);
+            foreach (XRNode n in new XRNode[] { XRNode.LeftHand, XRNode.RightHand })
+                InputDevices.GetDeviceAtXRNode(n).SendHapticImpulse(0u, 0.35f, 0.08f);
         }
     }
 
+    // #341
     private bool WantsBack
     {
         get
         {
-            if (Button(XRNode.LeftHand, CommonUsages.primaryButton))
-            {
-                if (!Grip(XRNode.LeftHand))
-                {
-                    if (held == null)
-                    {
-                        if (heldDummy == null && !HasSecond)
-                        {
-                            return !GillaMapVote.HuntingApes;
-                        }
-                    }
-                }
-            }
-            return false;
+            if (!Button(XRNode.LeftHand, CommonUsages.primaryButton)) return false;
+            if (Grip(XRNode.LeftHand)) return false;
+            if (held != null) return false;
+            if (heldDummy != null) return false;
+            if (HasSecond) return false;
+            return !GillaMapVote.HuntingApes;
         }
     }
 
-    public bool OnLegs
-    {
-        get { return walker != null; }
-    }
+    // #342
+    public bool OnLegs => walker != null;
 
+    // #343
     public void CloseFingers(bool right, float k)
     {
         if (worn != null)
-        {
             worn.CloseFingers(right, k);
-        }
     }
 
+    // #344
     public void Float(Vector3 velocity, bool through)
     {
         floatBy = velocity;
         floatThrough = through;
         floatFrame = Time.frameCount;
-    }
-
-    private void WalkOn(float dt)
-    {
-        wornFor += dt;
-        if (!fitted && 0.4f < wornFor)
-        {
-            if (worn != null)
-            {
-                float eyes = worn.EyeHeightNow;
-                if (ApeSize * 0.3f < eyes)
-                {
-                    fitted = true;
-                    float e = worn.EyeHeightNow / ApeSize;
-                    if (0.04f < Mathf.Abs(e - entry.eyeHeight))
-                    {
-                        standEyes = e;
-                        Size(e);
-                    }
-                }
-            }
-        }
-        // on a wall (a hand or the pick holding you): the climb moves you, not your legs
-        if (ClimbOn(dt))
-        {
-            return;
-        }
-        Vector2 stick = snaredTill <= Time.time ? Stick(XRNode.LeftHand) : Vector2.zero;
-        Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
-        Vector3 right = Vector3.ProjectOnPlane(head.right, Vector3.up).normalized;
-        float amount = Mathf.Min(stick.magnitude, 1f);
-        float run = entry.runSpeed;
-        float k = Mathf.Clamp01((amount - 0.15f) / 0.65f);
-        Vector3 want;
-        if (amount <= 0.01f)
-        {
-            want = Vector3.zero;
-        }
-        else
-        {
-            want = (fwd * stick.y + right * stick.x).normalized * (run * ApeSize * faster * k);
-        }
-        // (thrown off a wall, the throw's speed is kept through the air)
-        planar = Flying(want, dt);
-        // crouched (the right stick's click), the capsule shortened under your lowered head
-        Crouch(CrouchWanted(), dt);
-        int since = Time.frameCount - floatFrame;
-        float newVy = 0f;
-        if (1 < since)
-        {
-            // on the floor (not on the way up from a jump), held down on it; else falling
-            bool grounded = walker.isGrounded && vy <= 0f;
-            newVy = grounded ? -1f : vy + dt * -Fall;
-            newVy = Jump(newVy, grounded);
-        }
-        vy = newVy;
-        CrouchCapsule();
-        Vector3 extra = since < 2 ? floatBy : Vector3.zero;
-        Vector3 move = (planar + Vector3.up * vy + extra) * dt;
-        if (since < 2 && floatThrough)
-        {
-            Transform t = transform;
-            t.position = move + t.position;
-        }
-        else
-        {
-            walker.Move(move);
-            // a jump into a ceiling stops there
-            if (vy > 0f && (walker.collisionFlags & CollisionFlags.Above) != 0)
-            {
-                vy = 0f;
-            }
-        }
-        if (body != null)
-        {
-            body.position = transform.position;
-        }
-        leftFollower.position = leftTarget.position + leftTarget.rotation * locomotion.leftHandOffset;
-        rightFollower.position = rightTarget.position + rightTarget.rotation * locomotion.rightHandOffset;
-    }
-
-    private void Hands(float dt)
-    {
-        gripL = TestGrips < 0 ? Grip(XRNode.LeftHand) : (TestGrips & 1) != 0;
-        gripR = TestGrips < 0 ? Grip(XRNode.RightHand) : ((TestGrips >> 1) & 1) != 0;
-        // the robot's right hand is its saw while the saw's out: it saws, it doesn't grab or tear
-        if (RobotSaw.MineOut) gripR = false;
-        if (GillaHands.Holding(0) != null || (gripL && !wasGripL && GillaHands.Reaches(0)))
-        {
-            gripL = false;
-            armLostAt[0] = Time.time;
-        }
-        if (GillaHands.Holding(1) != null || (gripR && !wasGripR && GillaHands.Reaches(1)))
-        {
-            gripR = false;
-            armLostAt[1] = Time.time;
-        }
-        // the SKEWER: its blades stab, carry, chop and tear, and hold what's on them (MonsterPlayer.Skewer.cs)
-        SkewerHands(dt);
-        FollowHands(dt);
-        float radius = grabRadius * Mathf.Max(transform.localScale.x, 0.4f);
-        if (!entry.grabs)
-        {
-            Killing(radius, dt);
-        }
-        else
-        {
-            Grabbing(radius);
-            Biting();
-            ShowPull();
-            AwaitTorn();
-            AwaitBody();
-            TellAtRest();
-        }
-        wasGripL = gripL;
-        wasGripR = gripR;
-    }
-
-    private void FollowHands(float dt)
-    {
-        Vector3 l = leftFollower.position;
-        Vector3 r = rightFollower.position;
-        velL = (l - lastL) / dt;
-        velR = (r - lastR) / dt;
-        Vector3 real = RealHand(false);
-        Vector3 realR = RealHand(true);
-        realVelR = (realR - lastRealR) / dt;
-        lastRealR = realR;
-        realVelL = (real - lastRealL) / dt;
-        lastRealL = real;
-        float t = 1f - Mathf.Exp(dt * -25f);
-        throwL = Vector3.Lerp(throwL, velL, t);
-        throwR = Vector3.Lerp(throwR, velR, t);
-        ArmSwing(0, real, dt);
-        ArmSwing(1, realR, dt);
-        lastL = l;
-        punchIn -= dt;
-        lastR = r;
-    }
-
-    private void ApePunches()
-    {
-        float dt = Time.deltaTime;
-        bool busy = KillCam.Local != null ? KillCam.Local.Busy : false;
-        dt = Mathf.Max(dt, 0.0001f);
-        int frame = Time.frameCount;
-        int last = fistsFrame;
-        fistsFrame = Time.frameCount;
-        for (int i = 0; i < 2; i++)
-        {
-            if (1 < frame - last || HandTaken(i))
-            {
-                armLostAt[i] = Time.time;
-            }
-        }
-        if (!busy)
-        {
-            gripL = !HandTaken(0) && (TestGrips < 0 ? Grip(XRNode.LeftHand) : (TestGrips & 1) != 0);
-            gripR = !HandTaken(1) && (TestGrips < 0 ? Grip(XRNode.RightHand) : ((TestGrips >> 1) & 1) != 0);
-        }
-        else
-        {
-            gripL = false;
-            gripR = false;
-        }
-        FollowHands(dt);
-        GillaRip.MakeOneMore();
-        Grabbing(grabRadius * Mathf.Max(transform.localScale.x, 0.4f));
-        ShowPull();
-        AwaitTorn();
-        AwaitBody();
-        TellAtRest();
-        wasGripL = gripL;
-        wasGripR = gripR;
-    }
-
-    private void MenuFists()
-    {
-        float dt = Time.deltaTime;
-        bool free = KillCam.Local != null ? !KillCam.Local.Busy : true;
-        int frame = Time.frameCount;
-        int last = fistsFrame;
-        fistsFrame = Time.frameCount;
-        for (int i = 0; i < 2; i++)
-        {
-            if (1 < frame - last || HandTaken(i))
-            {
-                armLostAt[i] = Time.time;
-            }
-        }
-        if (free)
-        {
-            gripL = !HandTaken(0) && (TestGrips < 0 ? Grip(XRNode.LeftHand) : (TestGrips & 1) != 0);
-            gripR = !HandTaken(1) && (TestGrips < 0 ? Grip(XRNode.RightHand) : ((TestGrips >> 1) & 1) != 0);
-        }
-        else
-        {
-            gripL = false;
-            gripR = false;
-        }
-        FollowHands(dt);
-        FreePunching();
-        wasGripL = gripL;
-        wasGripR = gripR;
-    }
-
-    private bool HandTaken(int i)
-    {
-        if (locomotion != null)
-        {
-            bool disabled = i == 0 ? locomotion.leftHandDisabled : locomotion.rightHandDisabled;
-            if (disabled)
-            {
-                return true;
-            }
-        }
-        if (GillaHands.Holding(i) != null)
-        {
-            return true;
-        }
-        return GillaToys.HeldIn(i);
-    }
-
-    private void ApeLetGo()
-    {
-        if (held == null && heldDummy == null && !HasSecond)
-        {
-            if (bodyOf[0] < 0 && bodyOf[1] < 0 && ripBody < 0)
-            {
-                if (deadBody[0] < 0 && deadBody[1] < 0 && awaitBody < 0)
-                {
-                    return;
-                }
-            }
-        }
-        DropBoth(Vector3.zero);
-        for (int i = 0; i < 2; i++)
-        {
-            if (bodyOf[i] >= 0)
-            {
-                LetGoBody(i == 1, Vector3.zero);
-            }
-        }
-        ripBody = -1;
-        deadBody[0] = -1;
-        deadBody[1] = -1;
-        awaitBody = -1;
-        gripL = false;
-        gripR = false;
-        wasGripL = false;
-        wasGripR = false;
     }
 }

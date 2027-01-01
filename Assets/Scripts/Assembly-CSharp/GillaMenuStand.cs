@@ -1,11 +1,16 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL and its ARM64). GillaMenuStand: a mod-menu add-on's stand in
+// the shop. Its screen (drawn here: GillaBoardLook's board, the menu's name, a line under it and a button)
+// shows the price, PAYING, CHECKING, EQUIP / UNEQUIP once it's yours, or SOON for a stand waiting for a menu;
+// pressing its key buys it (GillaPurchases: PlayFab coins for the menus) or puts it on / takes it off.
+// The moderators' stand (GillaMenuStand.Moderators.cs) sells nothing: MODS ONLY unless the server made you one.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -31,10 +36,7 @@ public partial class GillaMenuStand : MonoBehaviour
     public AudioClip equipSound;
     [Tooltip("How long (s) after paying it says CHECKING, while the server asks Meta.")]
     public float checkingFor = 20f;
-    public const int W = 256;
-    public const int H = 128;
     public static readonly RectInt Button = new RectInt(52, 66, 152, 40);
-    private const float AskEvery = 60;
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
     private static readonly Color32[] Ink = new Color32[]
     {
@@ -46,6 +48,8 @@ public partial class GillaMenuStand : MonoBehaviour
     private float downUntil;
     private string shown;
     private string drawn;
+    private bool drawnLive;
+    private bool drawnDown;
     private Texture2D tex;
     private Color32[] px;
     private ScreenFont title;
@@ -58,7 +62,6 @@ public partial class GillaMenuStand : MonoBehaviour
 
     private void OnEnable()
     {
-
         if (buyKey != null && Application.isPlaying)
         {
             buyKey.Pressed += OnPress;
@@ -95,83 +98,70 @@ public partial class GillaMenuStand : MonoBehaviour
 
     private void Update()
     {
-        bool live;
-        if (ForModerators)
+        bool noSku = string.IsNullOrEmpty(sku);
+        bool mods = ForModerators;
+        string price = null;
+        if (!noSku)
         {
-            // The moderators' stand (MakeModerators): nothing to buy, the server says who may wear it.
-            bool theirs = ModMenuAccess.Owns(item);
-            shown = theirs ? (ModMenuAccess.Worn(item) ? "UNEQUIP" : "EQUIP") : "MODERATORS ONLY";
-            live = theirs;
+            price = GillaPurchases.MergeStage(sku);
         }
-        else if (string.IsNullOrEmpty(sku))
+        bool owns = false;
+        bool live;
+        if (noSku && !mods)
         {
-            shown = "CLOSED";
+            shown = "SOON";
             live = false;
         }
         else
         {
-            string price = GillaPurchases.PriceOf(sku);
-            if (price == null)
+            owns = ModMenuAccess.Owns(item);
+            if (mods)
             {
-                if (Application.isPlaying && nextAsk <= Time.unscaledTime)
-                {
-                    nextAsk = Time.unscaledTime + AskEvery;
-                    GillaPurchases.FetchPrices();
-                }
+                // The moderators' stand: nothing to buy, the server says who's a moderator.
+                shown = owns ? (ModMenuAccess.Worn(item) ? "UNEQUIP" : "EQUIP") : "MODS ONLY";
+                live = owns;
             }
-            bool owns = ModMenuAccess.Owns(item);
-            bool settled;
-            bool checking;
-            if (owns)
-            {
-                settled = true;
-                checking = false;
-            }
-            else
-            {
-                // Paid, or Meta says it's bought and the server hasn't put it on the account yet.
-                settled = Time.unscaledTime < checkingUntil || GillaPurchases.Arriving(sku);
-                checking = settled;
-            }
-            bool busy = GillaPurchases.Busy;
-            if (owns)
+            else if (owns)
             {
                 shown = ModMenuAccess.Worn(item) ? "UNEQUIP" : "EQUIP";
-            }
-            else if (checking)
-            {
-                shown = "CHECKING";
-            }
-            else if (busy)
-            {
-                shown = "PAYING";
+                live = true;
             }
             else
             {
-                shown = price != null ? price : "CLOSED";
-            }
-            live = owns;
-            if (!settled)
-            {
-                live = price != null && !busy;
+                // Paid, or it's bought and the server hasn't put it on the account yet.
+                bool checking = Time.unscaledTime < checkingUntil || GillaPurchases.AlignTempoPath(sku);
+                bool busy = GillaPurchases.LineWrist;
+                if (checking)
+                {
+                    shown = "CHECKING";
+                    live = false;
+                }
+                else if (busy)
+                {
+                    shown = "PAYING";
+                    live = false;
+                }
+                else
+                {
+                    shown = price ?? "SOON";
+                    live = price != null;
+                }
             }
         }
         Live = live;
-        if (buyKey != null && Application.isPlaying)
+        if (buyKey != null && Application.isPlaying && buyKey.gameObject.activeSelf != Live)
         {
-            if (buyKey.gameObject.activeSelf != Live)
-            {
-                buyKey.gameObject.SetActive(Live);
-            }
+            buyKey.gameObject.SetActive(Live);
         }
-        float now = Time.unscaledTime;
-        float until = downUntil;
-        string key = shown + (Live ? "+" : "-") + (until <= now ? "" : "v");
-        if (key != drawn)
+        bool down = Time.unscaledTime < downUntil;
+        if (drawn != null && drawn == shown && drawnLive == Live && drawnDown == down)
         {
-            drawn = key;
-            Draw(shown, Live, now < until);
+            return;
         }
+        drawn = shown;
+        drawnDown = down;
+        drawnLive = Live;
+        Draw(shown, Live, down);
     }
 
     public void Press()
@@ -181,97 +171,46 @@ public partial class GillaMenuStand : MonoBehaviour
 
     private void OnPress(PressKey key)
     {
-        int with = 0;
-        if (!Live) return;
-        if (GillaPurchases.Busy) return;
+        if (!Live || GillaPurchases.LineWrist) return;
         downUntil = Time.unscaledTime + 0.2f;
         Component from = key != null ? (Component)key : this;
-        with = GillaToast.NearerHand(from.transform.position);
+        int with = GillaToast.NearerHand(from.transform.position);
         if (!ModMenuAccess.Owns(item))
         {
-            if (ForModerators || string.IsNullOrEmpty(sku)) return;
-            GillaPurchases.Buy(sku, result =>
+            // Bought (PlayFab coins for a menu: GillaPurchases).
+            GillaPurchases.PackBatch(sku, result =>
             {
-                AudioClip clip;
-                if (result == GillaPurchases.Result.Failed)
-                {
-                    GillaToast.Show(with, "PURCHASE FAILED", "IT DID NOT GO THROUGH - TRY AGAIN", true);
-                    clip = denySound;
-                }
-                else if (result == GillaPurchases.Result.Bought)
+                AudioClip clip = null;
+                if (result == GillaPurchases.Result.Bought)
                 {
                     checkingUntil = Time.unscaledTime + checkingFor;
                     ModMenuAccess.SetEquipped(item, true);
                     GillaToast.Show(with, "PURCHASED", menuName + " - HOLD Y", false);
                     clip = buySound;
                 }
-                else
+                else if (result == GillaPurchases.Result.Failed)
                 {
-                    clip = null;
+                    GillaToast.Show(with, "PURCHASE FAILED", "IT DID NOT GO THROUGH - TRY AGAIN", true);
+                    clip = denySound;
                 }
-                if (clip == null) return;
-                AudioClip[] clips2 = new AudioClip[] { clip };
-                Vector3 at2 = transform.position + Vector3.up;
-                if (GillaBackroomsSwitch.OnYourSide(at2) && clips2.Length != 0)
+                else if (result == GillaPurchases.Result.AlreadyPaid)
                 {
-                    AudioClip pick2 = clips2[UnityEngine.Random.Range(0, clips2.Length)];
-                    if (pick2 == null) return;
-                    float t2 = Time.time;
-                    /* ? */ // inlined Sfx throttling (Sfx.Room / Sfx.lately) is private to Sfx
-                    GameObject go2 = new GameObject("Sfx_" + pick2.name);
-                    go2.transform.position = at2;
-                    AudioSource src2 = go2.AddComponent<AudioSource>();
-                    src2.clip = pick2;
-                    src2.volume = 0.8f;
-                    src2.pitch = UnityEngine.Random.Range(1f, 1f);
-                    src2.spatialBlend = 1f;
-                    src2.minDistance = 1f;
-                    src2.maxDistance = 25f;
-                    src2.rolloffMode = AudioRolloffMode.Linear;
-                    src2.dopplerLevel = 0f;
-                    src2.Play();
-                    GillaAudioVolume.Watch(src2);   // the volume settings on it at once
-                    float life2 = pick2.length / src2.pitch + 0.1f;
-                    /* ? */ // Sfx.ending.Add(t2 + life2) is private to Sfx
-                    Destroy(go2, life2);
+                    checkingUntil = Time.unscaledTime + checkingFor;
+                    GillaToast.Show(with, "ALREADY PAID", menuName + " IS ON ITS WAY - CHECKING WITH META", false);
+                }
+                if (clip != null)
+                {
+                    Sfx.Play(new AudioClip[] { clip }, transform.position + Vector3.up, 0.8f, 1f, 1f);
                 }
             });
             return;
         }
         bool worn = ModMenuAccess.Worn(item);
         ModMenuAccess.SetWorn(item, !worn);
-        string body = menuName;
-        string head = worn ? "UNEQUIPPED" : "EQUIPPED";
-        if (!worn)
+        GillaToast.Show(with, worn ? "UNEQUIPPED" : "EQUIPPED", worn ? menuName : menuName + " - HOLD Y", false);
+        if (equipSound != null)
         {
-            body = body + " - HOLD Y";
-        }
-        GillaToast.Show(with, head, body, false);
-        if (equipSound == null) return;
-        AudioClip[] clips = new AudioClip[] { equipSound };
-        Vector3 at = transform.position + Vector3.up;
-        if (GillaBackroomsSwitch.OnYourSide(at) && clips.Length != 0)
-        {
-            AudioClip pick = clips[UnityEngine.Random.Range(0, clips.Length)];
-            if (pick == null) return;
-            float t = Time.time;
-            /* ? */ // inlined Sfx throttling (Sfx.Room / Sfx.lately) is private to Sfx
-            GameObject go = new GameObject("Sfx_" + pick.name);
-            go.transform.position = at;
-            AudioSource src = go.AddComponent<AudioSource>();
-            src.clip = pick;
-            src.volume = 0.8f;
-            src.pitch = UnityEngine.Random.Range(1f, 1f);
-            src.spatialBlend = 1f;
-            src.minDistance = 1f;
-            src.maxDistance = 25f;
-            src.rolloffMode = AudioRolloffMode.Linear;
-            src.dopplerLevel = 0f;
-            src.Play();
-            GillaAudioVolume.Watch(src);   // the volume settings on it at once
-            float life = pick.length / src.pitch + 0.1f;
-            /* ? */ // Sfx.ending.Add(t + life) is private to Sfx
-            Destroy(go, life);
+            Sfx.Play(new AudioClip[] { equipSound }, transform.position + Vector3.up, 0.8f, 1f, 1f);
         }
     }
 
@@ -280,60 +219,41 @@ public partial class GillaMenuStand : MonoBehaviour
         if (screen == null) return;
         if (tex == null)
         {
-            Texture2D t = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            Texture2D t = new Texture2D(256, 128, TextureFormat.RGBA32, false);
             t.filterMode = FilterMode.Point;
             t.wrapMode = TextureWrapMode.Clamp;
-            t.hideFlags = HideFlags.HideAndDontSave;
+            t.hideFlags = HideFlags.DontSave;
             t.name = "GillaMenuStand";
             tex = t;
-            px = new Color32[W * H];
+            px = new Color32[256 * 128];
         }
-        GillaBoardLook.Clear(px, W, H);
-        GillaBoardLook.Frame(px, W, H, 3);
-        string heading = string.IsNullOrEmpty(menuName) ? "CLOSED" : menuName;
-        ScreenFont headFont;
-        int headScale;
+        GillaBoardLook.Clear(px, 256, 128);
+        GillaBoardLook.Frame(px, 256, 128, 3);
+        string heading = string.IsNullOrEmpty(menuName) ? "COMING SOON" : menuName;
+        int headScale = 2;
         int headY = 10;
-        if (title == null)
+        if (title != null)
         {
-            headFont = null;
-            headScale = 2;
+            bool fits = title.Measure(heading, 2) < 229;
+            headScale = fits ? 2 : 1;
+            headY = fits ? 10 : 14;
         }
-        else
-        {
-            int width = title.Measure(heading, 2);
-            headFont = title;
-            headScale = width < 229 ? 2 : 1;
-            headY = width > 228 ? 14 : 10;
-        }
-        Line(headFont, 128, headY, heading, headScale, GillaBoardLook.White);
-        GillaBoardLook.Rule(px, W, H, 10, 245, 34);
-        string sub = ForModerators ? "FOR MODERATORS ONLY" : string.IsNullOrEmpty(sku) ? "A NEW MENU IS ON ITS WAY" : "ONLY WORKS IN THE REGULAR GAME";
+        Line(title, 128, headY, heading, headScale, GillaBoardLook.White);
+        GillaBoardLook.Rule(px, 256, 128, 10, 245, 34);
+        string sub = ForModerators ? "FOR GILLA'S MODERATORS" : string.IsNullOrEmpty(sku) ? "A NEW MENU IS ON ITS WAY" : "ONLY WORKS IN THE REGULAR GAME";
         Line(text, 128, 43, sub, 1, GillaBoardLook.Dim);
         int bx = Button.xMin;
         int by = Button.yMin;
         int bw = Button.width;
         int bh = Button.height;
-        Color32 colour;
-        if (live)
-        {
-            colour = down ? GillaBoardLook.Dots : GillaBoardLook.Solid;
-        }
-        else
-        {
-            colour = GillaBoardLook.Edge;
-        }
-        PixelFont.Fill(px, W, H, bx + 3, by, bw - 6, bh, colour);
-        PixelFont.Fill(px, W, H, bx, by + 3, bw, bh - 6, colour);
-        PixelFont.Fill(px, W, H, bx + 1, by + 1, bw - 2, bh - 2, colour);
-        int scale;
-        if (text == null || text.Measure(label, 2) <= bw - 10)
-            scale = 2;
-        else
-            scale = 1;
+        Color32 colour = live ? (down ? GillaBoardLook.Dots : GillaBoardLook.Solid) : GillaBoardLook.Edge;
+        // the button, its corners cut
+        PixelFont.Fill(px, 256, 128, bx + 3, by, bw - 6, bh, colour);
+        PixelFont.Fill(px, 256, 128, bx, by + 3, bw, bh - 6, colour);
+        PixelFont.Fill(px, 256, 128, bx + 1, by + 1, bw - 2, bh - 2, colour);
+        int scale = text != null && text.Measure(label, 2) > bw - 10 ? 1 : 2;
         int cap = text != null ? text.cap : 7;
-        Color32[] ink = live ? Ink : GillaBoardLook.Soft;
-        Line(text, bx + bw / 2, by + (bh - cap * scale) / 2, label, scale, ink);
+        Line(text, bx + bw / 2, by + (bh - cap * scale) / 2, label, scale, live ? Ink : GillaBoardLook.Soft);
         tex.SetPixels32(px);
         tex.Apply(false);
         if (block == null)
@@ -347,19 +267,15 @@ public partial class GillaMenuStand : MonoBehaviour
 
     private void Line(ScreenFont font, int x, int y, string line, int scale, Color32[] colours)
     {
-        ScreenFont.Style style = default(ScreenFont.Style);
         if (string.IsNullOrEmpty(line)) return;
         if (font == null)
         {
-            int width = PixelFont.Measure(line, scale);
-            PixelFont.Draw(px, W, H, x - width / 2, y, line, colours[0], scale);
+            PixelFont.Draw(px, 256, 128, x - PixelFont.Measure(line, scale) / 2, y, line, colours[0], scale);
+            return;
         }
-        else
-        {
-            style = default(ScreenFont.Style);
-            style.scale = scale;
-            style.colours = colours;
-            font.DrawCentred(px, W, H, x, y, line, style);
-        }
+        ScreenFont.Style style = default(ScreenFont.Style);
+        style.scale = scale;
+        style.colours = colours;
+        font.DrawCentred(px, 256, 128, x, y, line, style);
     }
 }

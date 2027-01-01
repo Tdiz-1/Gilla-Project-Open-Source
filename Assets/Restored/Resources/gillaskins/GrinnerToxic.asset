@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: GrinnerToxic
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 40c4e8059db775f4b99ce00f08d8674f, type: 3}
-  emission: {fileID: 2800000, guid: d27959d184a01a348860e6ac432a9275, type: 3}
+  albedo: {fileID: 2800000, guid: f8e9aace88097fd4895f22c57092593a, type: 3}
+  emission: {fileID: 2800000, guid: 3eb3c2ae02ceed14fa2ff1de27431e92, type: 3}
   emissionColor: {r: 1.1011765, g: 2.6, b: 0.44862744, a: 1}
   parts: {fileID: 0}
-

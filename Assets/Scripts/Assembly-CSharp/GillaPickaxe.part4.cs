@@ -1,10 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL of the newest build), not the original source.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -51,15 +53,21 @@ public partial class GillaPickaxe : NetworkBehaviour
             Quaternion turn = Quaternion.FromToRotation(-offset, fromHole) * rot;
             Vector3 dir = turn * along;
             float most = kind == Into.Body ? bodyLeverMost : leverMost;
-            // how far the hand wants it levered, against how far it gives (a hard lever pries)
-            leverGives = most;
-            leverWanted = Vector3.Angle(axis, dir);
+            Vector3 wants = dir;
             if (most < Vector3.Angle(axis, dir))
             {
                 Vector3 limited = Vector3.RotateTowards(axis, dir, most * Mathf.Deg2Rad, 0f);
                 turn = Quaternion.FromToRotation(dir, limited) * turn;
             }
             dir = turn * along;
+            // the Pickaxe monster's pick: held on it, pried at, popped out
+            // RECOVERY: unsure — which of Held's values the build passes (registers the decompile lost):
+            // taken as the depth the hand wants, the way it went in, the way the hand wants it, the hand's
+            // turn, and how far it may be levered.
+            if (fierce && Fiercely(target, axis, wants, transform.rotation, most))
+            {
+                return false;
+            }
             Vector3 place = hole - turn * holeOn;
             Vector3 diff = pos - place;
             Vector3 up = turn * Vector3.up;
@@ -237,9 +245,7 @@ public partial class GillaPickaxe : NetworkBehaviour
         InputDevices.GetDeviceAtXRNode(node).SendHapticImpulse(0, amp, dt * 1.5f);
     }
 
-    // (Update, not FixedUpdate: physics steps once a frame here, Physics.simulationMode Update, so a force
-    // added in FixedUpdate landed on some steps twice and on others not at all)
-    private void Update()
+    private void FixedUpdate()
     {
         if (into != Into.Body) return;
         if (pulls == null) return;
@@ -272,59 +278,57 @@ public partial class GillaPickaxe : NetworkBehaviour
         float a = Vector3.Dot(delta, dir);
         float clamped = Mathf.Clamp(a, -0.05f, 0.05f);
         Vector3 vel = pulls.GetPointVelocity(worldPoint);
-        Vector3 force = (delta - dir * a + dir * clamped) * 260f - vel * 22f;
-        force = Vector3.ClampMagnitude(force, 70f);
+        Vector3 force = (delta - dir * a + dir * clamped) * PullStiff - vel * PullDamp;
+        force = Vector3.ClampMagnitude(force, PullHardest);
         float mass = pulls.mass;
         pulls.AddForceAtPosition(force * mass, worldPoint, ForceMode.Force);
         pulls.WakeUp();
     }
 
+    // Deep enough to count: its harm, once (a fierce pick's in a player or a dummy is its own: HarmsFierce).
     private void Harms()
     {
-        Into kind = into;
-        byte hurt = 2;
-        if (section != GoreSection.Head)
-        {
-            hurt = (byte)(section == GoreSection.Torso ? 1 : 0);
-        }
-        // the hole: the pick's own, or a monster's punch's when the monster's pick went in hard (GillaPickaxe.Hard.cs)
-        float radius = HoleSize();
         harmed = true;
-        // a wound was left in someone (a player, a dummy, a body): a hard one bursts as a punch does
-        bool wounded = false;
-        if (kind == Into.Player && ape != null)
+        if (fierce && (into == Into.Player || into == Into.Dummy))
         {
-            // the Pickaxe monster's own: its stab holds, pries and bursts (GillaPickaxe.Fierce.cs)
-            if (fierce && byMonster)
-            {
-                wounded = HarmsFierce();
-            }
-            else
+            // RECOVERY: unsure — the build tests the section (not the torso) and hardIn against fierceKillsAt
+            // on the way here (branches only half kept); a fierce pick in an ape or a dummy always goes on to
+            // HarmsFierce, which judges the head itself.
+            HarmsFierce();
+            return;
+        }
+        float radius = end != 0 ? chiselRadius : holeRadius;
+        byte hurt = section == GoreSection.Head ? Kills : (section == GoreSection.Torso ? Counts : JustHurts);
+        if (into == Into.Player)
+        {
+            if (ape != null)
             {
                 ape.RPC_Stab((byte)section, point, radius, hurt);
-                wounded = true;
             }
         }
-        else if (kind == Into.Dummy && dummy != null)
+        else if (into == Into.Dummy)
         {
-            GillaMonsterKills.Struck(dummy);
-            dummy.Stab(section, point, radius, hurt);
-            wounded = true;
+            if (dummy != null)
+            {
+                dummy.Stab(section, point, radius, hurt);
+            }
         }
-        else if (kind == Into.Monster && monster != null)
+        else if (into == Into.Monster)
         {
-            float harm = section != GoreSection.Head ? monsterHarm : monsterHeadHarm;
-            if (Live && monster.net != null && monster.net.Live)
+            if (monster != null)
             {
-                NetworkId who = monster.net.Object.Id;
-                RPC_Monster(who, (byte)section, point, harm);
-            }
-            else
-            {
-                monster.Stabbed(harm, section, point);
+                float harm = section != GoreSection.Head ? monsterHarm : monsterHeadHarm;
+                if (Live && monster.net != null && monster.net.Live)
+                {
+                    RPC_Monster(monster.net.Object.Id, (byte)section, point, harm);
+                }
+                else
+                {
+                    monster.Stabbed(harm, section, point);
+                }
             }
         }
-        else if (kind == Into.Body)
+        else if (into == Into.Body)
         {
             GillaCorpse corpse = GillaCorpse.Find(targetId);
             if (corpse != null && corpse.Woundable && on != null)
@@ -338,7 +342,6 @@ public partial class GillaPickaxe : NetworkBehaviour
                 {
                     corpse.Stab(section, p, radius);
                 }
-                wounded = true;
             }
         }
         if (Live)
@@ -349,29 +352,29 @@ public partial class GillaPickaxe : NetworkBehaviour
         {
             Bled();
         }
-        if (wounded && HardIn)
-        {
-            PunchesThem();
-        }
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     private void RPC_BodyStab(int id, byte s, Vector3 p, float radius, RpcInfo info = default)
     {
-        if (!FromHolder(info, false)) return;
-        radius = Mathf.Clamp(radius, 0f, 0.1f);
         GillaCorpse corpse = GillaCorpse.Find(id);
-        if (corpse != null)
+        if (corpse == null) return;
+        if (!info.IsInvokeLocal)
         {
-            corpse.Stab((GoreSection)s, p, radius);
+            if (!OnBody(s, p) || float.IsNaN(radius) || float.IsInfinity(radius)) return;
+            radius = Mathf.Clamp(radius, 0.005f, 0.05f);
         }
+        corpse.Stab((GoreSection)s, p, radius);
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     private void RPC_Monster(NetworkId who, byte s, Vector3 p, float harm, RpcInfo info = default)
     {
-        if (!FromHolder(info, false)) return;
-        harm = Mathf.Clamp(harm, 0f, Mathf.Max(monsterHarm, monsterHeadHarm));
+        if (!info.IsInvokeLocal)
+        {
+            if (float.IsNaN(harm) || float.IsInfinity(harm) || !OnBody(s, p)) return;
+            harm = Mathf.Clamp(harm, 0f, Mathf.Max(monsterHarm, monsterHeadHarm));
+        }
         NetworkObject obj = null;
         if (Runner != null)
         {
@@ -391,7 +394,6 @@ public partial class GillaPickaxe : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)]
     private void RPC_Bled(RpcInfo info = default)
     {
-        if (!FromHolder(info, false)) return;
         Bled();
     }
 
@@ -418,16 +420,8 @@ public partial class GillaPickaxe : NetworkBehaviour
             }
         }
         Dismemberment keepOff = copy;
-        Action after = () => Bled_b__174_0(hole, keepOff) /* ? */;
-        if (KillCam.Local == null)
-        {
-            GillaWounds.FinishAll();
-            after();
-        }
-        else
-        {
-            after(); /* ? */ // GillaWounds.after.Enqueue(after) is inaccessible
-        }
+        // the splatter round it once the wound's made
+        GillaWounds.Later(() => GillaSplatter.Around(hole, 0.3f, keepOff));
     }
 
     private void BloodAt(Vector3 at, Vector3 way, float seconds, int burst, int beats, bool first)
@@ -475,7 +469,7 @@ public partial class GillaPickaxe : NetworkBehaviour
             return;
         }
         Vector3 tip = transform.TransformPoint(end != 0 ? edgeTip : spikeTip);
-        Vector3 skin = tip /* ? */; // wounds.NearestSkin(section, wounds.OnBody(on.name, tip)) is inaccessible
+        Vector3 skin = wounds.NearestSkin(section, wounds.OnBody(on.name, tip));
         float radius = end != 0 ? chiselRadius : holeRadius;
         if (into == Into.Player && ape != null)
         {
@@ -496,7 +490,7 @@ public partial class GillaPickaxe : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)]
     private void RPC_Through(Vector3 tip, RpcInfo info = default)
     {
-        if (!FromHolder(info, false) || !ByIt(tip)) return;
+        if (!Fine(tip)) return;
         Through(tip);
     }
 
@@ -505,40 +499,46 @@ public partial class GillaPickaxe : NetworkBehaviour
         through = true;
         Vector3 way = transform.rotation * Along(end);
         BloodAt(tip, way, 1.6f, 16, 2, true);
-        Sfx.Play(stabSounds, tip, (0.8f) * loudness, 0.85f, 0.95f);
-        XRNode node;
-        if (item.Hand == 0)
-        {
-            node = XRNode.LeftHand;
-        }
-        else
-        {
-            if (item.Hand != 1)
-            {
-                return;
-            }
-            node = XRNode.RightHand;
-        }
-        InputDevices.GetDeviceAtXRNode(node).SendHapticImpulse(0, 0.8f, 0.1f);
+        Sfx.Play(stabSounds, tip, loudness * 0.8f, 0.85f, 0.95f);
+        Buzz(0.8f, 0.1f);
     }
 
+    // It's coming out (yanked: torn out by the hand): a fierce pick tears out of them; the pick's own hole
+    // torn; a body it's torn out of thrown on with the hand; then out, for everyone.
     private void ComesOut(bool yanked)
     {
-        if (yanked)
+        if (fierce && yanked && harmed)
         {
-            FlingsBody();
+            TearsOut();
         }
         if (yanked && harmed)
         {
-            // (a hard stab's punch wound is torn at as one, not shrunk back to the pick's hole)
-            float radius = HoleSize();
-            if (into == Into.Player && ape != null)
+            float radius = end != 0 ? chiselRadius : holeRadius;
+            if (into == Into.Player)
             {
-                ape.RPC_Stab((byte)section, point, radius, 0);
+                if (ape != null)
+                {
+                    ape.RPC_Stab((byte)section, point, radius, JustHurts);
+                }
             }
             else if (into == Into.Dummy && dummy != null)
             {
-                dummy.Stab(section, point, radius, 0);
+                dummy.Stab(section, point, radius, JustHurts);
+            }
+        }
+        if (!fierce && yanked && into == Into.Body && item.Mine)
+        {
+            Vector3 v = Vector3.ClampMagnitude(handGoing * fling, flingMost);
+            if (v.sqrMagnitude > 1f)
+            {
+                if (Live)
+                {
+                    RPC_Flung(targetId, v);
+                }
+                else
+                {
+                    Flung(targetId, v);
+                }
             }
         }
         if (Live)

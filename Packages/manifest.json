@@ -1,6 +1,5 @@
 {
   "dependencies": {
-    "com.meta.xr.sdk.platform": "209.0.0",
     "com.unity.ai.navigation": "2.0.16",
     "com.unity.inputsystem": "1.20.1",
     "com.unity.nuget.newtonsoft-json": "3.2.1",
@@ -43,14 +42,5 @@
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0"
-  },
-  "scopedRegistries": [
-    {
-      "name": "Meta XR",
-      "url": "https://npm.developer.oculus.com",
-      "scopes": [
-        "com.meta.xr"
-      ]
-    }
-  ]
+  }
 }

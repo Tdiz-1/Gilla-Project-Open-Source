@@ -1,0 +1,25 @@
+NOVEMBER 21 UPDATE
+# BE THE MONSTER
+- Play as CRUSH: his arm is a sledgehammer, and whoever he hits bursts into pieces. Free at level 60.
+- Play as ROT: bite a head and pull back to rip it off. Free at level 40.
+- SHAPESHIFTER mode: one player is the monster, hiding as a gilla. Watch for eyes that go bloodshot. 3 or more players.
+- Monsters can snap your arm, and hurt players leave a blood trail.
+- Gore shows in mirrors now.
+
+# NEW
+- SANDBOX: a warehouse to mess about in with friends. Be any monster you own, beat up dummies, throw crates and drums, use the press, fight in the PvP yard.
+- Parties: invite up to 4 players from the computer, and they follow you into your lobby.
+- Mining hits better, dynamite breaks ores, and gold pays up to 100 bolts.
+- Throw bodies in the recycler.
+- Push to talk is on A now.
+
+# SHOP
+- ROT and CRUSH on the monster stands.
+- The Cowboy bundle, cat ears, dog ears, the plunger and buck teeth.
+
+# FIXES
+- The recycler pays all your bolts at once.
+- Full lobbies no longer let in an extra player.
+- Smoother players on bad Wi-Fi.
+- One backpack at a time.
+- Better security.

@@ -1,14 +1,17 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
+// Blood (and yolk, snow, water) painted onto skinned bodies' stain maps: a 256x256 RGBA sheet per body
+// (R blood, G yolk, B egg white, A snow/water), painted off the main thread from queued jobs (GillaThreads)
+// and sent to the GPU at most one sheet a frame. Everything but blood fades away.
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Unity.Profiling;
@@ -47,12 +50,16 @@ public static partial class GillaStains
         public Matrix4x4[] bones;
         public Vector3[] at;
         public Vector3[] faces;
+        // read from the mesh's second UV set (a worn item's own stain layout), not its first
+        public bool second;
     }
 
     public class Job
     {
         public Sheet sheet;
         public List<Piece> pieces;
+        // what thrown blood may land on (the pieces painted plus the worn items over them); null: the pieces
+        public List<Piece> landOn;
         public Vector3 point;
         public Vector3 to;
         public float radius;
@@ -79,9 +86,6 @@ public static partial class GillaStains
     }
 
     public const int Size = 256;
-    private const float EggLasts = 24f;
-    private const float FadeEvery = 0.25f;
-    private const int MostSpare = 4;
     private static readonly List<Sheet> sheets = new List<GillaStains.Sheet>();
     private static readonly Stack<Sheet> spare = new Stack<GillaStains.Sheet>();
     private static readonly Dictionary<Texture, Sheet> ofMap = new Dictionary<Texture, GillaStains.Sheet>();
@@ -108,7 +112,7 @@ public static partial class GillaStains
     private static int[] upToTri = new int[1];
     private static Matrix4x4[] skinning = new Matrix4x4[64];
 
-    [RuntimeInitializeOnLoadMethod((RuntimeInitializeLoadType)4)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Fresh()
     {
         foreach (Sheet s in sheets)
@@ -132,29 +136,25 @@ public static partial class GillaStains
         noiseLaid = false;
     }
 
+    // The wound material's noise, shared with every stain shader, once.
     public static void LayNoise()
     {
-        if (noiseLaid) return;
-        GillaGoreAssets assets = Resources.Load<GillaGoreAssets>("GillaGore");
-        Texture value = null;
-        if (assets != null)
+        if (noiseLaid)
         {
-            // Original read a wound material field on GillaGoreAssets; field name unknown, so find a Material carrying _WoundNoise. /* ? */
-            foreach (FieldInfo f in typeof(GillaGoreAssets).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) /* ? */
-            {
-                Material mat = f.GetValue(assets) as Material;
-                if (mat != null && mat.HasProperty("_WoundNoise"))
-                {
-                    value = mat.GetTexture("_WoundNoise");
-                    break;
-                }
-            }
+            return;
         }
-        if (!(value == null))
+        GillaGoreAssets gore = Resources.Load<GillaGoreAssets>("GillaGore");
+        Texture noise = null;
+        if (gore != null && gore.wound != null)
         {
-            Shader.SetGlobalTexture(NoiseId, value);
-            noiseLaid = true;
+            noise = gore.wound.GetTexture("_WoundNoise");
         }
+        if (noise == null)
+        {
+            return;
+        }
+        Shader.SetGlobalTexture(NoiseId, noise);
+        noiseLaid = true;
     }
 
     public static Sheet NewSheet()
@@ -201,91 +201,74 @@ public static partial class GillaStains
 
     public static void Add(Job j)
     {
+        if (Application.isPlaying)
+        {
+            GillaSplatter.Here();   // the splatter's pump (it calls Pump every frame)
+        }
         Interlocked.Increment(ref j.sheet.working);
         waiting.Enqueue(j);
     }
 
+    // Reads what the queued jobs need (one new mesh a call), hands them to the painting thread in order,
+    // fades the sheets that fade, recycles the sheets nobody uses and sends one changed sheet to the GPU.
     public static void Pump()
     {
         bool readOne = false;
         while (waiting.Count > 0)
         {
             Job j = waiting.Peek();
-            if (j.pieces.Exists(p => p.shape == null && p.mesh == null))
+            if ((j.landOn ?? j.pieces).Exists(p => p.shape == null && p.mesh == null))
             {
+                // something it was to paint on is gone
                 waiting.Dequeue();
                 Interlocked.Decrement(ref j.sheet.working);
+                continue;
             }
-            else
+            if (!Read(j, ref readOne))
             {
-                if (!Read(j, ref readOne)) break;
-                waiting.Dequeue();
-                queue = queue.ContinueWith(_ =>
-                {
-                    PaintMark.Begin();
-                    Paint(j);
-                    if (0f < j.radius && j.stuff != GillaSplatter.Stuff.Blood)   // egg and snow (Christmas) fade away
-                    {
-                        j.sheet.egg = true;
-                    }
-                    j.sheet.changed = true;
-                    PaintMark.End();
-                    Interlocked.Decrement(ref j.sheet.working);
-                }, TaskScheduler.Default);
+                break;
             }
+            waiting.Dequeue();
+            queue = queue.ContinueWith(_ => Work(j), GillaThreads.Scheduler);
         }
-
         float now = Time.unscaledTime;
         bool sent = false;
         for (int i = sheets.Count - 1; i >= 0; i--)
         {
             Sheet s = sheets[i];
-            if (s.users < 1)
+            if (s.users > 0)
             {
-                if (s.working < 1)
-                {
-                    sheets.RemoveAt(i);
-                    if (!(s.map == null))
-                    {
-                        if (spare.Count < 4)
-                        {
-                            Array.Clear(s.pixels, 0, s.pixels.Length);
-                            s.changed = true;
-                            s.egg = false;
-                            spare.Push(s);
-                        }
-                        else
-                        {
-                            ofMap.Remove(s.map);
-                            UnityEngine.Object.Destroy(s.map);
-                        }
-                    }
-                }
-            }
-            else
-            {
-                if (s.egg && s.nextFade <= now)
+                if (s.egg && now >= s.nextFade)
                 {
                     Sheet fading = s;
                     s.nextFade = now + 0.25f;
                     Interlocked.Increment(ref fading.working);
-                    queue = queue.ContinueWith(_ => Fade(fading), TaskScheduler.Default);
+                    queue = queue.ContinueWith(_ => Fade(fading), GillaThreads.Scheduler);
                 }
-                if (sent)
+                if (!sent && s.changed && s.map != null)
                 {
+                    Send(s);
                     sent = true;
+                }
+            }
+            else if (s.working <= 0)
+            {
+                sheets.RemoveAt(i);
+                if (s.map == null)
+                {
+                    continue;
+                }
+                if (spare.Count < 4)
+                {
+                    Array.Clear(s.pixels, 0, s.pixels.Length);
+                    s.changed = true;
+                    s.egg = false;
+                    spare.Push(s);
                 }
                 else
                 {
-                    if (s.changed && s.map != null)
-                    {
-                        Send(s);
-                        sent = true;
-                    }
-                    else
-                    {
-                        sent = false;
-                    }
+                    ofMap.Remove(s.map);
+                    UnityEngine.Object.Destroy(s.map);
                 }
             }
         }
@@ -293,11 +276,12 @@ public static partial class GillaStains
 
     public static void Send(Sheet s)
     {
-        SendMark.Begin();
-        s.changed = false;
-        s.map.SetPixelData(s.pixels, 0, 0);
-        s.map.Apply(false, false);
-        SendMark.End();
+        using (SendMark.Auto())
+        {
+            s.changed = false;
+            s.map.SetPixelData(s.pixels, 0, 0);
+            s.map.Apply(false, false);
+        }
     }
 
     public static void Finish()
@@ -310,100 +294,135 @@ public static partial class GillaStains
         queue.Wait();
     }
 
+    // Reads each piece's mesh (its shape: corners, normals, stain UVs, skinning) the first time it's seen;
+    // only one new mesh a Pump, so a frame never reads many. False: come back next Pump.
     private static bool Read(Job j, ref bool readOne)
     {
-        bool finished = true;
-        foreach (Piece p in j.pieces)
+        foreach (Piece p in j.landOn ?? j.pieces)
         {
-            if (p.shape != null) continue;
+            if (p.shape != null)
+            {
+                continue;
+            }
             string name;
             if (!shapeNames.TryGetValue(p.mesh, out name))
             {
-                Mesh mesh = p.mesh;
-                int count = mesh.vertexCount;
-                name = p.name + count.ToString();
-                shapeNames[mesh] = name;
+                name = p.name + p.mesh.vertexCount.ToString() + (p.second ? "/2" : "");
+                shapeNames[p.mesh] = name;
             }
-            if (!shapes.TryGetValue(name, out p.shape))
+            if (shapes.TryGetValue(name, out p.shape))
             {
-                if (readOne)
-                {
-                    finished = false;
-                    break;
-                }
-                readOne = true;
-                ReadMark.Begin();
-                int[] tris = p.mesh.GetTriangles(0);
-                HashSet<int> set = new HashSet<int>(tris);
-                int[] fur = new int[set.Count];
-                set.CopyTo(fur);
-                Vector2[] uv = p.mesh.uv;
+                continue;
+            }
+            if (readOne)
+            {
+                return false;
+            }
+            readOne = true;
+            using (ReadMark.Auto())
+            {
+                Mesh mesh = p.mesh;
+                int[] tris = mesh.GetTriangles(0);
+                HashSet<int> used = new HashSet<int>(tris);
+                int[] fur = new int[used.Count];
+                used.CopyTo(fur);
+                Vector2[] uv = p.second ? mesh.uv2 : mesh.uv;
                 for (int i = 0; i < uv.Length; i++)
                 {
                     uv[i] = uv[i] * 256f;
                 }
+                BoneWeight[] weights = mesh.boneWeights;
+                Matrix4x4[] binds = mesh.bindposes;
+                if (weights.Length != mesh.vertexCount)
+                {
+                    // a rigid mesh (a worn item): every corner on the one bone, its renderer's own transform
+                    weights = new BoneWeight[mesh.vertexCount];
+                    for (int i = 0; i < weights.Length; i++)
+                    {
+                        weights[i].weight0 = 1f;
+                    }
+                    binds = new Matrix4x4[] { Matrix4x4.identity };
+                }
                 Shape shape = new Shape();
-                shape.at = p.mesh.vertices;
-                shape.faces = p.mesh.normals;
+                shape.at = mesh.vertices;
+                shape.faces = mesh.normals;
                 shape.uv = uv;
-                shape.weights = p.mesh.boneWeights;
-                shape.binds = p.mesh.bindposes;
+                shape.weights = weights;
+                shape.binds = binds;
                 shape.tris = tris;
                 shape.fur = fur;
                 p.shape = shape;
                 shapes[name] = shape;
-                ReadMark.End();
             }
         }
-        return finished;
+        return true;
     }
 
+    // On the painting thread: paints the job; anything but blood (stuff 1..3: yolk, snow, water) fades.
     private static void Work(Job j)
     {
-        PaintMark.Begin();
-        Paint(j);
-        if (0f < j.radius && j.stuff != GillaSplatter.Stuff.Blood)   // egg and snow (Christmas) fade away
+        try
         {
-            j.sheet.egg = true;
-        }
-        j.sheet.changed = true;
-        PaintMark.End();
-        Interlocked.Decrement(ref j.sheet.working);
-    }
-
-    private static void Fade(Sheet s)
-    {
-        byte[] px = s.pixels;
-        float over = s.fadeOver + 2.65625f;
-        int step = (int)over;
-        s.fadeOver = over - step;
-        bool any = false;
-        for (int i = 1; i < px.Length; i += 4)
-        {
-            byte r = px[i];
-            byte g = px[i + 1];
-            if (g != 0 || r != 0)
+            using (PaintMark.Auto())
             {
-                px[i] = (byte)Mathf.Max(r - step, 0);
-                any = true;
-                px[i + 1] = (byte)Mathf.Max(g - step, 0);
+                Paint(j);
+                if (j.radius > 0f && (uint)((int)j.stuff - 1) <= 2u)
+                {
+                    j.sheet.egg = true;
+                }
+                j.sheet.changed = true;
             }
         }
-        s.changed = any || s.egg;
-        if (!any)
+        finally
         {
-            s.egg = false;
+            Interlocked.Decrement(ref j.sheet.working);
         }
-        Interlocked.Decrement(ref s.working);
+    }
+
+    // Everything but blood (G, B and A) fades by 2.65625 a quarter second (about 42 s from full); a sheet
+    // with nothing left to fade stops fading.
+    private static void Fade(Sheet s)
+    {
+        try
+        {
+            byte[] px = s.pixels;
+            float over = s.fadeOver + 2.65625f;
+            int step = (int)over;
+            s.fadeOver = over - step;
+            bool any = false;
+            for (int i = 1; i < px.Length; i += 4)
+            {
+                int g = px[i];
+                int b = px[i + 1];
+                int a = px[i + 2];
+                if ((g | b | a) != 0)
+                {
+                    px[i] = (byte)Math.Max(g - step, 0);
+                    px[i + 1] = (byte)Math.Max(b - step, 0);
+                    px[i + 2] = (byte)Math.Max(a - step, 0);
+                    any = true;
+                }
+            }
+            s.changed = any || s.egg;
+            if (!any)
+            {
+                s.egg = false;
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref s.working);
+        }
     }
 
     public static void Paint(Job j)
     {
         System.Random rng = new System.Random(j.seed);
         blotCount = 0;
-        for (int i = 0; i < j.pieces.Count; i++)
+        List<Piece> on = j.landOn ?? j.pieces;
+        for (int i = 0; i < on.Count; i++)
         {
-            Pose(j.pieces[i], i);
+            Pose(on[i], i);
         }
         if (!j.line)
         {

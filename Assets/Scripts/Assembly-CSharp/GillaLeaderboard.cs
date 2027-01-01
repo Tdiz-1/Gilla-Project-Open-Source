@@ -1,18 +1,16 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source), updated to the shipped build's
-// layout: the board has pages now (LOBBY, FRIENDS, PENDING, BLOCKED, NOTIFS). LOBBY is the old leaderboard
-// (who's in the room, by level, MUTE and REPORT beside each row); on every page the two friends keys nearest
-// the screen act on their row when held (ADD / ACCEPT / JOIN on the left, BLOCK / UNBLOCK / UNADD / DECLINE /
-// CANCEL on the right: the key's own "Label X" child shows which). The friends lists come from GillaFriends.
-// The sandbox's board (sandbox) shows on its LOBBY page what each has killed as a monster in place of their level
-// (the user, 2026-12-16): dummies and players, two columns headed DUMMIES and PLAYERS, most players killed first
-// (GillaMonsterKills; sent with the level: NetworkApe.DummiesKilled / PlayersKilled).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL, not the original source). The board has pages
+// (LOBBY, FRIENDS, PENDING, BLOCKED, NOTIFS). LOBBY lists who's in the room by level (on the sandbox's board,
+// by dummies smashed first), with MUTE and REPORT beside each row; on every page the two friends keys nearest
+// the screen act on their row when held (the key's own "Label X" child shows which word). The friends lists
+// come from GillaFriends. Reports are real moderation and are kept.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -36,9 +34,8 @@ public class GillaLeaderboard : MonoBehaviour
         public string id;
         public string uid;
         public int level;
-        // what they've killed as a monster (the sandbox's board shows these)
-        public int dummies;
-        public int players;
+        public int smashed;
+        public int build;
         public Color32 colour;
         public bool you;
     }
@@ -52,93 +49,59 @@ public class GillaLeaderboard : MonoBehaviour
         public string right;
         public Color32 colour;
         public int level;
-        public int dummies;
-        public int players;
+        public int smashed;
+        public int build;
         public bool you;
         public bool dim;
         public bool muted;
         public GillaFriends.Friend friend;
     }
 
-    public const int Rows = 10;
-    public const int W = 320;
-    public const int H = 240;
-    public const int RowTop = 38;
-    public const int RowStep = 18;
-    // The sandbox's kill columns: where their numbers (and their headings over them) end on the right.
-    public const int DummiesRight = 208;
-    public const int PlayersRight = 256;
-    private const float HoldFor = 0.6f;
-    private const float SayFor = 5f;
-
     public static readonly string[] Reasons = new string[] { "HATE SPEECH", "CHEATING", "TOXIC BEHAVIOUR" };
-    // The page keys' words, in pageKeys' order, and each page's title.
     public static readonly string[] Keys = new string[] { "LOBBY", "FRIENDS", "PENDING", "BLOCKED", "NOTIFS" };
     public static readonly string[] Titles = new string[] { "Leaderboard", "Friends", "Pending", "Blocked", "Notifications" };
-    // What the friends keys can say: each key has a "Label X" child for every word on its side.
     public static readonly string[] LeftWords = new string[] { "ADD", "ACCEPT", "JOIN" };
     public static readonly string[] RightWords = new string[] { "BLOCK", "UNBLOCK", "UNADD", "DECLINE", "CANCEL" };
 
     [Tooltip("The screen: a quad, its front -Z.")]
     public Renderer screen;
-    [Tooltip("The friends keys, the two beside each row nearest the screen, top to bottom. Each has a label for every word it can say (children \"Label ADD\" and so on): the row's is shown.")]
+    [Tooltip("The friends keys beside each row nearest the screen, top to bottom (children \"Label ADD\" and so on).")]
     public PressKey[] leftKeys = new PressKey[0];
-    [Tooltip("The friends keys, the two beside each row nearest the screen, top to bottom. Each has a label for every word it can say (children \"Label ADD\" and so on): the row's is shown.")]
+    [Tooltip("The friends keys beside each row nearest the screen, top to bottom (children \"Label BLOCK\" and so on).")]
     public PressKey[] rightKeys = new PressKey[0];
-    [Tooltip("MUTE and REPORT, one of each level with each row on the LOBBY page, beyond the friends keys, top to bottom.")]
+    [Tooltip("MUTE, one level with each row on the LOBBY page, top to bottom.")]
     public PressKey[] muteKeys = new PressKey[0];
-    [Tooltip("MUTE and REPORT, one of each level with each row on the LOBBY page, beyond the friends keys, top to bottom.")]
+    [Tooltip("REPORT, one level with each row on the LOBBY page, top to bottom.")]
     public PressKey[] reportKeys = new PressKey[0];
     [Tooltip("Under the screen: HATE, CHEAT, TOXIC, CANCEL.")]
     public PressKey[] reasonKeys = new PressKey[0];
-    [Tooltip("The reasons' keys and what they sit on: only out once REPORT's been pressed on someone (the user, 2026-11-04: \"make sure the report options only pop up if someone has reported a player\").")]
+    [Tooltip("The reasons' keys and what they sit on: only out while a report is being picked.")]
     public GameObject reasonPanel;
     [Tooltip("Under the screen: LOBBY, FRIENDS, PENDING, BLOCKED, NOTIFS.")]
     public PressKey[] pageKeys = new PressKey[0];
-    [Tooltip("Under the screen beside them: puts you offline to your friends, and back.")]
+    [Tooltip("Puts you offline to your friends, and back.")]
     public PressKey offlineKey;
-    [Tooltip("The page keys and OFFLINE and what they sit on: put away while the report's reasons are out, where they are.")]
+    [Tooltip("The page keys and OFFLINE and what they sit on: put away while the reasons are out.")]
     public GameObject pagePanel;
-    [Tooltip("The sandbox room's board (the newer build's): its LOBBY page is headed Sandbox, for who's in the sandbox with you.")]
-    public bool sandbox;
-    [Tooltip("Assets/Gilla/Fonts: the title's (PixelOperatorHB8), and everything else's (GillaLCD).")]
     public TextAsset titleFont;
-    [Tooltip("Assets/Gilla/Fonts: the title's (PixelOperatorHB8), and everything else's (GillaLCD).")]
     public TextAsset textFont;
     public AudioClip sentSound;
     public AudioClip nopeSound;
-    [Tooltip("A friends key done (ADD and so on), and a page turned.")]
     public AudioClip doneSound;
-    [Tooltip("A friends key done (ADD and so on), and a page turned.")]
     public AudioClip pageSound;
-    [Tooltip("The wheel beside the screen that scrolls it, a row a step (ScrollDrum). None: the first Rows rows only.")]
+    [Tooltip("The wheel beside the screen that scrolls it, a row a step.")]
     public ScrollDrum drum;
-    [Tooltip("How near it (m) you have to be for it to count as in front of you: your friends lists are asked for often then (GillaFriends.Watched).")]
+    [Tooltip("How near it (m) you have to be for your friends lists to be asked for often (GillaFriends.Watched).")]
     public float watchFrom = 6f;
     public Page page;
+    [Tooltip("The sandbox room's board: its LOBBY page is ordered by dummies smashed and shows them.")]
+    public bool sandbox;
 
-    // For tests and screenshots: the lobby's rows in place of the room's.
     public static List<Row> Preview;
-    // For screenshots: every key out, whatever its row.
     public static bool ShotKeys;
-    // A report with the reported player's voice (the last seconds of it), if this build can send one: (who, reason,
-    // comment, done(ok, why)) returns whether it's being sent. GillaVoiceReports.Report: the report goes with a
-    // summary of their voice (the clip stays on the headset); null (tests): reports go without the voice.
-    public static Func<Row, int, string, Action<bool, string>, bool> SendVoice = GillaVoiceReports.Report;
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    // The LOBBY page's order: by level; on the sandbox's board, most players killed as a monster, then dummies.
-    private static readonly Comparison<Row> ByLevel = (p, q) =>
-    {
-        if (p.level != q.level) return q.level.CompareTo(p.level);
-        return string.CompareOrdinal(p.name, q.name);
-    };
-    private static readonly Comparison<Row> ByKills = (p, q) =>
-    {
-        if (p.players != q.players) return q.players.CompareTo(p.players);
-        if (p.dummies != q.dummies) return q.dummies.CompareTo(p.dummies);
-        return string.CompareOrdinal(p.name, q.name);
-    };
     private static readonly HashSet<string> reported = new HashSet<string>();
+
     private readonly List<Row> rows = new List<Row>();
     private readonly List<Entry> entries = new List<Entry>();
     private Texture2D tex;
@@ -147,22 +110,16 @@ public class GillaLeaderboard : MonoBehaviour
     private ScreenFont title;
     private ScreenFont text;
     private string shown;
-    // The change key's builder, kept (not a new one every quarter second).
-    private readonly StringBuilder keyText = new StringBuilder(512);
-    // Past this (m), or out of sight and past watchFrom, it isn't refreshed by itself (a key held or the
-    // wheel turned still does): nobody can read it then, and it catches up the moment it can be.
-    private const float FarFrom = 15f;
     private float nextRefresh;
     private float pickUntil;
-    private float saidAt = -999f;
+    private float saidAt = -100f;
     private Row picking;
     private int chosen = -1;
-    private float sendAt = -1f;
+    private float sendAt;
     private string said = "";
     private int top;
-    // When each friends key went down (left 0..9, right 10..19), or -1; and whether its hold has been done.
-    private readonly float[] heldSince = new float[Rows * 2];
-    private readonly bool[] spent = new bool[Rows * 2];
+    private readonly float[] heldSince = new float[20];
+    private readonly bool[] spent = new bool[20];
 
     public static string LastReport { get; private set; }
 
@@ -176,55 +133,31 @@ public class GillaLeaderboard : MonoBehaviour
         Preview = null;
         LastReport = null;
         ShotKeys = false;
-        SendVoice = GillaVoiceReports.Report;
         reported.Clear();
     }
 
     public static bool Reported(string id)
     {
-        if (string.IsNullOrEmpty(id))
-        {
-            return false;
-        }
-        return reported.Contains(id);
+        return !string.IsNullOrEmpty(id) && reported.Contains(id);
     }
 
     private void OnEnable()
     {
-        for (int i = 0; i < heldSince.Length; i++)
-        {
-            heldSince[i] = -1f;
-            spent[i] = false;
-        }
-        Hook(muteKeys, OnMute, true);
-        Hook(reportKeys, OnReport, true);
-        Hook(reasonKeys, OnReason, true);
-        Hook(pageKeys, OnPage, true);
+        foreach (PressKey k in muteKeys) if (k != null) k.Pressed += OnMute;
+        foreach (PressKey k in reportKeys) if (k != null) k.Pressed += OnReport;
+        foreach (PressKey k in reasonKeys) if (k != null) k.Pressed += OnReason;
+        foreach (PressKey k in pageKeys) if (k != null) k.Pressed += OnPage;
         if (offlineKey != null) offlineKey.Pressed += OnOffline;
-        // each board's quarter-second refresh on its own beat, not all of them in the same frame
-        nextRefresh = Time.time + (GetInstanceID() & 7) * 0.03f;
         Redraw(true);
     }
 
     private void OnDisable()
     {
-        Hook(muteKeys, OnMute, false);
-        Hook(reportKeys, OnReport, false);
-        Hook(reasonKeys, OnReason, false);
-        Hook(pageKeys, OnPage, false);
+        foreach (PressKey k in muteKeys) if (k != null) k.Pressed -= OnMute;
+        foreach (PressKey k in reportKeys) if (k != null) k.Pressed -= OnReport;
+        foreach (PressKey k in reasonKeys) if (k != null) k.Pressed -= OnReason;
+        foreach (PressKey k in pageKeys) if (k != null) k.Pressed -= OnPage;
         if (offlineKey != null) offlineKey.Pressed -= OnOffline;
-    }
-
-    private static void Hook(PressKey[] keys, Action<PressKey> handler, bool on)
-    {
-        if (keys == null) return;
-        for (int i = 0; i < keys.Length; i++)
-        {
-            PressKey k = keys[i];
-            if (k == null) continue;
-            if (on) k.Pressed += handler;
-            else k.Pressed -= handler;
-        }
     }
 
     private void Update()
@@ -233,123 +166,115 @@ public class GillaLeaderboard : MonoBehaviour
         {
             return;
         }
-        bool go = false;
-        if (drum != null)
+        Camera cam = Camera.main;
+        if (cam != null && (cam.transform.position - transform.position).sqrMagnitude < watchFrom * watchFrom)
         {
-            int step = drum.Step;
-            int max = Mathf.Max(entries.Count - Rows, 0);
-            int t = step < 0 ? 0 : Mathf.Min(step, max);
-            if (t != top) go = true;
+            GillaFriends.Watched();
         }
-        if (Holds()) go = true;
-        if (go || nextRefresh <= Time.time)
+        GillaVoiceReports.Refresh();
+        bool held = Holds();
+        bool turned = drum != null && Mathf.Clamp(drum.Step, 0, Mathf.Max(entries.Count - 10, 0)) != top;
+        if (!held && !turned && Time.time < nextRefresh)
         {
-            nextRefresh = Time.time + 0.25f;
-            if (picking.id != null && pickUntil < Time.time)
+            return;
+        }
+        nextRefresh = Time.time + 0.25f;
+        if (picking.id != null)
+        {
+            if (chosen >= 0 && Time.time >= sendAt)
+            {
+                SendReport(null);
+            }
+            if (picking.id != null && Time.time > pickUntil)
             {
                 picking = default(Row);
-                chosen = -1;
-            }
-            Camera cam = Camera.main;
-            float away = cam != null && screen != null
-                ? (cam.transform.position - screen.transform.position).sqrMagnitude
-                : 0f;
-            if (cam != null && screen != null && away < watchFrom * watchFrom)
-            {
-                GillaFriends.Watched();
-            }
-            // only the quarter-second refresh is skipped: far off, or out of sight beyond arm's reach
-            bool idle = !go && cam != null && screen != null && away >= watchFrom * watchFrom
-                && (away > FarFrom * FarFrom || !screen.isVisible);
-            if (!idle)
-            {
-                Redraw(false);
             }
         }
-    }
-
-    public void Refresh()
-    {
-        Redraw(true);
+        Redraw(false);
     }
 
     private bool Target(PressKey[] keys, PressKey key, out Row row)
     {
-        int i = Array.IndexOf(keys, key);
         row = default(Row);
+        int i = Array.IndexOf(keys, key);
         if (i < 0 || page != Page.Lobby)
         {
             return false;
         }
         int index = top + i;
-        if (rows.Count <= index)
+        if (index >= rows.Count)
         {
             return false;
         }
-        if (rows[index].you)
+        Row r = rows[index];
+        if (r.you || string.IsNullOrEmpty(r.id))
         {
             return false;
         }
-        if (string.IsNullOrEmpty(rows[index].id))
-        {
-            return false;
-        }
-        row = rows[index];
+        row = r;
         return true;
     }
 
     private void Sound(AudioClip clip, PressKey key, float volume)
     {
-        if (clip == null)
+        if (clip == null || key == null)
         {
             return;
         }
-        AudioClip[] clips = new AudioClip[] { clip };
-        Vector3 at = key != null ? key.transform.position : transform.position;
-        Sfx.Play(clips, at, volume, 0.95f, 1.05f);
+        Sfx.Play(new AudioClip[] { clip }, key.transform.position, volume, 0.95f, 1.05f);
     }
 
     private void OnMute(PressKey key)
     {
-        Row row;
-        if (Target(muteKeys, key, out row))
+        if (!Target(muteKeys, key, out Row row))
         {
-            bool muted = GillaMutes.Toggle(row.id);
-            Say((muted ? "MUTED " : "YOU CAN HEAR ") + row.name);
-            Redraw(false);
+            return;
         }
-        else
+        if (GillaFriends.IsBlocked(row.id))
         {
             Sound(nopeSound, key, 0.4f);
+            return;
         }
+        bool muted = !MutedRow(row.id, row.uid);
+        GillaMutes.NoteStage(row.id, muted);
+        if (!string.IsNullOrEmpty(row.uid))
+        {
+            GillaMutes.NoteStage("uid:" + row.uid, muted);
+        }
+        said = (muted ? "MUTED " : "YOU CAN HEAR ") + row.name;
+        saidAt = Time.unscaledTime;
+        Redraw(false);
     }
 
-    // Muted here, by their account or (no account) their voice's user.
     private static bool MutedRow(string id, string uid)
     {
-        if (GillaMutes.IsMuted(id))
+        if (GillaMutes.StretchStripe(id))
         {
             return true;
         }
-        return !string.IsNullOrEmpty(uid) && GillaMutes.IsMuted(uid);
+        return !string.IsNullOrEmpty(uid) && GillaMutes.StretchStripe("uid:" + uid);
     }
 
     private void OnReport(PressKey key)
     {
-        Row row;
-        if (Target(reportKeys, key, out row))
+        if (picking.id != null && chosen >= 0)
         {
-            if (!Reported(row.id))
-            {
-                picking = row;
-                chosen = -1;
-                said = "";
-                pickUntil = Time.time + 20f;
-                Redraw(false);
-                return;
-            }
+            SendReport(null);
         }
-        Sound(nopeSound, key, 0.4f);
+        if (!Target(reportKeys, key, out Row row))
+        {
+            return;
+        }
+        if (Reported(row.id))
+        {
+            Sound(nopeSound, key, 0.4f);
+            return;
+        }
+        picking = row;
+        chosen = -1;
+        said = "";
+        pickUntil = Time.time + 20f;
+        Redraw(false);
     }
 
     private void OnReason(PressKey key)
@@ -363,297 +288,263 @@ public class GillaLeaderboard : MonoBehaviour
         if (i >= Reasons.Length)
         {
             // CANCEL
-            picking = default(Row);
+            if (chosen >= 0)
+            {
+                said = "NOT REPORTED";
+                saidAt = Time.unscaledTime;
+            }
             chosen = -1;
+            picking = default(Row);
+            Redraw(false);
+            return;
+        }
+        if (i == chosen)
+        {
+            SendReport(key);
             Redraw(false);
             return;
         }
         chosen = i;
-        sendAt = Time.time;
-        SendReport(key);
+        sendAt = Time.time + 1f;
+        pickUntil = Mathf.Max(pickUntil, Time.time + 6f);
+        Sound(pageSound, key, 0.5f);
+        Redraw(false);
     }
 
     private void SendReport(PressKey key)
     {
         int i = chosen;
         Row who = picking;
-        picking = default(Row);
         chosen = -1;
-        sendAt = -1f;
+        picking = default(Row);
         if (who.id == null || i < 0 || i >= Reasons.Length)
         {
-            Redraw(false);
             return;
         }
         reported.Add(who.id);
         NetworkBootstrap boot = NetworkBootstrap.Instance;
-        string comment = string.Concat(new string[]
+        string comment = Reasons[i] + " | " + who.name + " reported by " + GillaName.Real + " | room " + (boot != null ? boot.RoomLabel : "?");
+        LastReport = who.id + " " + comment;
+        Sound(sentSound, key != null ? key : (i < reasonKeys.Length ? reasonKeys[i] : null), 0.8f);
+        if (VoiceReason(i) && SendWithVoice(who, i, comment))
         {
-            Reasons[i], " | ", who.name, " reported by ", GillaName.Current, " | room ",
-            boot != null ? boot.RoomLabel : "?"
-        });
-        if (!VoiceReason(i) || !SendWithVoice(who, i, comment))
-        {
-            PlainReport(who, comment);
+            return;
         }
-        Sound(sentSound, key, 0.8f);
-        Say("REPORTED " + who.name + ". THANK YOU");
-        Redraw(false);
+        PlainReport(who, comment);
+        Debug.Log("[Leaderboard] reported " + LastReport);
+        said = "REPORTED " + who.name + " FOR " + Reasons[i] + ". THANK YOU";
+        saidAt = Time.unscaledTime;
     }
 
-    // What's said, rather than done: their voice goes with the report where it can.
+    // HATE SPEECH and TOXIC BEHAVIOUR go with their voice; CHEATING doesn't.
     public static bool VoiceReason(int i)
     {
-        return i == 0 || i == 2;
+        return (i & ~2) == 0;
     }
 
     private void PlainReport(Row who, string comment)
     {
-        LastReport = who.id + " " + comment;
-        GillaCloud.Reported(who.id, comment);
-        Debug.Log("[Leaderboard] reported " + LastReport);
+        if (who.id.StartsWith("uid:"))
+        {
+            // No PlayFab id to report them by (the build sent these to its own sign-in server).
+            Debug.Log("[GillaLeaderboard] " + who.name + " has no PlayFab account here: the report can't be sent");
+            return;
+        }
+        GillaCloud.LiftBlur(who.id, comment);
     }
 
     private bool SendWithVoice(Row who, int i, string comment)
     {
-        if (SendVoice == null)
+        if (!GillaVoiceReports.On)
         {
             return false;
         }
-        LastReport = who.id + " " + comment + " | with voice";
-        bool sending;
-        try
+        byte[] wav = GillaVoiceRecall.Clip(who.uid, out float seconds, out float ago);
+        if (wav == null)
         {
-            sending = SendVoice(who, i, comment, (ok, why) =>
+            return false;
+        }
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        GillaVoiceReports.Meta meta = new GillaVoiceReports.Meta();
+        // RECOVERY: unsure — the build fills reported from who.id; whether a "uid:" id is blanked first isn't clear.
+        meta.reported = who.id.StartsWith("uid:") ? "" : who.id;
+        meta.uid = who.uid ?? "";
+        meta.name = who.name ?? "";
+        meta.reason = Reasons[i];
+        // RECOVERY: the build reads NetworkBootstrap.WristDrift (the session's name), missing from the project:
+        // RoomName is the same thing here.
+        meta.room = boot != null ? boot.RoomName : "";
+        meta.label = boot != null ? boot.RoomLabel : "";
+        meta.build = GillaPhotonVersion.BuildCode;
+        meta.seconds = seconds;
+        meta.ago = ago;
+        StartCoroutine(GillaVoiceReports.Send(wav, meta, (ok, why) =>
+        {
+            if (!ok)
             {
-                if (ok)
-                {
-                    Debug.Log("[Leaderboard] reported " + who.id + " with their voice");
-                    return;
-                }
-                // The voice didn't go: the report still does, without it.
-                PlainReport(who, comment + " | no voice: " + (why ?? "?"));
-            });
-        }
-        catch (Exception e)
+                PlainReport(who, comment);
+            }
+        }));
+        GillaMutes.NoteStage(who.id, true);
+        if (!string.IsNullOrEmpty(who.uid))
         {
-            Debug.LogWarning("[Leaderboard] couldn't send the voice: " + e.Message);
-            sending = false;
+            GillaMutes.NoteStage("uid:" + who.uid, true);
         }
-        return sending;
+        LastReport = who.id + " " + comment + string.Format(" | voice {0:0.0} s", seconds);
+        Debug.Log("[Leaderboard] reported with their voice " + LastReport);
+        said = string.Format("REPORTED {0} WITH {1}S OF VOICE", who.name, Math.Ceiling(seconds)) + ". MUTED";
+        saidAt = Time.unscaledTime;
+        return true;
     }
+
 
     private void OnPage(PressKey key)
     {
         int i = Array.IndexOf(pageKeys, key);
-        if (i < 0 || i > (int)Page.News)
+        if (i < 0 || i >= Keys.Length)
         {
             return;
         }
-        Page to = (Page)i;
-        if (page == Page.News && to != Page.News)
+        page = (Page)i;
+        if (picking.id != null && chosen >= 0)
+        {
+            SendReport(null);
+        }
+        top = 0;
+        picking = default(Row);
+        if (drum != null)
+        {
+            drum.Set(0f);
+        }
+        if (page == Page.News)
         {
             GillaFriends.MarkSeen();
         }
-        if (to != page)
-        {
-            page = to;
-            top = 0;
-            if (drum != null) drum.Set(0f);
-            for (int k = 0; k < heldSince.Length; k++)
-            {
-                heldSince[k] = -1f;
-                spent[k] = true;
-            }
-        }
-        picking = default(Row);
-        chosen = -1;
-        if (page != Page.Lobby)
-        {
-            GillaFriends.Watched();
-        }
-        Sound(pageSound, key, 0.6f);
+        GillaFriends.Refresh();
+        Sound(pageSound, key, 0.5f);
         Redraw(false);
     }
 
     private void OnOffline(PressKey key)
     {
-        bool off = !GillaFriends.Offline;
-        GillaFriends.Offline = off;
-        Say(off ? "YOU APPEAR OFFLINE TO YOUR FRIENDS" : "YOUR FRIENDS CAN SEE YOU AGAIN");
-        Sound(doneSound, key, 0.7f);
+        GillaFriends.Offline = !GillaFriends.Offline;
+        Sound(pageSound, key, 0.5f);
         Redraw(false);
     }
 
     private void Say(string words)
     {
-        said = words ?? "";
+        said = words;
         saidAt = Time.unscaledTime;
     }
 
-    // Polls the friends keys: a key held HoldFor acts on its row, once till it's let go.
+    // The friends keys: one held 0.6 s does its row's word (left 0..9, right 10..19).
     private bool Holds()
     {
         bool any = false;
-        float now = Time.time;
-        for (int k = 0; k < Rows * 2; k++)
+        for (int k = 0; k < 20; k++)
         {
-            bool right = k >= Rows;
-            int row = right ? k - Rows : k;
+            bool right = k >= 10;
+            int row = k % 10;
             PressKey[] keys = right ? rightKeys : leftKeys;
             PressKey key = keys != null && row < keys.Length ? keys[row] : null;
             bool down = key != null && key.gameObject.activeInHierarchy && key.IsDown;
-            if (!down)
+            if (down)
             {
-                if (heldSince[k] >= 0f) any = true;
+                if (heldSince[k] < 0f)
+                {
+                    heldSince[k] = Time.time;
+                }
+                if (!spent[k] && Time.time - heldSince[k] >= 0.6f)
+                {
+                    spent[k] = true;
+                    Act(row, right, key);
+                }
+                // RECOVERY: unsure — whether a spent key still counts as held for the redraw isn't clear.
+                any = true;
+            }
+            else
+            {
                 heldSince[k] = -1f;
                 spent[k] = false;
-                continue;
-            }
-            if (spent[k])
-            {
-                continue;
-            }
-            if (heldSince[k] < 0f)
-            {
-                heldSince[k] = now;
-            }
-            any = true;
-            if (now - heldSince[k] >= HoldFor)
-            {
-                spent[k] = true;
-                heldSince[k] = -1f;
-                Act(row, right, key);
             }
         }
         return any;
     }
 
-    // How far through its hold a friends key is (0..1): left keys 0..9, right 10..19.
     private float Held(int row)
     {
-        if (row < 0 || row >= heldSince.Length || heldSince[row] < 0f)
+        float v = 0f;
+        for (int n = 0; n < 2; n++)
         {
-            return 0f;
+            int idx = row + n * 10;
+            if (idx < heldSince.Length && heldSince[idx] >= 0f && !spent[idx])
+            {
+                v = Mathf.Max(v, (Time.time - heldSince[idx]) / 0.6f);
+            }
         }
-        return Mathf.Clamp01((Time.time - heldSince[row]) / HoldFor);
+        return Mathf.Clamp01(v);
     }
 
     private void Act(int row, bool right, PressKey key)
     {
         int index = top + row;
-        if (index < 0 || index >= entries.Count)
+        if (index >= entries.Count)
         {
-            Sound(nopeSound, key, 0.4f);
             return;
         }
         Entry e = entries[index];
         string word = right ? e.right : e.left;
-        if (string.IsNullOrEmpty(word) || string.IsNullOrEmpty(e.id) || e.you)
+        if (word == null)
         {
-            Sound(nopeSound, key, 0.4f);
             return;
         }
-        if (GillaFriends.Busy && word != "BLOCK" && word != "UNBLOCK")
-        {
-            Say("WAIT A MOMENT");
-            Sound(nopeSound, key, 0.4f);
-            return;
-        }
-        string who = string.IsNullOrEmpty(e.name) ? "THEM" : e.name;
         switch (word)
         {
-            case "ADD":
-                GillaFriends.Ask(e.id, e.name);
-                Say("ASKING " + who);
-                break;
-            case "ACCEPT":
-                GillaFriends.Answer(e.id, e.name, true);
-                Say("SAYING YES TO " + who);
-                break;
-            case "DECLINE":
-                GillaFriends.Answer(e.id, e.name, false);
-                Say("SAYING NO TO " + who);
-                break;
-            case "CANCEL":
-                GillaFriends.Cancel(e.id, e.name);
-                Say("TAKING BACK THE ASK TO " + who);
-                break;
-            case "UNADD":
-                GillaFriends.Remove(e.id, e.name);
-                Say("REMOVING " + who);
-                break;
-            case "BLOCK":
-                GillaFriends.Block(e.id, e.name);
-                Say("BLOCKED " + who);
-                break;
-            case "UNBLOCK":
-                GillaFriends.Unblock(e.id, e.name);
-                Say("UNBLOCKED " + who);
-                break;
-            case "JOIN":
-                if (e.friend == null)
-                {
-                    Sound(nopeSound, key, 0.4f);
-                    return;
-                }
-                GillaFriends.Join(e.friend);
-                Say("GOING TO " + who);
-                break;
-            default:
-                Sound(nopeSound, key, 0.4f);
-                return;
+            case "CANCEL": GillaFriends.Cancel(e.id, e.name); break;
+            case "JOIN": GillaFriends.Join(e.friend); break;
+            case "UNADD": GillaFriends.Remove(e.id, e.name); break;
+            case "UNBLOCK": GillaFriends.Unblock(e.id, e.name); break;
+            case "ADD": GillaFriends.Ask(e.id, e.name); break;
+            case "BLOCK": GillaFriends.Block(e.id, e.name); break;
+            case "DECLINE": GillaFriends.Answer(e.id, e.name, false); break;
+            case "ACCEPT": GillaFriends.Answer(e.id, e.name, true); break;
+            default: return;
         }
         Sound(doneSound, key, 0.7f);
-        Redraw(false);
     }
 
     private void ShowKeys()
     {
-        if (!Application.isPlaying)
+        if (!Application.isPlaying && !ShotKeys)
         {
             return;
         }
-        bool reasons = picking.id != null;
-        for (int i = 0; i < Rows; i++)
+        for (int i = 0; i < 10; i++)
         {
             int index = i + top;
             bool has = index < entries.Count;
             Entry e = has ? entries[index] : default(Entry);
-            string left = has && !e.you && !string.IsNullOrEmpty(e.id) ? e.left : null;
-            string right = has && !e.you && !string.IsNullOrEmpty(e.id) ? e.right : null;
-            if (ShotKeys)
+            KeyShows(leftKeys != null && i < leftKeys.Length ? leftKeys[i] : null, e.left);
+            KeyShows(rightKeys != null && i < rightKeys.Length ? rightKeys[i] : null, e.right);
+            bool lobby = has && page == Page.Lobby && !e.you && !string.IsNullOrEmpty(e.id);
+            if (muteKeys != null && i < muteKeys.Length)
             {
-                if (string.IsNullOrEmpty(left)) left = LeftWords[0];
-                if (string.IsNullOrEmpty(right)) right = RightWords[0];
+                Out(muteKeys[i], lobby && !GillaFriends.IsBlocked(e.id));
             }
-            if (leftKeys != null && i < leftKeys.Length && leftKeys[i] != null)
-            {
-                Out(leftKeys[i], !string.IsNullOrEmpty(left));
-                if (!string.IsNullOrEmpty(left)) KeyShows(leftKeys[i], left);
-            }
-            if (rightKeys != null && i < rightKeys.Length && rightKeys[i] != null)
-            {
-                Out(rightKeys[i], !string.IsNullOrEmpty(right));
-                if (!string.IsNullOrEmpty(right)) KeyShows(rightKeys[i], right);
-            }
-            bool lobby = ShotKeys || (page == Page.Lobby && has && !e.you && !string.IsNullOrEmpty(e.id));
-            if (muteKeys != null && i < muteKeys.Length && muteKeys[i] != null)
-            {
-                Out(muteKeys[i], lobby);
-            }
-            if (reportKeys != null && i < reportKeys.Length && reportKeys[i] != null)
+            if (reportKeys != null && i < reportKeys.Length)
             {
                 Out(reportKeys[i], lobby);
             }
         }
-        if (reasonPanel != null && reasonPanel.activeSelf != (reasons || ShotKeys))
+        bool reasons = picking.id != null;
+        if (reasonPanel != null && reasonPanel.activeSelf != reasons)
         {
-            reasonPanel.SetActive(reasons || ShotKeys);
+            reasonPanel.SetActive(reasons);
         }
-        if (pagePanel != null && pagePanel.activeSelf != (!reasons || ShotKeys))
+        if (pagePanel != null && pagePanel.activeSelf != !reasons)
         {
-            pagePanel.SetActive(!reasons || ShotKeys);
+            pagePanel.SetActive(!reasons);
         }
     }
 
@@ -665,20 +556,28 @@ public class GillaLeaderboard : MonoBehaviour
         }
     }
 
-    // Shows the key's "Label <does>" child and hides its other labels.
     private static void KeyShows(PressKey key, string does)
     {
-        if (key == null) return;
-        Transform t = key.transform;
-        string want = "Label " + does;
-        for (int i = 0; i < t.childCount; i++)
+        if (key == null)
         {
-            Transform c = t.GetChild(i);
-            if (!c.name.StartsWith("Label ", StringComparison.Ordinal)) continue;
-            bool on = c.name == want;
-            if (c.gameObject.activeSelf != on)
+            return;
+        }
+        bool on = !string.IsNullOrEmpty(does);
+        Out(key, on);
+        if (!on)
+        {
+            return;
+        }
+        foreach (Transform c in key.transform)
+        {
+            if (!c.name.StartsWith("Label "))
             {
-                c.gameObject.SetActive(on);
+                continue;
+            }
+            bool active = c.name == "Label " + does;
+            if (c.gameObject.activeSelf != active)
+            {
+                c.gameObject.SetActive(active);
             }
         }
     }
@@ -686,43 +585,46 @@ public class GillaLeaderboard : MonoBehaviour
     private void Gather()
     {
         rows.Clear();
-        if (Preview == null)
-        {
-            if (Application.isPlaying)
-            {
-                foreach (NetworkApe ape in NetworkApe.All)
-                {
-                    if (ape == null) continue;
-                    if (ape.Object == null) continue;
-                    Fusion.NetworkObject obj = ape.Object;
-                    if (!obj.Runner) continue;
-                    if (!obj.IsValid) continue;
-                    Row row = new Row();
-                    string playerName = ape.PlayerName;
-                    row.name = playerName.Length < 1 ? "..." : playerName;
-                    row.id = ape.AccountId;
-                    row.uid = null;
-                    try
-                    {
-                        row.uid = obj.Runner.GetPlayerUserId(obj.StateAuthority);
-                    }
-                    catch (Exception)
-                    {
-                    }
-                    row.level = ape.PlayerLevel;
-                    row.dummies = ape.DummiesKilled;
-                    row.players = ape.PlayersKilled;
-                    row.colour = ape.FurColour;
-                    row.you = ape.IsLocal;
-                    rows.Add(row);
-                }
-            }
-        }
-        else
+        if (Preview != null)
         {
             rows.AddRange(Preview);
         }
-        rows.Sort(sandbox ? ByKills : ByLevel);
+        else if (Application.isPlaying)
+        {
+            foreach (NetworkApe ape in NetworkApe.All)
+            {
+                if (ape == null || ape.Object == null)
+                {
+                    continue;
+                }
+                Fusion.NetworkObject obj = ape.Object;
+                if (!obj.Runner || !obj.IsValid)
+                {
+                    continue;
+                }
+                if (ape.Unseen)
+                {
+                    continue;
+                }
+                Row row = new Row();
+                string playerName = ape.PlayerName;
+                row.name = playerName.Length > 0 ? playerName : "...";
+                row.id = ape.IsLocal ? ape.AccountId : ape.ModerationId;
+                row.uid = ape.IsLocal ? "" : ape.PhotonUser;
+                row.level = ape.PlayerLevel;
+                row.smashed = ape.DummiesSmashed;
+                row.build = ape.PlayerBuild;
+                row.colour = ape.FurColour;
+                row.you = ape.IsLocal;
+                rows.Add(row);
+            }
+        }
+        rows.Sort((p, q) =>
+        {
+            if (sandbox && p.smashed != q.smashed) return q.smashed.CompareTo(p.smashed);
+            if (p.level != q.level) return q.level.CompareTo(p.level);
+            return string.CompareOrdinal(p.name, q.name);
+        });
 
         entries.Clear();
         GillaFriends.State s = GillaFriends.Now;
@@ -734,42 +636,54 @@ public class GillaLeaderboard : MonoBehaviour
                     Entry e = new Entry();
                     e.id = r.id;
                     e.name = r.name;
-                    e.level = r.level;
-                    e.dummies = r.dummies;
-                    e.players = r.players;
+                    e.info = "";
                     e.colour = r.colour;
+                    e.level = r.level;
+                    e.smashed = r.smashed;
+                    e.build = r.build;
                     e.you = r.you;
-                    e.muted = !r.you && MutedRow(r.id, r.uid);
-                    e.dim = e.muted || (!r.you && GillaFriends.IsBlocked(r.id));
-                    // the sandbox's board: their kills, in two columns (Redraw), in place of their level
-                    e.info = sandbox ? "" : "LV " + r.level.ToString();
-                    if (!r.you && !string.IsNullOrEmpty(r.id))
+                    if (r.you)
                     {
-                        if (GillaFriends.IsBlocked(r.id))
+                        e.info = "YOU";
+                    }
+                    else if (string.IsNullOrEmpty(r.id))
+                    {
+                    }
+                    else if (r.id.StartsWith("uid:"))
+                    {
+                        e.muted = MutedRow(r.id, r.uid);
+                        e.info = e.muted ? "MUTED" : (Reported(r.id) ? "SENT" : "");
+                    }
+                    else if (GillaFriends.IsBlocked(r.id))
+                    {
+                        e.info = "BLOCKED";
+                        e.right = "UNBLOCK";
+                        e.dim = true;
+                    }
+                    else
+                    {
+                        e.right = "BLOCK";
+                        string tag = "";
+                        if (GillaFriends.IsFriend(r.id))
                         {
-                            e.left = "";
-                            e.right = "UNBLOCK";
-                        }
-                        else if (GillaFriends.IsFriend(r.id))
-                        {
-                            e.left = "";
-                            e.right = "UNADD";
+                            tag = "FRIEND";
                         }
                         else if (GillaFriends.AsksYou(r.id))
                         {
                             e.left = "ACCEPT";
-                            e.right = "DECLINE";
+                            tag = "ASKED YOU";
                         }
                         else if (GillaFriends.YouAsked(r.id))
                         {
-                            e.left = "";
-                            e.right = "CANCEL";
+                            tag = "ASKED";
                         }
                         else
                         {
                             e.left = "ADD";
-                            e.right = "BLOCK";
                         }
+                        e.muted = MutedRow(r.id, r.uid);
+                        string state = e.muted ? "MUTED" : (Reported(r.id) ? "SENT" : "");
+                        e.info = tag.Length > 0 && state.Length > 0 ? tag + " " + state : tag + state;
                     }
                     entries.Add(e);
                 }
@@ -777,24 +691,27 @@ public class GillaLeaderboard : MonoBehaviour
             case Page.Friends:
                 if (s.friends != null)
                 {
-                    List<GillaFriends.Friend> friends = s.friends.FindAll(f => f != null && !string.IsNullOrEmpty(f.id));
-                    friends.Sort((a, b) =>
+                    List<GillaFriends.Friend> list = new List<GillaFriends.Friend>(s.friends);
+                    list.Sort((a, b) =>
                     {
                         if (a.on != b.on) return a.on ? -1 : 1;
-                        return string.Compare(a.name ?? "", b.name ?? "", StringComparison.OrdinalIgnoreCase);
+                        return string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase);
                     });
-                    foreach (GillaFriends.Friend f in friends)
+                    foreach (GillaFriends.Friend f in list)
                     {
+                        string info = GillaFriends.Where(f);
+                        if (f.on && f.most >= 1 && !string.IsNullOrEmpty(f.code))
+                        {
+                            info = info + " " + f.players + "/" + f.most;
+                        }
                         Entry e = new Entry();
                         e.id = f.id;
                         e.name = NameOf(f.id, f.name);
-                        e.info = GillaFriends.Where(f);
-                        e.colour = f.on ? GillaBoardLook.Solid : GillaBoardLook.Edge;
-                        e.dim = !f.on;
-                        e.muted = GillaMutes.IsMuted(f.id);
-                        e.friend = f;
-                        e.left = f.on && f.known && !string.IsNullOrEmpty(f.code) ? "JOIN" : "";
+                        e.info = info;
+                        e.left = f.on ? (string.IsNullOrEmpty(f.code) ? null : "JOIN") : null;
                         e.right = "UNADD";
+                        e.dim = !f.on;
+                        e.friend = f;
                         entries.Add(e);
                     }
                 }
@@ -804,12 +721,10 @@ public class GillaLeaderboard : MonoBehaviour
                 {
                     foreach (GillaFriends.Person p in s.asking)
                     {
-                        if (p == null || string.IsNullOrEmpty(p.id)) continue;
                         Entry e = new Entry();
                         e.id = p.id;
                         e.name = NameOf(p.id, p.name);
-                        e.info = "WANTS TO BE FRIENDS";
-                        e.colour = GillaBoardLook.Solid;
+                        e.info = "ASKED YOU";
                         e.left = "ACCEPT";
                         e.right = "DECLINE";
                         entries.Add(e);
@@ -819,115 +734,87 @@ public class GillaLeaderboard : MonoBehaviour
                 {
                     foreach (GillaFriends.Person p in s.asked)
                     {
-                        if (p == null || string.IsNullOrEmpty(p.id)) continue;
                         Entry e = new Entry();
                         e.id = p.id;
                         e.name = NameOf(p.id, p.name);
-                        e.info = "ASKED: WAITING";
-                        e.colour = GillaBoardLook.Edge;
-                        e.dim = true;
-                        e.left = "";
+                        e.info = "YOU ASKED";
                         e.right = "CANCEL";
+                        e.dim = true;
                         entries.Add(e);
                     }
                 }
                 break;
             case Page.Blocked:
+                if (s.blocked != null)
                 {
-                    HashSet<string> seen = new HashSet<string>();
-                    if (s.blocked != null)
+                    foreach (GillaFriends.Person p in s.blocked)
                     {
-                        foreach (GillaFriends.Person p in s.blocked)
-                        {
-                            if (p == null || string.IsNullOrEmpty(p.id) || !seen.Add(p.id)) continue;
-                            entries.Add(BlockedEntry(p.id, NameOf(p.id, p.name)));
-                        }
-                    }
-                    // Blocked on this headset (no server to list them): the ones in the room still show.
-                    foreach (Row r in rows)
-                    {
-                        if (r.you || string.IsNullOrEmpty(r.id) || !GillaFriends.IsBlocked(r.id) || !seen.Add(r.id)) continue;
-                        entries.Add(BlockedEntry(r.id, r.name));
+                        Entry e = new Entry();
+                        e.id = p.id;
+                        e.name = NameOf(p.id, p.name);
+                        e.info = "";
+                        e.right = "UNBLOCK";
+                        entries.Add(e);
                     }
                 }
                 break;
             case Page.News:
                 if (s.inbox != null)
                 {
-                    List<GillaFriends.News> news = s.inbox.FindAll(n => n != null);
-                    news.Sort((a, b) => b.t.CompareTo(a.t));
                     long now = s.now > 0 ? s.now : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    foreach (GillaFriends.News n in news)
+                    for (int i = s.inbox.Count - 1; i >= 0; i--)
                     {
+                        GillaFriends.News n = s.inbox[i];
                         Entry e = new Entry();
-                        e.id = n.id;
                         e.name = GillaFriends.Line(n);
                         e.info = Ago(now - n.t);
-                        e.colour = GillaBoardLook.Edge;
-                        e.left = "";
-                        e.right = "";
                         entries.Add(e);
                     }
                 }
                 break;
         }
 
-        int max = Mathf.Max(entries.Count - Rows, 0);
+        int max = Mathf.Max(entries.Count - 10, 0);
         if (drum != null)
         {
             drum.max = max;
         }
-        int t;
-        if (drum != null)
-        {
-            int step = drum.Step;
-            t = step < 0 ? 0 : Mathf.Min(step, max);
-        }
-        else
-        {
-            t = 0;
-        }
-        top = t;
+        top = drum != null ? Mathf.Clamp(drum.Step, 0, max) : 0;
     }
 
-    private static Entry BlockedEntry(string id, string name)
-    {
-        Entry e = new Entry();
-        e.id = id;
-        e.name = name;
-        e.info = "BLOCKED";
-        e.colour = GillaBoardLook.Edge;
-        e.dim = true;
-        e.left = "";
-        e.right = "UNBLOCK";
-        return e;
-    }
-
-    // Their name as they're called in the room now, else as the server kept it.
+    // The name the server kept, else theirs in the room now.
     private static string NameOf(string id, string kept)
     {
-        if (!string.IsNullOrEmpty(id) && Application.isPlaying)
+        if (!string.IsNullOrEmpty(kept))
+        {
+            return kept;
+        }
+        if (Application.isPlaying && !string.IsNullOrEmpty(id))
         {
             foreach (NetworkApe ape in NetworkApe.All)
             {
-                if (ape != null && ape.AccountId == id && ape.PlayerName.Length > 0)
+                if (ape == null || ape.Object == null || !ape.Object.Runner)
+                {
+                    continue;
+                }
+                if (ape.AccountId == id && ape.PlayerName.Length > 0)
                 {
                     return ape.PlayerName;
                 }
             }
         }
-        return string.IsNullOrEmpty(kept) ? "..." : kept;
+        return "...";
     }
 
     private static string Ago(long ms)
     {
-        if (ms < 60000L) return "JUST NOW";
+        ms = Math.Max(0L, ms);
+        if (ms < 60000L) return "NOW";
         long min = ms / 60000L;
-        if (min < 60L) return min.ToString() + " MIN AGO";
+        if (min < 60L) return min.ToString() + "M";
         long h = min / 60L;
-        if (h < 24L) return h.ToString() + " H AGO";
-        long d = h / 24L;
-        return d.ToString() + (d == 1L ? " DAY AGO" : " DAYS AGO");
+        if (h < 24L) return h.ToString() + "H";
+        return (h / 24L).ToString() + "D";
     }
 
     private void Redraw(bool force)
@@ -935,49 +822,37 @@ public class GillaLeaderboard : MonoBehaviour
         Gather();
         ShowKeys();
         NetworkBootstrap boot = NetworkBootstrap.Instance;
-        bool live;
-        if (Application.isPlaying)
-        {
-            if (Preview == null)
-            {
-                live = boot != null && boot.Runner != null && boot.Runner.IsRunning;
-            }
-            else
-            {
-                live = true;
-            }
-        }
-        else
-        {
-            live = false;
-        }
+        bool live = Application.isPlaying
+            && (Preview != null || (boot != null && boot.Runner != null && boot.Runner.IsRunning));
+        GillaFriends.State s = GillaFriends.Now;
 
-        if (said.Length > 0 && Time.unscaledTime - saidAt > SayFor)
-        {
-            said = "";
-        }
+        bool says = !string.IsNullOrEmpty(said) && Time.unscaledTime - saidAt < 5f;
         string friendsSaid = GillaFriends.Said;
-        bool friendsSays = !string.IsNullOrEmpty(friendsSaid) && Time.unscaledTime - GillaFriends.SaidAt < SayFor
-            && GillaFriends.SaidAt >= saidAt;
+        bool friendsSays = !string.IsNullOrEmpty(friendsSaid) && Time.unscaledTime - GillaFriends.SaidAt < 5f
+            && saidAt <= GillaFriends.SaidAt;
+        int countdown = picking.id != null && chosen >= 0 ? Mathf.CeilToInt(sendAt - Time.time) : 0;
 
-        StringBuilder sb = keyText;
-        sb.Clear();
-        sb.Append((int)page).Append('#');
+        // RECOVERY: unsure — the change key's exact pieces and order (the build joins a string[20]); what it
+        // covers is the same: the rows, the held keys, the report being picked, the footer and the header.
+        StringBuilder sb = new StringBuilder();
         foreach (Entry e in entries)
         {
-            sb.Append(e.name).Append(e.info).Append(e.level).Append(',').Append(e.dummies).Append(',').Append(e.players)
-              .Append(e.colour.r).Append(e.colour.g).Append(e.colour.b)
-              .Append(e.you).Append(e.muted).Append(e.dim).Append(e.left).Append(e.right).Append(Reported(e.id)).Append('|');
+            sb.Append(e.name).Append(e.info).Append(e.left).Append(e.right).Append(e.level).Append('/').Append(e.smashed)
+              .Append('/').Append(e.build).Append(e.you).Append(e.dim).Append(e.colour.r).Append(e.colour.g)
+              .Append(e.colour.b).Append('|');
         }
-        for (int k = 0; k < heldSince.Length; k++)
+        for (int i = 0; i < 10; i++)
         {
-            sb.Append(Mathf.RoundToInt(Held(k) * 20f));
+            sb.Append(Mathf.RoundToInt(Held(i) * 20f));
         }
-        // the rest of the key on the same builder (the same text as before, without the extra copies)
-        sb.Append(picking.id).Append(said).Append(friendsSays ? friendsSaid : "").Append(live ? "True" : "False")
-          .Append(boot != null ? boot.RoomLabel : "").Append('@').Append(top).Append(GillaFriends.Offline ? "True" : "False")
-          .Append(GillaFriends.Unseen).Append(GillaFriends.Problem).Append(GillaFriends.Heard);
-        string key = sb.ToString();
+        string key = string.Concat(new string[]
+        {
+            page.ToString(), sb.ToString(), "@", top.ToString(), picking.id, chosen.ToString(), countdown.ToString(),
+            says ? said : "", friendsSays ? friendsSaid : "", live.ToString(), says.ToString(),
+            boot != null ? boot.RoomLabel : "", GillaFriends.Offline.ToString(), GillaFriends.Problem,
+            GillaFriends.Unseen.ToString(), s != null && s.asking != null ? s.asking.Count.ToString() : "0",
+            rows.Count.ToString(), entries.Count.ToString(), GillaFriends.Heard.ToString(), sandbox.ToString()
+        });
         if (!force && key == shown && tex != null)
         {
             return;
@@ -986,232 +861,214 @@ public class GillaLeaderboard : MonoBehaviour
 
         if (tex == null)
         {
-            Texture2D t = new Texture2D(W, H, TextureFormat.RGBA32, false);   // no mips: building them on the CPU each redraw costs more than it gives
-            t.filterMode = FilterMode.Point;
-            t.wrapMode = TextureWrapMode.Clamp;
-            t.hideFlags = HideFlags.DontSave;
-            t.name = "GillaLeaderboard";
-            tex = t;
-            px = new Color32[W * H];
+            tex = new Texture2D(320, 240, TextureFormat.RGBA32, true);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.hideFlags = HideFlags.DontSave;
+            tex.name = "GillaLeaderboard";
+            px = new Color32[320 * 240];
         }
-        GillaBoardLook.Clear(px, W, H);
-        GillaBoardLook.Frame(px, W, H, 3);
-
-        if (title == null)
+        GillaBoardLook.Clear(px, 320, 240);
+        GillaBoardLook.Frame(px, 320, 240, 3);
+        if (title == null && titleFont != null)
         {
-            title = titleFont != null ? new ScreenFont(titleFont.text) : null;
+            title = new ScreenFont(titleFont.text);
         }
-        if (text == null)
+        if (text == null && textFont != null)
         {
-            text = textFont != null ? new ScreenFont(textFont.text) : null;
+            text = new ScreenFont(textFont.text);
         }
 
-        string heading = Titles[Mathf.Clamp((int)page, 0, Titles.Length - 1)];
-        if (sandbox && page == Page.Lobby) heading = "Sandbox";
-        Line(title, 12, 8, heading, new ScreenFont.Style { scale = 2, slant = 0f, colours = GillaBoardLook.White }, false);
-        int room = 308 - (12 + Measure(title, heading, 2) + 10);
+        string heading = (int)page < Titles.Length ? Titles[(int)page] : "";
+        Line(title, 12, 8, heading, new ScreenFont.Style { scale = 2, colours = GillaBoardLook.White }, false);
+        int room = 286 - Measure(title, heading, 2);
+        ScreenFont.Style dimStyle = new ScreenFont.Style { scale = 1, colours = GillaBoardLook.Dim };
 
-        string head = null;
+        if (page != Page.Lobby)
+        {
+            int on = 0;
+            if (s != null && s.friends != null)
+            {
+                foreach (GillaFriends.Friend f in s.friends) if (f != null && f.on) on++;
+            }
+            string asking = (s != null && s.asking != null ? s.asking.Count : 0).ToString();
+            string unseen = GillaFriends.Unseen.ToString();
+            string counts = on.ToString() + " ONLINE  " + asking + " ASKING  " + unseen + " NEW";
+            if (Measure(text, counts, 1) > room)
+            {
+                counts = asking + " ASKING  " + unseen + " NEW";
+                if (Measure(text, counts, 1) > room)
+                {
+                    counts = unseen + " NEW";
+                }
+            }
+            bool offline = GillaFriends.Offline;
+            string status = Fits(room, offline ? new string[] { "YOU'RE OFFLINE", "OFFLINE" } : new string[] { "YOU'RE ONLINE", "ONLINE" });
+            // RECOVERY: unsure — the two header lines' heights and the status line's colour.
+            Line(text, 308 - Measure(text, status, 1), 6, status,
+                new ScreenFont.Style { scale = 1, colours = offline ? GillaBoardLook.Dim : GillaBoardLook.Soft }, false);
+            counts = Fits(room, new string[] { counts });
+            if (counts.Length > 0)
+            {
+                Line(text, 308 - Measure(text, counts, 1), 18, counts, dimStyle, false);
+            }
+        }
+        else if (live)
+        {
+            string label = boot != null ? boot.RoomLabel : "";
+            int n = rows.Count;
+            string players = n.ToString() + (n != 1 ? " PLAYERS" : " PLAYER");
+            string head = Fits(room, new string[]
+            {
+                "ROOM " + label + "   " + players, "ROOM " + label + "  " + players, label + "  " + players, "ROOM " + label
+            });
+            if (head.Length > 0)
+            {
+                // RECOVERY: unsure — the line's height.
+                Line(text, 308 - Measure(text, head, 1), 14, head, dimStyle, false);
+            }
+        }
+
+        GillaBoardLook.Rule(px, 320, 240, 8, 311, 30);
+
         int count = entries.Count;
-        switch (page)
-        {
-            case Page.Lobby:
-                if (live)
-                {
-                    string label = boot != null ? boot.RoomLabel : "";
-                    string players = count.ToString() + (count != 1 ? " PLAYERS" : " PLAYER");
-                    head = Fits(room, new string[] { "ROOM " + label + "   " + players, label + "  " + players, players });
-                }
-                break;
-            case Page.Friends:
-                {
-                    int on = 0;
-                    foreach (Entry e in entries) if (!e.dim) on++;
-                    string online = on.ToString() + " ONLINE";
-                    head = GillaFriends.Offline
-                        ? Fits(room, new string[] { online + "   YOU APPEAR OFFLINE", "YOU APPEAR OFFLINE", "OFFLINE" })
-                        : online;
-                }
-                break;
-            case Page.Pending:
-                head = count.ToString() + (count != 1 ? " REQUESTS" : " REQUEST");
-                break;
-            case Page.Blocked:
-                head = count.ToString() + " BLOCKED";
-                break;
-            case Page.News:
-                {
-                    int unseen = GillaFriends.Unseen;
-                    head = unseen > 0 ? unseen.ToString() + " NEW" : null;
-                }
-                break;
-        }
-        // The sandbox's LOBBY page: the room up a line, and under it the kill columns' headings, over their numbers.
-        bool kills = sandbox && page == Page.Lobby;
-        if (!string.IsNullOrEmpty(head))
-        {
-            int hw = Measure(text, head, 1);
-            Line(text, 308 - hw, kills ? 7 : 14, head, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim }, false);
-        }
-        if (kills)
-        {
-            ScreenFont.Style dim = new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim };
-            Line(text, DummiesRight - Measure(text, "DUMMIES", 1), 20, "DUMMIES", dim, false);
-            Line(text, PlayersRight - Measure(text, "PLAYERS", 1), 20, "PLAYERS", dim, false);
-        }
-
-        GillaBoardLook.Rule(px, W, H, 8, 311, 30);
-
-        int w = count <= Rows ? 304 : 296;
-        int y = RowTop + 4;
-        for (int i = 0; i < Rows; i++, y += RowStep)
+        int w = count <= 10 ? 304 : 296;
+        int right = 8 + w - 6;
+        int buildNow = GillaPhotonVersion.BuildCode;
+        int y = 42;
+        for (int i = 0; i < 10; i++, y += 18)
         {
             int index = i + top;
-            bool inRange = index < entries.Count;
-            if (inRange && picking.id != null && entries[index].id == picking.id)
+            bool has = index < count;
+            if (has && picking.id != null && entries[index].id == picking.id)
             {
                 Fill(8, y - 4, w, 16, GillaBoardLook.PickedBand);
             }
             else
             {
                 Fill(8, y - 4, w, 16, (index & 1) == 0 ? GillaBoardLook.OtherBand : GillaBoardLook.Band);
-                if (!inRange) continue;
             }
-            float held = Mathf.Max(Held(i), Held(i + Rows));
+            if (!has)
+            {
+                continue;
+            }
+            Entry e = entries[index];
+            float held = Held(i);
             if (held > 0f)
             {
                 Fill(8, y - 4, Mathf.RoundToInt(w * held), 16, GillaBoardLook.PickedBand);
             }
-
-            Entry e = entries[index];
+            ScreenFont.Style nameStyle = new ScreenFont.Style
+            {
+                scale = 1,
+                bold = e.you,
+                colours = e.dim ? GillaBoardLook.Dim : (e.you ? GillaBoardLook.White : GillaBoardLook.Soft)
+            };
             if (page == Page.Lobby)
             {
-                bool sent = !e.you && Reported(e.id);
-                int place = index + 1;
-                int nw = Measure(text, place.ToString(), 1);
-                Line(text, 22 - nw, y, place.ToString(),
-                    new ScreenFont.Style { scale = 1, slant = 0f, colours = index == 0 ? GillaBoardLook.White : GillaBoardLook.Dim }, false);
+                string place = (index + 1).ToString();
+                Line(text, 22 - Measure(text, place, 1), y, place,
+                    new ScreenFont.Style { scale = 1, colours = index == 0 ? GillaBoardLook.White : GillaBoardLook.Dim }, false);
                 Fill(26, y - 2, 12, 12, GillaBoardLook.Edge);
                 Fill(27, y - 1, 10, 10, e.colour);
-                Line(text, 44, y, Cut(e.name.Length > 20 ? e.name.Substring(0, 20) : e.name, 200),
-                    new ScreenFont.Style
+                string score = sandbox ? e.smashed.ToString() + " SMASHED" : "LV " + e.level.ToString();
+                int sw = Measure(text, score, 1);
+                Line(text, right - sw, y, score, nameStyle, false);
+                int x = right - sw - 6;
+                if (!string.IsNullOrEmpty(e.info))
+                {
+                    int iw = Measure(text, e.info, 1);
+                    Line(text, x - iw, y, e.info, dimStyle, false);
+                    x -= iw + 6;
+                }
+                // RECOVERY: unsure — a player on another build gets its number beside them ("V" + build) when
+                // there's room for it, else nothing.
+                if (e.build > 0 && buildNow > 0 && e.build != buildNow)
+                {
+                    string ver = "V" + e.build.ToString();
+                    int vw = Measure(text, ver, 1);
+                    if (x - 44 - vw >= Measure(text, "WWWW", 1))
                     {
-                        bold = e.you,
-                        scale = 1,
-                        slant = 0f,
-                        colours = e.dim ? GillaBoardLook.Dim : (e.you ? GillaBoardLook.White : GillaBoardLook.Soft)
-                    }, false);
-                if (kills)
-                {
-                    // dummies and players killed as a monster, each under its heading (nothing yet: dim)
-                    string dn = Count(e.dummies);
-                    string pn = Count(e.players);
-                    Line(text, DummiesRight - Measure(text, dn, 1), y, dn,
-                        new ScreenFont.Style { scale = 1, slant = 0f, colours = e.dummies > 0 ? GillaBoardLook.Soft : GillaBoardLook.Dim }, false);
-                    Line(text, PlayersRight - Measure(text, pn, 1), y, pn,
-                        new ScreenFont.Style { scale = 1, slant = 0f, colours = e.players > 0 ? GillaBoardLook.Soft : GillaBoardLook.Dim }, false);
+                        Line(text, x - vw, y, ver, dimStyle, false);
+                        x -= vw + 6;
+                    }
                 }
-                else
-                {
-                    int lw = Measure(text, e.info, 1);
-                    Line(text, 256 - lw, y, e.info, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Soft }, false);
-                }
-                string tag = e.you ? "YOU" : (e.muted ? "MUTED" : (sent ? "SENT" : ""));
-                if (tag.Length > 0)
-                {
-                    Line(text, 264, y, tag,
-                        new ScreenFont.Style
-                        {
-                            bold = e.you,
-                            scale = 1,
-                            slant = 0f,
-                            colours = e.you ? GillaBoardLook.White : (e.muted ? GillaBoardLook.Soft : GillaBoardLook.Dim)
-                        }, false);
-                }
+                Line(text, 44, y, Cut(e.name, x - 44), nameStyle, false);
             }
             else
             {
-                Fill(14, y + 1, 6, 6, e.colour);
                 int iw = string.IsNullOrEmpty(e.info) ? 0 : Measure(text, e.info, 1);
-                int right = 8 + w - 6;
-                if (page == Page.News)
-                {
-                    Line(text, 26, y, Cut(e.name, right - iw - 34),
-                        new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Soft }, false);
-                }
-                else
-                {
-                    Line(text, 26, y, Cut(e.name, 150),
-                        new ScreenFont.Style { scale = 1, slant = 0f, colours = e.dim ? GillaBoardLook.Dim : GillaBoardLook.White }, false);
-                }
                 if (iw > 0)
                 {
-                    string info = page == Page.News ? e.info : Cut(e.info, right - 186);
-                    int w2 = Measure(text, info, 1);
-                    Line(text, right - w2, y, info, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim }, false);
+                    Line(text, right - iw, y, e.info, dimStyle, false);
                 }
+                // RECOVERY: unsure — where the friends pages' names start.
+                Line(text, 14, y, Cut(e.name, right - iw - 20), nameStyle, false);
             }
         }
 
-        if (count == 0)
-        {
-            Line(text, 160, RowTop + 4 + RowStep * 4, Empty(), new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim }, true);
-        }
-
-        if (count > Rows)
+        if (count > 10)
         {
             Fill(307, 38, 5, 178, GillaBoardLook.Band);
-            int n = entries.Count;
-            int thumb = 0;
-            if (n != 0) thumb = 1780 / n;
-            int span = n - Rows;
-            if (thumb < 9) thumb = 8;
-            if (span < 2) span = 1;
-            int offset = 0;
-            if (span != 0) offset = ((178 - thumb) * top) / span;
-            Fill(307, offset + 38, 5, thumb, GillaBoardLook.Dots);
+            int thumb = 1780 / count;
+            if (thumb <= 8) thumb = 8;
+            int span = count - 10;
+            if (span <= 1) span = 1;
+            Fill(307, (178 - thumb) * top / span + 38, 5, thumb, GillaBoardLook.Dots);
         }
 
         string foot;
-        ScreenFont.Style style;
-        if (picking.id == null)
+        ScreenFont.Style footStyle = new ScreenFont.Style { scale = 1, colours = GillaBoardLook.White };
+        if (picking.id != null)
         {
-            if (said.Length > 0 || friendsSays)
+            if (chosen >= 0)
             {
-                foot = friendsSays ? friendsSaid : said;
-                style = new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.White };
+                string voice = "";
+                if (VoiceReason(chosen) && GillaVoiceReports.On)
+                {
+                    float secs = GillaVoiceRecall.Seconds(picking.uid);
+                    if (secs > 0f)
+                    {
+                        voice = " (WITH " + Mathf.CeilToInt(Mathf.Min(secs, 30f)).ToString() + "S OF VOICE)";
+                    }
+                }
+                // RECOVERY: unsure — the order of the countdown and the swap hint.
+                foot = Reasons[chosen] + voice + " IN " + Mathf.Max(countdown, 0).ToString()
+                    + (countdown >= 1 ? " - PRESS ANOTHER TO SWAP" : "");
             }
             else
             {
-                switch (page)
-                {
-                    case Page.Lobby:
-                        if (!live) foot = "NOT IN A ROOM";
-                        else if (count > Rows) foot = "ROLL THE WHEEL TO SEE EVERYONE";
-                        else if (kills) foot = Fits(300, new string[] { "DUMMIES AND PLAYERS KILLED AS A MONSTER", "KILLED AS A MONSTER" });
-                        else foot = Fits(300, new string[] { "MUTE IS JUST FOR YOU. REPORTS COME TO US", "MUTE IS JUST FOR YOU" });
-                        break;
-                    case Page.News:
-                        foot = count > Rows ? "ROLL THE WHEEL TO SEE MORE" : "WHAT YOUR FRIENDS DID";
-                        break;
-                    default:
-                        foot = !string.IsNullOrEmpty(GillaFriends.Problem)
-                            ? GillaFriends.Problem
-                            : (count > Rows ? "ROLL THE WHEEL TO SEE EVERYONE" : "HOLD A KEY BESIDE A ROW TO DO IT");
-                        break;
-                }
-                style = new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim };
+                foot = "WHY REPORT " + Cut(picking.name, 120) + "? KEYS BELOW";
             }
+        }
+        else if (friendsSays)
+        {
+            foot = friendsSaid;
+        }
+        else if (says)
+        {
+            foot = said;
         }
         else
         {
-            foot = "WHY REPORT " + Cut(picking.name, 120) + "? KEYS BELOW";
-            style = new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.White };
+            footStyle = dimStyle;
+            if (page != Page.Lobby)
+            {
+                if (!string.IsNullOrEmpty(GillaFriends.Problem)) foot = GillaFriends.Problem;
+                else if (count == 0) foot = Empty();
+                else if (page == Page.News) foot = "WHAT'S HAPPENED, NEWEST FIRST";
+                else if (count > 10) foot = "ROLL THE WHEEL TO SEE EVERYONE";
+                else foot = "HOLD A KEY DOWN TO USE IT";
+            }
+            else if (!live) foot = "NOT IN A ROOM";
+            else if (count > 10) foot = "ROLL THE WHEEL TO SEE EVERYONE";
+            // RECOVERY: unsure — which of the two the room's size picks.
+            else foot = rows.Count > 1 ? "HOLD TO ADD / BLOCK" : "MUTE IS JUST FOR YOU. REPORTS COME TO US";
         }
-        Line(text, 160, 224, Cut(foot, 300), style, true);
+        Line(text, 160, 224, foot, footStyle, true);
 
         tex.SetPixels32(px);
-        tex.Apply(false);   // made without mips: nothing to rebuild on the CPU
+        tex.Apply(true);
         if (screen == null)
         {
             return;
@@ -1225,64 +1082,51 @@ public class GillaLeaderboard : MonoBehaviour
         screen.SetPropertyBlock(block);
     }
 
-    // What an empty page says.
     private string Empty()
     {
-        if (page == Page.Lobby)
-        {
-            return Application.isPlaying ? "NOBODY HERE YET" : "NOT IN A ROOM";
-        }
-        if (!string.IsNullOrEmpty(GillaFriends.Problem))
-        {
-            return GillaFriends.Problem;
-        }
-        if (!GillaFriends.Heard && GillaFriends.Preview == null)
-        {
-            return "ASKING THE SERVER...";
-        }
         switch (page)
         {
-            case Page.Friends: return Fits(290, new string[] { "NO FRIENDS YET: ADD THEM ON THE LOBBY PAGE", "NO FRIENDS YET" });
-            case Page.Pending: return "NO FRIEND REQUESTS";
-            case Page.Blocked: return "NOBODY BLOCKED";
-            default: return "NOTHING NEW";
+            case Page.Friends: return "NO FRIENDS YET: ADD SOMEONE ON THE LOBBY PAGE";
+            // RECOVERY: unsure — the build looks these two up in a table; this is the order that reads right.
+            case Page.Pending: return "NOBODY'S ASKED";
+            case Page.Blocked: return "NOBODY'S BLOCKED";
+            default: return "NOTHING YET";
         }
-    }
-
-    // A kill count as the sandbox's board shows it: five characters at most (12345, 123K, 12M), so a column
-    // never runs into the name beside it.
-    private static string Count(int n)
-    {
-        if (n < 0) n = 0;
-        if (n < 100000) return n.ToString();
-        if (n < 10000000) return (n / 1000).ToString() + "K";
-        return (n / 1000000).ToString() + "M";
     }
 
     // The first of tries that fits in width, else the last cut to fit.
-    private string Fits(int width, string[] tries)
+    public string Fits(int width, params string[] tries)
     {
-        if (tries == null || tries.Length == 0) return "";
         for (int i = 0; i < tries.Length; i++)
         {
-            if (Measure(text, tries[i], 1) <= width) return tries[i];
+            if (Measure(text, tries[i], 1) <= width)
+            {
+                return tries[i];
+            }
         }
-        return Cut(tries[tries.Length - 1], width);
+        return tries.Length == 0 ? "" : Cut(tries[tries.Length - 1], width);
     }
 
     private string Cut(string s, int width)
     {
-        if (string.IsNullOrEmpty(s)) return "";
-        while (s.Length > 1 && Measure(text, s, 1) > width)
+        if (string.IsNullOrEmpty(s))
         {
-            s = s.Substring(0, s.Length - 1);
+            return "";
         }
-        return s;
+        if (Measure(text, s, 1) <= width)
+        {
+            return s;
+        }
+        string t = s;
+        while (t.Length >= 2 && Measure(text, t + "..", 1) > width)
+        {
+            t = t.Substring(0, t.Length - 1);
+        }
+        return t + "..";
     }
 
     private static int Measure(ScreenFont font, string s, int scale)
     {
-        if (string.IsNullOrEmpty(s)) return 0;
         if (font != null)
         {
             return font.Measure(s, scale);
@@ -1292,45 +1136,44 @@ public class GillaLeaderboard : MonoBehaviour
 
     private void Line(ScreenFont font, int x, int y, string line, ScreenFont.Style style, bool centred = true)
     {
-        if (string.IsNullOrEmpty(line))
+        if (font != null)
         {
-            return;
-        }
-        if (font == null)
-        {
-            int scale = style.scale;
-            if (scale < 2) scale = 1;
             if (centred)
             {
-                x -= PixelFont.Measure(line, scale) / 2;
+                font.DrawCentred(px, 320, 240, x, y, line, style);
             }
-            PixelFont.Draw(px, W, H, x, y, line, style.colours[0], scale);
+            else
+            {
+                font.Draw(px, 320, 240, x, y, line, style);
+            }
+            return;
         }
-        else if (centred)
+        int scale = style.scale > 1 ? style.scale : 1;
+        if (centred)
         {
-            font.DrawCentred(px, W, H, x, y, line, style);
+            x -= PixelFont.Measure(line, scale) / 2;
         }
-        else
-        {
-            font.Draw(px, W, H, x, y, line, style);
-        }
+        Color32 colour = style.colours != null && style.colours.Length > 0 ? style.colours[0] : GillaBoardLook.Solid;
+        PixelFont.Draw(px, 320, 240, x, y, line, colour, scale);
     }
 
     private void Fill(int x, int y, int w, int h, Color32 colour)
     {
-        if (w <= 0 || h <= 0) return;
-        PixelFont.Fill(px, W, H, x, y, w, h, colour);
+        PixelFont.Fill(px, 320, 240, x, y, w, h, colour);
     }
 
     private void OnDestroy()
     {
-        if (tex != null)
+        if (tex == null)
         {
-            if (Application.isPlaying)
-            {
-                Destroy(tex);
-                return;
-            }
+            return;
+        }
+        if (Application.isPlaying)
+        {
+            Destroy(tex);
+        }
+        else
+        {
             DestroyImmediate(tex);
         }
     }

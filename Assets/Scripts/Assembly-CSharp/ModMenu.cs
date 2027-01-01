@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -6,15 +7,14 @@
 // attribution and acknowledge the original work.
 
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
+// The mod menu: the owner's hand menu (Kind.Owner), the sold boards (size, OP, punch, teleport) beside it or on
+// their own, and the moderator board. This file: every field (the build's names, types and starting values, from
+// its .ctor/.cctor), the nested types, and the menu's life (Boot, AttachIfOwner, Awake, Start, Leave, OnDestroy).
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
-using Fusion;
 using GorillaLocomotion;
 using Object = UnityEngine.Object;
 
@@ -29,7 +29,7 @@ public partial class ModMenu : MonoBehaviour
         SizeAndOP = 3,
         Punch = 4,
         Moderator = 5,
-        Teleport = 11      // the teleport menu (ModMenu.Teleport.cs), the shipped build's number
+        Teleport = 6
     }
 
     private class Item
@@ -39,6 +39,8 @@ public partial class ModMenu : MonoBehaviour
         public Func<string> value;
         public Action press;
         public bool repeats;
+        public Func<bool> locked;
+        public string lockNote;
     }
 
     private class Page
@@ -72,6 +74,8 @@ public partial class ModMenu : MonoBehaviour
         public Color offCol;
         public Color onCol;
         public float knobT;
+        public Image[] lockIcon;
+        public Text lockNote;
     }
 
     private enum Place
@@ -90,23 +94,57 @@ public partial class ModMenu : MonoBehaviour
         public CharacterController cc;
     }
 
+    // ---- moderator board (its steps and players are ModMenu.Moderator.cs's ModStep / ModPlayer) ----
+    public static readonly ValueTuple<string, int>[] ModTimes = new ValueTuple<string, int>[]
+    {
+        ("5 MINUTES", 5), ("15 MINUTES", 15), ("1 HOUR", 60), ("6 HOURS", 360), ("1 DAY", 1440), ("7 DAYS", 10080)
+    };
+    public static readonly ValueTuple<string, int>[] ModBanDays = new ValueTuple<string, int>[]
+    {
+        ("1 DAY", 1440), ("2 DAYS", 2880), ("3 DAYS", 4320), ("4 DAYS", 5760), ("5 DAYS", 7200), ("6 DAYS", 8640), ("7 DAYS", 10080)
+    };
+    public static readonly string[] ModReasons = new string[]
+    {
+        "HATE SPEECH", "CHEATING", "TOXIC BEHAVIOUR", "HARASSMENT", "SPAMMING", "BAD NAME"
+    };
+    public static readonly ValueTuple<string, int>[] CloseTimes = new ValueTuple<string, int>[]
+    {
+        ("30 MINUTES", 30), ("1 HOUR", 60), ("6 HOURS", 360), ("1 DAY", 1440)
+    };
+    public static Func<bool> ModOwnerNow = () => ModMenuAccess.RowRing;
+    public static Action<string, int, string, Action<bool, string>> ModCloseSend = GillaCloud.StretchSwing;
+    public static Func<List<ModPlayer>> ModPlayersNow = PlayersInRoom;
+    public static Action<string, string, int, string, string, Action<bool, string>> ModSend = GillaCloud.FadePhase;
+    public static Action<string, string, int, string, string, Action<bool, string, string>> ModSendRaw = GillaCloud.QueuePath;
+    private ModStep modStep;
+    private ModPlayer modWho;
+    private string modWhat = "";
+    private string modWhy = "";
+    private string modListed = "";
+    private string modRoom = "";
+    private string modRoomCode = "";
+    private int modMinutes;
+    private int modFrom;
+    private bool modSending;
+    private float modListAt;
+
     private static Kind making;
     private bool leaving;
     private bool wasOff;
+    private NetworkBootstrap.Lobby? game;
+
     [Header("Which menu")]
     public Kind kind;
     [Tooltip("A shop menu's stand: its board stands here (its face out along this transform's -Z), up while you're near.")]
     public Transform stand;
     [Tooltip("A shop menu's board: how wide it is (m), and how near your head must be for it to be up (m).")]
     public float standWidth = 0.46f;
-    [Tooltip("A shop menu's board: how wide it is (m), and how near your head must be for it to be up (m).")]
     public float standReach = 2.4f;
     [Header("Menu")]
     [Tooltip("Your right index fingertip, this far (m) out from the controller along where it points (when the ape's own isn't to be had).")]
     public float fingerLength = 0.07f;
     [Tooltip("A press counts this far (m) in front of a row's face, and this far behind it.")]
     public float pressReach = 0.022f;
-    [Tooltip("A press counts this far (m) in front of a row's face, and this far behind it.")]
     public float pressThrough = 0.03f;
     [Tooltip("Seconds before another row can be pressed.")]
     public float pressCooldown = 0.22f;
@@ -114,63 +152,42 @@ public partial class ModMenu : MonoBehaviour
     public AudioClip click;
     [Header("Mods")]
     [Tooltip("Speed boost: the jump multiplier and the cap on launch speed are multiplied by these.")]
-    public float boostMultiplier;
-    [Header("Mods")]
-    [Tooltip("Speed boost: the jump multiplier and the cap on launch speed are multiplied by these.")]
-    public float boostMaxJump;
+    public float boostMultiplier = 1.3f;
+    public float boostMaxJump = 1.6f;
     [Tooltip("Super jump: the same, multiplied again.")]
-    public float superJump;
-    [Tooltip("Super jump: the same, multiplied again.")]
-    public float superMaxJump;
+    public float superJump = 1.8f;
+    public float superMaxJump = 2.2f;
     [Tooltip("Low gravity: this much of the gravity there was.")]
     public float lowGravity = 0.35f;
     [Tooltip("Long arms: your hands reach this much further (m), and the most an arm can stretch grows by this much.")]
     public float longArmReach = 0.28f;
-    [Tooltip("Long arms: your hands reach this much further (m), and the most an arm can stretch grows by this much.")]
     public float longArmStretch = 0.6f;
     [Tooltip("Platforms: how wide each one is (m).")]
     public float platformSize = 0.32f;
-    [Tooltip("Spawned monsters appear this far away (m), in front of you if there's room.")]
-    public float spawnMin = 2.5f;
-    [Tooltip("Spawned monsters appear this far away (m), in front of you if there's room.")]
-    public float spawnMax = 5f;
-    [Tooltip("Fullbright: the ambient light everything gets.")]
-    public Color fullbrightAmbient = new Color(0.85f, 0.85f, 0.85f, 1f);
     public Color monsterColour = new Color(1f, 0.18f, 0.12f, 1f);
     public Color playerColour = new Color(0.25f, 0.85f, 1f, 1f);
-    private const int PerPage = 7;
-    private const float BaseW = 640f;
-    private const float Pad = 22f;
-    private const float HeaderH = 104f;
-    private const float TabsH = 78f;
-    private const float DotsH = 30f;
-    private const float RowH = 78f;
-    private const float RowGap = 8f;
-    private const float FootH = 58f;
+
+    // RECOVERY: kept for project callers (not in build) — the build inlined these numbers (ModMenu.part5/part6).
+    private const int SpawnMask = -1797;
+    private const int ItemsAtMost = 150;
+
     private float W = 640f;
     private static readonly float FullH = 849f;
     private float H = FullH;
-    private const float SimpleTitleH = 150f;
-    private const float SimpleWhereH = 50f;
-    private const float SimpleRowH = 118f;
-    private const float SimpleRowGap = 20f;
-    private const float SimpleFootH = 60f;
-    private const float OpW = 1080f;
-    private const float OpColGap = 24f;
     private static readonly Color OpLitBand = new Color(0.34f, 0.06f, 0.12f, 1f);
-    public const float OpPulse = 1.6f;
     public static readonly Color OpGlow = new Color(0.86f, 0.06f, 0.13f, 1f);
     public static readonly Color OpGlow2 = new Color(0.95f, 0.32f, 0.62f, 1f);
     private static readonly Color SimpleOff = new Color(0.078431375f, 0.078431375f, 0.078431375f, 1f);
-    private static readonly Color SimpleOn;
+    private static readonly Color SimpleOn = GreyOf(GillaBoardLook.PickedBand.r);
     private static readonly Color SimpleBox = new Color(0.47058824f, 0.47058824f, 0.47058824f, 1f);
-    private static readonly Color SimpleBoxOn;
+    private static readonly Color SimpleBoxOn = GreyOf(GillaBoardLook.Solid.r);
     private static readonly Color SimpleWhere = new Color(0.74509805f, 0.74509805f, 0.74509805f, 1f);
     private ModMenu host;
     private bool extra;
     private static ModMenu makingHost;
-    private readonly List<Item> simpleItems = new List<ModMenu.Item>();
+    private readonly List<Item> simpleItems = new List<Item>();
     private bool opLook;
+    private bool teleLook;
     private bool showSize;
     private bool swapping;
     private Outline titleRim;
@@ -182,15 +199,14 @@ public partial class ModMenu : MonoBehaviour
     private Font titleFont;
     private Font bodyFont;
     private Sprite square;
-    private Color Accent = new Color(1f, 1f, 1f, 1f);
-    private Color AccentHot = new Color(1f, 1f, 1f, 1f);
+    private Color Accent;
+    private Color AccentHot;
     private static readonly Color KnobOff = new Color(0.43137255f, 0.43137255f, 0.43137255f, 1f);
     private static readonly Color TextDim = new Color(1f, 1f, 1f, 0.55f);
     private static readonly Color DotOff = new Color(1f, 1f, 1f, 0.16f);
     private static readonly Quaternion AimFromGrip = Quaternion.Euler(60f, 0f, 0f);
-    private const int SpawnMask = -1797;
-    private readonly List<Page> pages = new List<ModMenu.Page>();
-    private readonly List<Row> rows = new List<ModMenu.Row>();
+    private readonly List<Page> pages = new List<Page>();
+    private readonly List<Row> rows = new List<Row>();
     private readonly List<Image> dots = new List<Image>();
     private Hit prev;
     private Hit next;
@@ -222,26 +238,40 @@ public partial class ModMenu : MonoBehaviour
     private Rigidbody body;
     private Vector3 spawnPos;
     private Quaternion spawnRot;
-    private static readonly string[] PlaceNames = new[] { "HELD", "PALM", "PALM (FLIPPED)", "BACK OF HAND", "BESIDE HAND" };
+    private static readonly string[] PlaceNames = new string[] { "HELD", "PALM", "PALM (FLIPPED)", "BACK OF HAND", "BESIDE HAND" };
     private Place place;
     private float sizeM;
     private float upM;
     private float outM;
     private float turnDeg;
     private float flySpeed;
-    private const string Prefs = "Gilla.ModMenu.";
-    private const float FitM = 0.26f;
-    private const float OpFit = 1.15f;
-    public static readonly float[] SoldSizes;
-    private static readonly ValueTuple<string, float>[] OwnerSizes = new ValueTuple<string, float>[] { ("TINY", 0.1f), ("MINI", 0.25f), ("SMALL", 0.5f), ("SHORT", 0.75f), ("NORMAL", 1f), ("BIG", 1.5f), ("GIANT", 2f) };
-    private const float PunchW = 700f;
+    // RECOVERY: unsure — the build fills these from static array data the dump can't show; the project's values kept.
+    public static readonly float[] SoldSizes = new float[] { 0.5f, 0.75f, 1f, 1.25f, 1.5f };
+    private static readonly ValueTuple<string, float>[] OwnerSizes = new ValueTuple<string, float>[]
+    {
+        ("TINY", 0.1f), ("MINI", 0.25f), ("SMALL", 0.5f), ("SHORT", 0.75f), ("NORMAL", 1f), ("BIG", 1.5f), ("GIANT", 2f)
+    };
+    // The teleport board's places: name, toast, where you land, which way you face, the level it needs.
+    private static readonly ValueTuple<string, string, Vector3, Vector3, int>[] TeleportPlaces = new ValueTuple<string, string, Vector3, Vector3, int>[]
+    {
+        ("Spawn", "BACK AT SPAWN", Vector3.zero, Vector3.forward, 0),
+        ("Backrooms", "AT THE BACKROOMS", new Vector3(-50.4f, -4.4f, 96.5f), Vector3.left, 0),
+        ("Caves", "AT THE CAVES", new Vector3(58f, -4.38f, 72.3f), Vector3.back, 0),
+        ("Deep Mines", "AT THE DEEP MINES", new Vector3(66f, -14.49f, -1f), Vector3.back, 20),
+        ("Ember Mines", "AT THE EMBER MINES", new Vector3(112.58f, -87.22f, -49.73f), new Vector3(0.54f, 0f, -0.84f), 100),
+    };
+    private static readonly Color TeleGreen = new Color(0.16862746f, 1f, 0.22352941f, 1f);
+    private static readonly Color TeleBox = new Color(0.14117648f, 0.8392157f, 0.19607843f, 1f);
+    private static readonly Color TeleRow = new Color(0.023529412f, 0.15686275f, 0.039215688f, 1f);
+    private static readonly Color TeleWhere = new Color(0.76862746f, 0.9254902f, 0.78431374f, 1f);
+    private static readonly Color32 TeleSlabMid = new Color32(14, 74, 20, 255);
+    private static readonly Color32 TeleSlabEdge = new Color32(5, 30, 8, 255);
+    private static readonly Color TeleLockedRow = new Color(0.007843138f, 0.047058824f, 0.015686275f, 1f);
+    private static readonly Color TeleLockedBox = new Color(0.0627451f, 0.29803923f, 0.08627451f, 1f);
+    private static readonly Color TeleLockedWords = new Color(0.40784314f, 0.5019608f, 0.41568628f, 1f);
+    private static readonly Color LockGold = new Color(0.9411765f, 0.7137255f, 0.1882353f, 1f);
     private Renderer[] hiddenToy;
-    public const float HeldOut = 0.055f;
-    public const float HeldAlong = 0.055f;
-    public const float HeldUp = 0.25f;
     private static readonly List<ModMenu> rowBoards = new List<ModMenu>();
-    private const float RepeatAfter = 0.3f;
-    private const float RepeatEvery = 0.07f;
     private float nextRepeat;
     private Hit clicked;
     private bool fly;
@@ -262,7 +292,6 @@ public partial class ModMenu : MonoBehaviour
     private readonly List<Collider> offColliders = new List<Collider>();
     private bool hadLongArms;
     private bool hadNoclip;
-    private const float CeilingFar = 40f;
     private int gravityMode;
     private int gravityNow;
     private Vector3 savedGravity;
@@ -273,52 +302,36 @@ public partial class ModMenu : MonoBehaviour
     private Transform platL;
     private Transform platR;
     private readonly List<GameObject> dropped = new List<GameObject>();
-    private const int ItemsAtMost = 150;
-    private readonly Dictionary<Animator, float> frozenAnims = new Dictionary<Animator, float>();
-    private bool fullbright;
-    private AmbientMode savedAmbientMode;
-    private Color savedSky;
-    private Color savedEquator;
-    private Color savedGround;
-    private bool savedFog;
-    private Light savedSun;
-    private Light lamp;
-    private readonly List<GillaAtmosphere> stilled = new List<GillaAtmosphere>();
     private bool monsterEsp;
     private bool playerEsp;
     private bool tracers;
     private Material espMat;
-    private readonly Dictionary<Object, Marker> markers = new Dictionary<Object, ModMenu.Marker>();
+    private readonly Dictionary<Object, Marker> markers = new Dictionary<Object, Marker>();
     private readonly Dictionary<Object, LineRenderer> lines = new Dictionary<Object, LineRenderer>();
     private readonly List<Object> gone = new List<Object>();
     private readonly HashSet<Object> seen = new HashSet<Object>();
     private readonly Vector3[] corners = new Vector3[16];
 
-    // The bought menus are simple boards; the owner's and the moderators' are paged boards with values.
+    // The .cctor's SimpleOn / SimpleBoxOn: a board-look byte as an opaque grey.
+    private static Color GreyOf(byte v)
+    {
+        float f = v / 255f;
+        return new Color(f, f, f, 1f);
+    }
+
+    // The sold boards are the simple look; the owner's hand menu and the moderator board aren't.
     private bool Simple { get { return kind != Kind.Owner && kind != Kind.Moderator; } }
 
     public bool IsExtraBoard { get { return extra; } }
 
-    private bool OwnersSide
-    {
-        get
-        {
-            if (extra)
-            {
-                if (host != null)
-                {
-                    return host.kind == Kind.Owner;
-                }
-            }
-            return false;
-        }
-    }
+    // An extra board hung beside the owner's own menu.
+    private bool OwnersSide { get { return extra && host != null && host.kind == Kind.Owner; } }
 
-    [RuntimeInitializeOnLoadMethod((RuntimeInitializeLoadType)0)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Boot()
     {
-        MonsterBrain.Frozen = false;
-        MonsterBrain.IgnoreLocal = false;
+        MonsterBrain.Frozen = false; // build: MonsterBrain.FrozenHere
+        NetworkApe.InvisibleHere = false;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
         AttachIfOwner();
@@ -329,73 +342,57 @@ public partial class ModMenu : MonoBehaviour
         AttachIfOwner();
     }
 
+    // Puts the menu you may have on your rig (and the boards that go beside it), and takes off the ones you mayn't.
     public static void AttachIfOwner()
     {
-        if (ModMenuAccess.IsModerator && Application.isPlaying)
-        {
-            // Only for accounts the server made moderators (or granted owners): their title and their stand.
-            NameTitles.GiveModerator();
-            if (ModMenuAccess.Granted) NameTitles.GiveAdmin();
-            GillaMenuStand.MakeModerators();
-        }
         Player player = Player.Instance != null ? Player.Instance : Object.FindAnyObjectByType<Player>();
         if (player == null) return;
 
-        Kind? menu = ModMenuAccess.Menu;
+        Kind? menu = ModMenuAccess.HintStripe;
         ModMenu[] comps = player.GetComponents<ModMenu>();
-        ModMenu x = null;
+        ModMenu main = null;
         for (int i = 0; i < comps.Length; i++)
         {
             ModMenu m = comps[i];
-            if (!m.leaving && !m.extra)
+            if (m.leaving || m.extra) continue;
+            if (menu.HasValue && m.kind == menu.Value && main == null)
             {
-                if (menu.HasValue && m.kind == menu.Value && x == null)
-                {
-                    x = m;
-                    continue;
-                }
-                m.Leave();
+                main = m;
+                continue;
             }
+            m.Leave();
         }
-        if (x == null && menu.HasValue)
+        if (main == null && menu.HasValue)
         {
             making = menu.Value;
             makingHost = null;
-            x = player.gameObject.AddComponent<ModMenu>();
+            main = player.gameObject.AddComponent<ModMenu>();
         }
 
-        Kind[] sides = new Kind[] { Kind.Size, Kind.OP, Kind.Punch, Kind.Teleport, Kind.Moderator } /* ? */;
+        // RECOVERY: unsure — the order of the five side kinds comes from static array data the dump can't show.
+        Kind[] sides = new Kind[] { Kind.Size, Kind.OP, Kind.Punch, Kind.Moderator, Kind.Teleport };
         for (int s = 0; s < sides.Length; s++)
         {
             Kind k = sides[s];
-            bool want;
-            if (x != null && x.kind != k)
-            {
-                want = ModMenuAccess.SideBoard(k);
-            }
-            else
-            {
-                want = false;
-            }
+            if (main != null && main.kind == k) continue;
+            bool want = main != null && ModMenuAccess.PlaceThumb(k);
             ModMenu[] all = player.GetComponents<ModMenu>();
             bool found = false;
             for (int i = 0; i < all.Length; i++)
             {
                 ModMenu m = all[i];
-                if (!m.leaving && m.extra && m.kind == k)
+                if (m.leaving || !m.extra || m.kind != k) continue;
+                if (want && !found && m.host == main)
                 {
-                    if (want && !found && m.host == x)
-                    {
-                        found = true;
-                        continue;
-                    }
-                    m.Leave();
+                    found = true;
+                    continue;
                 }
+                m.Leave();
             }
-            if (!found && want)
+            if (want && !found)
             {
+                makingHost = main;
                 making = k;
-                makingHost = x;
                 player.gameObject.AddComponent<ModMenu>();
                 makingHost = null;
             }
@@ -419,14 +416,8 @@ public partial class ModMenu : MonoBehaviour
             }
             else if (!OwnersSide && host != null)
             {
-                if (kind == Kind.OP)
-                {
-                    host.OpModsOff();
-                }
-                else if (kind == Kind.Size)
-                {
-                    NormalSize();
-                }
+                if (kind == Kind.OP) host.OpModsOff();
+                else if (kind == Kind.Size) NormalSize();
             }
         }
         Destroy(this);
@@ -434,13 +425,9 @@ public partial class ModMenu : MonoBehaviour
 
     private static void NormalSize()
     {
-        if (MonsterPlayer.Local != null)
-        {
-            if (!Mathf.Approximately(MonsterPlayer.ApeSize, 1f))
-            {
-                MonsterPlayer.Local.SetApeSize(1f, false);
-            }
-        }
+        if (MonsterPlayer.Local == null) return;
+        if (Mathf.Approximately(MonsterPlayer.ApeSize, 1f)) return;
+        MonsterPlayer.Local.SetApeSize(1f, false);
     }
 
     private static Color Grey(int v)
@@ -473,53 +460,49 @@ public partial class ModMenu : MonoBehaviour
 
     private void Awake()
     {
-
         host = makingHost;
         kind = making;
         extra = host != null;
         bool ok;
         if (extra)
         {
-            ok = ModMenuAccess.SideBoard(kind);
+            ok = ModMenuAccess.PlaceThumb(kind);
         }
         else
         {
-            Kind? menu = ModMenuAccess.Menu;
+            Kind? menu = ModMenuAccess.HintStripe;
             ok = menu.HasValue && kind == menu.Value;
         }
-        if (ok)
+        if (!ok)
         {
-            SetLook();
-            gt = GetComponent<Player>();
-            body = GetComponent<Rigidbody>();
-            spawnPos = transform.position;
-            spawnRot = transform.rotation;
-            LoadPlacement();
+            Destroy(this);
             return;
         }
-        Destroy(this);
+        SetLook();
+        gt = GetComponent<Player>();
+        body = GetComponent<Rigidbody>();
+        spawnPos = transform.position;
+        spawnRot = transform.rotation;
+        LoadPlacement();
     }
 
     private void SetLook()
     {
         float f = GillaBoardLook.Solid.r / 255f;
-        AccentHot = new Color(1f, 1f, 1f, 1f);
         Accent = new Color(f, f, f, 1f);
+        AccentHot = new Color(1f, 1f, 1f, 1f);
     }
 
     private void Start()
     {
-        if (gt == null)
+        if (gt == null && stand != null)
         {
-            if (stand != null)
+            gt = Player.Instance != null ? Player.Instance : Object.FindAnyObjectByType<Player>();
+            if (gt != null)
             {
-                gt = Player.Instance != null ? Player.Instance : Object.FindAnyObjectByType<Player>();
-                if (gt != null)
-                {
-                    body = gt.GetComponent<Rigidbody>();
-                    spawnPos = gt.transform.position;
-                    spawnRot = gt.transform.rotation;
-                }
+                body = gt.GetComponent<Rigidbody>();
+                spawnPos = gt.transform.position;
+                spawnRot = gt.transform.rotation;
             }
         }
         if (gt == null)
@@ -533,40 +516,26 @@ public partial class ModMenu : MonoBehaviour
         MonsterPlayer.RigChanged += RigChanged;
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         Font title = Resources.Load<Font>("Fonts/Gilla_PixelOperator8Bold");
-        Font bodyF = Resources.Load<Font>("Fonts/Gilla_PixelOperatorBold");
-        if (!(title != null))
-        {
-            title = font;
-        }
-        titleFont = title;
+        Font words = Resources.Load<Font>("Fonts/Gilla_PixelOperatorBold");
+        titleFont = title != null ? title : font;
         Font.textureRebuilt += PointLetters;
-        if (!(bodyF != null))
-        {
-            bodyF = font;
-        }
-        bodyFont = bodyF;
+        bodyFont = words != null ? words : font;
         showSize = PlayerPrefs.GetInt("Gilla.ModMenu.ShowSize", 0) == 1;
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader != null)
         {
-            Material mat = new Material(shader);
-            mat.name = "ModMenu";
-            unlitMat = mat;
+            unlitMat = new Material(shader);
+            unlitMat.name = "ModMenu";
         }
         BuildPages();
-        if (pages.Count == 0)
-        {
-            AddPage("MOVEMENT");
-        }
+        if (pages.Count == 0) AddPage("MOVEMENT");
         BuildBoard();
         GameObject go = new GameObject("ModMenu Click");
         sound = go.AddComponent<AudioSource>();
+        GillaAudioVolume.Route(sound, GillaAudioVolume.Kind.Sfx);
         sound.playOnAwake = false;
         sound.spatialBlend = 0f;
-        if (click == null)
-        {
-            click = BorrowClick();
-        }
+        if (click == null) click = BorrowClick();
         apeTip = BorrowFingertip();
         ShowPage();
         root.gameObject.SetActive(false);
@@ -577,68 +546,40 @@ public partial class ModMenu : MonoBehaviour
         }
     }
 
+    // A press sound off one of the map's own buttons (a mode button's, else a door button's).
     private static AudioClip BorrowClick()
     {
-        GillaModeButton mode = Object.FindAnyObjectByType<GillaModeButton>((FindObjectsInactive)1);
-        if (mode != null)
+        GillaModeButton mode = Object.FindAnyObjectByType<GillaModeButton>(FindObjectsInactive.Include);
+        if (mode != null && mode.clickSounds != null)
         {
-            AudioSource[] srcs = mode.GetComponentsInChildren<AudioSource>(true) /* ? */;
-            if (srcs != null)
-            {
-                for (int i = 0; i < srcs.Length; i++)
-                {
-                    if (srcs[i] != null && srcs[i].clip != null) return srcs[i].clip;
-                }
-            }
+            for (int i = 0; i < mode.clickSounds.Length; i++)
+                if (mode.clickSounds[i] != null) return mode.clickSounds[i];
         }
-        GillaDoorButton door = Object.FindAnyObjectByType<GillaDoorButton>((FindObjectsInactive)1);
-        if (door != null)
+        GillaDoorButton door = Object.FindAnyObjectByType<GillaDoorButton>(FindObjectsInactive.Include);
+        if (door != null && door.clickSounds != null)
         {
-            AudioSource[] srcs = door.GetComponentsInChildren<AudioSource>(true) /* ? */;
-            if (srcs != null)
-            {
-                for (int i = 0; i < srcs.Length; i++)
-                {
-                    if (srcs[i] != null && srcs[i].clip != null) return srcs[i].clip;
-                }
-            }
+            for (int i = 0; i < door.clickSounds.Length; i++)
+                if (door.clickSounds[i] != null) return door.clickSounds[i];
         }
         return null;
     }
 
+    // The ape's right index fingertip, off a keyboard's (or the cosmetics terminal's) fingertip list.
     private static Transform BorrowFingertip()
     {
-        PressKey key = Object.FindAnyObjectByType<PressKey>((FindObjectsInactive)1);
-        if (key != null)
-        {
-            Transform[] tips = key.fingertips /* ? */;
-            if (tips != null && tips.Length >= 2 && tips[1] != null)
-            {
-                return tips[1];
-            }
-        }
-        CosmeticTerminal terminal = Object.FindAnyObjectByType<CosmeticTerminal>((FindObjectsInactive)1);
-        if (!(terminal != null)) return null;
-        Transform[] t2 = terminal.fingertips /* ? */;
-        if (t2 == null || t2.Length < 2) return null;
-        if (!(t2[1] != null)) return null;
-        return t2[1];
+        PressKey key = Object.FindAnyObjectByType<PressKey>(FindObjectsInactive.Include);
+        if (key != null && key.fingertips != null && key.fingertips.Length >= 2 && key.fingertips[1] != null)
+            return key.fingertips[1];
+        CosmeticTerminal shop = Object.FindAnyObjectByType<CosmeticTerminal>(FindObjectsInactive.Include);
+        if (shop != null && shop.fingertips != null && shop.fingertips.Length >= 2 && shop.fingertips[1] != null)
+            return shop.fingertips[1];
+        return null;
     }
 
     private void OnDisable()
     {
-        if (!extra)
-        {
-            AllOff();
-            return;
-        }
-        if (root != null)
-        {
-            shown = false;
-            root.gameObject.SetActive(false);
-        }
-        if (!(cursor != null)) return;
-        cursor.gameObject.SetActive(false);
+        if (extra) Hide();
+        else AllOff();
     }
 
     private void Hide()
@@ -648,8 +589,7 @@ public partial class ModMenu : MonoBehaviour
             shown = false;
             root.gameObject.SetActive(false);
         }
-        if (!(cursor != null)) return;
-        cursor.gameObject.SetActive(false);
+        if (cursor != null) cursor.gameObject.SetActive(false);
     }
 
     private void OnDestroy()
@@ -657,229 +597,21 @@ public partial class ModMenu : MonoBehaviour
         Font.textureRebuilt -= PointLetters;
         MonsterPlayer.RigChanging -= RigChanging;
         MonsterPlayer.RigChanged -= RigChanged;
-        if (!extra)
-        {
-            AllOff();
-        }
-        else
-        {
-            Hide();
-        }
+        if (extra) Hide();
+        else AllOff();
         if (root != null) Destroy(root.gameObject);
         if (cursor != null) Destroy(cursor.gameObject);
         if (sound != null) Destroy(sound.gameObject);
         if (unlitMat != null) Destroy(unlitMat);
         if (espMat != null) Destroy(espMat);
         if (platformMat != null) Destroy(platformMat);
-        Sprite[] sprites = new Sprite[] { rounded, circle, soft, square, backSprite, dotsSprite };
-        for (int i = 0; i < sprites.Length; i++)
+        Sprite[] made = new Sprite[] { rounded, circle, soft, square, backSprite, dotsSprite };
+        for (int i = 0; i < made.Length; i++)
         {
-            Sprite s = sprites[i];
-            if (s != null)
-            {
-                Destroy(s.texture);
-                Destroy(s);
-            }
+            Sprite s = made[i];
+            if (s == null) continue;
+            Destroy(s.texture);
+            Destroy(s);
         }
-    }
-
-    private IEnumerator Fireworks()
-    {
-        Toast("FIREWORKS");
-        Vector3 from = Head().position;
-        for (int i = 0; i <= 2; i++)
-        {
-            float yaw = UnityEngine.Random.Range(0f, 360f);
-            Vector3 dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            float dist = UnityEngine.Random.Range(1f, 2.5f);
-            Vector3 start = from + dir * dist - Vector3.up;
-            float up = UnityEngine.Random.Range(4f, 6f);
-            Vector3 top = start + Vector3.up * up;
-            GameObject trail = Emitter(start, 70f, 0.05f, 0.45f);
-            float t = 0f;
-            while (trail != null)
-            {
-                t += Time.deltaTime / 0.7f;
-                float u = 1f - t;
-                float k = Mathf.Clamp01(1f - u * u);
-                trail.transform.position = start + (top - start) * k;
-                yield return null;
-                if (!(t < 1f)) break;
-            }
-            if (trail != null)
-            {
-                trail.GetComponent<ParticleSystem>().Stop(true, (ParticleSystemStopBehavior)1);
-            }
-            Burst(top, 220, 7f, 0.07f, 1.9f, 0.35f);
-            if (click != null && sound != null)
-            {
-                sound.PlayOneShot(click);
-            }
-            yield return new WaitForSeconds(0.25f);
-        }
-    }
-
-    private IEnumerable<Hit> Pressable()
-    {
-        if (prev != null) yield return prev;
-        if (next != null) yield return next;
-        if (swapKey != null) yield return swapKey;
-        foreach (Row r in rows)
-        {
-            if (r.item != null) yield return r;
-        }
-    }
-
-    private void BuildPages_b__147_70(MonsterCatalog.Entry e)
-    {
-        Vector3 feet;
-        Quaternion facing;
-        if (Spot(e.prefab, out feet, out facing))
-        {
-            NetworkBootstrap x = NetworkBootstrap.Instance;
-            NetworkRunner runner = null;
-            if (x != null) runner = x.GetComponent<NetworkRunner>() /* ? */;
-            if (runner != null && runner.IsRunning)
-            {
-                if (x.Joining)
-                {
-                    toast = "STILL JOINING - TRY AGAIN";
-                    toastUntil = Time.unscaledTime + 2.2f;
-                    return;
-                }
-                NetworkObject no;
-                if (e.prefab.TryGetComponent<NetworkObject>(out no))
-                {
-                    NetworkSpawnFlags flags = runner.IsSharedModeMasterClient ? (NetworkSpawnFlags)2 : (NetworkSpawnFlags)4;
-                    NetworkObject spawned = runner.Spawn(no, new Vector3?(feet), new Quaternion?(facing), null, null, flags);
-                    if (spawned == null)
-                    {
-                        Debug.LogError("[ModMenu] the network didn't take " + e.prefab.name);
-                        return;
-                    }
-                    Toast(Label(e) + " SPAWNED");
-                    return;
-                }
-                Debug.LogError("[ModMenu] " + e.prefab.name + " has no NetworkObject");
-                return;
-            }
-            GameObject go = Object.Instantiate<GameObject>(e.prefab, feet, facing);
-            go.name = e.prefab.name;
-            toast = Label(e) + " SPAWNED";
-        }
-        else
-        {
-            toast = "NO ROOM FOR IT HERE";
-        }
-        toastUntil = Time.unscaledTime + 2.2f;
-    }
-
-    private void BuildPages_b__147_71(int index, MonsterCatalog.Entry e)
-    {
-        BecomeMonster(index, Label(e));
-    }
-
-    private static bool BuildPages_b__147_27() { return MonsterBrain.Frozen; }
-    private static bool BuildPages_b__147_28() { return MonsterBrain.IgnoreLocal; }
-    private static void BuildPages_b__147_29(bool on) { MonsterBrain.IgnoreLocal = on; }
-    private static bool BuildPages_b__147_37() { return MonsterPlayer.OwnerPunches; }
-    private static void BuildPages_b__147_38(bool on) { MonsterPlayer.OwnerPunches = on; }
-
-    private static string BuildPages_b__147_39()
-    {
-        if (GillaDummy.All.Count > 0)
-        {
-            return GillaDummy.All.Count.ToString();
-        }
-        return "";
-    }
-
-    private static string BuildPages_b__147_41() { return Coins.Text; }
-    private static string BuildPages_b__147_43() { return Coins.Text; }
-    private static string BuildPages_b__147_45() { return Coins.BoltsText; }
-    private static string BuildPages_b__147_47() { return Coins.BoltsText; }
-    private static string BuildPages_b__147_49() { return "LEVEL " + GillaLevel.Level.ToString(); }
-    private static string BuildPages_b__147_51() { return "LEVEL " + GillaLevel.Level.ToString(); }
-
-    private static string BuildPages_b__147_53()
-    {
-        return Net != null ? Net.RoomLabel : "";
-    }
-
-    // The punch page's row: GillaMenuPunching (only for an account that owns the punch menu; kept for next time).
-    private static bool PunchItems_b__154_0() { return GillaMenuPunching.On; }
-    private static void PunchItems_b__154_1(bool on) { GillaMenuPunching.On = on; }
-
-    private static bool SizeItems_b__0(float size)
-    {
-        return Mathf.Abs(MonsterPlayer.ApeSize - size) < 0.001f;
-    }
-
-    private void SizeItems_b__1(float size, string label, bool sold)
-    {
-        if (MonsterPlayer.Local == null) return;
-        string text;
-        if (MonsterPlayer.IsMonster && !Owners)
-        {
-            text = "NOT WHILE YOU'RE A MONSTER";
-        }
-        else if (MonsterPlayer.Local.SetApeSize(size, true))
-        {
-            text = "NORMAL SIZE";
-            if (size != 1f)
-            {
-                if (!sold)
-                {
-                    text = label + "  " + size.ToString("0.##") + "X";
-                }
-                else
-                {
-                    text = size.ToString("0.##", CultureInfo.InvariantCulture) + "X SIZE";
-                }
-            }
-        }
-        else
-        {
-            text = "NO ROOM FOR THAT HERE";
-        }
-        Toast(text);
-    }
-
-    private void Toggle_b__0(string label, Func<bool> on, Action<bool> set)
-    {
-        set(!on());
-        string name = Clean(label).ToUpperInvariant();
-        bool flying = name == "FLY" || name == "FAST FLY";
-        string state = on() ? " ON" : " OFF";
-        string hint;
-        if (flying & on())
-        {
-            hint = " - HOLD THE RIGHT TRIGGER";
-        }
-        else if (on() && name == "PLATFORMS")
-        {
-            hint = " - HOLD A GRIP";
-        }
-        else
-        {
-            hint = "";
-            if (on())
-            {
-                hint = name == "PUNCHING" ? " - MAKE A FIST" : "";
-            }
-        }
-        Toast(name + state + hint);
-    }
-
-    private static void MakeSimpleRow_b__0(Row r)
-    {
-        if (r.item == null) return;
-        r.item.press();
-    }
-
-    private static void MakeRow_b__0(Row r)
-    {
-        if (r.item == null) return;
-        r.item.press();
     }
 }

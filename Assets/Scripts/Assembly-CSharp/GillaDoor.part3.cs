@@ -1,11 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3): the statics, the field defaults, the blown slab made loose,
+// and the door's sounds and sparks.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -74,6 +76,7 @@ public partial class GillaDoor : MonoBehaviour
         {
             child.gameObject.layer = 2;
         }
+        MirrorSurface.Loose(flying);
         foreach (Collider col in flying.GetComponentsInChildren<Collider>(true))
         {
             DestroyImmediate(col);
@@ -99,7 +102,7 @@ public partial class GillaDoor : MonoBehaviour
         box.size = Abs(a) + Abs(b) + Abs(e);
         int mask = LayerMask.GetMask(new string[] { "PlayerRig", "FirstPerson", "MirrorOnly", "Buttons", "Apes" });
         box.excludeLayers = mask;
-        var player = GorillaLocomotion.Player.Instance /* ? */;
+        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance;
         if (player != null)
         {
             foreach (Collider pc in player.GetComponentsInChildren<Collider>(true))
@@ -153,6 +156,7 @@ public partial class GillaDoor : MonoBehaviour
         go.transform.position = Foot + Vector3.up * 1.2f;
         AudioSource src = go.AddComponent<AudioSource>();
         src.clip = clip;
+        GillaAudioVolume.Route(src, GillaAudioVolume.Kind.Sfx);
         src.pitch = Random.Range(0.94f, 1.06f);
         src.spatialBlend = 1f;
         src.minDistance = 6f;
@@ -160,7 +164,6 @@ public partial class GillaDoor : MonoBehaviour
         src.rolloffMode = AudioRolloffMode.Logarithmic;
         src.dopplerLevel = 0f;
         src.Play();
-        GillaAudioVolume.Watch(src);   // the volume settings on it at once
         Destroy(go, clip.length + 0.2f);
     }
 
@@ -263,13 +266,13 @@ public partial class GillaDoor : MonoBehaviour
         go.transform.SetParent(panel, false);
         AudioSource src = go.AddComponent<AudioSource>();
         src.clip = clip;
+        GillaAudioVolume.Route(src, GillaAudioVolume.Kind.Sfx);
         src.spatialBlend = 1f;
         src.minDistance = 4f;
         src.maxDistance = 40f;
         src.rolloffMode = AudioRolloffMode.Logarithmic;
         src.dopplerLevel = 0f;
         src.Play();
-        GillaAudioVolume.Watch(src);   // the volume settings on it at once
         Destroy(go, clip.length + 0.1f);
     }
 }

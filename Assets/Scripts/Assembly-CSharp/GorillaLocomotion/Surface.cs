@@ -1,4 +1,4 @@
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
 using UnityEngine;
 
 namespace GorillaLocomotion

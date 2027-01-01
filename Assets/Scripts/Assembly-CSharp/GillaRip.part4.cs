@@ -1,26 +1,53 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (ISIL + ARM64), not the original source.
+// GillaRip part 4: the inside "bowl" that fills a cut (Bowl), its rim loops (Loops), and the helpers.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 public static partial class GillaRip
 {
-    private static void Bowl(Shape s, List<ValueTuple<int, int>> rim, Source source, Half half, int sign, int seed, float handed)
+    // Builds the flesh cap that closes the cut: the rim's loops are ear-clipped flat in the YZ plane,
+    // refined, sunk into a shallow bowl, and turned into half.builtInside.
+    // clock (when given) times the steps into half.laps[4..8].
+    private static void Bowl(Shape s, List<ValueTuple<int, int>> rim, Source source, Half half, int sign, int seed, float handed, Stopwatch clock = null)
     {
+        // closure (the build's <>c__DisplayClass50_0): clock, half, lapFrom, s, fine
+        float lapFrom = clock != null ? (float)clock.Elapsed.TotalMilliseconds : 0f;
+        float fine;
+
+        // the build's <Bowl>g__Lap|0: time since the last lap into half.laps[i]
+        float Lap(int i)
+        {
+            if (clock == null)
+            {
+                return 0f;
+            }
+            float now = (float)clock.Elapsed.TotalMilliseconds;
+            half.laps[i] = now - lapFrom;
+            lapFrom = now;
+            return now;
+        }
+
         List<List<int>> loops = Loops(s, rim, half);
         half.loops = loops.Count;
         if (loops.Count == 0)
         {
+            Lap(4);
             return;
         }
-        loops.Sort((a, b) => Bowl_b__0(s, a, b));
+        // biggest loop first (<Bowl>b__1)
+        loops.Sort((a, b) => Mathf.Abs(Area(s, b)).CompareTo(Mathf.Abs(Area(s, a))));
 
         Shape bowl = new Shape();
         bowl.tris = new List<int>[] { new List<int>() };
@@ -30,6 +57,7 @@ public static partial class GillaRip
 
         foreach (List<int> loop in loops)
         {
+            // a loop inside one already kept is a hole's edge: it's covered
             Vector3 first = s.at[loop[0]];
             bool inside = false;
             foreach (List<int> other in kept)
@@ -38,12 +66,12 @@ public static partial class GillaRip
             }
             if (inside)
             {
-                half.covered = half.covered + 1;
+                half.covered++;
                 continue;
             }
-            float area = Area(s, loop);
-            if (Mathf.Abs(area) < 1e-05f)
+            if (Mathf.Abs(Area(s, loop)) < 1e-05f)
             {
+                half.slivers++;
                 continue;
             }
             kept.Add(loop);
@@ -55,80 +83,120 @@ public static partial class GillaRip
                 bowl.uv.Add(Vector2.zero);
                 bowl.weights.Add(s.weights[index]);
             }
-            for (int i = 0; i < loop.Count; )
+            int count = loop.Count;
+            for (int i = 0; i < count; )
             {
                 Vector3 a = bowl.at[start + i];
                 i++;
                 Vector3 b = bowl.at[start + i % loop.Count];
                 edges.Add(new ValueTuple<Vector2, Vector2>(YZ(a), YZ(b)));
             }
-            EarClip(bowl, start, loop.Count);
+            half.crossed += EarClip(bowl, start, count);
+        }
+        Lap(4);
+
+        if (bowl.at.Count == 0)
+        {
+            // Nothing to fill: only the rim's middle and size are kept.
+            Interlocked.Increment(ref NothingToFill);
+            bool any = false;
+            Vector2 middle = Vector2.zero;
+            Vector2 spread = Vector2.zero;
+            foreach (List<int> loop in loops)
+            {
+                foreach (int index in loop)
+                {
+                    Vector3 p = s.at[index];
+                    if (any)
+                    {
+                        Vector2 lo = Vector2.Min(middle - spread, YZ(p));
+                        Vector2 hi = Vector2.Max(middle + spread, YZ(p));
+                        spread = (hi - lo) * 0.5f;
+                        middle = lo + spread;
+                    }
+                    else
+                    {
+                        any = true;
+                        middle = YZ(p);
+                        spread = YZ(Vector3.zero) * 0.5f;
+                    }
+                }
+            }
+            half.middle = new Vector3(0f, middle.x, middle.y);
+            half.across = Mathf.Max(spread.x, spread.y);
+            return;
         }
 
         Flip(bowl);
-        bowl.Refine((a, b) => Bowl_b__33_1(a, b), 6);
+        // seed 9 gets a coarser bowl
+        fine = seed == 9 ? 0.06f : 0.016f;
+        bowl.Refine((a, b) => (a - b).sqrMagnitude > fine * fine, 6);
         Flip(bowl);
+        half.fleshPoints = bowl.at.Count;
+        Lap(5);
 
+        // How deep the bowl may sink in each 8 mm square: the shallowest skin triangle over it (only those under 0.12 deep).
         Dictionary<Vector2Int, float> limits = new Dictionary<Vector2Int, float>();
-        foreach (List<int> tri in s.tris)
+        List<int>[] skinTris = s.tris;
+        for (int t = 0; t < skinTris.Length; t++)
         {
+            List<int> tri = skinTris[t];
             for (int i = 0; i < tri.Count; i += 3)
             {
                 Vector3 a = s.at[tri[i]];
                 Vector3 b = s.at[tri[i + 1]];
                 Vector3 c = s.at[tri[i + 2]];
                 float depth = Mathf.Max(0f, Mathf.Min(Into(a, sign, seed), Mathf.Min(Into(b, sign, seed), Into(c, sign, seed))));
-                if (depth <= 0.12f)
+                if (depth > 0.12f)
                 {
-                    Vector2 lo = new Vector2(Mathf.Min(a.y, Mathf.Min(b.y, c.y)), Mathf.Min(a.z, Mathf.Min(b.z, c.z)));
-                    Vector2 hi = new Vector2(Mathf.Max(a.y, Mathf.Max(b.y, c.y)), Mathf.Max(a.z, Mathf.Max(b.z, c.z)));
-                    Vector2Int from = SquareOf(lo);
-                    Vector2Int to = SquareOf(hi);
-                    for (int x = from.x; x <= to.x; x++)
+                    continue;
+                }
+                Vector2 lo = new Vector2(Mathf.Min(a.y, Mathf.Min(b.y, c.y)), Mathf.Min(a.z, Mathf.Min(b.z, c.z)));
+                Vector2 hi = new Vector2(Mathf.Max(a.y, Mathf.Max(b.y, c.y)), Mathf.Max(a.z, Mathf.Max(b.z, c.z)));
+                Vector2Int from = SquareOf(lo);
+                Vector2Int to = SquareOf(hi);
+                for (int x = from.x; x <= to.x; x++)
+                {
+                    for (int y = from.y; y <= to.y; y++)
                     {
-                        for (int y = from.y; y <= to.y; y++)
+                        Vector2Int key = new Vector2Int(x, y);
+                        float existing;
+                        if (!limits.TryGetValue(key, out existing) || depth < existing)
                         {
-                            Vector2Int key = new Vector2Int(x, y);
-                            float existing;
-                            if (!limits.TryGetValue(key, out existing) || depth < existing)
-                            {
-                                limits[key] = depth;
-                            }
+                            limits[key] = depth;
                         }
                     }
                 }
             }
         }
+        Lap(6);
 
         bool isHead = source.name.EndsWith("Head");
         float[] depths = new float[bowl.at.Count];
-        // The rim's edges in a grid, so each point's nearest edge is found among a few (the build's RimGrid).
-        RimGrid grid = new RimGrid(edges, Band);
+        // the rim's edges in a 1 cm grid, so each point's nearest edge is found among a few
+        RimGrid grid = new RimGrid(edges, 0.01f);
         for (int i = 0; i < bowl.at.Count; i++)
         {
             Vector3 p = bowl.at[i];
             float nearest = grid.Nearest(YZ(p));
-            if (1e-05f <= nearest)
+            if (nearest < 1e-05f)
             {
-                float fade = Mathf.Exp(nearest / -0.012f);
-                Vector3 lumpAt = new Vector3(p.y / 0.028f, p.z / 0.028f, (seed * 1.7f) / 0.028f);
-                float lumps = Mathf.PerlinNoise(lumpAt.x + lumpAt.z, lumpAt.y - lumpAt.z) - 0.5f /* ? GillaWounds.Lumps is inaccessible */;
-                float sink = (1f - fade) * Deep * (lumps + 0.5f);
-                float limit;
-                bool has = limits.TryGetValue(SquareOf(YZ(p)), out limit);
-                float d = Mathf.Min(sink, limit * 0.75f);
-                if (!has)
-                {
-                    d = sink;
-                }
-                d = Mathf.Min(Mathf.Max(d, 0f), Deep);
-                depths[i] = d / Deep;
-                bowl.at[i] = new Vector3(d * sign + Line(p.y, p.z, seed), p.y, p.z);
+                continue; // the rim itself stays put
             }
+            float fade = Mathf.Exp(nearest / -0.012f);
+            float lumps = GillaWounds.Lumps(new Vector3(p.y / 0.028f, p.z / 0.028f, seed * 1.7f / 0.028f));
+            float sink = (1f - fade) * 0.006f * (lumps + 0.5f);
+            float limit;
+            bool has = limits.TryGetValue(SquareOf(YZ(p)), out limit);
+            float d = has ? Mathf.Min(sink, limit * 0.75f) : sink;
+            d = Math.Min(Math.Max(d, 0f), 0.006f);
+            depths[i] = d / 0.006f;
+            bowl.at[i] = new Vector3(d * sign + Line(p.y, p.z, seed), p.y, p.z);
         }
+        Lap(7);
 
-        Vector3 origin = bowl.at[0];
-        Vector2 centre = YZ(origin);
+        // the bowl's middle and half-size in YZ
+        Vector2 centre = YZ(bowl.at[0]);
         Vector2 extent = YZ(Vector3.zero) * 0.5f;
         foreach (Vector3 p in bowl.at)
         {
@@ -140,6 +208,7 @@ public static partial class GillaRip
         half.middle = new Vector3(0f, centre.x, centre.y);
         half.across = Mathf.Max(extent.x, extent.y);
 
+        // every triangle faces back out of the cut
         Vector3 facing = Vector3.right * back;
         List<int> tris = bowl.tris[0];
         for (int i = 0; i < tris.Count; i += 3)
@@ -183,10 +252,12 @@ public static partial class GillaRip
         built.workOutNormals = true;
         built.flipNormals = handed;
         half.builtInside = built;
+        Lap(8);
 
+        // the build's <Bowl>g__SquareOf|50_3: the 8 mm square a YZ point is in
         static Vector2Int SquareOf(Vector2 p)
         {
-            return new Vector2Int(Mathf.FloorToInt(p.x / Band), Mathf.FloorToInt(p.y / Band)) /* ? */;
+            return new Vector2Int((int)MathF.Floor(p.x / 0.008f), (int)MathF.Floor(p.y / 0.008f));
         }
     }
 
@@ -195,51 +266,75 @@ public static partial class GillaRip
         return new Vector2(p.y, p.z);
     }
 
+    // Distance from p to the segment a-b.
     private static float ToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
-        Vector2 ab = b - a;
-        float len = ab.x * ab.x + ab.y * ab.y;
+        float abx = b.x - a.x;
+        float aby = b.y - a.y;
+        float len = abx * abx + aby * aby;
         float t = 0f;
-        if (1e-12f < len)
+        if (len > 1e-12f)
         {
-            t = Math.Clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len, 0f, 1f);
+            t = Math.Clamp(((p.x - a.x) * abx + (p.y - a.y) * aby) / len, 0f, 1f);
         }
-        float dy = p.y - (a.y + ab.y * t);
-        float dx = p.x - (a.x + ab.x * t);
+        float dx = p.x - (a.x + abx * t);
+        float dy = p.y - (a.y + aby * t);
         return Mathf.Sqrt(dx * dx + dy * dy);
     }
 
+    // Joins the rim's edges into loops: points closer than 0.05 mm are welded, cycles are cut out as they close,
+    // and the open pieces left are chained end to nearest start until none are left.
     private static List<List<int>> Loops(Shape s, List<ValueTuple<int, int>> rim, Half half)
     {
+        // closure (the build's <>c__DisplayClass56_0): s, cells, onward
         Dictionary<Vector3Int, List<int>> cells = new Dictionary<Vector3Int, List<int>>();
         Dictionary<int, List<int>> onward = new Dictionary<int, List<int>>();
         HashSet<long> seen = new HashSet<long>();
 
-        int Point(int index)
+        // <Loops>g__Point|0: the welded index for point v (0.2 mm cells, the 27 around it searched)
+        int Point(int v)
         {
-            Vector3 p = s.at[index];
-            Vector3Int cell = new Vector3Int(Mathf.FloorToInt(p.x / 1e-4f), Mathf.FloorToInt(p.y / 1e-4f), Mathf.FloorToInt(p.z / 1e-4f)) /* ? */;
-            List<int> list;
-            if (!cells.TryGetValue(cell, out list))
+            Vector3 p = s.at[v];
+            int cx = (int)MathF.Floor(p.x / 0.0002f);
+            int cy = (int)MathF.Floor(p.y / 0.0002f);
+            int cz = (int)MathF.Floor(p.z / 0.0002f);
+            for (int dx = -1; dx != 2; dx++)
             {
-                list = new List<int>();
-                cells[cell] = list;
-            }
-            foreach (int other in list)
-            {
-                if ((s.at[other] - p).sqrMagnitude < 1e-10f)
+                for (int dy = -1; dy != 2; dy++)
                 {
-                    return other;
+                    for (int dz = -1; dz != 2; dz++)
+                    {
+                        List<int> list;
+                        if (!cells.TryGetValue(new Vector3Int(cx + dx, cy + dy, cz + dz), out list))
+                        {
+                            continue;
+                        }
+                        foreach (int other in list)
+                        {
+                            if ((s.at[other] - p).sqrMagnitude < 2.4999998E-09f)
+                            {
+                                return other;
+                            }
+                        }
+                    }
                 }
             }
-            list.Add(index);
-            return index; /* ? */
+            Vector3Int cell = new Vector3Int(cx, cy, cz);
+            List<int> own;
+            if (!cells.TryGetValue(cell, out own))
+            {
+                own = new List<int>(1);
+                cells[cell] = own;
+            }
+            own.Add(v);
+            return v;
         }
 
+        // <Loops>g__TakeEdge|1
         void TakeEdge(int a, int b)
         {
             onward[a].Remove(b);
-            onward[b].Remove(a); /* ? */
+            onward[b].Remove(a);
         }
 
         foreach (ValueTuple<int, int> edge in rim)
@@ -250,7 +345,7 @@ public static partial class GillaRip
             {
                 continue;
             }
-            long key = a <= b ? (((long)b << 32) | (uint)a) : (((long)a << 32) | (uint)b);
+            long key = a < b ? (((long)a << 32) | (uint)b) : (((long)b << 32) | (uint)a);
             if (!seen.Add(key))
             {
                 continue;
@@ -274,7 +369,8 @@ public static partial class GillaRip
         List<List<int>> closed = new List<List<int>>();
         List<List<int>> open = new List<List<int>>();
         List<int> keys = new List<int>(onward.Keys);
-        keys.Sort((x, y) => Loops_b__2(onward, x, y));
+        // odd-degree points first (<Loops>b__2), so open pieces start at their ends
+        keys.Sort((x, y) => (onward[x].Count % 2 != 1 ? 1 : 0).CompareTo(onward[y].Count % 2 != 1 ? 1 : 0));
         foreach (int start in keys)
         {
             while (onward[start].Count > 0)
@@ -286,14 +382,14 @@ public static partial class GillaRip
                 int at = start;
                 while (onward[at].Count > 0)
                 {
-                    List<int> nexts = onward[at];
-                    int next = nexts[onward[at].Count - 1];
+                    int next = onward[at][onward[at].Count - 1];
                     TakeEdge(at, next);
                     int found;
                     if (where.TryGetValue(next, out found))
                     {
+                        // the walk came back on itself: cut that cycle out
                         List<int> cycle = path.GetRange(found, path.Count - found);
-                        if (cycle.Count > 2)
+                        if (cycle.Count >= 3)
                         {
                             closed.Add(cycle);
                         }
@@ -327,15 +423,15 @@ public static partial class GillaRip
             int best = -1;
             if (open.Count >= 1)
             {
+                // join onto the piece whose start is nearest this end, if nearer than closing on itself
                 float bestDist = (end - begin).sqrMagnitude;
                 for (int i = 0; i < open.Count; i++)
                 {
-                    Vector3 other = s.at[open[i][0]];
-                    float d = (end - other).sqrMagnitude;
+                    float d = (end - s.at[open[i][0]]).sqrMagnitude;
                     if (d < bestDist)
                     {
-                        best = i;
                         bestDist = d;
+                        best = i;
                     }
                 }
             }
@@ -344,11 +440,186 @@ public static partial class GillaRip
                 piece.AddRange(open[best]);
                 open[best] = piece;
             }
-            else if (piece.Count > 2)
+            else if (piece.Count >= 3)
             {
                 closed.Add(piece);
             }
         }
         return closed;
+    }
+
+    // Signed area of a loop in the YZ plane.
+    private static float Area(Shape s, List<int> loop)
+    {
+        if (loop.Count < 1)
+        {
+            return 0f;
+        }
+        float sum = 0f;
+        for (int i = 0; i < loop.Count; )
+        {
+            Vector3 a = s.at[loop[i]];
+            i++;
+            Vector3 b = s.at[loop[i % loop.Count]];
+            sum += a.y * b.z - a.z * b.y;
+        }
+        return sum * 0.5f;
+    }
+
+    // Whether YZ point p is inside a loop (even-odd crossing test).
+    private static bool Inside(Shape s, List<int> loop, Vector2 p)
+    {
+        bool inside = false;
+        int j = loop.Count - 1;
+        for (int i = 0; i < loop.Count; j = i, i++)
+        {
+            Vector3 a = s.at[loop[i]];
+            Vector3 b = s.at[loop[j]];
+            if ((a.z > p.y) == (b.z <= p.y) &&
+                p.x < a.y + (p.y - a.z) * (b.y - a.y) / (b.z - a.z))
+            {
+                inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    // The rim's edges bucketed in a square grid (at most 512 squares a side), for nearest-edge lookups.
+    private sealed class RimGrid
+    {
+        private readonly List<ValueTuple<Vector2, Vector2>> edges;
+        private readonly float size;
+        private readonly float x0;
+        private readonly float y0;
+        private readonly int across;
+        private readonly int down;
+        private readonly int[] start;
+        private readonly int[] inSquare;
+        private readonly int[] seen;
+        private int look;
+
+        public RimGrid(List<ValueTuple<Vector2, Vector2>> edges, float size)
+        {
+            this.edges = edges;
+            this.size = Math.Max(size, 0.0001f);
+            seen = new int[edges.Count];
+            if (edges.Count == 0)
+            {
+                start = new int[1];
+                inSquare = new int[0];
+                return;
+            }
+            x0 = float.MaxValue;
+            y0 = float.MaxValue;
+            Vector2 hi = new Vector2(-float.MaxValue, -float.MaxValue);
+            foreach (ValueTuple<Vector2, Vector2> edge in edges)
+            {
+                Vector2 lo = Vector2.Min(new Vector2(x0, y0), Vector2.Min(edge.Item1, edge.Item2));
+                x0 = lo.x;
+                y0 = lo.y;
+                hi = Vector2.Max(hi, Vector2.Max(edge.Item1, edge.Item2));
+            }
+            across = Math.Max(1, Math.Min((int)MathF.Floor((hi.x - x0) / this.size) + 1, 512));
+            down = Math.Max(1, Math.Min((int)MathF.Floor((hi.y - y0) / this.size) + 1, 512));
+            // a rim too big for 512 squares gets bigger squares
+            this.size = Mathf.Max(this.size, Mathf.Max((hi.x - x0) / (across - 0.5f), (hi.y - y0) / (down - 0.5f)));
+
+            // closure <>c__DisplayClass10_0: count, fill (+ this)
+            int[] count = new int[across * down + 1];
+            for (int e = 0; e < edges.Count; e++)
+            {
+                Span(e, sq => count[sq]++);
+            }
+            start = new int[across * down + 1];
+            for (int i = 0; i < across * down; i++)
+            {
+                start[i + 1] = start[i] + count[i];
+            }
+            inSquare = new int[start[across * down]];
+            int[] fill = new int[across * down];
+            // closure <>c__DisplayClass10_1: e
+            for (int e = 0; e < edges.Count; e++)
+            {
+                Span(e, sq => inSquare[start[sq] + fill[sq]++] = e);
+            }
+        }
+
+        private int Col(float x)
+        {
+            return (int)MathF.Floor((x - x0) / size);
+        }
+
+        private int Row(float y)
+        {
+            return (int)MathF.Floor((y - y0) / size);
+        }
+
+        // Every square edge e's bounds cover.
+        private void Span(int e, Action<int> each)
+        {
+            Vector2 a = edges[e].Item1;
+            Vector2 b = edges[e].Item2;
+            int c0 = Mathf.Clamp(Col(Mathf.Min(a.x, b.x)), 0, across - 1);
+            int c1 = Mathf.Clamp(Col(Mathf.Max(a.x, b.x)), 0, across - 1);
+            int r0 = Mathf.Clamp(Row(Mathf.Min(a.y, b.y)), 0, down - 1);
+            int r1 = Mathf.Clamp(Row(Mathf.Max(a.y, b.y)), 0, down - 1);
+            for (int r = r0; r <= r1; r++)
+            {
+                for (int c = c0; c <= c1; c++)
+                {
+                    each(r * across + c);
+                }
+            }
+        }
+
+        // The distance from p to the nearest edge (float.MaxValue when there are none), searched ring by ring
+        // out from p's square until no unseen edge can be nearer.
+        public float Nearest(Vector2 p)
+        {
+            if (edges.Count == 0)
+            {
+                return float.MaxValue;
+            }
+            look++;
+            int pc = Col(p.x);
+            int pr = Row(p.y);
+            int reach = Math.Max(Math.Max(Math.Abs(pc), Math.Abs(across - 1 - pc)), Math.Max(Math.Abs(pr), Math.Abs(down - 1 - pr)));
+            float best = float.MaxValue;
+            for (int ring = 0; ring <= reach; ring++)
+            {
+                for (int r = pr - ring; r <= pr + ring; r++)
+                {
+                    if (r < 0 || r >= down)
+                    {
+                        continue;
+                    }
+                    // inner rows only visit the ring's two end squares
+                    int step = (r != pr - ring && r != pr + ring && ring != 0) ? ring * 2 : 1;
+                    for (int c = pc - ring; c <= pc + ring; c += step)
+                    {
+                        if (c < 0 || c >= across)
+                        {
+                            continue;
+                        }
+                        int sq = r * across + c;
+                        for (int k = start[sq]; k < start[sq + 1]; k++)
+                        {
+                            int e = inSquare[k];
+                            if (seen[e] == look)
+                            {
+                                continue;
+                            }
+                            seen[e] = look;
+                            best = Mathf.Min(best, ToSegment(p, edges[e].Item1, edges[e].Item2));
+                        }
+                    }
+                }
+                if (best < (ring - 0.01f) * size)
+                {
+                    break;
+                }
+            }
+            return best;
+        }
     }
 }

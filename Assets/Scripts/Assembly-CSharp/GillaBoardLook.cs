@@ -1,12 +1,17 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL + raw ARM64), not the original source.
+// The shared look of the pixel boards: text colour pairs, band colours, the dark vignette background
+// (cached per board size), the dotted frame and rules, and the wipe used to reveal a board.
 using System;
+using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 
 public static partial class GillaBoardLook
@@ -20,8 +25,8 @@ public static partial class GillaBoardLook
 	public static readonly Color32 Dots = new Color32(176, 176, 176, 255);
 	public static readonly Color32 Edge = new Color32(58, 58, 58, 255);
 	public static readonly Color32 Solid = new Color32(240, 240, 240, 255);
-	private static Color32[] back;
-	private static int backW;
+	// One background per (width, pixel count).
+	private static readonly Dictionary<ValueTuple<int, int>, Color32[]> backs = new Dictionary<ValueTuple<int, int>, Color32[]>();
 
 	private static Color32 G(byte v)
 	{
@@ -30,10 +35,11 @@ public static partial class GillaBoardLook
 
 	public static void Clear(Color32[] px, int w, int h)
 	{
-		if (back == null || back.Length != px.Length || backW != w)
+		Color32[] back;
+		if (!backs.TryGetValue(new ValueTuple<int, int>(w, px.Length), out back))
 		{
 			back = new Color32[px.Length];
-			backW = w;
+			backs[new ValueTuple<int, int>(w, px.Length)] = back;
 			for (int y = 0; y < h; y++)
 			{
 				float dy = (y - h * 0.55f) / (h / 2f);
@@ -46,6 +52,41 @@ public static partial class GillaBoardLook
 			}
 		}
 		Array.Copy(back, px, px.Length);
+	}
+
+	// Puts px on tex with its top `line` rows (y down) shown and the rest striped even/odd by row,
+	// with an optional two-row edge at the line. Writes straight into the texture's pixel data.
+	public static void Wipe(Texture2D tex, Color32[] px, int w, int h, int line, Color32 even, Color32 odd, Color32? edge = null)
+	{
+		int shown = line < 0 ? 0 : (line < h ? line : h);
+		NativeArray<Color32> data = tex.GetPixelData<Color32>(0);
+		int striped = (h - shown) * w;
+		if (px.Length - striped > 0)
+		{
+			NativeArray<Color32>.Copy(px, striped, data, striped, px.Length - striped);
+		}
+		// Two rows of stripes, then doubled up to the line.
+		int twoRows = w * 2;
+		int first = striped < twoRows ? striped : twoRows;
+		for (int i = 0; i < first; i++)
+		{
+			data[i] = ((h - 1 - i / w) & 1) == 0 ? even : odd;
+		}
+		for (int at = twoRows; at < striped; at *= 2)
+		{
+			NativeArray<Color32>.Copy(data, 0, data, at, at < striped - at ? at : striped - at);
+		}
+		if (edge.HasValue)
+		{
+			int top = h - 2;
+			int m = shown < top ? shown : top;
+			int from = (top - m) * w;
+			int to = (h - m) * w;
+			for (int i = from; i < to; i++)
+			{
+				data[i] = edge.Value;
+			}
+		}
 	}
 
 	public static void Frame(Color32[] px, int w, int h, int inset = 3)

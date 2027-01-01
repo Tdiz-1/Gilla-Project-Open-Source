@@ -1,33 +1,31 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored for the rebuilt project from the shipped build's metadata (no method bodies survived).
-// A little microphone low in the corner of your view while you're heard on push to talk
-// (GillaPushToTalk shows and hides it). Head-locked like the HUD (Gilla/Hud, through _BaseMap and
-// _Alpha), drawn here pixel by pixel, and kept out of the LIV camera's picture (EyesOnly).
+// Rebuilt from the decompiled build (IL2CPP ISIL / ARM64 of GillaMicIcon), not the original source.
+// A little crossed-out microphone low in the left of your view (GillaPushToTalk shows and hides it). Head-locked like the HUD (Gilla/Hud, through _BaseMap and _Alpha), drawn here pixel by
+// pixel (20x20), and kept out of the LIV camera's picture (EyesOnly). Hidden while the parent screen is up.
 using UnityEngine;
 using UnityEngine.Rendering;
 
 public static class GillaMicIcon
 {
-    private const int Size = 32;
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
     private static readonly int Alpha = Shader.PropertyToID("_Alpha");
     private static Renderer icon;
     private static Camera on;
     private static Texture2D tex;
     private static MaterialPropertyBlock block;
-    private static Material own;
-    private static float triedAt = -999f;
 
     public static bool Shown { get { return icon != null && icon.enabled; } }
 
     public static Renderer Icon { get { return icon; } }
 
+    // RECOVERY: unsure — the build's Forget is private and called by nothing, so it's read as a load hook.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
@@ -35,124 +33,131 @@ public static class GillaMicIcon
         on = null;
         tex = null;
         block = null;
-        own = null;
-        triedAt = -999f;
     }
 
     public static void Show(bool shown)
     {
+        Camera cam = Camera.main;
+        // a new camera: made again on it
+        if (icon != null && on != cam)
+        {
+            Object.Destroy(icon.gameObject);
+            icon = null;
+        }
         if (!shown)
         {
-            if (icon != null) icon.enabled = false;
+            if (icon != null && icon.enabled) icon.enabled = false;
             return;
         }
-        Camera cam = Camera.main;
-        if (cam == null) return;
-        if (icon == null || on != cam)
-        {
-            if (Time.unscaledTime - triedAt < 2f) return;
-            triedAt = Time.unscaledTime;
-            if (!Make(cam)) return;
-        }
-        icon.GetPropertyBlock(block);
-        block.SetTexture(BaseMap, tex);
-        block.SetFloat(Alpha, 0.9f);
-        icon.SetPropertyBlock(block);
-        icon.enabled = true;
+        if (icon == null && !Make(cam)) return;
+        if (!icon.enabled) icon.enabled = true;
     }
 
     private static bool Make(Camera cam)
     {
+        if (cam == null) return false;
         Material material = null;
-        GillaHud hud = GillaHud.Instance;
-        if (hud != null) material = hud.material;
+        if (GillaHud.Instance != null) material = GillaHud.Instance.material;
         if (material == null)
         {
-            if (own == null)
-            {
-                Shader shader = Shader.Find("Gilla/Hud");
-                if (shader == null) return false;
-                own = new Material(shader);
-                own.name = "GillaMicIcon";
-            }
-            material = own;
-        }
-        if (icon != null)
-        {
-            GillaLivCamera.Unpin(icon);
-            Object.Destroy(icon.gameObject);
-            icon = null;
+            Shader shader = Shader.Find("Gilla/Hud");
+            if (shader == null) return false;
+            material = new Material(shader);
+            material.name = "GillaMicIcon";
         }
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
         go.name = "GillaMicIcon";
-        Collider c = go.GetComponent<Collider>();
-        if (c != null) Object.Destroy(c);
-        Transform t = go.transform;
-        t.SetParent(cam.transform, false);
-        Vector3 at = new Vector3(0.3f, -0.26f, 1.05f);
-        t.localPosition = at;
-        t.localRotation = Quaternion.LookRotation(at, Vector3.up);
-        t.localScale = new Vector3(0.055f, 0.055f, 1f);
-        Renderer r = go.GetComponent<Renderer>();
-        r.sharedMaterial = material;
-        r.shadowCastingMode = ShadowCastingMode.Off;
-        r.receiveShadows = false;
-        r.enabled = false;
+        Object.Destroy(go.GetComponent<Collider>());
+        go.transform.SetParent(cam.transform, false);
+        go.transform.localPosition = new Vector3(-0.3f, -0.32f, 1.1f);
+        go.transform.localRotation = Quaternion.LookRotation(new Vector3(-0.3f, -0.32f, 1.1f), Vector3.up);
+        go.transform.localScale = new Vector3(0.055f, 0.055f, 1f);
+        icon = go.GetComponent<Renderer>();
+        GillaLivCamera.EyesOnly(icon);
+        icon.sharedMaterial = material;
+        icon.shadowCastingMode = ShadowCastingMode.Off;
+        icon.receiveShadows = false;
+        icon.enabled = false;
+        on = cam;
         if (tex == null) tex = Draw();
         if (block == null) block = new MaterialPropertyBlock();
-        icon = r;
-        on = cam;
-        GillaLivCamera.EyesOnly(r);
+        icon.GetPropertyBlock(block);
+        block.SetTexture(BaseMap, tex);
+        block.SetFloat(Alpha, 1f);
+        icon.SetPropertyBlock(block);
         return true;
     }
 
-    // A microphone: a rounded capsule on a cradle and a stand, white with a dark edge.
+    // A white microphone (capsule, cradle, stand, foot), struck through in red, with a dark edge.
     private static Texture2D Draw()
     {
-        Color32[] px = new Color32[Size * Size];
-        Color32 white = new Color32(250, 250, 250, 255);
-        Color32 lime = new Color32(120, 245, 110, 255);
-        Color32 edge = new Color32(10, 10, 10, 200);
-        // capsule: x 12..19, y 4..19 (y down), rounded ends
-        for (int y = 3; y <= 20; y++)
+        Color32[] px = new Color32[400];
+        for (int i = 0; i < px.Length; i++) px[i] = default(Color32);
+        Color32 white = new Color32(240, 240, 240, 255);
+        Color32 red = new Color32(235, 50, 40, 255);
+        // capsule, its corners cut
+        for (int y = 2; y <= 10; y++)
         {
-            for (int x = 11; x <= 20; x++)
+            for (int x = 7; x <= 12; x++)
             {
-                float cx = Mathf.Clamp(y, 7.5f, 15.5f);
-                float dx = x - 15.5f;
-                float dy = y - cx;
-                float d = dx * dx + dy * dy;
-                if (d <= 16f) Put(x, y, lime, px);
-                else if (d <= 24f) Put(x, y, edge, px);
+                if ((y | 8) == 10 && (x == 7 || x == 12)) continue;
+                Put(x, y, white, px);
             }
         }
-        // cradle: a U around the capsule
-        for (int y = 12; y <= 24; y++)
+        // cradle
+        for (int y = 7; y <= 12; y++)
         {
-            for (int x = 7; x <= 24; x++)
-            {
-                float dx = x - 15.5f;
-                float dy = Mathf.Max(0f, y - 15.5f);
-                float d = Mathf.Sqrt(dx * dx + dy * dy);
-                if (d >= 7.2f && d <= 9f && (y >= 15 || Mathf.Abs(dx) >= 7.2f)) Put(x, y, white, px);
-            }
+            Put(5, y, white, px);
+            Put(14, y, white, px);
         }
+        for (int x = 6; x <= 13; x++) Put(x, 13, white, px);
         // stand and foot
-        for (int y = 25; y <= 27; y++) { Put(15, y, white, px); Put(16, y, white, px); }
-        for (int x = 10; x <= 21; x++) { Put(x, 28, white, px); Put(x, 29, white, px); }
-        Texture2D t = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
-        t.name = "GillaMicIcon";
-        t.filterMode = FilterMode.Bilinear;
+        for (int y = 14; y <= 15; y++)
+        {
+            Put(9, y, white, px);
+            Put(10, y, white, px);
+        }
+        for (int x = 6; x <= 13; x++) Put(x, 16, white, px);
+        // the stroke through it
+        for (int x = 16, y = 2; x != 0; x--, y++)
+        {
+            Put(x, y, red, px);
+            Put(x + 1, y, red, px);
+        }
+        // a dark edge round what's drawn
+        Color32[] was = (Color32[])px.Clone();
+        Color32 edge = new Color32(16, 16, 16, 230);
+        for (int row = 0; row < 20; row++)
+        {
+            for (int col = 0; col < 20; col++)
+            {
+                if (was[row * 20 + col].a != 0) continue;
+                bool near = false;
+                for (int dy = -1; dy <= 1 && !near; dy++)
+                {
+                    for (int dx = -1; dx <= 1 && !near; dx++)
+                    {
+                        int r = row + dy;
+                        int c = col + dx;
+                        near = r <= 19 && c <= 19 && r >= 0 && c >= 0 && was[r * 20 + c].a == 255;
+                    }
+                }
+                if (near) px[row * 20 + col] = edge;
+            }
+        }
+        Texture2D t = new Texture2D(20, 20, TextureFormat.RGBA32, false);
+        t.filterMode = FilterMode.Point;
         t.wrapMode = TextureWrapMode.Clamp;
+        t.name = "GillaMicIcon";
         t.SetPixels32(px);
-        t.Apply(false, true);
+        t.Apply(false);
         return t;
     }
 
-    // y counts down from the top, as on every Gilla screen.
+    // y counts down from the top.
     private static void Put(int x, int y, Color32 c, Color32[] px)
     {
-        if (x < 0 || y < 0 || x >= Size || y >= Size) return;
-        px[(Size - 1 - y) * Size + x] = c;
+        if (y > 19 || x > 19 || (x | y) < 0) return;
+        px[(19 - y) * 20 + x] = c;
     }
 }

@@ -1,268 +1,560 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// NetworkApe.Skewer.cs: the SKEWER (Christmas update monster) over the network.
-// - SkewerL / SkewerR: where along each of a SKEWER player's blades whatever's on it rides (0: nothing), from
-//   theirs (CopySkewer, in CopyLocalRig) to everyone's copy of their body (ShowSkewer, in Render). A held
-//   player's view, a held dummy and a held body all hang off that point (MonsterAvatar.Grip -> SkewerBlades).
-//   Let go, a player's along goes to nothing on the SKEWER's side a moment before the one who was on it hears
-//   it (their own Holder clears): till then the point's kept where it was (SkewerBlades.Keep), so nobody sees
-//   them pulled in to the hand before they drop from where they were let go.
-// - WatchSkewered: yours, held by a SKEWER that says (by its own state) it's holding nothing of you any more,
-//   and the let-go never came: you're let go where you are.
-// - RPC_Skewer: to a player, from the SKEWER that's just put a blade through them: they're held on the blade
-//   (the grab's own hold, from the blade's point). A stab never kills: what kills on a blade is the SKEWER
-//   chopping or tearing what's on it, or throwing it off hard (the grab's own throw), as for any monster.
-// - RPC_SkewerHit: a blade going in, coming out or chopping, for everyone to see and hear.
-// - RPC_SkewerCorpse: a blade into a body: its wound, on everyone's copy.
-// - RPC_SkewerMonster: a blade into one of the map's monsters: its harm, where that monster's run.
+// Rebuilt from the decompiled build (IL2CPP, cpp2il ISIL) -- not the original source.
+// NetworkApe part: hooks and skewers (grapple hook, blades), release, finished.
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using Fusion;
+using Photon.Voice.Fusion;
 using UnityEngine;
 
 public partial class NetworkApe
 {
-    [Networked] private byte SkewerL { get; set; }
-    [Networked] private byte SkewerR { get; set; }
+	// How far (m) the eyes may sit from the hook/blade point, as the build clamps it.
+	private const float SkEyesReach = 2.5f;
+	// How fast a let-go throw may be (m/s).
+	private const float SkReleaseSpeed = 16f;
+	// Squared distance (m^2) a claimed let-go point may be from the head before the head is used instead.
+	private const float SkReleaseFarSqr = 36f;
 
-    // What a SKEWER's said to us directly (RPC_Skewer) about its blades, kept till the network's caught up.
-    private readonly byte[] skewerSaid = new byte[2];
-    private readonly float[] skewerSaidUntil = new float[2];
-    private float skewerHitAt;
-    private int skewerHits;
+	// The copies of the tearing body (NetworkBootstrap's group), or null.
+	private static Dismemberment[] SkCopies()
+	{
+		NetworkBootstrap boot = NetworkBootstrap.Instance;
+		if (boot == null) return null;
+		DismemberGroup group = boot.tearing;
+		if (group == null) return null;
+		return group.copies;
+	}
 
-    // A blade whose along has just gone to nothing here: when (-1: it hasn't), and who was on it then.
-    private readonly float[] skewerLetGoAt = { -1f, -1f };
-    private readonly PlayerRef[] skewerRider = new PlayerRef[2];
-    // Kept where they were for at most this long (s): their let-go is a round trip behind the SKEWER's.
-    private const float SkewerKeptFor = 2f;
-    // Yours: held by this SKEWER while it says it holds nothing of you, this long (s), and you're let go.
-    private const float SkewerHoldLost = 2f;
-    private float skewerLostFor;
+	// Still a live networked object here.
+	private bool SkLive()
+	{
+		if (this == null) return false;
+		NetworkObject o = Object;
+		if (o == null) return false;
+		NetworkRunner r = o.Runner;
+		if (r == null) return false;
+		return r.Exists(o);
+	}
 
-    // Yours, for the others (CopyLocalRig).
-    private void CopySkewer()
-    {
-        SkewerBlades b = MonsterPlayer.IsMonster ? SkewerBlades.Mine : null;
-        byte l = b != null ? b.AlongByte(false) : (byte)0;
-        byte r = b != null ? b.AlongByte(true) : (byte)0;
-        if (SkewerL != l) SkewerL = l;
-        if (SkewerR != r) SkewerR = r;
-    }
+	// ISIL line 9785
+	[Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+	public void RPC_Hook(PlayerRef holder, Vector3 eyesFromPoint, Quaternion hookTurn, Quaternion bodyTurn, float seen, RpcInfo info = default)
+	{
+		if (info.Source != holder) return;
+		// RECOVERY: unsure -- the build calls Real twice (plus an inlined finite check); all three are checked here.
+		if (!Real(eyesFromPoint) || !Real(hookTurn) || !Real(bodyTurn)) return;
+		if (!Harms(holder))
+		{
+			HookRefused(holder, seen, "a hook", NoHarmWhy(holder));
+			return;
+		}
+		if (!KillMove(holder, "Grapple"))
+		{
+			HookRefused(holder, seen, "a hook", "they aren't drawn as GRAPPLE here");
+			return;
+		}
+		NetworkApe by = Find(holder);
+		if (by == null) return;
+		KillCam cam = KillCam.Local;
+		if (cam == null) return;
+		if (MonsterPlayer.IsMonster || GillaMapVote.OutOfHunt)
+		{
+			HookRefused(holder, seen, "a hook", "you're a monster, out of the hunt or not drawn yet");
+			return;
+		}
+		GrappleHook hook = GrappleHook.Of(by);
+		if (hook == null || !hook.Has || head == null)
+		{
+			HookRefused(holder, seen, "a hook", "no hook of theirs drawn here");
+			return;
+		}
+		eyesFromPoint = Vector3.ClampMagnitude(eyesFromPoint, SkEyesReach);
+		hookTurn = Quaternion.Normalize(hookTurn);
+		bodyTurn = Quaternion.Normalize(bodyTurn);
+		hookNamed = false;
+		Transform point = hook.Hold(this, head.position);
+		if (point != null && cam.BeginHeld(point, by.head, eyesFromPoint, hookTurn, bodyTurn))
+		{
+			Holder = holder;
+			HolderRight = true;
+			HolderEyes = eyesFromPoint;
+			HolderTurn = hookTurn;
+			HolderBody = bodyTurn;
+			HolderBlade = 0;
+			HolderBlade2 = 0;
+			HolderHook = 1;
+			NoteHolder();
+			return;
+		}
+		hook.Release(this);
+		HookRefused(holder, seen, "a hook", point == null ? "its hook here has no point" : "you can't be held now (" + cam.WhyNotHeld() + ")");
+	}
 
-    // Theirs, here (Render).
-    private void ShowSkewer()
-    {
-        // yours: your MonsterPlayer places what's on your blades itself
-        if (Object == null || Object.HasStateAuthority) return;
-        SkewerBlades b = monsterBody != null ? monsterBody.Blades : null;
-        if (b == null || !b.Ready)
-        {
-            skewerLostFor = 0f;
-            return;
-        }
-        ShowBlade(b, false, Said(0, SkewerL));
-        ShowBlade(b, true, Said(1, SkewerR));
-        WatchSkewered();
-    }
+	// ISIL line 10197
+	public bool OnHolderHook(out Quaternion hookTurn, out Quaternion bodyTurn)
+	{
+		hookTurn = Quaternion.identity;
+		bodyTurn = Quaternion.identity;
+		if (!SkLive()) return false;
+		if (Holder == PlayerRef.None) return false;
+		if (HolderHook == 0) return false;
+		if (!HolderRight) return false;
+		if (!Real(HolderTurn) || !Real(HolderBody)) return false;
+		GrappleHook hook = GrappleHook.Of(Find(Holder));
+		if (hook == null) return false;
+		if (!hook.Has) return false;
+		hookTurn = Quaternion.Normalize(HolderTurn);
+		bodyTurn = Quaternion.Normalize(HolderBody);
+		return true;
+	}
 
-    // One blade's point, as said. Gone to nothing while a player was on it who hasn't heard they've been let go
-    // (still held by this SKEWER on this side, by their own state): kept where it was till they have.
-    private void ShowBlade(SkewerBlades b, bool right, byte along)
-    {
-        int i = right ? 1 : 0;
-        if (along != 0)
-        {
-            skewerLetGoAt[i] = -1f;
-            skewerRider[i] = PlayerRef.None;
-            b.SetAlongByte(right, along);
-            return;
-        }
-        if (b.Along(right) <= 0f)
-        {
-            skewerLetGoAt[i] = -1f;
-            return;
-        }
-        if (skewerLetGoAt[i] < 0f)
-        {
-            skewerLetGoAt[i] = Time.time;
-            skewerRider[i] = RiderOn(right);
-        }
-        if (!skewerRider[i].IsNone && Time.time - skewerLetGoAt[i] < SkewerKeptFor && Rides(skewerRider[i], right))
-        {
-            b.Keep(right);
-            return;
-        }
-        skewerLetGoAt[i] = -1f;
-        skewerRider[i] = PlayerRef.None;
-        b.SetAlong(right, 0f);
-    }
+	// ISIL line 10259
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_HookGash(byte section, Vector3 entry, Vector3 way, float radius, float taper, float thick, float depth, RpcInfo info = default)
+	{
+		if (!DrillSane(section, 0, entry, way, ref radius, ref taper, ref thick, ref depth)) return;
+		PlayerRef from = info.Source;
+		if (!Harms(from)) return;
+		if (!KillMove(from, "Grapple")) return;
+		// the one who gashed already drew it on their own side
+		if (Runner != null && from == Runner.LocalPlayer) return;
+		way = way.normalized;
+		NetworkApe by = Find(from);
+		GrappleHook hook = GrappleHook.Of(by);
+		GoreSection s = (GoreSection)section;
+		GillaWounds shown = null;
+		if (Object != null && Object.HasStateAuthority)
+		{
+			// the held one carves every copy of the tearing body; the copy that's showing is the one that bleeds
+			// RECOVERY: unsure -- the build loops the copies and keeps the active one's wounds; first non-null kept if none is active.
+			Dismemberment[] copies = SkCopies();
+			if (copies != null)
+			{
+				for (int i = 0; i < copies.Length; i++)
+				{
+					Dismemberment copy = copies[i];
+					if (copy == null) continue;
+					GillaWounds w = AugerDrill.Carve(copy, s, 0, entry, way, radius, taper, depth, true, false, true);
+					if (w == null) continue;
+					if (shown == null || copy.gameObject.activeInHierarchy) shown = w;
+				}
+			}
+		}
+		else if (tearing != null)
+		{
+			shown = AugerDrill.Carve(tearing, s, 0, entry, way, radius, taper, depth, true, false, true);
+		}
+		if (shown != null)
+		{
+			if (hook != null) hook.Gashed(shown, s, entry, way);
+			else shown.StabBlood(s, entry, way, true);
+		}
+		// RECOVERY: unsure -- sound placed at head + MiddleFromEyes (build adds the two; exact operands cut short).
+		if (head != null) GrappleHook.StabSound(by, head.position + MiddleFromEyes);
+	}
 
-    // The player held by this ape on that side (by their own state), if any.
-    private PlayerRef RiderOn(bool right)
-    {
-        for (int k = 0; k < All.Count; k++)
-        {
-            NetworkApe a = All[k];
-            if (a == null || a == this || !a.Live) continue;
-            if (a.Holder == ownerRef && (bool)a.HolderRight == right) return a.ownerRef;
-        }
-        return PlayerRef.None;
-    }
+	// ISIL line 10635
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_HookProngs(int parts, Vector4 a0, Vector4 b0, Vector3 c0, Vector4 a1, Vector4 b1, Vector3 c1, Vector4 a2, Vector4 b2, Vector3 c2, Vector4 a3, Vector4 b3, Vector3 c3, RpcInfo info = default)
+	{
+		PlayerRef from = info.Source;
+		if (!Harms(from)) return;
+		if (!KillMove(from, "Grapple")) return;
+		if (Runner != null && from == Runner.LocalPlayer) return;
+		int n = MonsterPlayer.ProngsOf(parts, a0, b0, c0, a1, b1, c1, a2, b2, c2, a3, b3, c3, prongsTaken);
+		if (n < 1) return;
+		NetworkApe by = Find(from);
+		GrappleHook hook = GrappleHook.Of(by);
+		bool authority = Object != null && Object.HasStateAuthority;
+		Dismemberment[] copies = authority ? SkCopies() : null;
+		for (int k = 0; k < n && k < prongsTaken.Length; k++)
+		{
+			MonsterPlayer.ProngCut cut = prongsTaken[k];
+			GillaWounds shown = null;
+			if (authority)
+			{
+				// RECOVERY: unsure -- as RPC_HookGash: every copy cut, the active copy's wounds shown.
+				if (copies != null)
+				{
+					for (int i = 0; i < copies.Length; i++)
+					{
+						Dismemberment copy = copies[i];
+						if (copy == null) continue;
+						GillaWounds w = GillaWounds.On(copy);
+						if (w == null) continue;
+						MonsterPlayer.ProngGash(w, cut.section, cut.entry, cut.way, cut.radius, cut.depth, cut.wide);
+						if (shown == null || copy.gameObject.activeInHierarchy) shown = w;
+					}
+				}
+			}
+			else if (tearing != null)
+			{
+				shown = GillaWounds.On(tearing);
+				if (shown != null) MonsterPlayer.ProngGash(shown, cut.section, cut.entry, cut.way, cut.radius, cut.depth, cut.wide);
+			}
+			if (shown == null) continue;
+			if (hook != null) hook.ProngGashed(shown, cut.section, cut.entry, cut.way, cut.comesOut);
+			else shown.StabBlood(cut.section, cut.entry, cut.way, cut.comesOut);
+		}
+	}
 
-    private bool Rides(PlayerRef who, bool right)
-    {
-        NetworkApe a = Find(who);
-        return a != null && a != this && a.Live && a.Holder == ownerRef && (bool)a.HolderRight == right;
-    }
+	// ISIL line 11094
+	[Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+	public void RPC_HookKill(NetworkBool reels, float seen, RpcInfo info = default)
+	{
+		PlayerRef from = info.Source;
+		if (IsMonster)
+		{
+			NotTaken(Find(from), seen);
+			return;
+		}
+		if (!Harms(from))
+		{
+			HookRefused(from, seen, "a head kill", NoHarmWhy(from));
+			return;
+		}
+		if (!KillMove(from, "Grapple"))
+		{
+			HookRefused(from, seen, "a head kill", "they aren't drawn as GRAPPLE here");
+			return;
+		}
+		NetworkApe by = Find(from);
+		if (by == null) return;
+		if (KillCam.Local == null) return;
+		if (MonsterPlayer.IsMonster || GillaMapVote.OutOfHunt)
+		{
+			HookRefused(from, seen, "a head kill", "you're a monster, out of the hunt or not drawn yet");
+			return;
+		}
+		GrappleHook hook = GrappleHook.Of(by);
+		if (hook != null && head != null && hook.OnIt)
+		{
+			if (reels) hook.AwaitBody(head.position, 1.5f, false);
+			else hook.Bounce(head.position, true);
+		}
+		RPC_HookKilled(from, reels);
+		// <>c.<RPC_HookKill>b__675_0
+		GillaWounds.ThenAll(() =>
+		{
+			KillCam cam = KillCam.Local;
+			if (cam != null) cam.Die(false);
+		});
+	}
 
-    // Yours: you're held by this SKEWER (your view hangs off its hand or blade), but its own state says that hand
-    // holds nothing of you and nothing's on that blade, and has for a while: its let-go never reached you (NetworkApe's
-    // own watch only lets go when the holder says it holds someone else). Let go where you are.
-    private void WatchSkewered()
-    {
-        NetworkApe you = Local;
-        KillCam cam = KillCam.Local;
-        if (you == null || you == this || cam == null || cam.HeldBy == null || cam.IsDying || !you.Live || you.Holder != ownerRef)
-        {
-            skewerLostFor = 0f;
-            return;
-        }
-        bool right = you.HolderRight;
-        byte along = right ? SkewerR : SkewerL;
-        PlayerRef holds = right ? HoldsRight : HoldsLeft;
-        if (along != 0 || holds == you.ownerRef)
-        {
-            skewerLostFor = 0f;
-            return;
-        }
-        skewerLostFor += Time.deltaTime;
-        if (skewerLostFor < SkewerHoldLost) return;
-        skewerLostFor = 0f;
-        Debug.Log("[Skewer] the SKEWER holding you isn't any more: let go where you are");
-        Transform eyes = cam.head != null ? cam.head : you.head;
-        cam.EndHeld(eyes != null ? eyes.position : you.transform.position, Vector3.zero);
-    }
+	// ISIL line 11454
+	[Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+	public void RPC_HookKilled(PlayerRef by, NetworkBool reels, RpcInfo info = default)
+	{
+		// the held one already did all this as it sent it
+		if (Object != null && Object.HasStateAuthority) return;
+		if (IsMonster) return;
+		if (!FromOwner(info)) return;
+		if (!Harms(by)) return;
+		if (!KillMove(by, "Grapple")) return;
+		if (!(Runner != null && Runner.LocalPlayer == by))
+		{
+			GrappleHook hook = GrappleHook.Of(Find(by));
+			if (hook != null && head != null && hook.OnIt)
+			{
+				if (reels) hook.AwaitBody(head.position, 1.5f, false);
+				else hook.Bounce(head.position, true);
+			}
+		}
+		// <RPC_HookKilled>b__676_0
+		GillaWounds.ThenAll(() =>
+		{
+			if (!SkLive()) return;
+			DeadHere(Vector3.zero);
+		});
+	}
 
-    private byte Said(int i, byte networked)
-    {
-        if (networked != 0 || Time.time > skewerSaidUntil[i]) return networked;
-        return skewerSaid[i];
-    }
+	// ISIL line 11735
+	[Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+	public void RPC_Skewer(PlayerRef holder, NetworkBool rightHand, Vector3 eyesFromPoint, byte along, byte thick, Quaternion bladeTurn, Quaternion bodyTurn, float seen, RpcInfo info = default)
+	{
+		if (along == 0) return;
+		if (info.Source != holder) return;
+		// RECOVERY: unsure -- the build calls Real twice (plus an inlined finite check); all three are checked here.
+		if (!Real(eyesFromPoint) || !Real(bladeTurn) || !Real(bodyTurn)) return;
+		if (!Harms(holder)) return;
+		if (!KillMove(holder, "Skewer")) return;
+		NetworkApe by = Find(holder);
+		if (by == null) return;
+		KillCam cam = KillCam.Local;
+		if (cam == null) return;
+		// RECOVERY: unsure -- the monster/out-of-hunt, not-fresh and couldn't-hold paths all reach the one
+		// NotTaken(Find(holder), seen) tail; which of them return quietly instead is cut short.
+		if (MonsterPlayer.IsMonster || GillaMapVote.OutOfHunt)
+		{
+			NotTaken(by, seen);
+			return;
+		}
+		SkewerBlades blades = SkewerBlades.Of(by);
+		if (blades == null) return;
+		bool right = rightHand;
+		if (!blades.Has(right)) return;
+		eyesFromPoint = Vector3.ClampMagnitude(eyesFromPoint, SkEyesReach);
+		float a = Mathf.Clamp((along - 1) / 254f, 0.2f, 1f);
+		float t = thick / 200f;
+		blades.SetAlong(right, this, a, t);
+		bladeTurn = Quaternion.Normalize(bladeTurn);
+		bodyTurn = Quaternion.Normalize(bodyTurn);
+		Transform point = blades.Point(right, this);
+		if (cam.BeginHeld(point, by.head, eyesFromPoint, bladeTurn, bodyTurn))
+		{
+			Holder = holder;
+			HolderRight = rightHand;
+			HolderEyes = eyesFromPoint;
+			HolderBlade = BladeByte(a);
+			HolderTurn = bladeTurn;
+			HolderBody = bodyTurn;
+			HolderBlade2 = 0;
+			HolderThick = thick;
+			HolderHook = 0;
+			skewerRide.Begin(a, t);
+			NoteHolder();
+			return;
+		}
+		NotTaken(Find(holder), seen);
+	}
 
-    private void SaySkewer(bool right, byte along)
-    {
-        int i = right ? 1 : 0;
-        skewerSaid[i] = along;
-        skewerSaidUntil[i] = Time.time + 0.6f;
-        SkewerBlades b = monsterBody != null ? monsterBody.Blades : null;
-        if (b != null && b.Ready) b.SetAlongByte(right, along);
-    }
+	// ISIL line 12123
+	[Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+	public void RPC_Skewer2(PlayerRef holder, NetworkBool rightHand, Vector3 eyesFromPoint, byte along, byte thick, Quaternion bladeTurn, RpcInfo info = default)
+	{
+		if (info.Source != holder) return;
+		if (Holder != holder) return;
+		if (HolderBlade == 0) return;
+		bool right = rightHand;
+		bool first = HolderRight;
+		// the second blade has to be the other hand's
+		if (right == first) return;
+		if (along == 0) return;
+		// RECOVERY: unsure -- one Real call in the build (plus an inlined finite check); both checked here.
+		if (!Real(eyesFromPoint) || !Real(bladeTurn)) return;
+		if (!Harms(holder)) return;
+		if (!KillMove(holder, "Skewer")) return;
+		NetworkApe by = Find(holder);
+		if (by == null) return;
+		KillCam cam = KillCam.Local;
+		if (cam == null) return;
+		if (cam.HeldBy == null) return;
+		if (MonsterPlayer.IsMonster) return;
+		SkewerBlades blades = SkewerBlades.Of(by);
+		if (blades == null) return;
+		if (!blades.Has(right)) return;
+		if (!blades.Has(first)) return;
+		// still on the first blade
+		if (cam.HeldBy != blades.Point(first, this)) return;
+		eyesFromPoint = Vector3.ClampMagnitude(eyesFromPoint, SkEyesReach);
+		float a = Mathf.Clamp((along - 1) / 254f, 0.2f, 1f);
+		float t = thick / 200f;
+		blades.SetAlong(right, this, a, t);
+		bladeTurn = Quaternion.Normalize(bladeTurn);
+		cam.AddBlade(blades.Point(right, this), eyesFromPoint, bladeTurn);
+		HolderBlade2 = BladeByte(a);
+		HolderEyes2 = eyesFromPoint;
+		HolderTurn2 = bladeTurn;
+		skewerRide2.Begin(a, t);
+	}
 
-    // To you, from the SKEWER whose blade's just gone through you: you're on it.
-    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    public void RPC_Skewer(PlayerRef holder, NetworkBool right, Vector3 eyesFromPoint, byte along, RpcInfo info = default)
-    {
-        if (!Sane(eyesFromPoint) || along == 0) return;
-        if (!info.IsInvokeLocal)
-        {
-            if (info.Source != holder || GillaPeerCheck.Ignored(info))
-            {
-                GillaNetGuard.Ignore(this, "a skewer for someone else", 2);
-                return;
-            }
-            // a blade reaches further than a hand
-            if (!InBudget(info.Source) || !Near(info.Source, 3.2f)) return;
-        }
-        NetworkApe by = Find(holder);
-        if (by == null) return;
-        by.SaySkewer(right, along);
-        TakeGrab(holder, right, eyesFromPoint);
-    }
+	// ISIL line 12497
+	[Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+	public void RPC_SkewerOut(NetworkBool rightHand, RpcInfo info = default)
+	{
+		if (Holder == PlayerRef.None) return;
+		if (info.Source != Holder) return;
+		if (HolderBlade == 0) return;
+		if (HolderBlade2 == 0) return;
+		bool right = rightHand;
+		bool first = HolderRight;
+		BladeOut(right == first);
+	}
 
-    // This ape's owner (a SKEWER) stabbed, pulled out of or chopped someone at `at`: kind 0 in, 1 out, 2 a chop,
-    // 3 a chop to the bone, 4 a stab coming out of their far side (blood only). Blood and the sound, on everyone's
-    // machine.
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    public void RPC_SkewerHit(Vector3 at, Vector3 way, byte kind, RpcInfo info = default)
-    {
-        if (!FromOwner(info, at, way) || kind > 4) return;
-        if (head != null && (at - head.position).sqrMagnitude > 16f) return;
-        if (Time.time - skewerHitAt > 1f)
-        {
-            skewerHitAt = Time.time;
-            skewerHits = 0;
-        }
-        if (++skewerHits > 12) return;
-        SkewerBlades b = info.IsInvokeLocal ? SkewerBlades.Mine : (monsterBody != null ? monsterBody.Blades : null);
-        SkewerFx.Hit(b, at, way, kind);
-    }
+	// ISIL line 12669
+	// One of two blades comes out: first = the first blade (the second one takes over), else the second.
+	private void BladeOut(bool first)
+	{
+		KillCam cam = KillCam.Local;
+		if (first)
+		{
+			HolderRight = !HolderRight;
+			HolderBlade = HolderBlade2;
+			HolderEyes = HolderEyes2;
+			HolderTurn = HolderTurn2;
+			skewerRide = skewerRide2;
+			if (cam != null) cam.TakeSecondBlade();
+		}
+		else
+		{
+			if (cam != null) cam.DropSecondBlade();
+		}
+		HolderBlade2 = 0;
+	}
 
-    // This ape's owner (a SKEWER) put a blade into a body.
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    public void RPC_SkewerCorpse(int corpse, byte section, Vector3 point, float radius, RpcInfo info = default)
-    {
-        if (!FromOwner(info) || !SaneWound(section, point) || !Real(radius)) return;
-        if (!info.IsInvokeLocal && (!InBudget(info.Source) || !MayHandleBody(corpse))) return;
-        GillaCorpse c = GillaCorpse.Find(corpse);
-        if (c == null || !c.Woundable) return;
-        c.Stab((GoreSection)section, point, Mathf.Clamp(radius, 0f, 0.08f));
-    }
+	// ISIL line 12728
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_SkewerStab(byte section, Vector3 point, Vector3 way, Vector3 wide, byte outSection, Vector3 outPoint, Vector3 outWay, byte thick, RpcInfo info = default)
+	{
+		if (section > 3) return;
+		if (!OnBody(section, point)) return;
+		if (!Real(point) || !Real(way)) return;
+		PlayerRef from = info.Source;
+		if (!Harms(from)) return;
+		if (!KillMove(from, "Skewer")) return;
+		// it came out the other side too
+		// RECOVERY: unsure -- the build checks outSection <= 3, OnBody(outSection, ..) and an inlined finite check;
+		// the finite check is read here as outWay and the OnBody point as outPoint.
+		bool comesOut = outSection <= 3 && OnBody(outSection, outPoint) && Real(outWay);
+		way = Vector3.ClampMagnitude(way, 1f);
+		wide = Vector3.ClampMagnitude(wide, 1f);
+		outWay = Vector3.ClampMagnitude(outWay, 1f);
+		float after = GillaWounds.ThroughAfter(thick / 200f);
+		GoreSection s = (GoreSection)section;
+		GoreSection o = (GoreSection)outSection;
+		if (Object != null && Object.HasStateAuthority)
+		{
+			Dismemberment[] copies = SkCopies();
+			if (copies != null)
+			{
+				for (int i = 0; i < copies.Length; i++)
+				{
+					Dismemberment copy = copies[i];
+					if (copy == null) continue;
+					GillaWounds w = GillaWounds.On(copy);
+					if (w != null) w.Stabbed(s, point, way, wide, comesOut, o, outPoint, outWay, after);
+				}
+			}
+			Record(s, point, 0.017f, true);
+			if (comesOut) Record(o, outPoint, 0.017f, true);
+		}
+		else if (tearing != null)
+		{
+			GillaWounds w = GillaWounds.On(tearing);
+			if (w != null) w.Stabbed(s, point, way, wide, comesOut, o, outPoint, outWay, after);
+		}
+		if (head != null) SkewerBlades.StabSound(Find(from), head.position + MiddleFromEyes);
+	}
 
-    // This ape's owner (a SKEWER) put a blade into one of the map's monsters: harmed where it's run.
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    public void RPC_SkewerMonster(NetworkId who, byte section, Vector3 point, float harm, RpcInfo info = default)
-    {
-        if (!FromOwner(info, point) || section > 5 || !Real(harm)) return;
-        if (Runner == null) return;
-        NetworkObject obj = Runner.FindObject(who);
-        MonsterBrain brain = obj != null ? obj.GetComponent<MonsterBrain>() : null;
-        if (brain == null || brain.Puppet || brain.Dead) return;
-        if ((brain.transform.position - point).sqrMagnitude > 9f) return;
-        brain.Stabbed(Mathf.Clamp(harm, 0f, 150f), (GoreSection)section, point);
-    }
-}
+	// ISIL line 13142
+	// Held on the hook: keep the view on the hook's point (or where the hook left you), and keep you on it.
+	private void HookHang()
+	{
+		if (Holder == PlayerRef.None) return;
+		if (HolderHook == 0) return;
+		if (head == null) return;
+		KillCam cam = KillCam.Local;
+		NetworkApe by = Find(Holder);
+		GrappleHook hook = GrappleHook.Of(by);
+		if (cam == null) return;
+		if (hook == null) return;
+		if (cam.HeldBy == null) return;
+		bool notLeft = hookLeft == null || cam.HeldBy != hookLeft;
+		// held by something else now
+		if (cam.HeldBy != hook.Point && notLeft) return;
+		if (OnHookByWord(by))
+		{
+			if (!notLeft) cam.HeldOn(hook.Point);
+			Transform point = hook.Hold(this, head.position - HolderEyes);
+			if (point != null) KeepHookLeft(point);
+			return;
+		}
+		if (!hookLeftKept) return;
+		Transform left = LeftOnHook();
+		if (notLeft) cam.HeldOn(left);
+	}
 
-// What a SKEWER's blade does that everyone sees and hears.
-public static class SkewerFx
-{
-    private static GillaGoreAssets gore;
-    private static bool looked;
+	// ISIL line 13288
+	// On a blade (or two): slide along it by its push, weight and grip; off the tip lets go of that blade.
+	private void SkewerSlide(float dt)
+	{
+		if (Holder == PlayerRef.None) return;
+		if (HolderBlade == 0) return;
+		KillCam cam = KillCam.Local;
+		NetworkApe by = Find(Holder);
+		SkewerBlades blades = SkewerBlades.Of(by);
+		if (cam == null) return;
+		if (cam.HeldBy == null) return;
+		if (blades == null) return;
+		if (!blades.Has(HolderRight)) return;
+		if (cam.HeldBy != blades.Point(HolderRight, this)) return;
+		bool right = HolderRight;
+		float lo, hi;
+		blades.Room(right, this, skewerRide.along, skewerRide.thick, skewerRide.Pushing, out lo, out hi);
+		Vector3 root = blades.Root(right);
+		Vector3 tip = blades.Tip(right);
+		float length = blades.FullLength(right);
+		float a = skewerRide.Step(root, tip, length, dt, lo, hi, HolderBlade2 != 0);
+		if (HolderBlade2 != 0 && blades.Has(!right))
+		{
+			bool other = !right;
+			float lo2, hi2;
+			blades.Room(other, this, skewerRide2.along, skewerRide2.thick, skewerRide2.Pushing, out lo2, out hi2);
+			float a2 = skewerRide2.Step(blades.Root(other), blades.Tip(other), blades.FullLength(other), dt, lo2, hi2, true);
+			if (skewerRide2.Off)
+			{
+				blades.OffSound(blades.Tip(other), blades.Way(other));
+				BladeOut(false);
+			}
+			else
+			{
+				blades.SetAlong(other, this, a2, skewerRide2.thick);
+				HolderBlade2 = BladeByte(a2);
+			}
+		}
+		if (skewerRide.Off)
+		{
+			Vector3 way = blades.Way(right);
+			blades.OffSound(blades.Tip(right), way);
+			if (HolderBlade2 != 0)
+			{
+				BladeOut(true);
+				return;
+			}
+			cam.EndHeld(way * Mathf.Max(skewerRide.going, 0.5f));
+			HolderBlade = 0;
+			return;
+		}
+		blades.SetAlong(right, this, a, skewerRide.thick);
+		HolderBlade = BladeByte(a);
+	}
 
-    private static Material Spray
-    {
-        get
-        {
-            if (!looked)
-            {
-                looked = true;
-                gore = Resources.Load<GillaGoreAssets>("GillaGore");
-            }
-            return gore != null ? gore.spray : null;
-        }
-    }
+	// ISIL line 13504
+	[Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+	public void RPC_Release(Vector3 at, Vector3 velocity, RpcInfo info = default)
+	{
+		if (!Real(at) || !Real(velocity)) return;
+		if (!Holds(info.Source)) return;
+		// a let-go claimed far from the head lets go at the head
+		if (head != null && (at - head.position).sqrMagnitude > SkReleaseFarSqr) at = head.position;
+		if (HolderHook != 0)
+		{
+			GrappleHook hook = GrappleHook.Of(Find(Holder));
+			if (hook != null) hook.Release(this);
+		}
+		KillCam cam = KillCam.Local;
+		if (cam == null) return;
+		if (cam.HeldBy == null) return;
+		cam.EndHeld(at, Vector3.ClampMagnitude(velocity, SkReleaseSpeed));
+	}
 
-    public static void Hit(SkewerBlades b, Vector3 at, Vector3 way, byte kind)
-    {
-        if (b != null)
-        {
-            if (kind == 0) b.StabSound(at);
-            else if (kind == 1) b.PullSound(at);
-            else if (kind != 4) b.ChopSound(at, kind == 3);
-        }
-        Material mat = Spray;
-        if (mat == null) return;
-        Vector3 dir = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.up;
-        var go = new GameObject("SkewerBlood");
-        Transform t = go.transform;
-        t.position = at;
-        Object.Destroy(go, 4f);
-        if (kind != 1) Blood.Punch(t, (dir + Vector3.up * 0.15f).normalized, mat);
-        float seconds = kind == 0 ? 1.4f : kind == 4 ? 1f : kind == 1 ? 0.8f : 0.6f;
-        int burst = kind == 3 ? 16 : 10;
-        Blood.Spray(t, dir, mat, seconds, burst, kind == 0 ? 3 : kind == 4 ? 2 : 1, 0.45f);
-    }
+	// ISIL line 13775
+	[Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+	public void RPC_Finished(RpcInfo info = default)
+	{
+		if (!Holds(info.Source)) return;
+		KillCam cam = KillCam.Local;
+		if (cam == null) return;
+		if (MonsterPlayer.IsMonster) return;
+		cam.Finished();
+	}
 }

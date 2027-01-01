@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, ISIL and raw ARM64).
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.InputSystem;
@@ -14,15 +15,14 @@ using CommonUsages = UnityEngine.XR.CommonUsages;
 
 public class GillaHeadlamp : MonoBehaviour
 {
-	[Tooltip("How far it reaches (m), how wide (degrees), how bright.")]
 	public float range = 14f;
-	[Tooltip("How far it reaches (m), how wide (degrees), how bright.")]
 	public float angle = 55f;
-	[Tooltip("How far it reaches (m), how wide (degrees), how bright.")]
 	public float intensity = 3f;
 	public Color colour = new Color(1f, 0.93f, 0.8f, 1f);
 	public AudioClip clickOn;
 	public AudioClip clickOff;
+	// Set (tests): what Pressed reports instead of the controls.
+	public static bool? TestPressed;
 	private static GillaHeadlamp instance;
 	private Light lamp;
 	private Transform head;
@@ -32,19 +32,21 @@ public class GillaHeadlamp : MonoBehaviour
 
 	private void Start()
 	{
-		Camera playerCam = GetComponentInChildren<Camera>() /* ? */;
+		// Your head: the main camera, else the Player's head collider, else this object.
+		GorillaLocomotion.Player player = GetComponent<GorillaLocomotion.Player>();
+		Camera cam = Camera.main;
 		Component source;
-		if (Camera.main != null)
+		if (cam)
 		{
-			source = Camera.main;
+			source = cam;
+		}
+		else if (player && player.headCollider)
+		{
+			source = player.headCollider;
 		}
 		else
 		{
 			source = this;
-			if (playerCam != null /* ? */)
-			{
-				source = playerCam /* ? */;
-			}
 		}
 		head = source.transform;
 		lamp = MakeLamp(head, range, angle, intensity, colour);
@@ -138,35 +140,31 @@ public class GillaHeadlamp : MonoBehaviour
 
 	private static bool Pressed()
 	{
-		bool value = false;
-		bool result;
-		if (GillaDynamite.InHand(1 /* ? */))
+		if (TestPressed.HasValue)
 		{
-			result = false;
+			return TestPressed.Value;
 		}
-		else
+		// B on the right hand is the dynamite's while it's held there.
+		if (GillaDynamite.InHand(1))
 		{
-			InputDevice device = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-			if (device.isValid)
-			{
-				if (device.TryGetFeatureValue(CommonUsages.secondaryButton, out value))
-				{
-					return value;
-				}
-			}
-			Keyboard keyboard = Keyboard.current;
-			result = false;
-			if (!XRSettings.isDeviceActive && keyboard != null)
-			{
-				result = keyboard.lKey.isPressed;
-			}
+			return false;
 		}
-		return result;
+		if (GillaSticks.AnyController(XRNode.RightHand))
+		{
+			return GillaSticks.Button(XRNode.RightHand, CommonUsages.secondaryButton, "secondaryButton");
+		}
+		Keyboard keyboard = Keyboard.current;
+		if (!XRSettings.isDeviceActive && keyboard != null)
+		{
+			return keyboard.lKey.isPressed;
+		}
+		return false;
 	}
 
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 	private static void Forget()
 	{
 		Lit = false;
+		TestPressed = null;
 	}
 }

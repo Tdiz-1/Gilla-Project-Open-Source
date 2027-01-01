@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -176,7 +177,7 @@ public partial class GillaModeButton : MonoBehaviour
 		for (int i = 0; i < 2; i++)
 		{
 			Transform follower = i == 0 ? gt.leftHandFollower : gt.rightHandFollower;
-			if (follower == null)
+			if (follower == null || GillaOneArm.Resting(i))
 			{
 				continue;
 			}
@@ -186,7 +187,7 @@ public partial class GillaModeButton : MonoBehaviour
 			{
 				continue;
 			}
-			float limit = size.z * 0.5f + reach / transform.lossyScale.z;
+			float limit = size.z * 0.5f + reach / Mathf.Max(transform.lossyScale.z, 0.001f);
 			if (limit < dz)
 			{
 				if (i == 0)
@@ -203,11 +204,6 @@ public partial class GillaModeButton : MonoBehaviour
 	private void Push(int hand)
 	{
 		nextPush = Time.time + 1.5f;
-		// out of the Sandbox only as a normal ape (GillaSandbox.MayLeave says why not, and you stay put)
-		if (NetworkBootstrap.KindOf(room) != NetworkBootstrap.Lobby.Sandbox && !GillaSandbox.MayLeave(true))
-		{
-			return;
-		}
 		Sfx.Play(clickSounds, transform.position, 0.8f, 0.95f, 1.05f);
 		if (hand >= 0)
 		{
@@ -223,27 +219,29 @@ public partial class GillaModeButton : MonoBehaviour
 		string note;
 		if (boot != null)
 		{
-			if (boot.Kind == kind && boot.Runner != null && (boot.Runner.IsRunning || boot.Joining)) /* ? */
+			if (boot.Kind == kind && boot.Runner != null && (boot.Runner.IsRunning || boot.Joining))
 			{
 				note = "";
 			}
 			else
 			{
 				// a room you were told about for this lobby, else your private room carried over to it
+				// RECOVERY: unsure — the build calls NetworkBootstrap.BuildShape then AlignGrain (obfuscated);
+				// the project's TakeWaiting / CarriedTo are taken to be those two.
 				string waiting = boot.TakeWaiting(kind);
 				if (string.IsNullOrEmpty(waiting))
 				{
 					waiting = boot.CarriedTo(kind);
 				}
 				boot.JoinLobby(kind, waiting);
-				note = ", joining its room";
+				note = ", joining " + (waiting.Length > 0 ? "code " + waiting : "its public rooms");
 			}
 		}
 		else
 		{
 			note = "";
 		}
-		string name = room.Length < 1 ? "REGULAR" : room;
+		string name = room.Length <= 0 ? "REGULAR" : room;
 		Debug.Log("[GillaModeButton] off to the " + name + " lobby" + note);
 	}
 }

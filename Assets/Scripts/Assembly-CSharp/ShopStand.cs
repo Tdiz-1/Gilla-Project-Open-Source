@@ -1,17 +1,16 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of the newest build), method by method.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
-using UnityEngine.XR;
 
 [ExecuteAlways]
 public class ShopStand : MonoBehaviour
@@ -68,21 +67,17 @@ public class ShopStand : MonoBehaviour
     private ScreenFont title;
     private ScreenFont text;
     private MaterialPropertyBlock block;
+    // The orb's hand (0 left, 1 right, 2 the mouse, -1 none), where it is on its track (0 to 1), and whether
+    // it's at the end: all copied from the SlideOrb each frame, for the screen.
     private int hand = -1;
     private float along;
-    private float ticked;
     private float message;
     private float burstT = -1f;
+    private bool atEnd;
     private string messageText = "";
     private bool messageBad;
     private bool dirty = true;
-    private bool wasGrip0;
-    private bool wasGrip1;
-    // The orb, as a SlideOrb of its own (as the build's stands have it): it's dragged, ticks, snaps and
-    // springs back by itself, and tells this stand when it's let go (Slid).
     private SlideOrb slide;
-    private int slideHand = -1;
-    private int dropped;
     private int lastBalance = -1;
     private Vector3 displayRest = new Vector3(float.NaN, 0f, 0f);
     private static readonly DateTime StockFrom = new DateTime(2026, 11, 2);
@@ -113,45 +108,29 @@ public class ShopStand : MonoBehaviour
 
     private void OnEnable()
     {
-
         if (screen == null) return;
-        // No mip chain: the screen is redrawn on the CPU, and building mips on every Apply was the
-        // costliest part of a redraw. Kept across a disable/enable in play (it's never freed there),
-        // so turning the stand off and on doesn't make a new texture each time.
-        Texture2D t = tex;
-        if (t == null)
-        {
-            t = new Texture2D(256, 128, TextureFormat.RGBA32, false);
-            t.filterMode = FilterMode.Point;
-            t.wrapMode = TextureWrapMode.Clamp;
-            t.name = "ShopStand";
-            t.hideFlags = HideFlags.HideAndDontSave;
-        }
-        tex = t;
-        if (px == null || px.Length != 32768) px = new Color32[32768];
+        tex = new Texture2D(256, 128, TextureFormat.RGBA32, true);
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.name = "ShopStand";
+        tex.hideFlags = HideFlags.DontSave;
+        px = new Color32[32768];
         title = titleFont != null ? new ScreenFont(titleFont.text) : null;
         text = textFont != null ? new ScreenFont(textFont.text) : null;
-        byte pick;
-        if (Bundle == null)
-        {
-            if (string.IsNullOrEmpty(sells)) pick = Stock(index, featured);
-            else pick = CosmeticCatalog.IdOf(sells);
-        }
-        else
-        {
-            pick = 0;
-        }
-        id = pick;
+        // A bundle stand shows the bundle (id 0); a LIMITED stand its one thing; the rest the fortnight's stock.
+        if (Bundle != null) id = 0;
+        else if (string.IsNullOrEmpty(sells)) id = Stock(index, featured);
+        else id = CosmeticCatalog.IdOf(sells);
         if (orb != null)
         {
-            GameObject go = orb.gameObject;
-            bool active = Bundle == null ? true : !Bundle.realMoney;
-            go.SetActive(active);
-            if (Application.isPlaying && active)
-            {
-                slide = SlideOrb.On(orb, trackFrame, trackFrom, trackTo, grabSound, tickSound);
-                if (slide != null) slide.Dropped = Slid;
-            }
+            // No orb for a real-money bundle (it's bought at its own stand).
+            orb.gameObject.SetActive(Bundle == null || !Bundle.realMoney);
+        }
+        if (Application.isPlaying && orb != null && trackFrame != null && slide == null)
+        {
+            slide = SlideOrb.On(orb, trackFrame, trackFrom, trackTo, grabSound, tickSound);
+            // Let go at its end: told the hand.
+            slide.Dropped = Drop;
         }
         ShowItem();
         if (Application.isPlaying)
@@ -172,11 +151,9 @@ public class ShopStand : MonoBehaviour
         if (tex != null) DestroyImmediate(tex);
     }
 
-    // Coins moved: don't redraw here (all 45 stands would in the same frame). Update checks whether
-    // what this screen shows from the coins actually changed, a few stands a frame (CoinsRedraw).
     private void OnCoins()
     {
-        coinsDirty = true;
+        dirty = true;
     }
 
     public static byte Stock(int index, bool featured)
@@ -235,7 +212,7 @@ public class ShopStand : MonoBehaviour
         if (!Application.isPlaying)
         {
             foreach (Transform t in item.GetComponentsInChildren<Transform>(true))
-                t.gameObject.hideFlags = HideFlags.HideAndDontSave;
+                t.gameObject.hideFlags = HideFlags.DontSave;
         }
         item.transform.localPosition = Vector3.zero;
         item.transform.localRotation = Quaternion.identity;
@@ -291,8 +268,18 @@ public class ShopStand : MonoBehaviour
             }
             display.localPosition = displayRest + Vector3.up * (bob * Mathf.Sin(Time.time * 1.9f + index));
         }
-        if (slide != null && slide.isActiveAndEnabled) Follow();
-        else Drag(dt);
+        if (slide != null)
+        {
+            // The screen follows the orb: redrawn when it moves, changes hands, or reaches (or leaves) the end.
+            float a = Mathf.Clamp01(slide.Along);
+            if (Mathf.Abs(a - along) > 0.002f || slide.Hand != hand || slide.AtEnd != atEnd)
+            {
+                dirty = true;
+            }
+            along = a;
+            hand = slide.Hand;
+            atEnd = slide.AtEnd;
+        }
         if (message > 0f)
         {
             message -= dt;
@@ -301,168 +288,49 @@ public class ShopStand : MonoBehaviour
         if (Coins.Balance != lastBalance)
         {
             lastBalance = Coins.Balance;
-            coinsDirty = true;
+            dirty = true;
         }
         if (burstT >= 0f) Burst(dt);
         if (dirty) Draw();
-        else if (coinsDirty) CoinsRedraw();
     }
 
-    private void Drag(float dt)
-    {
-        if (Bundle != null && Bundle.realMoney) return;
-        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance; /* ? */
-        bool grip0 = Grip(XRNode.LeftHand);
-        bool grip1 = Grip(XRNode.RightHand);
-        if (hand < 0 && player != null)
-        {
-            if (grip0 && !wasGrip0 && Near(player.leftHandFollower)) Grab(0);
-            else if (grip1 && !wasGrip1 && Near(player.rightHandFollower)) Grab(1);
-        }
-        bool mouse = false;
-        if (!XRSettings.isDeviceActive && Mouse.current != null)
-        {
-            mouse = Camera.main != null;
-            if (mouse && hand < 0)
-            {
-                if (Mouse.current.leftButton.wasPressedThisFrame)
-                {
-                    Camera cam = Camera.main;
-                    Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
-                    if (orb.TryGetComponent<Collider>(out Collider col))
-                    {
-                        if (col.Raycast(ray, out RaycastHit hit, 6f)) Grab(2);
-                    }
-                }
-                mouse = true;
-            }
-        }
-        wasGrip1 = grip1;
-        wasGrip0 = grip0;
-        float a = along;
-        if (hand < 0)
-        {
-            if (a > 0f)
-            {
-                ticked = 0f;
-                a = Mathf.MoveTowards(a, 0f, dt * 2.5f);
-                along = a;
-                dirty = true;
-            }
-        }
-        else
-        {
-            bool held;
-            Vector3 point;
-            if (hand == 0)
-            {
-                held = grip0;
-                point = player.leftHandFollower.position;
-            }
-            else
-            {
-                held = grip1;
-                if (hand != 1)
-                {
-                    held = false;
-                    if (mouse) held = Mouse.current.leftButton.isPressed;
-                }
-                if (hand == 0)
-                {
-                    point = player.leftHandFollower.position;
-                }
-                else if (hand != 2)
-                {
-                    point = player.rightHandFollower.position;
-                }
-                else
-                {
-                    Camera cam = Camera.main;
-                    Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
-                    Plane plane = new Plane(-trackFrame.forward, trackFrame.position);
-                    if (plane.Raycast(ray, out float enter) && enter > 0f) point = ray.GetPoint(enter);
-                    else point = orb.position;
-                }
-            }
-            Vector3 local = trackFrame.InverseTransformPoint(point);
-            Vector3 dir = trackTo - trackFrom;
-            float t = Vector3.Dot(local - trackFrom, dir) / dir.sqrMagnitude;
-            along = Mathf.Clamp01(t);
-            if (Mathf.Abs(along - ticked) >= 0.1f)
-            {
-                ticked = Mathf.RoundToInt(along * 10f) / 10f;
-                if (tickSound != null)
-                {
-                    float pitch = ticked * 0.7f;
-                    Sfx.Play(new AudioClip[] { tickSound }, orb.position, 0.6f, pitch + 0.75f, pitch + 0.76f);
-                }
-                if (hand < 2)
-                {
-                    UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(hand != 0 ? XRNode.RightHand : XRNode.LeftHand);
-                    device.SendHapticImpulse(0, ticked * 0.3f + 0.15f, 0.02f);
-                }
-            }
-            if (!held) Drop();
-            a = along;
-            dirty = true;
-        }
-        orb.localPosition = Vector3.Lerp(trackFrom, trackTo, Mathf.Clamp01(a));
-    }
-
-    // The SlideOrb's hand and place, for the screen.
-    private void Follow()
-    {
-        int h = slide.Hand;
-        if (h >= 0) slideHand = h;
-        hand = h;
-        if (Mathf.Abs(slide.Along - along) > 0.001f)
-        {
-            along = slide.Along;
-            dirty = true;
-        }
-    }
-
-    // The SlideOrb let go at `at` (0 to 1): bought (it pops) or not (it shakes); short of its end, home.
-    private void Slid(SlideOrb s, float at)
-    {
-        along = at;
-        dropped = 0;
-        Drop(slideHand);
-        slideHand = -1;
-        if (s == null) return;
-        if (dropped > 0) s.Pop();
-        else if (dropped < 0) s.Reject();
-    }
-
-    private void Grab(int h)
-    {
-        hand = h;
-        if (grabSound != null)
-        {
-            Sfx.Play(new AudioClip[] { grabSound }, orb.position, 0.6f, 1f, 1.05f);
-        }
-        if (h < 2)
-        {
-            UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(h != 0 ? XRNode.RightHand : XRNode.LeftHand);
-            device.SendHapticImpulse(0, 0.4f, 0.05f);
-        }
-    }
-
-    private void Drop()
-    {
-        Drop(hand);
-    }
-
-    // Let go (by that hand: 0 left, 1 right, 2 the mouse) at along: at its end, it's bought.
+    // The orb was let go at the end of its track (by that hand: 0 left, 1 right, 2 the mouse): buy it, for coins.
     private void Drop(int with)
     {
-        int h = with;
-        hand = -1;
-        if (along < 0.92f) return;
         CosmeticCatalog.Bundle b = Bundle;
-        int coins;
         string what;
-        if (b == null)
+        int coins;
+        if (b != null)
+        {
+            if (Coins.OwnsAll(b))
+            {
+                messageText = "ALREADY YOURS";
+                messageBad = false;
+                dirty = true;
+                message = 2f;
+                WearAll(b);
+                if (slide != null) slide.Pop();
+                return;
+            }
+            coins = Coins.PriceOf(b);
+            if (!Coins.Buy(b))
+            {
+                messageText = "NOT ENOUGH COINS";
+                messageBad = true;
+                dirty = true;
+                message = 2f;
+                NotEnough(with, coins);
+                return;
+            }
+            WearAll(b);
+            if (slide != null) slide.Pop();
+            messageText = "YOURS!";
+            messageBad = false;
+            dirty = true;
+            what = b.label;
+            message = 2f;
+        }
+        else
         {
             CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
             if (e == null) return;
@@ -473,7 +341,7 @@ public class ShopStand : MonoBehaviour
                 dirty = true;
                 message = 2f;
                 Cosmetics.Wear(id);
-                dropped = 1;
+                if (slide != null) slide.Pop();
                 return;
             }
             if (!Coins.Buy(new byte[] { id }, -1))
@@ -482,12 +350,11 @@ public class ShopStand : MonoBehaviour
                 messageBad = true;
                 dirty = true;
                 message = 2f;
-                GillaToast.NotEnough(h, e.price);
-                Play(errorSound, 0.8f);
-                dropped = -1;
+                NotEnough(with, e.price);
                 return;
             }
             Cosmetics.Wear(id);
+            if (slide != null) slide.Pop();
             messageText = "YOURS!";
             messageBad = false;
             dirty = true;
@@ -495,43 +362,19 @@ public class ShopStand : MonoBehaviour
             coins = e.price;
             message = 2f;
         }
-        else
-        {
-            if (Coins.OwnsAll(b))
-            {
-                messageText = "ALREADY YOURS";
-                messageBad = false;
-                dirty = true;
-                message = 2f;
-                WearAll(b);
-                dropped = 1;
-                return;
-            }
-            coins = Coins.PriceOf(b);
-            if (!Coins.Buy(b))
-            {
-                messageText = "NOT ENOUGH COINS";
-                messageBad = true;
-                dirty = true;
-                message = 2f;
-                GillaToast.NotEnough(h, coins);
-                Play(errorSound, 0.8f);
-                dropped = -1;
-                return;
-            }
-            WearAll(b);
-            messageText = "YOURS!";
-            messageBad = false;
-            dirty = true;
-            what = b.label;
-            message = 2f;
-        }
-        GillaToast.Bought(h, what, coins);
+        GillaToast.Bought(with, what, coins);
         Play(buySound, 0.9f);
         Play(coinSound, 0.7f);
         Play(sparkleSound, 0.5f);
         burstT = 0f;
-        dropped = 1;
+    }
+
+    // The build's shared "short of coins" tail of Drop: the toast, the error sound, and the orb shakes.
+    private void NotEnough(int with, int coins)
+    {
+        GillaToast.NotEnough(with, coins);
+        Play(errorSound, 0.8f);
+        if (slide != null) slide.Reject();
     }
 
     private static void WearAll(CosmeticCatalog.Bundle b)
@@ -550,35 +393,18 @@ public class ShopStand : MonoBehaviour
         dirty = true;
     }
 
-    private bool Near(Transform hand)
-    {
-        if (hand == null) return false;
-        return Vector3.Distance(hand.position, orb.position) < 0.1f;
-    }
-
-    private static bool Grip(XRNode node)
-    {
-        UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(node);
-        bool result = false;
-        if (device.isValid)
-        {
-            if (device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.grip, out float value)) result = value > 0.6f;
-            else result = false;
-        }
-        return result;
-    }
-
+    // The glow ring that spreads out (and fades) over 0.8 s once something's bought.
     private void Burst(float dt)
     {
-        burstT = dt / 0.8f + burstT;
+        burstT += dt / 0.8f;
         if (burst != null)
         {
             float t = Mathf.Clamp01(burstT);
             burst.enabled = t < 1f;
             Transform tr = burst.transform;
             float inv = 1f - t;
-            float grow = Mathf.Clamp01(1f - inv * inv);
-            tr.localScale = Vector3.one * (grow * 1.9000001f + 0.3f);
+            float grow = 1f - inv * inv;
+            tr.localScale = Vector3.one * (grow * 1.9f + 0.3f);
             if (block == null) block = new MaterialPropertyBlock();
             block.SetColor("_BaseColor", new Color(inv * 1.8f, inv * 1.8f, inv * 1.8f, inv));
             burst.SetPropertyBlock(block);
@@ -592,66 +418,36 @@ public class ShopStand : MonoBehaviour
         Sfx.Play(new AudioClip[] { clip }, orb.position, volume, 0.97f, 1.03f);
     }
 
-    // What the coins change on the screen (owned, the price, short of it), and when it was drawn last.
-    private bool coinsDirty;
-    private int drawnCoinKey = int.MinValue;
-    private MaterialPropertyBlock screenBlock;
-    private static int coinDrawFrame = -1;
-    private static int coinDraws;
-
-    private int CoinKey()
-    {
-        CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
-        CosmeticCatalog.Bundle b = Bundle;
-        if (b == null && e == null) return 0;
-        bool owned;
-        int price;
-        if (b == null)
-        {
-            owned = Coins.Owns(id);
-            price = e.price;
-        }
-        else
-        {
-            owned = Coins.OwnsAll(b);
-            price = Coins.PriceOf(b);
-        }
-        bool poor = Coins.Balance < price;
-        return unchecked(price * 4 + (owned ? 2 : 0) + (poor ? 1 : 0));
-    }
-
-    // A redraw the coins asked for: only if this screen would look different, and at most a few stands
-    // a frame (the rest wait a frame), so a coin change doesn't rebuild every screen at once.
-    private void CoinsRedraw()
-    {
-        if (CoinKey() == drawnCoinKey)
-        {
-            coinsDirty = false;
-            return;
-        }
-        if (coinDrawFrame != Time.frameCount)
-        {
-            coinDrawFrame = Time.frameCount;
-            coinDraws = 0;
-        }
-        if (coinDraws >= 3) return;
-        coinDraws++;
-        Draw();
-    }
-
+    // The screen: its name (FEATURED over it on the big stand), its price or OWNED (a real-money bundle: the coins
+    // that come with it and COMING SOON), the track with DROP HERE (LET GO at its end), GRAB ME, and any message.
     private void Draw()
     {
         dirty = false;
-        coinsDirty = false;
-        drawnCoinKey = CoinKey();
+        int price = 0;
         GillaBoardLook.Clear(px, 256, 128);
         GillaBoardLook.Frame(px, 256, 128, 3);
         CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
         CosmeticCatalog.Bundle b = Bundle;
-        if (b != null || e != null)
+        bool real;
+        string label = null;
+        bool hasLabel = true;
+        if (b != null)
         {
-            bool real = b != null && b.realMoney;
-            string label = b != null ? b.label : e.label;
+            real = b.realMoney;
+            label = b.label;
+        }
+        else if (e != null)
+        {
+            real = false;
+            label = e.label;
+        }
+        else
+        {
+            real = false;
+            hasLabel = false;
+        }
+        if (hasLabel)
+        {
             if (label == null)
             {
                 if (real)
@@ -666,58 +462,58 @@ public class ShopStand : MonoBehaviour
                 int y = 10;
                 ScreenFont font;
                 int scale;
-                if (title == null)
+                if (title != null)
+                {
+                    int w = title.Measure(label, 2);
+                    scale = w < 245 ? 2 : 1;
+                    y = w < 245 ? 10 : 15;
+                    font = title;
+                }
+                else
                 {
                     font = null;
                     scale = 2;
                 }
-                else
-                {
-                    int w = title.Measure(label, 2);
-                    font = title;
-                    scale = w < 245 ? 2 : 1;
-                    y = w > 244 ? 15 : 10;
-                }
                 if (featured) y = 16;
                 Text(font, 128, y, label, Plain, scale, true);
                 bool owned;
-                int price;
-                if (b == null)
-                {
-                    owned = Coins.Owns(id);
-                    price = e.price;
-                }
-                else
+                if (b != null)
                 {
                     owned = Coins.OwnsAll(b);
                     price = Coins.PriceOf(b);
                     if (real)
                     {
-                        if (b.coins > 0 && !owned) /* ? */
+                        if (b.coins >= 1 && !owned)
                         {
                             string s = "+" + b.coins.ToString("N0") + " COINS";
-                            int x = text == null ? 68 : 128 - (text.Measure(s, 2) + 20) / 2;
+                            int x = text != null ? 128 - (text.Measure(s, 2) + 20) / 2 : 68;
                             CoinIcon(x, 44);
-                            Text(text, x + 20, 42, s, Picked, 2, false);
+                            Text(text, x + 20, 42, s, GillaBoardLook.Gold, 2, false);
                         }
-                        Text(text, 128, 82, owned ? "OWNED" : "AT ITS STAND", owned ? Picked : Plain, 2, true);
+                        Text(text, 128, 82, owned ? "OWNED" : "COMING SOON", owned ? Picked : Plain, 2, true);
                         Finish();
                         return;
                     }
                 }
-                if (!owned)
-                {
-                    string s = price.ToString("N0");
-                    int w = text == null ? 56 : text.Measure(s, 2) + 20;
-                    CoinIcon(128 - w / 2, 44);
-                    Text(text, 148 - w / 2, 42, s, Coins.Balance < price ? Warning : Plain, 2, false);
-                }
                 else
+                {
+                    owned = Coins.Owns(id);
+                    price = e.price;
+                }
+                if (owned)
                 {
                     Text(text, 128, 42, "OWNED", Picked, 2, true);
                 }
+                else
+                {
+                    string s = price.ToString("N0");
+                    int w = text != null ? text.Measure(s, 2) + 20 : 56;
+                    CoinIcon(128 - w / 2, 44);
+                    Text(text, 148 - w / 2, 42, s, Coins.Balance < price ? Warning : GillaBoardLook.Gold, 2, false);
+                }
             }
         }
+        // The track: dots, filled up to the orb, and the ring at its end.
         int from = Track(trackFrom);
         int to = Track(trackTo);
         for (int x = from; x <= to; x += 4)
@@ -726,9 +522,14 @@ public class ShopStand : MonoBehaviour
         }
         int knob = Mathf.RoundToInt((to - from) * Mathf.Clamp01(along) + from);
         FillRect(new RectInt(from, 92, Mathf.Max(knob - from, 0), 2), Line);
-        Circle(to, 93, 13, along >= 0.92f ? Bright : Line);
-        Text(text, to, 66, "DROP", along >= 0.92f ? Picked : Plain, 1, true);
-        Text(text, to, 109, "HERE", along >= 0.92f ? Picked : Plain, 1, true);
+        Circle(to, 93, atEnd ? 15 : 13, atEnd ? Bright : Line);
+        if (atEnd) Circle(to, 93, 12, Bright);
+        Text(text, to, 66, atEnd ? "LET" : "DROP", atEnd ? Picked : Plain, 1, true);
+        Text(text, to, 109, atEnd ? "GO" : "HERE", atEnd ? Picked : Plain, 1, true);
+        if (hand < 0 && along <= 0.01f)
+        {
+            Text(text, from + 4, 112, "GRAB ME", Plain, 1, true);
+        }
         if (message > 0f)
         {
             FillRect(new RectInt(20, 60, 216, 18), Black);
@@ -741,65 +542,37 @@ public class ShopStand : MonoBehaviour
     private void Finish()
     {
         tex.SetPixels32(px);
-        tex.Apply(false);
+        tex.Apply(true);
         if (block == null) block = new MaterialPropertyBlock();
-        // One block kept for the screen (not a new one each redraw).
-        if (screenBlock == null) screenBlock = new MaterialPropertyBlock();
-        MaterialPropertyBlock mpb = screenBlock;
+        MaterialPropertyBlock mpb = new MaterialPropertyBlock();
         screen.GetPropertyBlock(mpb);
         mpb.SetTexture(BaseMap, tex);
         screen.SetPropertyBlock(mpb);
     }
 
+    // Where a point on the track (in trackFrame's space) is across the screen, in pixels (0 to 255).
     private int Track(Vector3 local)
     {
         Transform st = screen.transform;
         Vector3 p = st.InverseTransformPoint(trackFrame.TransformPoint(local));
         int x = Mathf.RoundToInt((p.x + 0.5f) * 256f);
-        if (x > 254) x = 255;
+        if (x >= 255) x = 255;
         return Mathf.Max(x, 0);
     }
 
     private void Text(ScreenFont font, int x, int y, string s, Color32[] colours, int scale, bool centred = false)
     {
-        if (font != null && !string.IsNullOrEmpty(s))
-        {
-            ScreenFont.Style style = new ScreenFont.Style();
-            style.scale = scale;
-            style.colours = colours;
-            if (centred) font.DrawCentred(px, 256, 128, x, y, s, in style);
-            else font.Draw(px, 256, 128, x, y, s, in style);
-        }
+        if (font == null || string.IsNullOrEmpty(s)) return;
+        ScreenFont.Style style = new ScreenFont.Style();
+        style.scale = scale;
+        style.colours = colours;
+        if (centred) font.DrawCentred(px, 256, 128, x, y, s, in style);
+        else font.Draw(px, 256, 128, x, y, s, in style);
     }
 
     private void CoinIcon(int x, int y)
     {
-        string[] rows = new string[]
-        {
-            "..###..",
-            ".#####.",
-            "##.####",
-            "##.####",
-            "##.####",
-            ".#####.",
-            "..###..",
-        };
-        for (int r = 0; r < 7; r++)
-        {
-            int yy = y + r * 2;
-            int xx = x;
-            for (int c = 0; c < 7; c++)
-            {
-                if (rows[r][c] == '#')
-                {
-                    Set(xx, yy, Coin);
-                    Set(xx + 1, yy, Coin);
-                    Set(xx, yy + 1, Coin);
-                    Set(xx + 1, yy + 1, Coin);
-                }
-                xx += 2;
-            }
-        }
+        GillaBoardLook.Coin(px, 256, 128, x, y, 2);
     }
 
     private void Circle(int cx, int cy, int r, Color32 c)
@@ -815,10 +588,8 @@ public class ShopStand : MonoBehaviour
 
     private void Set(int x, int y, Color32 c)
     {
-        if (y < 128 && x < 256 && (y | x) >= 0)
-        {
-            px[x + (127 - y) * 256] = c;
-        }
+        if (y > 127 || x > 255 || (y | x) < 0) return;
+        px[x + (127 - y) * 256] = c;
     }
 
     private void FillRect(RectInt r, Color32 c)

@@ -1,104 +1,109 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived;
-// only On, Level, Set(bool), Put(look, name), Forget and three collections Hats/Others/Names).
-// Anonymous mode: a disguise for you, for this session only. While on, what others should see of you
-// is a made-up default-style name (like "GILLA4821", never one already in the room), no hats or
-// other cosmetics, and a low made-up level, instead of your own. Your own name, cosmetics and level
-// are never changed or saved over: turning it off (or restarting) is you again.
-//
-// The made-up colour is GillaComputer.Disguise's (your ape shows it, never saved; off: yours again).
-// Use Shown / ShownLevel / Look where an identity is sent to apply the rest.
+// Rebuilt from the decompiled IL2CPP build. Anonymous mode: a disguise for this session only. While on,
+// you wear a random hat and a random other cosmetic of the ones you own (Cosmetics.Disguise), a random
+// colour (GillaComputer.Disguise), a made-up name from a list of ordinary-looking player names
+// (GillaName.Disguise) and a random level 1..100 (Level, sent by NetworkApe). Nothing of yours is changed
+// or saved over: turning it off (or restarting) is you again.
 using System;
-using System.Collections.Generic;
-using UnityEngine;
 
 public static class GillaAnonymous
 {
-    // What the disguise wears (nothing: an anonymous ape is a bare ape).
-    private static readonly List<byte> Hats = new List<byte>();
-    // Names already used by others in the room when the disguise was made.
-    private static readonly List<string> Others = new List<string>();
-    // What disguise names start with: the game's own default names, so a disguise looks like a
-    // new player who never set a name.
-    private static readonly string[] Names = { "GILLA" };
-    private static readonly System.Random pick = new System.Random();
-    private static string name = "";
+    // The hats a disguise may wear (only the ones you own).
+    private static readonly string[] Hats = new string[]
+    {
+        "TopHat", "PartyHat", "CowboyHat", "BaseballCap", "VikingHelmet", "ChefHat",
+        "Beanie", "BunnyEars", "WizardHat", "PropellerCap"
+    };
+    // The other cosmetics it may wear (only the ones you own).
+    private static readonly string[] Others = new string[]
+    {
+        "Shades", "BowTie", "Necktie", "Scarf", "Bandana"
+    };
+    // The names it may go by.
+    private static readonly string[] Names = new string[]
+    {
+        "SleepyWalrus4821", "BouncyPenguin207", "QuietLynx5590", "FuzzyNarwhal0938", "GrumpyOtter3307", "SpeedyBadger118",
+        "MightyGecko6204", "CurlyMoose4410", "JollyHedgehog915", "BraveSquid2286", "SneakyFerret740", "HappyBison5093",
+        "CleverToucan3851", "LazyPanda0627", "TinyRaccoon8142", "WildCoyote2974", "noodlebrain404", "rio._.vr",
+        "monkeboy44", "pizzaboi3000", "sockgoblin12", "tacotuesday31", "chickennugget91", "potatochip_77",
+        "frogsonlog23", "wobblyspoon", "mothlamp_", "crunchwrapp.exe", "Glitchfrog", "zorbo_",
+        "lowbattery22", "skrimbly", "dustbunny.vr", "cheesedrawer", "Vexl0", "moss.goblin",
+        "toastghost", "blorpington", "Kraterz", "spaghettiyeti", "nightcrawlr", "sleepynapz",
+        "jellybeanz_", "FrostbyteGT", "pebble.wizard", "CaptainCrumb", "quackattack3", "biscuitboss",
+        "zippyzap", "Grimble", "sirfloppington", "mangoslush_", "NotAGhost_", "thunderpants",
+        "pixelpudding", "Sn0wcone", "bogwalker", "wafflecone.vr", "orbitjelly", "cactusjuice",
+        "Tumbleweedz", "lilgremlin", "BonkSquad", "hollowlog", "fizzpop_", "ChunkyMonke",
+        "vroomvroom31", "sludgepuppy", "RustyBucket", "zapzorp", "kiwi.claws", "ShadowNoodle",
+        "gummyshark", "bananapeel.vr", "lostremote", "ScrapKid", "murkle", "icetray.vr",
+        "TurboSnail", "cloudsandwich", "hiccup_", "greenbeanz", "clumsyape", "fridgelight",
+        "TaterTot52", "Wiggleworm", "zoomzoomz", "picklejar_", "lazersheep", "JunkyardJr",
+        "crumbtoes"
+    };
 
     public static bool On { get; private set; }
     public static int Level { get; private set; }
 
-    public static event Action Changed;
-
-    public static string Name { get { return On ? name : ""; } }
-    public static List<byte> Look { get { return new List<byte>(Hats); } }
-
-    // The name to show for you: the disguise's while on.
-    public static string Shown(string real)
-    {
-        return On && name.Length > 0 ? name : real;
-    }
-
-    public static int ShownLevel(int real)
-    {
-        return On ? Level : real;
-    }
-
     public static void Set(bool on)
     {
-        if (on == On) return;
+        if (On == on) return;
         if (on)
         {
-            Others.Clear();
-            for (int i = 0; i < NetworkApe.All.Count; i++)
-            {
-                NetworkApe a = NetworkApe.All[i];
-                if (a != null && a != NetworkApe.Local && !string.IsNullOrEmpty(a.PlayerName)) Others.Add(a.PlayerName.ToUpperInvariant());
-            }
-            string made = null;
-            for (int tries = 0; tries < 20 && made == null; tries++)
-            {
-                string n = Names[pick.Next(Names.Length)] + pick.Next(10000).ToString("0000");
-                if (!Others.Contains(n) && n != GillaName.Current.ToUpperInvariant()) made = n;
-            }
-            Put(new List<byte>(), made ?? Names[0] + pick.Next(10000).ToString("0000"));
-            Level = 1 + pick.Next(9);
             On = true;
-            // a made-up colour too, for now (GillaComputer.Disguise: never saved, every computer paints it)
-            GillaComputer.Disguise(pick.Next(10) * 100 + pick.Next(10) * 10 + pick.Next(10));
-            Debug.Log("[GillaAnonymous] anonymous as " + name);
+            Random rng = new Random();
+            byte[] look = new byte[9];
+            Put(look, Owned(Hats, rng));
+            Put(look, Owned(Others, rng));
+            Cosmetics.Disguise = look;
+            int a = rng.Next(1, 10);
+            int b = rng.Next(1, 10);
+            int c = rng.Next(1, 10);
+            GillaComputer.Disguise(a * 100 + b * 10 + c);
+            GillaName.Disguise = Names[rng.Next(Names.Length)];
+            Level = rng.Next(1, 101);
         }
         else
         {
             On = false;
-            Put(new List<byte>(), "");
-            Level = 0;
-            GillaComputer.Disguise(-1);   // your own colour again
-            Debug.Log("[GillaAnonymous] yourself again");
+            Cosmetics.Disguise = null;
+            GillaComputer.Disguise(-1);
+            GillaName.Disguise = null;
         }
-        if (Changed != null) Changed();
     }
 
-    private static void Put(List<byte> look, string disguise)
+    // One of these you own, at random (null if you own none).
+    private static string Owned(string[] from, Random rng)
     {
-        Hats.Clear();
-        if (look != null) Hats.AddRange(look);
-        name = disguise ?? "";
+        var owned = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < from.Length; i++)
+        {
+            byte id = CosmeticCatalog.IdOf(from[i]);
+            if (Coins.Owns(id)) owned.Add(from[i]);
+        }
+        if (owned.Count < 1) return null;
+        return owned[rng.Next(owned.Count)];
     }
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    // Puts a cosmetic (by name) in its slot of the look.
+    private static void Put(byte[] look, string name)
+    {
+        if (name == null) return;
+        byte id = CosmeticCatalog.IdOf(name);
+        CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+        if (e == null) return;
+        look[(int)e.slot] = id;
+    }
+
+    [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
         On = false;
-        Level = 0;
-        name = "";
-        Hats.Clear();
-        Others.Clear();
-        Changed = null;
+        Level = 1;
     }
 }

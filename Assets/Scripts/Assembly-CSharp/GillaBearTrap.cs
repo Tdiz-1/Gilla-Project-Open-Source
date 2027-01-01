@@ -1,11 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
+// A bear trap: put down flat and left still it sets itself; once set (and lying still for setAfter) it
+// shuts on you, a hand on its pan, a dummy, a monster or another thing over it. Flesh is bitten (blood,
+// held for `holds` s), and it lies shut for `lasts` s, then it's gone.
 using System;
 using System.Collections.Generic;
 using Fusion;
@@ -61,11 +65,14 @@ public partial class GillaBearTrap : NetworkBehaviour
     private byte shown;
     private bool sprung;
     private bool youAreOn;
+    private bool handWasOn;
     private float stillFor;
     private float shutT = -1f;
     private float sprungAtHere;
     private float heldTill;
     private float nextRattle;
+    private Vector3 restAt;
+    private float restFor;
     private Quaternion openL;
     private Quaternion openR;
     private Quaternion openSL;
@@ -97,9 +104,14 @@ public partial class GillaBearTrap : NetworkBehaviour
         }
     }
 
+    // It's been sprung: shut, and it'll be gone.
+    public bool Spent
+    {
+        get { return Now == IsSprung || sprung; }
+    }
+
     private void OnEnable()
     {
-
         All.Add(this);
     }
 
@@ -110,7 +122,6 @@ public partial class GillaBearTrap : NetworkBehaviour
 
     private void Awake()
     {
-
         if (item == null) item = GetComponent<GillaItem>();
         if (jawL != null) openL = jawL.localRotation;
         if (jawR != null) openR = jawR.localRotation;
@@ -120,24 +131,12 @@ public partial class GillaBearTrap : NetworkBehaviour
         if (pan != null) panAt = pan.localPosition;
     }
 
-    public override void Spawned()
-    {
-        shown = State;
-        if (State == IsSprung)
-        {
-            sprung = true;
-            sprungAtHere = Time.time;
-            Pose(1f);
-            PoseDog(1f);
-        }
-    }
-
     private void Update()
     {
         Sets();
         Settles();
         Shows();
-        if (Now == IsSet && !sprung)
+        if (Now == IsSet && !sprung && restFor >= setAfter)
         {
             Looks();
         }
@@ -155,17 +154,13 @@ public partial class GillaBearTrap : NetworkBehaviour
         {
             if (Now == Lying)
             {
-                Vector3 up = transform.up;
                 float t = 0f;
-                if (Vector3.Dot(up, Vector3.up) > 0.85f)
+                if (Vector3.Dot(transform.up, Vector3.up) > 0.85f && item.Still)
                 {
-                    if (item.Still)
-                    {
-                        t = stillFor + Time.deltaTime;
-                    }
+                    t = stillFor + Time.deltaTime;
                 }
                 stillFor = t;
-                if (setAfter <= t)
+                if (t >= setAfter)
                 {
                     value = IsSet;
                 }
@@ -176,87 +171,96 @@ public partial class GillaBearTrap : NetworkBehaviour
             value = Lying;
             stillFor = 0f;
         }
-        if (value != Now)
+        if (value == Now) return;
+        if (Live)
         {
-            if (Live)
-            {
-                State = value;
-                return;
-            }
-            stateHere = value;
+            State = value;
+            return;
         }
+        stateHere = value;
     }
 
     private void Shows()
     {
         byte now = Now;
-        if (shown != now)
+        if (shown == now) return;
+        if (now == IsSet)
         {
-            if (now == IsSet)
-            {
-                Sfx.Play(setSounds, transform.position, 0.8f, 0.97f, 1.03f);
-                Transform t = pan != null ? pan : transform;
-                youAreOn = YouAreOn(t.position);
-                handWasOn = HandOn(t.position);   // a hand already on its pan as it sets doesn't spring it
-            }
-            shown = now;
+            Sfx.Play(setSounds, transform.position, 0.8f, 0.97f, 1.03f);
+            Vector3 mouth = (pan != null ? pan : transform).position;
+            // what's already on it as it sets doesn't spring it
+            youAreOn = YouAreOn(mouth);
+            handWasOn = HandOn(mouth);
         }
+        shown = now;
+    }
+
+    // Moved: it lies still afresh (what's on it now doesn't spring it); else how long it's lain still.
+    private void Settles()
+    {
+        Vector3 p = transform.position;
+        if ((p - restAt).sqrMagnitude > 0.0004f)
+        {
+            restAt = p;
+            restFor = 0f;
+            Vector3 mouth = pan != null ? pan.position : p;
+            youAreOn = YouAreOn(mouth);
+            handWasOn = HandOn(mouth);
+            return;
+        }
+        restFor += Time.deltaTime;
     }
 
     private bool YouAreOn(Vector3 mouth)
     {
         KillCam cam = KillCam.Local;
-        if (cam == null) return false;
-        if (cam.head == null) return false;
+        if (cam == null || cam.head == null) return false;
         float size = MonsterPlayer.IsMonster ? 1f : MonsterPlayer.ApeSize;
         float reach = jawReach;
-        float across = MonsterPlayer.IsMonster ? 1.3f : size;
+        float across = MonsterPlayer.IsMonster ? 1.3f : Mathf.Max(size, 0.6f);
         Vector3 eyes = cam.head.position;
         float tall = MonsterPlayer.IsMonster ? 2f : 1f;
         float dy = eyes.y - mouth.y;
-        if (-0.15f <= dy)
-        {
-            if (dy <= size * EyesUpTo * tall)
-            {
-                float dx = eyes.x - mouth.x;
-                float dz = eyes.z - mouth.z;
-                float r = reach * across;
-                return dz * dz + dx * dx < r * r;
-            }
-            return false;
-        }
-        return false;
+        if (dy < -0.15f) return false;
+        if (dy > size * EyesUpTo * tall) return false;
+        float dx = eyes.x - mouth.x;
+        float dz = eyes.z - mouth.z;
+        float r = reach * across;
+        return dx * dx + dz * dz < r * r;
     }
 
     private void Looks()
     {
-        Transform t = pan != null ? pan : transform;
-        Vector3 mouth = t.position;
+        Vector3 mouth = (pan != null ? pan : transform).position;
+        Vector3 at = mouth + Vector3.up * 0.15f;
+
+        // you: stepped in it, or a hand on its pan (not in the sandbox's safe room)
         KillCam cam = KillCam.Local;
         if (cam != null && cam.head != null && !cam.Busy)
         {
-            bool on = YouAreOn(mouth);
-            bool was = youAreOn;
-            youAreOn = on;
-            bool hand = HandOn(mouth);
-            bool handWas = handWasOn;
-            handWasOn = hand;
-            bool caught = (on && !was) || (hand && !handWas);
-            if (caught)
+            if (MonsterPlayer.IsMonster || !GillaSandbox.SafeAt(cam.head.position))
             {
-                Vector3 at = mouth + Vector3.up * 0.15f;
-                if (Live) RPC_Sprung(at, true);
-                else Sprung(at, true);
-                if (!MonsterPlayer.IsMonster)
+                bool on = YouAreOn(mouth);
+                bool newOn = on && !youAreOn;
+                youAreOn = on;
+                bool hand = HandOn(mouth);
+                bool newHand = hand && !handWasOn;
+                handWasOn = hand;
+                if (newOn || newHand)
                 {
+                    if (Live) RPC_Sprung(at, true);
+                    else Sprung(at, true);
+                    if (MonsterPlayer.IsMonster)
+                    {
+                        if (MonsterPlayer.Local != null)
+                        {
+                            MonsterPlayer.Local.Snared(holds);
+                        }
+                        return;
+                    }
                     GillaBlast.TrapYou(mouth);
                     return;
                 }
-                if (MonsterPlayer.Local != null)
-                {
-                    MonsterPlayer.Local.Snared(holds);
-                }
-                return;
             }
         }
 
@@ -267,22 +271,17 @@ public partial class GillaBearTrap : NetworkBehaviour
             if (dummy == null) continue;
             if (!dummy.Alive || !dummy.Standing || !dummy.Mine) continue;
             if (dummy.head == null || dummy.tearing == null) continue;
-            if (Over(dummy.head.position, mouth, jawReach, EyesUpTo))
-            {
-                Vector3 at = mouth + Vector3.up * 0.15f;
-                if (Live) RPC_Sprung(at, true);
-                else Sprung(at, true);
-                GillaBlast.TrapDummy(dummy, mouth);
-                return;
-            }
+            if (!Over(dummy.head.position, mouth, jawReach, EyesUpTo)) continue;
+            if (Live) RPC_Sprung(at, true);
+            else Sprung(at, true);
+            GillaBlast.TrapDummy(dummy, mouth);
+            return;
         }
 
         foreach (MonsterBrain brain in MonsterBrain.All)
         {
             if (brain == null) continue;
-            if (brain.Dead /* ? */ /* ? || brain.Snaring (no such member) */) continue;
             if (!Over(brain.transform.position, mouth, jawReach * 1.3f, 1f)) continue;
-            Vector3 at = mouth + Vector3.up * 0.15f;
             if (Live) RPC_Sprung(at, true);
             else Sprung(at, true);
             brain.Snared(holds, mouth);
@@ -291,9 +290,8 @@ public partial class GillaBearTrap : NetworkBehaviour
 
         foreach (GillaItem other in GillaItem.All)
         {
-            if (other == null) continue;
-            if (other == item) continue;
-            if (!other.Mine || other.Swallowed || other.Gone) continue;
+            if (other == null || other == item) continue;
+            if (!other.Mine) continue;
             if (!Over(other.transform.position, mouth, panReach, 0.14f)) continue;
             if (Live) RPC_Sprung(mouth, false);
             else Sprung(mouth, false);
@@ -301,47 +299,33 @@ public partial class GillaBearTrap : NetworkBehaviour
             {
                 egg.Smash();
             }
-            break;
+            return;
         }
     }
 
     private static bool Over(Vector3 p, Vector3 mouth, float reach, float upTo)
     {
         float dy = p.y - mouth.y;
-        if (!(-0.15f <= dy && dy <= upTo)) return false;
+        if (dy < -0.15f || dy > upTo) return false;
         float dx = p.x - mouth.x;
         float dz = p.z - mouth.z;
-        return dz * dz + dx * dx < reach * reach;
+        return dx * dx + dz * dz < reach * reach;
     }
 
     private bool HandOn(Vector3 mouth)
     {
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         if (boot == null) return false;
-        if (boot.leftHand != null)
-        {
-            if (Over(boot.leftHand.position, mouth, panReach, 0.13f)) return true;
-        }
+        if (boot.leftHand != null && Over(boot.leftHand.position, mouth, panReach, 0.13f)) return true;
         if (boot.rightHand == null) return false;
         return Over(boot.rightHand.position, mouth, panReach, 0.13f);
     }
 
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_Sprung(Vector3 at, NetworkBool flesh, RpcInfo info = default)
-    {
-        if (!info.IsInvokeLocal && !SprungThere(at, info.Source))
-        {
-            return;
-        }
-        Sprung(at, flesh);
-    }
-
     private void Sprung(Vector3 at, bool flesh)
     {
-        Vector3 mouth;
         if (sprung) return;
-        shutT = 0f;
         sprung = true;
+        shutT = 0f;
         sprungAtHere = Time.time;
         if (Live)
         {
@@ -355,66 +339,60 @@ public partial class GillaBearTrap : NetworkBehaviour
             stateHere = IsSprung;
         }
         shown = IsSprung;
-        Transform t = pan != null ? pan : transform;
-        mouth = t.position;
+        Vector3 mouth = (pan != null ? pan : transform).position;
         Sfx.Play(snapSounds, mouth, 1f, 0.95f, 1.05f);
         if (flesh)
         {
             Sfx.Play(biteSounds, mouth, 1f, 0.92f, 1.05f);
             Blood.Burst(at, Vector3.up, null, 1f);
-            Action later = () => GillaSplatter.Around(mouth, 1.2f, null) /* ? original passed (null, GillaSplatter.Stuff.Blood) */;
-            later(); /* ? GillaWounds.Later(later) is inaccessible */
+            GillaWounds.Later(() => GillaSplatter.Around(mouth, 1.2f, null));
             heldTill = Time.time + holds;
             holdsAt = mouth;
             nextRattle = Time.time + 0.35f;
         }
         KillCam cam = KillCam.Local;
-        if (cam != null && cam.head != null)
+        if (cam == null || cam.head == null) return;
+        if ((cam.head.position - mouth).sqrMagnitude >= 36f) return;
+        if (!GillaBackroomsSwitch.OnYourSide(mouth)) return;
+        XRNode[] nodes = new XRNode[] { XRNode.LeftHand, XRNode.RightHand };
+        for (int i = 0; i < nodes.Length; i++)
         {
-            if ((cam.head.position - mouth).sqrMagnitude < 36f)
-            {
-                XRNode[] nodes = new XRNode[] { XRNode.LeftHand, XRNode.RightHand };
-                for (int i = 0; i < nodes.Length; i++)
-                {
-                    InputDevice device = InputDevices.GetDeviceAtXRNode(nodes[i]);
-                    device.SendHapticImpulse(0u, 0.5f, 0.1f);
-                }
-            }
+            InputDevice device = InputDevices.GetDeviceAtXRNode(nodes[i]);
+            device.SendHapticImpulse(0u, 0.5f, 0.1f);
         }
     }
 
     private void Rattles()
     {
-        if (Time.time < heldTill && nextRattle <= Time.time)
-        {
-            nextRattle = Time.time + UnityEngine.Random.Range(0.9f, 1.5f);
-            Sfx.Play(rattleSounds, holdsAt, 0.7f, 0.92f, 1.1f);
-        }
+        if (Time.time >= heldTill) return;
+        if (Time.time < nextRattle) return;
+        nextRattle = Time.time + UnityEngine.Random.Range(0.9f, 1.5f);
+        Sfx.Play(rattleSounds, holdsAt, 0.7f, 0.92f, 1.1f);
     }
 
     private void Shuts()
     {
-        if (sprung && 0f <= shutT)
+        if (!sprung || shutT < 0f) return;
+        shutT += Time.deltaTime;
+        float u = shutT / ShutIn;
+        float k;
+        if (u < 1f)
         {
-            shutT += Time.deltaTime;
-            float u = shutT / ShutIn;
-            float k;
-            if (1f <= u)
-            {
-                k = Mathf.Exp((u - 1f) * -0.9f) * -0.08f * Mathf.Abs(Mathf.Sin((u - 1f) * 2.2f)) + 1f;
-            }
-            else
-            {
-                k = u * u;
-            }
-            Pose(k);
-            PoseDog(shutT);
-            if (8f < u)
-            {
-                Pose(1f);
-                PoseDog(1f);
-                shutT = -1f;
-            }
+            k = u * u;
+        }
+        else
+        {
+            // past shut: a small bounce, dying away
+            float v = u - 1f;
+            k = Mathf.Exp(v * -0.9f) * -0.08f * Mathf.Abs(Mathf.Sin(v * 2.2f)) + 1f;
+        }
+        Pose(k);
+        PoseDog(shutT);
+        if (u > 8f)
+        {
+            Pose(1f);
+            PoseDog(1f);
+            shutT = -1f;
         }
     }
 
@@ -467,15 +445,14 @@ public partial class GillaBearTrap : NetworkBehaviour
         if (item == null) return;
         if (item.Gone) return;
         if (!item.Mine) return;
-        if (item.Hand > -1) return;
+        if (item.Hand >= 0) return;
         if (Time.time - sprungAtHere < lasts) return;
         Collider[] colliders = item.Colliders;
         for (int i = 0; i < colliders.Length; i++)
         {
-            Collider c = colliders[i];
-            if (c != null)
+            if (colliders[i] != null)
             {
-                c.enabled = false;
+                colliders[i].enabled = false;
             }
         }
         item.Recycle();

@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL + ARM64), not the original source.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -27,6 +28,8 @@ public partial class GillaHands : MonoBehaviour
         knocking = new bool[2];
         was = new bool[2];
         testHeld = new bool[2];
+        snowFingers = new bool[2];
+        cocoaFingers = new bool[2];
         trailAt = new Vector3[3, 5];
         trailTurn = new Quaternion[3, 5];
         trailTime = new float[5];
@@ -37,45 +40,45 @@ public partial class GillaHands : MonoBehaviour
     private GillaItem Nearest(Vector3 at)
     {
         float best = reach;
-        float scale = 1f;
         if (MonsterPlayer.IsMonster)
         {
-            scale = transform.lossyScale.x;
-            if (scale <= 1f)
-            {
-                scale = 1f;
-            }
+            // a monster's reach grows with it
+            best *= Mathf.Max(transform.lossyScale.x, 1f);
         }
-        best *= scale;
         GillaItem found = null;
         foreach (GillaItem item in GillaItem.All)
         {
-            if (!item.Swallowed && !item.Gone && !item.HeldByOther && Allowed(item))
+            if (item == null || item.Swallowed || item.Gone || item.InAStash || item.HeldByOther || !Allowed(item))
             {
-                Collider[] colliders = item.Colliders;
-                float d = float.MaxValue;
-                for (int i = 0; i < colliders.Length; i++)
+                continue;
+            }
+            Collider[] colliders = item.Colliders;
+            if (colliders == null)
+            {
+                continue;
+            }
+            float d = float.MaxValue;
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Collider c = colliders[i];
+                if (c == null)
                 {
-                    Collider c = colliders[i];
-                    if (c == null)
-                    {
-                        continue;
-                    }
-                    bool enabled = c.enabled;
-                    c.enabled = true;
-                    Vector3 p = c.ClosestPoint(at);
-                    float dist = (p - at).magnitude;
-                    if (dist <= d)
-                    {
-                        d = dist;
-                    }
-                    c.enabled = enabled;
+                    continue;
                 }
-                if (d <= best)
+                bool enabled = c.enabled;
+                c.enabled = true;
+                Vector3 p = c.ClosestPoint(at);
+                float dist = (p - at).magnitude;
+                if (dist <= d)
                 {
-                    best = d;
-                    found = item;
+                    d = dist;
                 }
+                c.enabled = enabled;
+            }
+            if (d <= best)
+            {
+                best = d;
+                found = item;
             }
         }
         return found;
@@ -121,42 +124,45 @@ public partial class GillaHands : MonoBehaviour
         Vector3 grabAt = point;
         if (h != 2)
         {
-            Vector3 near = NearestOn(item, point);
-            grabAt = point + from - near;
-        }
-        else
-        {
-            // Redux: the mouse holds an item by its middle, not its pivot (the jukebox's pivot
-            // is at the floor, a metre under the radio)
-            Vector3 middle = from;
-            bool any = false;
-            Bounds b = new Bounds(from, Vector3.zero);
-            foreach (Collider c in item.Colliders)
-            {
-                if (c == null) continue;
-                bool was = c.enabled;
-                c.enabled = true;
-                if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds);
-                c.enabled = was;
-            }
-            if (any) middle = b.center;
-            grabAt = point + from - middle;
+            grabAt = point + from - NearestOn(item, point);
         }
         holding[h] = item;
         item.Take(h);
         Quaternion turn = Turn(h);
         heldAt[h] = Quaternion.Inverse(turn) * (grabAt - point);
-        settling[h] = from - grabAt;
         heldTurn[h] = Quaternion.Inverse(turn) * item.transform.rotation;
-        InHand(h, item);
-        if (h < 2)
+        ToyHold hold = null;
+        if (h <= 1)
         {
-            shapes[h] = ShapeOf(item, Quaternion.Inverse(turn), heldAt[h], from);
+            // a thing with a hold of its own sits to it, and the fingers wrap it so
+            hold = Grasp(item, h == 0, null, ref heldAt[h], ref heldTurn[h]);
+            if (hold != null)
+            {
+                grabAt = point + turn * heldAt[h];
+            }
+        }
+        settling[h] = from - grabAt;
+        if (h <= 1)
+        {
+            HeldShape shape = null;
+            GillaBasketball ball;
+            if (!item.TryGetComponent<GillaBasketball>(out ball))
+            {
+                // a basketball has no shape in the hand (it's dribbled, not swung)
+                shape = ShapeOf(item, Quaternion.Inverse(turn), heldAt[h], from);
+            }
+            shapes[h] = shape;
+            if (shape != null)
+            {
+                GillaMinePick minePick;
+                GillaPickaxe pickaxe;
+                shape.goesIn = item.TryGetComponent<GillaMinePick>(out minePick) || item.TryGetComponent<GillaPickaxe>(out pickaxe);
+            }
             knocking[h] = true;
         }
-        Fingers(h, 1f);
+        Fingers(h, 1f, hold);
         Sfx.Play(pickUps, item.transform.position, 0.55f, 0.94f, 1.08f);
-        if (h < 2)
+        if (h <= 1)
         {
             UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(h != 0 ? XRNode.RightHand : XRNode.LeftHand);
             device.SendHapticImpulse(0, 0.45f, 0.05f);
@@ -167,7 +173,7 @@ public partial class GillaHands : MonoBehaviour
     {
         GillaItem item = holding[h];
         holding[h] = null;
-        if (h < 2)
+        if (h <= 1)
         {
             shapes[h] = null;
             if (gt != null)
@@ -182,7 +188,7 @@ public partial class GillaHands : MonoBehaviour
                 }
             }
         }
-        Fingers(h, 0f);
+        Fingers(h, 0f, null);
         if (item == null)
         {
             return;
@@ -193,23 +199,33 @@ public partial class GillaHands : MonoBehaviour
         {
             Throw(h, out velocity, out spin);
         }
-        bool hasGt = gt != null;
-        if (h < 2 && hasGt)
+        GillaSandboxProp prop;
+        bool isProp = item.TryGetComponent<GillaSandboxProp>(out prop);
+        Vector3 middle = isProp ? prop.Middle : item.transform.position;
+        if (h <= 1 && gt != null)
         {
-            Vector3 point = Point(h);
+            // never let go of it through a wall: it's put back on the hand's side
             RaycastHit hit;
-            if (Physics.Linecast(point, item.transform.position, out hit, gt.locomotionEnabledLayers, QueryTriggerInteraction.Ignore))
+            if (Physics.Linecast(Point(h), middle, out hit, gt.locomotionEnabledLayers, QueryTriggerInteraction.Ignore))
             {
-                item.transform.position = hit.point + hit.normal * 0.05f;
+                Transform t = item.transform;
+                float off = isProp ? prop.Reach : 0.05f;
+                t.position = t.position + (hit.point + hit.normal * off - middle);
             }
         }
-        Vector3 handAt = Point(h);
-        item.Release(velocity, Vector3.ClampMagnitude(spin, 25f));
-        if (LetGoInto(item, handAt, velocity))
+        if (!GillaStash.LetGoOver(item, Point(h), velocity))
         {
-            return;   // something of yours took it as you let go (a backpack over your shoulder)
+            if (LettingGo != null && LettingGo(item, Point(h), velocity))
+            {
+                return;   // something of yours took it as you let go (a backpack over your shoulder)
+            }
         }
         Sfx.Play(putDowns, item.transform.position, 0.5f, 0.94f, 1.08f);
+        if (spin.sqrMagnitude > 625f)
+        {
+            spin = spin / spin.magnitude * 25f;
+        }
+        item.Release(velocity, spin);
     }
 
     private void Throw(int h, out Vector3 velocity, out Vector3 spin)
@@ -221,11 +237,7 @@ public partial class GillaHands : MonoBehaviour
             return;
         }
         int next = (head + 1) % 5;
-        float dt = trailTime[head] - trailTime[next];
-        if (dt <= 0.001f)
-        {
-            dt = 0.001f;
-        }
+        float dt = Mathf.Max(trailTime[head] - trailTime[next], 0.001f);
         velocity = (trailAt[h, head] - trailAt[h, next]) / dt * throwBoost;
         Quaternion delta = trailTurn[h, head] * Quaternion.Inverse(trailTurn[h, next]);
         Vector3 axis;
@@ -235,7 +247,7 @@ public partial class GillaHands : MonoBehaviour
         {
             angle -= 360f;
         }
-        if (!float.IsNaN(axis.x) && !float.IsInfinity(axis.x))
+        if (!float.IsNaN(axis.x))
         {
             spin = axis * (angle * Mathf.Deg2Rad / dt);
         }
@@ -255,19 +267,26 @@ public partial class GillaHands : MonoBehaviour
         velocity += boost;
     }
 
-    private void Fingers(int h, float k)
+    // Closes a hand's fingers (k: 0 open, 1 closed), round a hold's shape when there's one (a gun's grip). A
+    // closing hand with no hold keeps the shape it had.
+    private void Fingers(int h, float k, ToyHold hold = null)
     {
         if (h == 2)
         {
             return;
         }
         XRNode node = h != 0 ? XRNode.RightHand : XRNode.LeftHand;
+        bool keepShape = hold == null && k > 0f;
         for (int i = 0; i < posers.Length; i++)
         {
             HandPoser poser = posers[i];
             if (poser != null && poser.node == node)
             {
                 poser.gripOverride = k;
+                if (!keepShape)
+                {
+                    poser.heldHold = hold;
+                }
             }
         }
         if (MonsterPlayer.Local != null)
@@ -291,20 +310,21 @@ public partial class GillaHands : MonoBehaviour
                 float dist = 4f;
                 foreach (GillaItem item in GillaItem.All)
                 {
-                    if (!item.Gone && !item.Swallowed && item.Hand < 0 && !item.HeldByOther && Allowed(item))
+                    if (item == null || item.Gone || item.Swallowed || item.InAStash || item.Hand >= 0 || item.HeldByOther || !Allowed(item))
                     {
-                        Collider[] colliders = item.Colliders;
-                        for (int i = 0; i < colliders.Length; i++)
+                        continue;
+                    }
+                    Collider[] colliders = item.Colliders;
+                    for (int i = 0; i < colliders.Length; i++)
+                    {
+                        Collider c = colliders[i];
+                        if (c != null && c.enabled)
                         {
-                            Collider c = colliders[i];
-                            if (c != null && c.enabled)
+                            RaycastHit hit;
+                            if (c.Raycast(ray, out hit, dist))
                             {
-                                RaycastHit hit;
-                                if (c.Raycast(ray, out hit, dist))
-                                {
-                                    best = item;
-                                    dist = hit.distance;
-                                }
+                                best = item;
+                                dist = hit.distance;
                             }
                         }
                     }
@@ -332,28 +352,15 @@ public partial class GillaHands : MonoBehaviour
         }
     }
 
+    // A hand's grip is closed: past 0.7 to take, still past 0.4 to keep holding.
     private static bool Grip(XRNode node, bool holding)
     {
+        // RECOVERY: kept for project callers (not in build) — GillaMonsterKillTest drives the grips through
+        // MonsterPlayer.TestGrips (the build reads GillaSticks.Grip only).
         if (MonsterPlayer.TestGrips >= 0)
         {
-            // Redux: grips from the keyboard rig (or a test)
             return (MonsterPlayer.TestGrips & (node == XRNode.LeftHand ? 1 : 2)) != 0;
         }
-        UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(node);
-        bool result = false;
-        if (device.isValid)
-        {
-            float value;
-            if (device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.grip, out value))
-            {
-                float threshold = holding ? 0.4f : 0.7f;
-                result = threshold < value;
-            }
-            else
-            {
-                result = false;
-            }
-        }
-        return result;
+        return GillaSticks.Grip(node) > (holding ? GripLetGo : GripTake);
     }
 }

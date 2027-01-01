@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
 using System;
 using UnityEngine;
 
@@ -165,16 +166,17 @@ public static class GillaQuests
         }
         claimed[i] = true;
         Save();
-        int level = GillaLevel.Add(today[i].xp);
-        Coins.Add(50);
-        GillaCloud.QuestClaimed(day, Array.IndexOf<Quest>(Pool, today[i]));
+        // quiet: the HUD shows the claim itself (Claimed below)
+        int level = GillaLevel.Add(today[i].xp, true);
+        Coins.CacheFlareGauge(CoinsEach);
+        GillaCloud.RollShade(day, Array.IndexOf<Quest>(Pool, today[i]));
         if (Changed != null)
         {
             Changed();
         }
         if (Claimed != null)
         {
-            Claimed(CoinsEach, today[i].xp, level);
+            Claimed(CoinsEach, GillaLevel.ForYou(today[i].xp), level);
         }
         return level;
     }

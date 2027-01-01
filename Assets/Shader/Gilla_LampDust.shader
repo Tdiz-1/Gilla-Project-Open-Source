@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -7,9 +8,10 @@
 
 Shader "Gilla/LampDust" {
 	// Dust motes in your lamp's beam (GillaLampDust's particles). Additive soft dots, each lit by your
-	// headlamp from the globals GillaLampDust sets: _GillaLampPos (xyz where, w range), _GillaLampDir
-	// (xyz its way), _GillaLampCone (x cos of its outer half angle, y of its inner, z 1 / range) and
-	// _GillaLampColour (its colour times its brightness; zero with it off). In the beam they shine, out
+	// headlamp from the globals GillaLampDust sets (as the build's script sets them): _GillaLampPos (xyz
+	// where), _GillaLampDir (xyz its way), _GillaLampCone (x cos of its outer half angle, y 1 / (cos inner
+	// - cos outer), z its range, w 1 with the lamp on, 0 off) and _GillaLampColour (its colour times
+	// min(intensity, 3) / 3). In the beam they shine, out
 	// of it they're gone but for what the cave's own faint light (its probes) shows of them, capped.
 	// Lit per vertex (a mote is tiny), so the fragment is one soft dot.
 	Properties {
@@ -76,9 +78,9 @@ Shader "Gilla/LampDust" {
 				float3 toMote = p.positionWS - _GillaLampPos.xyz;
 				float d = length(toMote);
 				float c = dot(toMote / max(d, 1e-4), _GillaLampDir.xyz);
-				float cone = saturate((c - _GillaLampCone.x) / max(_GillaLampCone.y - _GillaLampCone.x, 1e-3));
+				float cone = saturate((c - _GillaLampCone.x) * _GillaLampCone.y) * _GillaLampCone.w;
 				cone *= cone;
-				float fall = saturate(1.0 - d * _GillaLampCone.z);
+				float fall = saturate(1.0 - d / max(_GillaLampCone.z, 1e-3));
 				fall *= fall;
 				float close = saturate((d - 0.12) / 0.3);
 				half3 beam = (half3)_GillaLampColour.rgb * (half)(cone * fall * close) * _Strength;

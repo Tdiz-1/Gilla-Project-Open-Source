@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -6,6 +7,8 @@
 // attribution and acknowledge the original work.
 
 // Christmas update: URP's LitForwardPass.hlsl (from the project's URP package) with GillaSnowSurface added.
+// Newer build: the snow reads GillaSnowTexGlobal's _GillaSnowTex* globals and has four ways of laying it
+// (world projected, on the UVs, triplanar for round things, or the material's own _SnowMask).
 #ifndef GILLA_LIT_SNOW_FORWARD_PASS_INCLUDED
 #define GILLA_LIT_SNOW_FORWARD_PASS_INCLUDED
 
@@ -233,39 +236,102 @@ Varyings LitPassVertex(Attributes input)
 }
 
 // ---- Gilla snow (Christmas update) ------------------------------------------------------------
-float _GillaSnowAmount;
-float _GillaSnowWalls;
-float _GillaSnowScale;
-half4 _GillaSnowColour;
-TEXTURE2D(_GillaSnowMask);
-SAMPLER(sampler_GillaSnowMask);
+// Globals set by GillaSnowTexGlobal (the same ones Gilla/Rock and Gilla/RimLit read). With
+// _GillaSnowTexAmount at 0 (no GillaSnowTexGlobal in the scene) the snow is skipped entirely.
+TEXTURE2D(_GillaSnowTex);
+SAMPLER(sampler_GillaSnowTex);
+float4 _GillaSnowTex_TexelSize;
+float _GillaSnowTexAmount;
+float4 _GillaSnowTexColor;
+float _GillaSnowTexWalls;
+float _GillaSnowTexScale;    // metres per repeat of the world-projected mask
+float _GillaSnowTexUVTiles;  // repeats per UV unit for _SNOWTEX_ON_UV (0: 3)
 
-// Snow lies in frost patches on what faces up: the mask (cloudy noise) says where, the amount how much of the
-// surface they cover (0.45: about a third; the lighter 0.25: about a fifth). The patches are frost, not paint: at
-// most 75% of the way to the snow colour and broken up by a finer grain of the same mask, so the surface's own
-// texture still shows through them (before, anything flat went solid snow colour at any amount). Frost creeps
-// over what faces sideways. Both make the surface matte where they lie.
-void GillaSnowSurface(float3 positionWS, half3 normalWS, inout SurfaceData s)
+// Per material: where the snow lies (r) and how much it darkens there (g), in the base UVs.
+TEXTURE2D(_SnowMask);
+SAMPLER(sampler_SnowMask);
+
+// The snow mask's second octave: the same texture rotated (0.8, 0.6) and ~2.4x larger, so it doesn't
+// visibly tile. A 0.4142 scale is 1.27 mips lower.
+float2 GillaSnowOctave2(float2 uv)
 {
-    if (_GillaSnowAmount <= 0.0 && _GillaSnowWalls <= 0.0) return;
-    float scale = max(_GillaSnowScale, 0.01);
+    return float2(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8) * 0.4142 + float2(0.37, 0.71);
+}
+
+half GillaSnowNoise(float2 uv)
+{
+    return SAMPLE_TEXTURE2D(_GillaSnowTex, sampler_GillaSnowTex, uv).r * 0.62h
+         + SAMPLE_TEXTURE2D(_GillaSnowTex, sampler_GillaSnowTex, GillaSnowOctave2(uv)).r * 0.38h;
+}
+
+half GillaSnowNoiseLod(float2 uv, float lod)
+{
+    return SAMPLE_TEXTURE2D_LOD(_GillaSnowTex, sampler_GillaSnowTex, uv, lod).r * 0.62h
+         + SAMPLE_TEXTURE2D_LOD(_GillaSnowTex, sampler_GillaSnowTex, GillaSnowOctave2(uv), lod - 1.27).r * 0.38h;
+}
+
+// How the snow is laid (one per material):
+//   default          the map's snow mask projected from world space along the axis the surface faces most
+//                    (_GillaSnowTexScale metres per repeat), settling on what faces up and up the walls by
+//                    _GillaSnowTexWalls
+//   _SNOWTEX_ON_UV   the same, but the mask follows the mesh UVs (_GillaSnowTexUVTiles repeats)
+//   _SNOWTEX_ROUND   for round things: the mask blended triplanar (1.12 m per repeat), so it has no seams
+//                    where the facing axis changes
+//   _SNOWTEX_MASK    the material's own painted _SnowMask says where the snow lies
+// Snow is matte and non-metal, and fills the surface's cracks (half its occlusion lifted).
+// positionWS / vertexNormalWS: the interpolated surface; normalWS: the shading (normal-mapped) normal.
+void GillaSnowSurface(float2 uv, float3 positionWS, float3 vertexNormalWS, half3 normalWS, inout SurfaceData s)
+{
+#if defined(_SNOWTEX_ROUND)
+    // The mask's mip from the position's own derivatives, taken before the branches.
+    float3 sp = positionWS * (1.0 / 1.12);
+    float3 spdx = ddx(sp);
+    float3 spdy = ddy(sp);
+#endif
+    UNITY_BRANCH if (_GillaSnowTexAmount <= 0.001)
+        return;
+
+    half snow;
+    half shade = 1.0h;
+#if defined(_SNOWTEX_MASK)
+    half2 mask = SAMPLE_TEXTURE2D(_SnowMask, sampler_SnowMask, uv).rg;
+    snow = saturate((half)_GillaSnowTexAmount * 4.0h) * mask.r;
+    shade = lerp(1.0h, mask.g, snow);
+#else
     half up = normalWS.y;
-    half3 a = abs(normalWS);
-    float2 topUV = positionWS.xz / scale;
-    half topMask = SAMPLE_TEXTURE2D(_GillaSnowMask, sampler_GillaSnowMask, topUV).r;
-    half grain = SAMPLE_TEXTURE2D(_GillaSnowMask, sampler_GillaSnowMask, topUV * 5.3 + 0.37).r;
-    float2 sideUV = a.x > a.z ? positionWS.zy : positionWS.xy;
-    half sideMask = SAMPLE_TEXTURE2D(_GillaSnowMask, sampler_GillaSnowMask, sideUV / scale).r;
-    half amount = (half)_GillaSnowAmount;
-    half edge = 1.0h - amount * 0.75h;
-    half patch = smoothstep(edge, edge + 0.18h, topMask) * step(0.0001h, amount);
-    half top = patch * smoothstep(0.55h, 0.85h, up) * lerp(0.55h, 1.0h, grain) * 0.75h;
-    half side = saturate(1.0h - a.y * 1.5h) * (half)_GillaSnowWalls * smoothstep(0.35h, 0.75h, sideMask);
-    half k = saturate(max(top, side * 0.75h));
-    s.albedo = lerp(s.albedo, _GillaSnowColour.rgb, k);
-    s.smoothness = lerp(s.smoothness, 0.3h, k);
-    s.metallic = lerp(s.metallic, 0.0h, k);
-    s.specular = lerp(s.specular, half3(0.04h, 0.04h, 0.04h), k);
+    half cover = lerp((half)_GillaSnowTexWalls, 1.0h, saturate(up)) * (half)_GillaSnowTexAmount;
+    half facing = saturate(up * 4.0h + 1.0h);   // none under overhangs
+    #if defined(_SNOWTEX_ROUND)
+        cover *= facing;
+        UNITY_BRANCH if (cover <= 0.001h)
+            return;
+        float lod = 0.5 * log2(max(max(dot(spdx, spdx), dot(spdy, spdy)), 1e-12)) + log2(max(_GillaSnowTex_TexelSize.z, 1.0));
+        // Sharp triplanar weights: a plane only counts where it's near the dominant one.
+        half3 a = abs((half3)vertexNormalWS);
+        half3 tw = a / max(max(a.y, a.x), max(a.z, 0.001h));
+        tw = smoothstep(0.0h, 1.0h, saturate(tw * 2.0h - 1.0h));
+        half3 m = 0.5h;
+        UNITY_BRANCH if (tw.x > 0.0h) m.x = GillaSnowNoiseLod(sp.zy + float2(0.37, 0.11), lod);
+        UNITY_BRANCH if (tw.y > 0.0h) m.y = GillaSnowNoiseLod(sp.xz, lod);
+        UNITY_BRANCH if (tw.z > 0.0h) m.z = GillaSnowNoiseLod(sp.xy + float2(0.19, 0.83), lod);
+        half noise = dot(m - 0.5h, tw) * rsqrt(dot(tw, tw));
+        snow = saturate((noise - 0.375h + cover * 0.625h) * 14.0h) * saturate(cover * 64.0h);
+    #else
+        #if defined(_SNOWTEX_ON_UV)
+            float2 suv = uv * (_GillaSnowTexUVTiles > 0.0 ? _GillaSnowTexUVTiles : 3.0);
+        #else
+            float3 an = abs(vertexNormalWS);
+            float2 suv = an.y >= max(an.z, an.x) ? positionWS.xz : (an.x >= an.z ? positionWS.zy : positionWS.xy);
+            suv /= max(_GillaSnowTexScale, 0.01);
+        #endif
+        half noise = saturate((GillaSnowNoise(suv) - 0.5h) * 1.6h + 0.5h);   // contrast up a little
+        snow = saturate((noise - (1.0h - cover * facing)) * 5.0h);
+    #endif
+#endif
+    s.albedo = lerp(s.albedo, (half3)_GillaSnowTexColor.rgb, snow) * shade;
+    s.metallic = lerp(s.metallic, 0.0h, snow);
+    s.smoothness = lerp(s.smoothness, 0.15h, snow);
+    s.occlusion = lerp(s.occlusion, 1.0h, snow * 0.5h);
 }
 // ------------------------------------------------------------------------------------------------
 
@@ -300,7 +366,7 @@ void LitPassFragment(
 
     InputData inputData;
     InitializeInputData(input, surfaceData.normalTS, inputData);
-    GillaSnowSurface(inputData.positionWS, inputData.normalWS, surfaceData);
+    GillaSnowSurface(input.uv, inputData.positionWS, input.normalWS, inputData.normalWS, surfaceData);
     SETUP_DEBUG_TEXTURE_DATA(inputData, UNDO_TRANSFORM_TEX(input.uv, _BaseMap));
 
 #if defined(_DBUFFER)

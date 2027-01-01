@@ -1,16 +1,18 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL + raw ARM64), not the original source.
 using System.Collections.Generic;
 using UnityEngine;
 
 public static class PixelFont
 {
+    // RECOVERY: kept for project callers (not in build) - W/H/AtlasCell/AtlasCols; the build inlines these numbers.
     public const int W = 5;
     public const int H = 7;
     public const string AtlasChars = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.!?-><*/#+^~'=()[]";
@@ -45,7 +47,8 @@ public static class PixelFont
             int cx = x + index * 6;
             for (int row = 0; row < 7; row++)
             {
-                float t = Mathf.Clamp01(row / 6f);
+                double t = row / 6d;
+                t = t < 0d ? 0d : (t <= 1d ? t : 1d);
                 for (int col = 0; col < 5; col++)
                 {
                     if (Lit(text[index], col, row) && row + y < h && cx + col < w && cx + col >= 0 && row + y >= 0)
@@ -126,13 +129,15 @@ public static class PixelFont
         return new Rect(cw * (idx % 16), 1f - ch * (idx / 16 + 1), cw, ch);
     }
 
-    // The build's glyph table didn't survive decompiling (every letter came out blank, so name tags and
-    // the boards drew nothing). This is a plain 5x7 font: one byte a row, top row first, bit 4 = left column.
+    // The build's glyph table, byte for byte: 58 glyphs, one byte a row, top row first, bit 4 = left column.
+    // 54 come from the build's static array initialisers (<PrivateImplementationDetails> RVA data in
+    // global-metadata, SHA-256 checked); '.', '-', '_' and '=' are filled in place by the build's code.
+    // '^', '~', '[' and ']' are the up / down / left / right arrows.
     static PixelFont()
     {
         Dictionary<char, byte[]> d = new Dictionary<char, byte[]>();
         d.Add('$', new byte[] { 0x04, 0x0F, 0x14, 0x0E, 0x05, 0x1E, 0x04 });
-        d.Add(',', new byte[] { 0x00, 0x00, 0x00, 0x00, 0x0C, 0x04, 0x08 });
+        d.Add(',', new byte[] { 0x00, 0x00, 0x00, 0x00, 0x06, 0x04, 0x08 });
         d.Add('0', new byte[] { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E });
         d.Add('1', new byte[] { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E });
         d.Add('2', new byte[] { 0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F });
@@ -170,23 +175,23 @@ public static class PixelFont
         d.Add('Y', new byte[] { 0x11, 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04 });
         d.Add('Z', new byte[] { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F });
         d.Add(':', new byte[] { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 });
-        d.Add('.', new byte[] { 0, 0, 0, 0, 0, 0x0C, 0x0C });
-        d.Add('!', new byte[] { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 });
+        d.Add('.', new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C });
+        d.Add('!', new byte[] { 0x04, 0x04, 0x04, 0x04, 0x00, 0x00, 0x04 });
         d.Add('?', new byte[] { 0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04 });
-        d.Add('-', new byte[] { 0, 0, 0, 0x1F, 0, 0, 0 });
+        d.Add('-', new byte[] { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 });
         d.Add('>', new byte[] { 0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08 });
         d.Add('<', new byte[] { 0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02 });
         d.Add('*', new byte[] { 0x00, 0x04, 0x15, 0x0E, 0x15, 0x04, 0x00 });
         d.Add('/', new byte[] { 0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x00 });
         d.Add('#', new byte[] { 0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A });
         d.Add('+', new byte[] { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 });
-        d.Add('^', new byte[] { 0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00 });
-        d.Add('~', new byte[] { 0x00, 0x00, 0x08, 0x15, 0x02, 0x00, 0x00 });
-        d.Add('[', new byte[] { 0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E });
-        d.Add(']', new byte[] { 0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E });
+        d.Add('^', new byte[] { 0x04, 0x0E, 0x15, 0x04, 0x04, 0x04, 0x04 });
+        d.Add('~', new byte[] { 0x04, 0x04, 0x04, 0x04, 0x15, 0x0E, 0x04 });
+        d.Add('[', new byte[] { 0x00, 0x04, 0x08, 0x1F, 0x08, 0x04, 0x00 });
+        d.Add(']', new byte[] { 0x00, 0x04, 0x02, 0x1F, 0x02, 0x04, 0x00 });
         d.Add('\'', new byte[] { 0x0C, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00 });
-        d.Add('_', new byte[] { 0, 0, 0, 0, 0, 0, 0x1F });
-        d.Add('=', new byte[] { 0, 0, 0x1F, 0, 0x1F, 0, 0 });
+        d.Add('_', new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F });
+        d.Add('=', new byte[] { 0x00, 0x00, 0x1F, 0x00, 0x1F, 0x00, 0x00 });
         d.Add('(', new byte[] { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 });
         d.Add(')', new byte[] { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 });
         glyphs = d;

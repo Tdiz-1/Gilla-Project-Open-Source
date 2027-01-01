@@ -1,3 +1,11 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Runs GillaWoundLookTest (a dummy given punch, stab, torn and sawn wounds, photographed to TestRecordings/WOUND_stills)
 // in Play mode, then quits. Batch: Unity.exe -batchmode -projectPath P -executeMethod GillaWoundLook.Run -logFile L
 // (no -quit: it quits by itself). Audio muted; the editor stays offline.

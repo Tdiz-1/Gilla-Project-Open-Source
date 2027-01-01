@@ -1,234 +1,237 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's GillaDoorCut (rebuilt from its metadata: no method bodies survived; the build had it
-// in GillaCorpse.DoorCut.cs): a body being cut in two along a plane, a door's slab coming down through it
-// (or a saw's blade gone through its middle: sawn). Added to the body by whoever cuts it (GillaCorpse
-// .DoorCut, GillaDummy's door cut) and run on every headset alike (the same seed, the same plane):
-//   0. Begin: the plane (world) is laid in the body's own space (Frame), its meshes start being cut along
-//      it on worker threads (GillaRip.Begin), the body's held still in the doorway, bleeding along the
-//      slab's edge as it comes down (Bleed; sawn: SawnBleed).
-//   1. Once its meshes are cut (Ready) and few enough other cuts are opening (MayGoMiddle), the halves are
-//      made, one a frame (one half a frame across every cut: halfFrame): GillaCorpse.FirstHalf, then
-//      SecondHalf (which lets the body go).
-//   2. The halves are held where the body was (Hold), parted a little along the cut (Place) while the
-//      slab's between them, then let go (LetGo), pushed apart; the cut bleeds on a while.
-// Without the halves' makers (GillaCorpse.FirstHalf / SecondHalf, GillaRip.Begin / IsReady: the shipped
-// build's, bound by name as they come) the body's torn in two the old way (GillaCorpse.RipSoon) instead.
+// Rebuilt from the decompiled build (round 3; ISIL and the raw ARM64 where the ISIL was cut short).
+// A body being cut in two along a plane: a door's slab coming down through it, or a saw's (or DRILL's) blade
+// gone through its middle (sawn). Added to the body by GillaCorpse.DoorCut and run on every headset alike:
+//   Begin: the body's pinned, its meshes start being cut along the plane on worker threads (GillaRip.Begin),
+//          the plane is laid in the world (Frame).
+//   Step, stage 0: the cut bleeds along the slab's edge; once its meshes are cut (or 15 s have passed; after
+//          3 s a non-middle cut falls back to the middle one) and no other cut is opening its halves, the
+//          first half's made (one half a frame across every cut).
+//   stage 1: the second half's made (the body's gone), both held where they were made (Hold), the meshes
+//          given to them (Own).
+//   stage 2: the halves part (Place: tilted apart, pushed out of the slab, lifted out of the floor, kept out of
+//          walls), then are let go (LetGo: pushed apart, watched over the floor by GillaHalfFloor).
+// A throw anywhere in it is caught (NoHalf): the halves are dropped and the cut tried down the middle, else
+// given up on.
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Reflection;
+using System.Text;
 using System.Threading;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
 public class GillaDoorCut : MonoBehaviour
 {
-    private const int MostOpen = 2;           // cuts making or holding their halves at once
-    private const float ReadyWait = 2f;       // a cut's meshes not ready by then: made anyway
-    private const float HoldFor = 0.35f;      // the halves held in the doorway at least this long
-    private const float HoldMost = 3f;
-    private const float Opens = 0.25f;        // how long they take to part
-    private const float OpenBy = 0.035f;      // how far each half parts from the cut (m)
-    private const float BleedEvery = 0.07f;
-    private const float BleedsFor = 2.5f;
-
-    [NonSerialized] public GillaCorpse body;
-    [NonSerialized] public GillaCorpse plus;
-    [NonSerialized] public GillaCorpse minus;
-    [NonSerialized] public GillaDoor door;
-    [NonSerialized] public bool sawn;
+    private GillaCorpse body;
+    private GillaCorpse plus;
+    private GillaCorpse minus;
+    private GillaDoor door;
+    private bool sawn;
+    private bool drilled;
+    // Set by GillaCorpse.DrillThrough around its cut: the cut being begun is a DRILL's.
+    public static bool ByDrill;
     private GillaRip.Along along;
-    private GillaRip.Along world;
     private int seed;
     private int stage;
-    private readonly List<Mesh> meshes = new List<Mesh>();
-    private object kept;
+    private List<Mesh> meshes;
+    private List<ValueTuple<Rigidbody, Vector3, Vector3>> kept;
     private float since;
     private float nextBleed;
     private float top;
     private float hips;
     private float bottom;
     private bool bleedPlus;
-    private Vector3 way = Vector3.forward;
+    private Vector3 way;
     private Vector3 pivot;
-    private Vector3 axis = Vector3.right;
+    private Vector3 axis;
     private readonly Vector3[] baseAt = new Vector3[2];
     private readonly Quaternion[] baseTurn = new Quaternion[2];
-    private readonly Vector3[] push = new Vector3[2];
-    private float beganAt;
-    private CancellationTokenSource dropping;
-    private float madeAt;
-    private bool counted;
-    private bool open;
-    private static int halfFrame = -1;
-    private static int halvesOpen;
-
-    // How many bodies are being cut now.
-    public static int Cutting { get; private set; }
-
-    // The last cut: how long its meshes took, how long each half took to make, which meshes it cut.
+    private readonly float[] push = new float[2];
+    private readonly float[] bottomAt = new float[2];
+    private readonly float[] lifted = new float[2];
+    private Vector3 open;
+    private readonly Vector3[] outOf = new Vector3[2];
+    private float upright = 1f;
     public static float LastReadyAfter;
     public static float LastFirstHalfMs;
     public static float LastSecondHalfMs;
     public static string LastMeshes = "";
+    public static int NoHalves;
+    public static string LastNoHalf = "";
+    public static string LastLetGo = "";
+    private float beganAt;
+    private CancellationTokenSource dropping;
+    private static int halfFrame = -1;
+    private static int halvesOpen;
+    private float madeAt;
 
-    // Whether another cut may make its halves now.
+    // Bodies whose meshes are being cut along their own plane now (not the middle).
+    public static int Cutting { get; private set; }
+
+    // Whether a cut may be made along its own plane now (else the middle one): not while the rip's caches
+    // aren't ready, nor while a hunt's on (a mode round live but in its first phase).
     public static bool MayGoMiddle
     {
-        get { return halvesOpen < MostOpen; }
+        get
+        {
+            GillaModeRound round = GillaModeRound.Current;
+            if (!GillaRip.Ready)
+            {
+                return false;
+            }
+            if (round == null || !round.Live)
+            {
+                return true;
+            }
+            return (byte)round.Phase != 1;
+        }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void FreshCounts()
     {
         Cutting = 0;
-        halvesOpen = 0;
-        LastReadyAfter = 0f;
-        LastFirstHalfMs = 0f;
-        LastSecondHalfMs = 0f;
-        LastMeshes = "";
-        Bridge.Forget();
+        NoHalves = 0;
+        LastNoHalf = "";
+        LastLetGo = "";
     }
 
-    // The cut begins: c the body, the plane in the world (along: GillaRip.Along.Across(normal, off)), the
-    // door whose slab it is (null: none), sawn when it's a saw's.
-    public void Begin(GillaCorpse c, int seed, GillaRip.Along along, GillaDoor door, bool sawn)
+    public void Begin(GillaCorpse c, int seed, GillaRip.Along along, GillaDoor door, bool sawn = false)
     {
-        if (c == null || stage != 0 || body != null)
-        {
-            return;
-        }
         body = c;
-        // One of GillaRip's seeds, as the halves are made with (GillaCorpse.FirstHalf / SecondHalf: seed % Seeds):
-        // a dummy's cut came with a raw byte, so the cuts begun here were never the ones the halves asked for,
-        // and each half did its cut again on the spot (~140 ms a half, the game held still).
-        seed = Mathf.Abs(seed) % GillaRip.Seeds;
         this.seed = seed;
+        this.along = along;
         this.door = door;
         this.sawn = sawn;
-        world = along;
-        beganAt = Time.time;
-        madeAt = Time.time;
-        Cutting++;
-        counted = true;
-        Frame(c);
-        if (!Bridge.CanCut)
+        drilled = ByDrill;
+        beganAt = Time.realtimeSinceStartup;
+        c.Pin(true);
+        meshes = c.CutMeshes();
+        StringBuilder names = new StringBuilder();
+        foreach (Mesh m in meshes)
         {
-            // The old tear in two: the body's own rip, from its middle.
-            GillaCorpse.RipSoon(c.Id, seed);
-            SawnBleed();
-            stage = 4;
-            since = 0f;
-            return;
-        }
-        Bridge.Pin(c, true);
-        meshes.Clear();
-        Bridge.CutMeshes(c, meshes);
-        dropping = new CancellationTokenSource();
-        System.Text.StringBuilder names = new System.Text.StringBuilder();
-        for (int i = 0; i < meshes.Count; i++)
-        {
-            if (meshes[i] == null)
-            {
-                continue;
-            }
-            Bridge.RipBegin(meshes[i], seed, this.along, dropping.Token);
-            if (names.Length > 0)
-            {
-                names.Append(", ");
-            }
-            names.Append(meshes[i].name);
+            names.Append(names.Length > 0 ? ", " : "").Append(m.name).Append(GillaRip.IsReady(m, seed, along) ? " (ready)" : "");
         }
         LastMeshes = names.ToString();
-        stage = 0;
+        if (!along.IsMiddle)
+        {
+            // Its own plane's cut is made here (the middle one's made ahead): it can be dropped.
+            dropping = new CancellationTokenSource();
+            Cutting++;
+        }
+        foreach (Mesh m in meshes)
+        {
+            GillaRip.Begin(m, seed, along, dropping != null ? dropping.Token : default(CancellationToken));
+        }
+        Frame(c);
     }
 
-    // The plane laid in the body: its way (the world normal), a point of it at the body's middle and the
-    // line it crosses the body along, the body's top, hips and bottom, and the same plane in the body's
-    // own (rest pose, mesh) space that its meshes are cut in.
+    // The plane laid in the world: its way, a point of it on the floor under the body's middle (pivot), the body's
+    // top, the bottom of its box (hips) and how low it reaches (bottom), the head's side of the cut (open), how
+    // upright the body stands (a DRILL's), and the axis the halves tilt apart about.
     private void Frame(GillaCorpse c)
     {
-        Vector3 n = world.n.sqrMagnitude > 0.25f ? world.n.normalized : Vector3.up;
-        way = n;
-        Bounds box = Bridge.Box(c);
+        Bounds box = c.BoxNow;
         Vector3 centre = box.center;
-        pivot = centre - n * (Vector3.Dot(n, centre) - world.off);
-        Vector3 ax = Vector3.Cross(n, Vector3.up);
-        if (ax.sqrMagnitude < 1e-4f)
+        top = c.TopNow;
+        hips = centre.y - box.extents.y;
+        float feet = c.transform.position.y;
+        bottom = hips < feet ? hips : feet;
+        way = c.WorldWay(along.n);
+        Vector3 on = c.WorldPoint(along.n * along.off);
+        float d = Vector3.Dot(way, centre - on);
+        pivot = new Vector3(centre.x - way.x * d, bottom, centre.z - way.z * d);
+        open = GillaSlice.HeadsSide(c.HeadNow, centre, c.gameObject.layer, c.transform);
+        if (drilled)
         {
-            ax = Vector3.Cross(n, Vector3.forward);
+            Vector3 up = c.WorldWay(Vector3.up);
+            upright = Mathf.Clamp01(Vector3.Dot(up, Vector3.up));
         }
-        axis = ax.normalized;
-        top = Bridge.Top(c, box);
-        bottom = box.min.y;
-        hips = centre.y;
-        Vector3 p = c.OnBody(GoreSection.Torso, pivot);
-        Vector3 q = c.OnBody(GoreSection.Torso, pivot + n * 0.1f);
-        Vector3 bodyN = q - p;
-        along = bodyN.sqrMagnitude > 1e-10f ? GillaRip.Along.Across(bodyN.normalized, Vector3.Dot(bodyN.normalized, p)) : GillaRip.Along.Middle;
+        else
+        {
+            upright = 1f;
+        }
+        axis = Vector3.Cross(Vector3.up, way);
+        if (axis.sqrMagnitude < 0.0001f)
+        {
+            axis = Vector3.Cross(Vector3.forward, way);
+        }
+        axis = axis.normalized;
     }
 
+    // Its own plane's cut's done with (made, dropped or gone): no longer counted.
     private void Counted()
     {
-        LastReadyAfter = Time.time - beganAt;
-    }
-
-    // The halves, the first now.
-    private void GoMiddle()
-    {
-        Stopwatch clock = Stopwatch.StartNew();
-        halfFrame = Time.frameCount;
-        if (!open)
+        if (dropping == null)
         {
-            open = true;
-            halvesOpen++;
-        }
-        Counted();
-        plus = Bridge.FirstHalf(body, seed, along, out kept);
-        LastFirstHalfMs = (float)clock.Elapsed.TotalMilliseconds;
-        if (plus == null)
-        {
-            Fail();
             return;
         }
-        Hold(plus, 0);
-        stage = 2;
+        dropping.Dispose();
+        dropping = null;
+        Cutting--;
     }
 
-    // Through the body, the way the slab's going (its door's way through; else the plane's).
+    // Its own plane's cut took too long: dropped, the middle one's (made ahead) cut instead.
+    private void GoMiddle()
+    {
+        if (dropping != null)
+        {
+            dropping.Cancel();
+        }
+        foreach (Mesh m in meshes)
+        {
+            if (m != null)
+            {
+                GillaRip.Forget(m, seed, along);
+            }
+        }
+        Counted();
+        along = GillaRip.Along.Middle;
+        seed = Math.Abs(seed) % GillaRip.Seeds;
+        foreach (Mesh m in meshes)
+        {
+            if (m != null)
+            {
+                GillaRip.Begin(m, seed, along);
+            }
+        }
+        Frame(body);
+    }
+
+    // The way the halves are pushed apart: the door's way through, else the plane's.
     private Vector3 Through
     {
         get { return door != null ? door.Through : way; }
     }
 
-    // How far down the body the slab's edge has come (its height), between the body's top and bottom.
+    // The height the cut's reached: a door's slab's edge, coming down; a saw's, coming down at 1.5 m/s from the top;
+    // a sawn one's through already (the bottom of its box).
     private float Edge()
     {
-        if (door == null || sawn)
+        if (sawn)
         {
-            return bottom;
+            return hips;
         }
-        float edge = door.Foot.y + door.Gap;
-        return Mathf.Clamp(edge, bottom, top);
+        if (door != null)
+        {
+            return door.Foot.y + door.Gap;
+        }
+        return top + since * -1.5f;
     }
 
-    // Its meshes are cut (or it's waited long enough).
     private bool Ready()
     {
-        if (Time.time - beganAt > ReadyWait)
+        foreach (Mesh m in meshes)
         {
-            return true;
-        }
-        for (int i = 0; i < meshes.Count; i++)
-        {
-            if (meshes[i] != null && !Bridge.RipReady(meshes[i], seed, along))
+            if (m != null && !GillaRip.IsReady(m, seed, along))
             {
                 return false;
             }
@@ -244,540 +247,389 @@ public class GillaDoorCut : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (counted)
+        if (stage == 1)
         {
-            counted = false;
-            Cutting = Mathf.Max(0, Cutting - 1);
+            halvesOpen--;
         }
-        if (open)
+        if (stage == 0 && dropping != null && meshes != null)
         {
-            open = false;
-            halvesOpen = Mathf.Max(0, halvesOpen - 1);
-        }
-        if (dropping != null)
-        {
-            try
+            dropping.Cancel();
+            foreach (Mesh m in meshes)
             {
-                dropping.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-            dropping.Dispose();
-            dropping = null;
-        }
-        for (int i = 0; i < meshes.Count; i++)
-        {
-            if (meshes[i] != null)
-            {
-                Bridge.RipForget(meshes[i], seed, along);
+                if (m != null)
+                {
+                    GillaRip.Forget(m, seed, along);
+                }
             }
         }
-        meshes.Clear();
-        if (stage < 4)
-        {
-            // Gone before it was let go: nothing's left held.
-            if (plus != null)
-            {
-                Bridge.Pin(plus, false);
-            }
-            if (minus != null)
-            {
-                Bridge.Pin(minus, false);
-            }
-            if (body != null && plus == null)
-            {
-                Bridge.Pin(body, false);
-            }
-        }
+        Counted();
     }
 
     private void Update()
     {
-        float dt = Time.deltaTime;
-        since += dt;
-        switch (stage)
+        try
         {
-            case 0:
-                if (body == null)
-                {
-                    Destroy(this);
-                    return;
-                }
-                Bleed(Edge());
-                if (!Ready() || !MayGoMiddle || halfFrame == Time.frameCount)
-                {
-                    return;
-                }
-                if (door != null && !sawn && Edge() > bottom + 0.02f && Time.time - beganAt < HoldMost)
-                {
-                    return;   // the slab's not through it yet
-                }
-                stage = 1;
-                return;
-            case 1:
-                if (body == null)
-                {
-                    Destroy(this);
-                    return;
-                }
-                if (halfFrame == Time.frameCount)
-                {
-                    return;
-                }
-                GoMiddle();
-                return;
-            case 2:
-                if (plus == null || halfFrame == Time.frameCount)
-                {
-                    if (plus == null)
-                    {
-                        Fail();
-                    }
-                    return;
-                }
-                {
-                    Stopwatch clock = Stopwatch.StartNew();
-                    halfFrame = Time.frameCount;
-                    minus = Bridge.SecondHalf(body, plus, kept, seed, along, Through);
-                    LastSecondHalfMs = (float)clock.Elapsed.TotalMilliseconds;
-                    kept = null;
-                    if (minus == null)
-                    {
-                        Fail();
-                        return;
-                    }
-                    Hold(minus, 1);
-                    Own();
-                    since = 0f;
-                    stage = 3;
-                }
-                return;
-            case 3:
+            Step();
+        }
+        catch (Exception e)
+        {
+            NoHalf(e);
+        }
+    }
+
+    private void Step()
+    {
+        if (body == null)
+        {
+            Destroy(this);
+            return;
+        }
+        since += Time.deltaTime;
+        float edge = Edge();
+        // How far the cut's come down the body (a DRILL's sawn one: all the way).
+        float through;
+        if (sawn && drilled)
+        {
+            through = 1f;
+        }
+        else
+        {
+            through = Mathf.Clamp01((top - edge) / Mathf.Max(top - hips, 0.2f));
+        }
+        Bleed(edge);
+        float parted;
+        if (stage == 0)
+        {
+            if (!Ready())
             {
-                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(since / Opens));
-                if (plus != null)
-                {
-                    Place(plus, 0, k, 1f);
-                }
-                if (minus != null)
-                {
-                    Place(minus, 1, k, -1f);
-                }
-                if (sawn)
-                {
-                    SawnBleed();
-                }
-                else
-                {
-                    Bleed(Edge());
-                }
-                bool slabIn = door != null && !sawn && !door.IsOpen && door.Gap < top - bottom;
-                if (since < HoldFor || (slabIn && since < HoldMost))
+                if (since < 3f)
                 {
                     return;
                 }
-                LetGo();
-                stage = 4;
-                since = 0f;
+                if (!sawn && !along.IsMiddle && MayGoMiddle)
+                {
+                    GoMiddle();
+                }
+                if (!Ready() && since < 15f)
+                {
+                    return;
+                }
+            }
+            if (halfFrame == Time.frameCount || halvesOpen > 0)
+            {
                 return;
             }
-            default:
-                if (since < BleedsFor)
-                {
-                    SawnBleed();
-                    return;
-                }
-                Destroy(this);
+            Counted();
+            halfFrame = Time.frameCount;
+            LastReadyAfter = Time.realtimeSinceStartup - beganAt;
+            Stopwatch clock = Stopwatch.StartNew();
+            plus = body.FirstHalf(seed, along, out kept);
+            LastFirstHalfMs = (float)clock.Elapsed.TotalMilliseconds;
+            stage = 1;
+            halvesOpen++;
+            return;
+        }
+        if (stage == 1)
+        {
+            if (halfFrame == Time.frameCount)
+            {
                 return;
+            }
+            halfFrame = Time.frameCount;
+            halvesOpen--;
+            stage = 2;
+            Stopwatch clock = Stopwatch.StartNew();
+            minus = body.SecondHalf(plus, kept, seed, along, way);
+            LastSecondHalfMs = (float)clock.Elapsed.TotalMilliseconds;
+            kept = null;
+            Hold(plus, 0);
+            Hold(minus, 1);
+            Own();
+            madeAt = since;
+        }
+        parted = Mathf.Clamp01((since - madeAt) / 0.3f);
+        float k = through < parted ? through : parted;
+        float eased = k * k * (3f - 2f * k);
+        Place(plus, 0, eased, 1f);
+        Place(minus, 1, eased, -1f);
+        if (k >= 1f || since > 4.5f)
+        {
+            LetGo();
+            Destroy(this);
+            return;
+        }
+        // Parted, the door's slab down: let go now.
+        if (door != null && parted >= 1f && door.Gap <= 0.01f)
+        {
+            LetGo();
+            Destroy(this);
         }
     }
 
-    // Blood along the slab's edge where it's in the body, out of the cut both ways.
+    // The cut threw: counted and logged, its halves dropped; the cut's tried again down the middle (a door's, made
+    // ahead), else it's given up (the body as it was, or its halves let go as they are once it's ripped).
+    private void NoHalf(Exception e)
+    {
+        NoHalves++;
+        LastNoHalf = string.Format("{0}, stage {1}, along {2}: {3}: {4}", body != null ? body.name : "a body gone", stage, along.IsMiddle ? "the middle" : along.Key, e.GetType().Name, e.Message);
+        Debug.LogError("[GillaDoorCut] a cut threw, given up on: " + LastNoHalf + "\n" + e.ToString());
+        kept = null;
+        if (body == null)
+        {
+            Destroy(this);
+            return;
+        }
+        if (body.Ripped)
+        {
+            body.InTwoAsItIs();
+            Destroy(this);
+            return;
+        }
+        if (stage == 1)
+        {
+            halvesOpen--;
+        }
+        stage = 0;
+        minus = null;
+        plus = null;
+        body.DropHalves();
+        if (!sawn && !along.IsMiddle && GillaRip.Ready)
+        {
+            try
+            {
+                GoMiddle();
+                return;
+            }
+            catch (Exception again)
+            {
+                Debug.LogError("[GillaDoorCut] nor down the middle: " + again);
+            }
+        }
+        body.CutGivenUp();
+        Destroy(this);
+    }
+
+    // Blood out of the cut where the slab's edge is in the body (a sawn cut's: SawnBleed), each side in turn.
     private void Bleed(float edge)
     {
-        if (Time.time < nextBleed)
+        if (sawn)
+        {
+            SawnBleed();
+            return;
+        }
+        if (Time.time < nextBleed || top < edge || bottom > edge)
         {
             return;
         }
-        nextBleed = Time.time + BleedEvery;
-        Material blood = Bridge.Blood(body != null ? body : (plus != null ? plus : minus));
+        nextBleed = Time.time + 0.12f;
+        Material blood = body.BloodMaterial;
         if (blood == null)
         {
             return;
         }
-        if (edge >= top)
-        {
-            return;
-        }
-        Vector3 at = pivot + axis * UnityEngine.Random.Range(-0.15f, 0.15f);
-        at.y = Mathf.Clamp(edge, bottom, top);
+        bool was = bleedPlus;
         bleedPlus = !bleedPlus;
-        Vector3 dir = (bleedPlus ? way : -way) + Vector3.up * 0.4f;
-        Blood.Burst(at, dir.normalized, blood, 0.35f);
+        Vector3 side = was ? -way : way;
+        Vector3 dir = (side + Vector3.up * 0.4f).normalized;
+        Blood.Burst(new Vector3(pivot.x, edge, pivot.z), dir, blood, 0.5f);
     }
 
-    // Blood from the cut's middle, now and then, weaker as it goes.
+    // A sawn cut's blood, the first 0.9 s: a chain of drops out of its middle, each side in turn.
     private void SawnBleed()
     {
-        if (Time.time < nextBleed)
+        if (Time.time < nextBleed || since > 0.9f || body == null)
         {
             return;
         }
-        nextBleed = Time.time + BleedEvery * 2f;
-        GillaCorpse any = plus != null ? plus : (minus != null ? minus : body);
-        Material blood = Bridge.Blood(any);
-        if (blood == null)
+        nextBleed = Time.time + 0.12f;
+        if (body.BloodMaterial == null)
         {
             return;
         }
-        float strength = stage >= 4 ? Mathf.Lerp(0.5f, 0.1f, since / BleedsFor) : 0.5f;
         bleedPlus = !bleedPlus;
-        // From the cut on the half it's coming out of (as that half's moved since it was made).
-        Vector3 at = pivot;
-        if (bleedPlus && plus != null && stage >= 3)
+        Vector3 at;
+        if (plus != null && minus != null)
         {
-            at = pivot + (plus.transform.position - baseAt[0]);
+            at = (plus.transform.position + minus.transform.position) * 0.5f;
         }
-        else if (!bleedPlus && minus != null && stage >= 3)
+        else
         {
-            at = pivot + (minus.transform.position - baseAt[1]);
+            at = body.WorldPoint(along.n * along.off);
         }
-        Vector3 dir = (bleedPlus ? way : -way) + Vector3.up * 0.3f;
-        Blood.Burst(at, dir.normalized, blood, strength);
+        Vector3 side = bleedPlus ? way : -way;
+        Vector3 dir = (side + Vector3.up * 0.3f).normalized;
+        Blood.Chain(at, dir, 16, 1, 1f);
     }
 
-    // Half i held where it was made, still.
+    // Half i held where it was made; how far it's to be pushed along the door's way to clear its slab (out of the
+    // side it's on), or 15 cm each way when there's no door.
     private void Hold(GillaCorpse half, int i)
     {
         if (half == null)
         {
             return;
         }
-        Bridge.Pin(half, true);
         baseAt[i] = half.transform.position;
         baseTurn[i] = half.transform.rotation;
-        Vector3 side = i == 0 ? way : -way;
-        push[i] = side * 0.9f + Vector3.up * 0.25f;
+        Bounds box = half.BoxNow;
+        bottomAt[i] = box.center.y - box.extents.y;
+        lifted[i] = 0f;
+        if (door == null)
+        {
+            push[i] = i == 0 ? 0.15f : -0.15f;
+            return;
+        }
+        box = half.BoxNow;
+        Vector3 c = box.center;
+        Vector3 e = box.extents;
+        float lo = float.MaxValue;
+        float hi = float.MinValue;
+        Vector3 foot = door.Foot;
+        Vector3 through = door.Through;
+        for (int k = 0; k < 8; k++)
+        {
+            Vector3 corner = new Vector3(c.x + ((k & 1) != 0 ? e.x : -e.x), c.y + ((k & 2) != 0 ? e.y : -e.y), c.z + (k < 4 ? -e.z : e.z));
+            float d = Vector3.Dot(corner - foot, through);
+            lo = lo < d ? lo : d;
+            hi = hi > d ? hi : d;
+        }
+        float clear = door.Thickness * 0.5f + 0.03f;
+        if (hi + lo < 0f)
+        {
+            push[i] = -Mathf.Clamp(hi + clear, 0f, 0.6f);
+        }
+        else
+        {
+            push[i] = Mathf.Clamp(clear - lo, 0f, 0.6f);
+        }
     }
 
-    // Half i parted from the cut by k of the way (side: which side of the plane it's on).
+    // Half i parted k of the way: tilted away from the cut (a DRILL's by how upright the body stood), pushed along
+    // the door's way, lifted back out of the floor it sank into, kept out of walls (no door).
     private void Place(GillaCorpse half, int i, float k, float side)
     {
         if (half == null)
         {
             return;
         }
-        half.transform.SetPositionAndRotation(baseAt[i] + way * (side * OpenBy * k), baseTurn[i]);
+        Quaternion tilt = Quaternion.AngleAxis(upright * 8f * k * side, axis);
+        Vector3 rel = tilt * (baseAt[i] - pivot);
+        Vector3 through = Through;
+        Quaternion turn = tilt * baseTurn[i];
+        Vector3 at = pivot + rel + through * (push[i] * k);
+        half.transform.SetPositionAndRotation(at, turn);
+        Bounds box = half.BoxNow;
+        float sunk = bottomAt[i] - (box.center.y - box.extents.y);
+        if (sunk > 0f)
+        {
+            at += Vector3.up * sunk;
+            half.transform.position = at;
+            lifted[i] = lifted[i] > sunk ? lifted[i] : sunk;
+        }
+        outOf[i] = Vector3.zero;
+        if (door == null)
+        {
+            box = half.BoxNow;
+            Vector3 middle = box.center;
+            Vector3 kept = GillaSlice.ThisSide(open, middle, half.gameObject.layer, half.transform) - middle;
+            if (kept.sqrMagnitude >= 1e-10f)
+            {
+                outOf[i] = kept;
+                at += outOf[i];
+                half.transform.position = at;
+            }
+        }
+        if (half.TryGetComponent(out Rigidbody rb))
+        {
+            rb.position = at;
+            rb.rotation = turn;
+        }
     }
 
-    // The halves go: free, pushed apart.
+    // The halves go: unpinned, watched over the floor (GillaHalfFloor), pushed apart along the door's way (1.2 m/s;
+    // sawn: 0.3-1.2 by how upright it stood), never into a wall it was kept out of, turning apart; what happened's
+    // kept in LastLetGo.
     private void LetGo()
     {
-        if (open)
+        float speed = 1.2f;
+        string how = sawn ? string.Format("sawn, parted at {0:0.00} m/s", Mathf.Clamp01(upright) * 0.9f + 0.3f) : "a door's, pushed at 1.20 m/s";
+        StringBuilder said = new StringBuilder(string.Format("{0}upright {1:0.00}, {2}", drilled ? "DRILL's, " : "not DRILL's, ", upright, how));
+        for (int i = 0; i < 2; i++)
         {
-            open = false;
-            halvesOpen = Mathf.Max(0, halvesOpen - 1);
-        }
-        GillaCorpse[] halves = new GillaCorpse[] { plus, minus };
-        for (int i = 0; i < halves.Length; i++)
-        {
-            GillaCorpse half = halves[i];
+            GillaCorpse half = i == 0 ? plus : minus;
             if (half == null)
             {
                 continue;
             }
-            Bridge.Pin(half, false);
-            Rigidbody[] rbs = half.GetComponentsInChildren<Rigidbody>();
-            for (int r = 0; r < rbs.Length; r++)
+            half.Pin(false);
+            float over = GillaHalfFloor.Watch(half);
+            said.Append("; ").Append(half.name);
+            said.Append(lifted[i] > 0f ? string.Format(" lifted {0:0.0} cm", lifted[i] * 100f) : " not lifted");
+            said.Append(!float.IsNaN(over) ? string.Format(", {0:0.0} cm over the floor under it", over * 100f) : ", no floor near under it");
+            if (!half.TryGetComponent(out Rigidbody rb))
             {
-                if (rbs[r] != null && !rbs[r].isKinematic)
-                {
-                    rbs[r].linearVelocity += push[i];
-                }
+                continue;
             }
+            float turnWay = i == 0 ? 1f : -1f;
+            if (sawn)
+            {
+                speed = Mathf.Clamp01(upright) * 0.9f + 0.3f;
+            }
+            Vector3 through = Through;
+            float s = push[i] < 0f ? -speed : speed;
+            Vector3 v = through * s + Vector3.up * 0.3f;
+            // Let go on (or in) the floor: a little up at least.
+            if (v.y < 0.3f && over < 0.1f && !float.IsNaN(over))
+            {
+                v.y = 0.3f;
+            }
+            if ((outOf[i] - Vector3.zero).sqrMagnitude >= 1e-10f)
+            {
+                Vector3 n = outOf[i].normalized;
+                float into = Vector3.Dot(v, n);
+                into = into > 0f ? 0f : into;
+                v -= n * into;
+                said.Append(string.Format(", kept {0:0.0} cm out of a wall", outOf[i].magnitude * 100f));
+            }
+            rb.linearVelocity = v;
+            rb.angularVelocity = axis * (turnWay * 1.5f * upright);
         }
-        if (door != null)
-        {
-            GillaSplatter.Around(pivot, 1.4f, null);
-        }
+        LastLetGo = said.ToString();
     }
 
-    // The meshes cut for it are the halves' now: they go with them (GillaRip's cache lets them go).
+    // Its own plane's cut meshes are the halves' now (each half owns its skin and flesh: GillaOwnMeshes); the cut's
+    // cache lets them go.
     private void Own()
     {
-        for (int i = 0; i < meshes.Count; i++)
+        if (along.IsMiddle)
         {
-            if (meshes[i] != null)
-            {
-                Bridge.RipForget(meshes[i], seed, along);
-            }
+            return;
         }
-        meshes.Clear();
-        if (dropping != null)
-        {
-            dropping.Dispose();
-            dropping = null;
-        }
-    }
-
-    // A half couldn't be made: the body's let go as it is, bleeding.
-    private void Fail()
-    {
-        if (body != null)
-        {
-            Bridge.Pin(body, false);
-        }
-        if (plus != null)
-        {
-            Bridge.Pin(plus, false);
-        }
-        stage = 4;
-        since = 0f;
-    }
-
-    // The shipped build's GillaCorpse and GillaRip members a cut works with, bound by name the first
-    // time (this project's GillaCorpse gains them as it's brought up to the build); without them a cut
-    // falls back to what's there.
-    private static class Bridge
-    {
-        private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        private static bool looked;
-        private static MethodInfo cutMeshes;
-        private static MethodInfo firstHalf;
-        private static MethodInfo secondHalf;
-        private static MethodInfo pin;
-        private static PropertyInfo boxNow;
-        private static PropertyInfo topNow;
-        private static PropertyInfo bloodMaterial;
-        private static MethodInfo ripBegin;
-        private static MethodInfo ripReady;
-        private static MethodInfo ripForget;
-
-        public static void Forget()
-        {
-            looked = false;
-        }
-
-        private static void Look()
-        {
-            if (looked)
-            {
-                return;
-            }
-            looked = true;
-            Type c = typeof(GillaCorpse);
-            cutMeshes = Method(c, "CutMeshes", 0);
-            firstHalf = Method(c, "FirstHalf", 3);
-            secondHalf = Method(c, "SecondHalf", 5);
-            pin = Method(c, "Pin", 1);
-            boxNow = c.GetProperty("BoxNow", Any);
-            topNow = c.GetProperty("TopNow", Any);
-            bloodMaterial = c.GetProperty("BloodMaterial", Any);
-            Type r = typeof(GillaRip);
-            ripBegin = Method(r, "Begin", 4);
-            ripReady = Method(r, "IsReady", 3);
-            ripForget = Method(r, "Forget", 3);
-        }
-
-        private static MethodInfo Method(Type t, string name, int args)
-        {
-            foreach (MethodInfo m in t.GetMethods(Any))
-            {
-                if (m.Name == name && m.GetParameters().Length == args)
-                {
-                    return m;
-                }
-            }
-            return null;
-        }
-
-        private static object Call(MethodInfo m, object target, object[] args)
+        foreach (Mesh m in meshes)
         {
             if (m == null)
             {
-                return null;
+                continue;
             }
-            try
+            for (int s = 0; s < 2; s++)
             {
-                return m.Invoke(m.IsStatic ? null : target, args);
-            }
-            catch (TargetInvocationException e)
-            {
-                Debug.LogException(e.InnerException ?? e);
-            }
-            catch (ArgumentException e)
-            {
-                Debug.LogException(e);
-            }
-            return null;
-        }
-
-        // The halves can be made along a plane here.
-        public static bool CanCut
-        {
-            get
-            {
-                Look();
-                return firstHalf != null && secondHalf != null;
-            }
-        }
-
-        public static void CutMeshes(GillaCorpse c, List<Mesh> into)
-        {
-            Look();
-            IEnumerable all = Call(cutMeshes, c, new object[0]) as IEnumerable;
-            if (all == null)
-            {
-                return;
-            }
-            foreach (object o in all)
-            {
-                Mesh m = o as Mesh;
-                if (m != null && !into.Contains(m))
+                GillaCorpse half = s == 0 ? plus : minus;
+                if (half == null)
                 {
-                    into.Add(m);
+                    continue;
+                }
+                GillaRip.Half cut = GillaRip.Cut(m, s == 0 ? 1 : -1, seed, along);
+                if (!half.TryGetComponent(out GillaOwnMeshes own))
+                {
+                    own = half.gameObject.AddComponent<GillaOwnMeshes>();
+                }
+                own.meshes.Add(cut.skin);
+                if (cut.inside != null)
+                {
+                    own.meshes.Add(cut.inside);
                 }
             }
-        }
-
-        public static GillaCorpse FirstHalf(GillaCorpse c, int seed, GillaRip.Along along, out object kept)
-        {
-            Look();
-            kept = null;
-            object[] args = new object[] { seed, along, null };
-            GillaCorpse half = Call(firstHalf, c, args) as GillaCorpse;
-            kept = args[2];
-            return half;
-        }
-
-        public static GillaCorpse SecondHalf(GillaCorpse c, GillaCorpse plus, object kept, int seed, GillaRip.Along along, Vector3 way)
-        {
-            Look();
-            if (c == null)
-            {
-                return null;
-            }
-            return Call(secondHalf, c, new object[] { plus, kept, seed, along, way }) as GillaCorpse;
-        }
-
-        // Held still (its bodies kinematic) or let go.
-        public static void Pin(GillaCorpse c, bool held)
-        {
-            if (c == null)
-            {
-                return;
-            }
-            Look();
-            if (pin != null)
-            {
-                Call(pin, c, new object[] { held });
-                return;
-            }
-            Rigidbody[] rbs = c.GetComponentsInChildren<Rigidbody>();
-            for (int i = 0; i < rbs.Length; i++)
-            {
-                if (rbs[i] != null)
-                {
-                    rbs[i].isKinematic = held;
-                }
-            }
-        }
-
-        public static Bounds Box(GillaCorpse c)
-        {
-            Look();
-            if (boxNow != null && c != null)
-            {
-                try
-                {
-                    return (Bounds)boxNow.GetValue(c);
-                }
-                catch (Exception)
-                {
-                }
-            }
-            return c != null ? c.WorldBox() : new Bounds();
-        }
-
-        public static float Top(GillaCorpse c, Bounds box)
-        {
-            Look();
-            if (topNow != null && c != null)
-            {
-                try
-                {
-                    return (float)topNow.GetValue(c);
-                }
-                catch (Exception)
-                {
-                }
-            }
-            return box.max.y;
-        }
-
-        public static Material Blood(GillaCorpse c)
-        {
-            Look();
-            if (c == null)
-            {
-                return AnyBlood();
-            }
-            if (bloodMaterial != null)
-            {
-                try
-                {
-                    Material m = bloodMaterial.GetValue(c) as Material;
-                    if (m != null)
-                    {
-                        return m;
-                    }
-                }
-                catch (Exception)
-                {
-                }
-            }
-            return AnyBlood();
-        }
-
-        private static Material AnyBlood()
-        {
-            NetworkBootstrap rig = NetworkBootstrap.Instance;
-            if (rig != null && rig.tearing != null && rig.tearing.copies != null)
-            {
-                Dismemberment[] copies = rig.tearing.copies;
-                for (int i = 0; i < copies.Length; i++)
-                {
-                    if (copies[i] != null && copies[i].bloodMaterial != null)
-                    {
-                        return copies[i].bloodMaterial;
-                    }
-                }
-            }
-            return null;
-        }
-
-        public static void RipBegin(Mesh m, int seed, GillaRip.Along along, CancellationToken drop)
-        {
-            Look();
-            Call(ripBegin, null, new object[] { m, seed, along, drop });
-        }
-
-        public static bool RipReady(Mesh m, int seed, GillaRip.Along along)
-        {
-            Look();
-            if (ripReady == null)
-            {
-                return GillaRip.Ready;
-            }
-            object r = Call(ripReady, null, new object[] { m, seed, along });
-            return !(r is bool) || (bool)r;
-        }
-
-        public static void RipForget(Mesh m, int seed, GillaRip.Along along)
-        {
-            Look();
-            Call(ripForget, null, new object[] { m, seed, along });
+            GillaRip.Forget(m, seed, along);
         }
     }
 }

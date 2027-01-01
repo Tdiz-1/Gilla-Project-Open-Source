@@ -1,430 +1,776 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's gore on players, beyond the older version's punches and tears: parts that go to
-// bits (Broken), a monster's bite, crushes on a section, hits on bodies, and the owner's wounds and
-// splashes kept in its networked state so everyone (late joiners too) sees the same body.
+// Rebuilt from the decompiled build (IL2CPP, cpp2il ISIL) -- not the original source.
+// NetworkApe part: crushes, punches, shoves, stabs, picks, bursts, wounds, splashes.
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using Fusion;
+using Photon.Voice.Fusion;
 using UnityEngine;
 
 public partial class NetworkApe
 {
-    // A punch on them reaches this far (m, before lag and size); a crush or a blast's break further.
-    private const float PunchReach = 1.6f;
-    private const float CrushReach = 3.5f;
-    private const float BiteReach = 2.5f;
-    // A wound the networked list has and this copy hasn't had by RPC for this long is put on (s).
-    private const float ReconcileWait = 1f;
-    private const float SplashLookEvery = 0.25f;
+	// Most wounds / splashes kept in the networked arrays.
+	private const int GoreMaxWounds = 24;
+	private const int GoreMaxSplashes = 16;
 
-    // ---- the owner's wounds, in its state ------------------------------------------------------------
-    // w: the section (whole part), and the radius as a fraction over a half (no fraction: the default).
-    private static float WoundCode(GoreSection s, float radius)
-    {
-        float w = (float)(int)s;
-        if (radius > 0f) w += 0.5f + Mathf.Min(radius, 0.45f);
-        return w;
-    }
+	// Gore assets, loaded once by name.
+	private static GillaGoreAssets Gore
+	{
+		get
+		{
+			if (gore != null)
+			{
+				return gore;
+			}
+			gore = GillaContent.ScaleFogGroup<GillaGoreAssets>("GillaGore");
+			return gore;
+		}
+	}
 
-    private static void WoundOf(Vector4 v, out byte section, out Vector3 point, out float radius)
-    {
-        float w = Real(v.w) ? Mathf.Max(0f, v.w) : 0f;
-        int s = Mathf.FloorToInt(w);
-        float f = w - s;
-        section = (byte)Mathf.Clamp(s, 0, 255);
-        point = new Vector3(v.x, v.y, v.z);
-        radius = f < 0.25f ? -1f : f - 0.5f;
-    }
+	// This ape's object is ours to change.
+	private bool GoreHasAuthority => Object != null && Object.HasStateAuthority;
 
-    // A wound on the owner's own body, kept for everyone (the newest WoundsKept).
-    private void Record(GoreSection s, Vector3 point, float radius)
-    {
-        if (!Live || !Object.HasStateAuthority) return;
-        if (!OnBody((byte)s, point)) return;
-        int made = WoundsMade;
-        Wounds.Set(((made % WoundsKept) + WoundsKept) % WoundsKept, new Vector4(point.x, point.y, point.z, WoundCode(s, radius)));
-        WoundsMade = made + 1;
-    }
+	// The ape's object is still spawned in a running session.
+	private static bool GoreLive(NetworkApe a)
+	{
+		if (a == null || a.Object == null) return false;
+		NetworkRunner runner = a.Object.Runner;
+		return runner && runner.Exists(a.Object);
+	}
 
-    // The owner's body is whole again (a respawn): its wounds and splashes go for everyone.
-    private void Healed()
-    {
-        if (!Live || !Object.HasStateAuthority) return;
-        healedHereAt = Time.time;
-        WoundsMade = 0;
-        WoundsCleared = WoundsCleared + 1;
-        WashedYou();
-    }
+	// Build: GillaOwned.beamFrame (Func<bool?>) -> project's GillaOwned.Checking.
+	// RECOVERY: unsure — beamFrame is mapped to Checking by its type and use; only HasValue is read.
+	private static bool GoreOwnedKnown()
+	{
+		Func<bool?> check = GillaOwned.Checking;
+		return check != null && check().HasValue;
+	}
 
-    // What's splashed on you (GillaSplatter's body splat: Thrown or Landed), kept for everyone.
-    public static void SplashedYou(Vector4 v)
-    {
-        NetworkApe you = Local;
-        if (you == null || !you.Live || !you.Object.HasStateAuthority) return;
-        if (!Real(v)) return;
-        int made = you.SplashesMade;
-        you.Splashes.Set(((made % SplashesKept) + SplashesKept) % SplashesKept, v);
-        you.SplashesMade = made + 1;
-    }
+	// Someone crushed one body part of this ape.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_Crushed(byte section, Vector3 point, Vector3 way, RpcInfo info = default)
+	{
+		if (section > 3) return;
+		if (!OnBody(section, point)) return;
+		if (!Real(point) || !Real(way) || way.sqrMagnitude < 0.5f) return;
+		if (!Harms(info.Source)) return;
+		if (!KillMove(info.Source, "Crush")) return;
+		Crushed((GoreSection)section, point, way.normalized);
+	}
 
-    // You've been washed (a respawn): nothing splashed on you any more.
-    public static void WashedYou()
-    {
-        NetworkApe you = Local;
-        if (you == null || !you.Live || !you.Object.HasStateAuthority) return;
-        if (you.SplashesMade == 0) return;
-        you.SplashesMade = 0;
-    }
+	// Crush one part: on our own copies we die after the gore; on others we show it.
+	private void Crushed(GoreSection section, Vector3 point, Vector3 way)
+	{
+		if (GoreHasAuthority)
+		{
+			Vector3? landed = null;
+			NetworkBootstrap rig = NetworkBootstrap.Instance;
+			DismemberGroup group = rig != null ? rig.tearing : null;
+			if (group != null && group.copies != null)
+			{
+				foreach (Dismemberment copy in group.copies)
+				{
+					GoreOn(copy, own =>
+					{
+						Vector3 l = own.Crush(section, point, way);
+						if (!landed.HasValue)
+						{
+							landed = own.World(CrushHammer.BoneOf(section), l);
+						}
+					});
+				}
+			}
+			if (landed.HasValue)
+			{
+				CrushHammer.Crunch(landed.Value);
+			}
+			if (KillCam.Local != null && !MonsterPlayer.IsMonster)
+			{
+				GillaWounds.ThenAll(() =>
+				{
+					if (KillCam.Local != null)
+					{
+						KillCam.Local.Die(false);
+					}
+				});
+			}
+			return;
+		}
+		if (tearing == null) return;
+		if (IsMonster) return;
+		GoreOn(tearing, w => CrushHammer.Crunch(w.World(CrushHammer.BoneOf(section), w.Crush(section, point, way))));
+		GillaWounds.ThenAll(() =>
+		{
+			if (this && Object && Object.Runner && Runner.Exists(Object))
+			{
+				DeadHere(Vector3.zero);
+			}
+		});
+	}
 
-    // Remote: the splashes the owner has that this copy doesn't (and a wash when they've gone).
-    private void Splashed()
-    {
-        if (tearing == null) return;
-        float now = Time.time;
-        if (now < splashLookAt) return;
-        splashLookAt = now + SplashLookEvery;
-        int made = SplashesMade;
-        if (made < splashesSeen)
-        {
-            splashesSeen = 0;
-            GillaBloodied.On(tearing).Clear();
-        }
-        if (made <= splashesSeen) return;
-        int from = Mathf.Max(splashesSeen, made - SplashesKept);
-        for (int i = from; i < made; i++)
-        {
-            ThrowAgain(tearing, Splashes[i % SplashesKept]);
-        }
-        splashesSeen = made;
-    }
+	// The monster crushed a part of a corpse.
+	[Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+	public void RPC_CrushCorpse(int corpse, byte section, Vector3 point, Vector3 way, RpcInfo info = default)
+	{
+		if (section > 3) return;
+		if (!IsMonster) return;
+		if (!OnBody(section, point)) return;
+		if (!FromOwner(info, point, way)) return;
+		if (way.sqrMagnitude < 0.5f) return;
+		if (!MayHandleBody()) return;
+		GillaCorpse.Crush(corpse, (GoreSection)section, point, way.normalized);
+	}
 
-    // One of the owner's splashes on this copy: xyz where, in the body's own space; w > 0 a splash of
-    // that strength from there, w < 0 a stain of radius -w there. (GillaSplatter.ThrowAgain in the shipped
-    // build, which isn't in this project yet.)
-    private static void ThrowAgain(Dismemberment copy, Vector4 v)
-    {
-        if (copy == null || !Real(v)) return;
-        Vector3 local = new Vector3(v.x, v.y, v.z);
-        if (local.sqrMagnitude > 9f) return;
-        Vector3 at = copy.transform.TransformPoint(local);
-        GillaBloodied b = GillaBloodied.On(copy);
-        if (b == null) return;
-        if (v.w > 0f)
-        {
-            float strength = Mathf.Min(v.w, 4f);
-            b.Splash(at, 0.25f + 0.2f * strength, strength);
-        }
-        else if (v.w < 0f)
-        {
-            b.Hit(at, Mathf.Min(-v.w, 0.4f), GillaSplatter.Stuff.Blood);
-        }
-    }
+	// Tear one part off this ape here; a dropped part falls instead of flying.
+	private void TearHere(ApePart part, bool dropped = false)
+	{
+		if (tearing == null || tearing.IsTorn(part)) return;
+		tornHere = (byte)(tornHere | (1 << (int)part));
+		tornHereAt = Time.time;
+		bool keep = tearing.spawnPieces;
+		tearing.spawnPieces = keep && !GillaCorpse.HasPart(owner, part);
+		if (!dropped)
+		{
+			tearing.Tear(part, Fling(part));
+		}
+		else
+		{
+			BiteRipSound(head != null ? head.position : transform.position);
+			tearing.Tear(part, Dropped, 1.5f);
+		}
+		tearing.spawnPieces = keep;
+	}
 
-    // Remote: a heal, and the wounds the owner has that this copy didn't get by RPC (a late joiner's
-    // first look, or an RPC that went missing).
-    private void Reconcile()
-    {
-        if (tearing == null) return;
-        float now = Time.time;
-        int cleared = WoundsCleared;
-        if (cleared != clearsSeen)
-        {
-            clearsSeen = cleared;
-            woundsSeen = 0;
-            if (now - clearedHereAt > 0.5f)
-            {
-                clearedHereAt = now;
-                GillaWounds.On(tearing).Clear();
-            }
-        }
-        int made = WoundsMade;
-        if (made < woundsSeen)
-        {
-            woundsSeen = made;
-        }
-        if (made <= woundsSeen)
-        {
-            reconcileAt = 0f;
-            return;
-        }
-        if (reconcileAt <= 0f)
-        {
-            reconcileAt = now + ReconcileWait;
-            return;
-        }
-        if (now < reconcileAt) return;
-        reconcileAt = 0f;
-        GillaWounds w = GillaWounds.On(tearing);
-        int from = Mathf.Max(woundsSeen, made - WoundsKept);
-        for (int i = from; i < made; i++)
-        {
-            byte s;
-            Vector3 point;
-            float radius;
-            WoundOf(Wounds[i % WoundsKept], out s, out point, out radius);
-            if (!SaneWound(s, point)) continue;
-            w.Add((GoreSection)s, point, radius);
-        }
-        woundsSeen = made;
-    }
+	// Someone punched this ape.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_Punch(byte section, Vector3 point, RpcInfo info = default)
+	{
+		if (!OnBody(section, point)) return;
+		if (!Holds(info.Source) && !Harms(info.Source)) return;
+		if (NoPunchesFrom(info.Source)) return;
+		// Held by someone else: only the holder may punch, except in the monster lobby.
+		if (!Holds(info.Source) && Holder != PlayerRef.None && !InMonsterLobby) return;
+		PunchLanded(section, point);
+	}
 
-    // A wound this copy put on them from an RPC: the owner keeps the same one in its list.
-    private void SawWoundHere()
-    {
-        woundsSeen++;
-    }
+	// The shover may shove: owns the punch or mod menu (or nobody is checked).
+	private static bool Shoves(NetworkApe by)
+	{
+		if (by == null) return false;
+		if (!GoreOwnedKnown()) return TrustsEveryone;
+		if (!by.AccountBound) return false;
+		if (GillaOwned.HasItem(by.AccountId, "PunchMenu")) return true;
+		return GillaOwned.HasItem(by.AccountId, "ModMenu");
+	}
 
-    public static void WoundYou(GoreSection s, Vector3 point)
-    {
-        WoundYou((byte)s, point);
-    }
+	// With punches off, only the monster may punch.
+	private bool NoPunchesFrom(PlayerRef from)
+	{
+		if (!NoPunches) return false;
+		NetworkApe by = Find(from);
+		if (by == null) return true;
+		return !by.IsMonster;
+	}
 
-    private static void WoundHere(GoreSection s, Vector3 point)
-    {
-        WoundHere((byte)s, point);
-    }
+	// A punch that knocks this ape down.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_PunchDown(byte section, Vector3 point, Vector3 going, RpcInfo info = default)
+	{
+		if (!OnBody(section, point)) return;
+		if (!Real(going)) return;
+		if (!Harms(info.Source)) return;
+		if (NoPunchesFrom(info.Source)) return;
+		going = Vector3.ClampMagnitude(going, 8f);
+		if (GoreHasAuthority)
+		{
+			KillCam cam = KillCam.Local;
+			if (cam != null)
+			{
+				cam.KnockDown(going, -1f);
+			}
+		}
+		else
+		{
+			if (limp != null)
+			{
+				limp.Begin(going);
+			}
+			if (drawn != null)
+			{
+				drawn.NotFalling();
+			}
+		}
+		PunchLanded(section, point);
+	}
 
-    // ---- parts to bits ---------------------------------------------------------------------------------
-    // The owner's parts that came off in gore (Dismemberment's burst parts), as Torn's bits.
-    private static byte BrokenMask(Dismemberment d)
-    {
-        if (d == null || d.parts == null) return 0;
-        int mask = 0;
-        for (int i = 0; i < d.parts.Length; i++)
-        {
-            Dismemberment.Part p = d.parts[i];
-            if (p != null && p.torn && p.burst) mask |= TornBit(p.id);
-        }
-        return (byte)mask;
-    }
+	// Someone shoved this ape.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_Shove(Vector3 going, RpcInfo info = default)
+	{
+		if (MonsterPlayer.ApePunchesOffHere) return;
+		if (!Real(going)) return;
+		if (NoPunches) return;
+		NetworkApe by = Other(info.Source);
+		if (by == null) return;
+		if (!Shoves(by)) return;
+		if (ShoveInShop(by)) return;
+		if (ShoveInSpawnRoom(by)) return;
+		going = Vector3.ClampMagnitude(going, 8f);
+		if (GoreHasAuthority)
+		{
+			KillCam cam = KillCam.Local;
+			if (cam == null) return;
+			if (cam.Knocked) return;
+			if (!cam.KnockDown(going, cam.shoveDownSeconds)) return;
+		}
+		else
+		{
+			if (DownHere) return;
+			knockedHereAt = Time.time;
+			if (limp != null)
+			{
+				limp.Begin(going);
+			}
+			if (drawn != null)
+			{
+				drawn.NotFalling();
+			}
+		}
+		GillaGoreAssets assets = Gore;
+		if (assets == null) return;
+		AudioClip[] clips = assets.punchSounds;
+		if (clips == null || clips.Length == 0) return;
+		if (head == null) return;
+		Sfx.Play(clips, head.position + Vector3.down * 0.3f, 1f, 0.93f, 1.07f);
+	}
 
-    // The part goes to bits: chunks of it thrown, no whole piece (a blast, a crush).
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_Break(byte part, RpcInfo info = default)
-    {
-        if (!IsPart(part)) return;
-        if (!info.IsInvokeLocal && !Harms(info.Source, CrushReach)) return;
-        ApePart which = (ApePart)part;
-        if (Object != null && Object.HasStateAuthority)
-        {
-            if (MonsterPlayer.IsMonster) return;
-            NetworkBootstrap rig = NetworkBootstrap.Instance;
-            if (rig == null || rig.tearing == null || rig.tearing.copies == null) return;
-            GillaWounds.ThenAll(() =>
-            {
-                Dismemberment[] copies = rig.tearing.copies;
-                if (copies == null) return;
-                for (int i = 0; i < copies.Length; i++)
-                {
-                    BreakOn(copies[i], which, owner);
-                }
-                if (which == ApePart.Head && KillCam.Local != null) KillCam.Local.Die(false);
-            });
-            return;
-        }
-        brokenHere = (byte)(brokenHere | TornBit(which));
-        brokenHereAt = Time.time;
-        tornHere = (byte)(tornHere | TornBit(which));
-        tornHereAt = Time.time;
-        GillaWounds.ThenAll(() =>
-        {
-            if (this == null || tearing == null) return;
-            BreakOn(tearing, which, owner);
-        });
-    }
+	// No shoving in the shop, unless the shover has the mod menu.
+	private bool ShoveInShop(NetworkApe by)
+	{
+		bool here = head != null && MonsterPlayer.InShop(head.position);
+		bool there = by != null && by.head != null && MonsterPlayer.InShop(by.head.position);
+		if (!here && !there) return false;
+		if (by == null || !by.AccountBound) return true;
+		if (!GoreOwnedKnown()) return true;
+		return !GillaOwned.HasItem(by.AccountId, "ModMenu");
+	}
 
-    private void BreakOn(Dismemberment copy, ApePart part, int seedOf)
-    {
-        if (copy == null || copy.IsTorn(part)) return;
-        Dismemberment.Part p = copy.Find(part);
-        Vector3 at = p != null && p.joint != null ? p.joint.position : copy.transform.position;
-        copy.Shatter(part, at - Vector3.up * 0.1f, Fling(part), seedOf * 7 + (int)part);
-    }
+	// No shoving in the spawn room, unless the shover has the mod menu.
+	private bool ShoveInSpawnRoom(NetworkApe by)
+	{
+		bool here = head != null && MonsterPlayer.InSpawnRoom(head.position);
+		bool there = by != null && by.head != null && MonsterPlayer.InSpawnRoom(by.head.position);
+		if (!here && !there) return false;
+		if (!GoreOwnedKnown()) return !TrustsEveryone;
+		if (by == null || !by.AccountBound) return true;
+		return !GillaOwned.HasItem(by.AccountId, "ModMenu");
+	}
 
-    // ---- a monster's bite -------------------------------------------------------------------------
-    // A monster has bitten their head off.
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_Bitten(RpcInfo info = default)
-    {
-        if (!info.IsInvokeLocal)
-        {
-            NetworkApe by = Find(info.Source);
-            if (by != null && by != this && !by.IsMonster)
-            {
-                GillaNetGuard.Ignore(this, "a bite from someone who's no monster", 2);
-                return;
-            }
-            if (!Holds(info.Source) && !Harms(info.Source, BiteReach)) return;
-        }
-        Vector3 at = head != null ? head.position : transform.position;
-        BiteRipSound(at);
-        if (Object != null && Object.HasStateAuthority)
-        {
-            if (MonsterPlayer.IsMonster) return;
-            NetworkBootstrap rig = NetworkBootstrap.Instance;
-            GillaWounds.ThenAll(() =>
-            {
-                KillCam cam = KillCam.Local;
-                if (cam == null) return;
-                if (cam.Busy) cam.Bite();
-                else cam.Die(true);
-                if (rig != null && rig.tearing != null) rig.tearing.Tear(ApePart.Head);
-            });
-            return;
-        }
-        GillaWounds.ThenAll(() =>
-        {
-            if (this == null) return;
-            TearHere(ApePart.Head, true);
-        });
-    }
+	// The rip sound of a bitten-off part.
+	public static void BiteRipSound(Vector3 at)
+	{
+		GillaGoreAssets assets = Gore;
+		if (assets == null) return;
+		AudioClip[] clips = assets.ripSounds;
+		if (clips == null || clips.Length == 0) return;
+		Sfx.Play(clips, at, 1f, 0.94f, 1.06f);
+	}
 
-    // The wet rip of a head coming off in teeth.
-    public static void BiteRipSound(Vector3 at)
-    {
-        AudioClip[] clips = null;
-        NetworkBootstrap rig = NetworkBootstrap.Instance;
-        if (rig != null && rig.tearing != null && rig.tearing.copies != null)
-        {
-            Dismemberment[] copies = rig.tearing.copies;
-            for (int i = 0; i < copies.Length && clips == null; i++)
-            {
-                if (copies[i] != null && copies[i].tearSounds != null && copies[i].tearSounds.Length > 0) clips = copies[i].tearSounds;
-            }
-        }
-        if (clips != null) Sfx.Play(clips, at, 1f, 0.7f, 0.85f);
-        GillaPull.WetSnap(at);
-    }
+	// Run some gore on one copy's wounds; a failure is logged, not thrown.
+	private static void GoreOn(Dismemberment on, Action<GillaWounds> does)
+	{
+		if (on == null) return;
+		try
+		{
+			does(GillaWounds.On(on));
+		}
+		catch (Exception e)
+		{
+			Debug.LogException(e);
+		}
+	}
 
-    private void TearHere(ApePart part, bool dropped)
-    {
-        if (tearing == null) return;
-        if (tearing.IsTorn(part)) return;
-        tornHere = (byte)(tornHere | TornBit(part));
-        tornHereAt = Time.time;
-        tearing.Tear(part, dropped ? Dropped : Fling(part));
-    }
+	// A punch landed: a wound and burst, then the punch count toward death.
+	private void PunchLanded(byte section, Vector3 point)
+	{
+		GoreSection s = (GoreSection)section;
+		punches++;
+		knockedHereAt = Time.time;
+		if (GoreHasAuthority)
+		{
+			NetworkBootstrap rig = NetworkBootstrap.Instance;
+			if (rig != null && rig.tearing != null && rig.tearing.copies != null)
+			{
+				foreach (Dismemberment copy in rig.tearing.copies)
+				{
+					GoreOn(copy, w =>
+					{
+						w.Add(s, point, -1f);
+						w.Burst(s, point);
+					});
+				}
+			}
+			Record(s, point, -1f);
+			if (KillCam.Local != null && !MonsterPlayer.IsMonster)
+			{
+				KillCam.Local.Punched();
+			}
+			return;
+		}
+		if (tearing == null) return;
+		GoreOn(tearing, w =>
+		{
+			w.Add(s, point, -1f);
+			w.Burst(s, point);
+		});
+		if (IsMonster) return;
+		KillCam cam = KillCam.Local;
+		if (cam != null && punches >= cam.punchesToKill)
+		{
+			DeadHere(Vector3.zero);
+		}
+	}
 
-    // ---- crushes ---------------------------------------------------------------------------------------
-    // Smashed by Crush's fist (the user, 2026-11-30: "crush when you hit them once it should explode them like
-    // the dynamite does into multiple pieces"): on their own headset they die blown apart, as a stick of
-    // dynamite going off on them does (GillaBlast.CrushYou), flung the way the fist was going.
-    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    public void RPC_Smashed(Vector3 from, Vector3 velocity, RpcInfo info = default)
-    {
-        if (!Sane(from) || !Sane(velocity)) return;
-        if (!info.IsInvokeLocal && !Harms(info.Source, CrushReach)) return;
-        if (Object == null || !Object.HasStateAuthority || MonsterPlayer.IsMonster) return;
-        // Crush's fist: you're broken into chunks where it landed, not blown apart and thrown
-        if (KillCam.Local != null)
-        {
-            KillCam.Local.ChunkedBy(from, Vector3.ClampMagnitude(velocity, 14f));
-            return;
-        }
-        GillaBlast.SmashYou(from, Vector3.ClampMagnitude(velocity, 14f));
-    }
+	// A stab: 0 = graze, 1 = counts as a punch, 2 = kills.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_Stab(byte section, Vector3 point, float radius, byte does, RpcInfo info = default)
+	{
+		bool kills = does == 2;
+		if (!OnBody(section, point)) return;
+		if (does > 2) return;
+		if (!Real(radius)) return;
+		if (!Harms(info.Source)) return;
+		radius = Mathf.Clamp(radius, 0.005f, 0.05f);
+		if (does != 0)
+		{
+			punches++;
+		}
+		GoreSection s = (GoreSection)section;
+		if (GoreHasAuthority)
+		{
+			NetworkBootstrap rig = NetworkBootstrap.Instance;
+			if (rig != null && rig.tearing != null && rig.tearing.copies != null)
+			{
+				foreach (Dismemberment copy in rig.tearing.copies)
+				{
+					GoreOn(copy, w => w.Add(s, point, radius));
+				}
+			}
+			Record(s, point, radius);
+			KillCam me = KillCam.Local;
+			if (me == null || MonsterPlayer.IsMonster) return;
+			if (kills)
+			{
+				me.Die(false);
+			}
+			else if (does == 1)
+			{
+				me.Punched();
+			}
+			return;
+		}
+		if (tearing == null) return;
+		GoreOn(tearing, w => w.Add(s, point, radius));
+		if (IsMonster) return;
+		KillCam cam = KillCam.Local;
+		if (cam == null) return;
+		if (kills || (does == 1 && punches >= cam.punchesToKill))
+		{
+			DeadHere(Vector3.zero);
+		}
+	}
 
-    // A crush on a section of them (a door, a slab, a monster's stamp): way is the way it was pushed.
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_Crushed(byte section, Vector3 point, Vector3 way, RpcInfo info = default)
-    {
-        if (!SaneWound(section, point) || !Sane(way)) return;
-        if (!info.IsInvokeLocal && !Harms(info.Source, CrushReach)) return;
-        Crushed((GoreSection)section, point, way);
-    }
+	// The room lets the sender hurt this ape.
+	internal bool HarmableBy(PlayerRef from)
+	{
+		return Harms(from);
+	}
 
-    private void Crushed(GoreSection section, Vector3 point, Vector3 way)
-    {
-        if (Object != null && Object.HasStateAuthority)
-        {
-            if (MonsterPlayer.IsMonster) return;
-            NetworkBootstrap rig = NetworkBootstrap.Instance;
-            if (rig == null || rig.tearing == null || rig.tearing.copies == null) return;
-            GillaWounds.ThenAll(() =>
-            {
-                Dismemberment[] copies = rig.tearing.copies;
-                if (copies == null) return;
-                for (int i = 0; i < copies.Length; i++)
-                {
-                    GillaWounds w = GillaWounds.On(copies[i]);
-                    if (w != null) CrushOn(w, copies[i], section, point, way);
-                }
-                Record(section, point, CrushRadius(section));
-            });
-            return;
-        }
-        if (tearing == null) return;
-        SawWoundHere();
-        GillaWounds.ThenAll(() =>
-        {
-            if (this == null || tearing == null) return;
-            CrushOn(GillaWounds.On(tearing), tearing, section, point, way);
-        });
-    }
+	// A pickaxe hit. does: 0 = graze, 1 = counts as a punch, 2 = kills.
+	// how: 0..2 = wound kinds (0 is the small one), 3 = knock only.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_PickStab(byte section, Vector3 point, float radius, byte does, byte how, Vector3 going, RpcInfo info = default)
+	{
+		if (section > 3) return;
+		if (!OnBody(section, point)) return;
+		if (!Real(radius) || !Real(going)) return;
+		if (does > 2 || how > 3) return;
+		if (how == 3 && does != 0) return;
+		if (!Harms(info.Source)) return;
+		if (!KillMove(info.Source, "Pickaxe")) return;
+		going = Vector3.ClampMagnitude(going, 8f);
+		GoreSection s = (GoreSection)section;
+		bool authority = GoreHasAuthority;
+		if (how != 3)
+		{
+			radius = Mathf.Clamp(radius, 0.005f, how == 0 ? 0.05f : 0.09f);
+			if (does == 1)
+			{
+				punches++;
+			}
+			if (authority)
+			{
+				NetworkBootstrap rig = NetworkBootstrap.Instance;
+				if (rig != null && rig.tearing != null && rig.tearing.copies != null)
+				{
+					foreach (Dismemberment copy in rig.tearing.copies)
+					{
+						GoreOn(copy, w =>
+						{
+							w.Add(s, point, radius);
+							w.Burst(s, point);
+						});
+					}
+				}
+				Record(s, point, radius);
+			}
+			else if (tearing != null)
+			{
+				GoreOn(tearing, w =>
+				{
+					w.Add(s, point, radius);
+					w.Burst(s, point);
+					if (does == 2 && how != 0 && !IsMonster && head != null)
+					{
+						// Blood blows out away from the middle of the head.
+						Vector3 at = w.WorldOn(s, point);
+						GillaWounds.Blowout(at, at - (head.position + MiddleFromEyes), 0.5f);
+					}
+				});
+			}
+		}
+		if (authority)
+		{
+			KillCam me = KillCam.Local;
+			if (me == null || MonsterPlayer.IsMonster) return;
+			if (does == 2)
+			{
+				me.Die(false);
+				return;
+			}
+			if (does == 1)
+			{
+				me.Punched();
+			}
+			if (going.sqrMagnitude > 0.01f && Holder == PlayerRef.None && !me.IsDying)
+			{
+				me.KnockDown(going, -1f);
+			}
+			return;
+		}
+		if (IsMonster) return;
+		KillCam cam = KillCam.Local;
+		if (cam != null && (does == 2 || (does == 1 && punches >= cam.punchesToKill)))
+		{
+			DeadHere(Vector3.zero);
+			return;
+		}
+		if (going.sqrMagnitude > 0.01f && Holder == PlayerRef.None)
+		{
+			if (limp != null)
+			{
+				limp.Begin(going);
+			}
+			if (drawn != null)
+			{
+				drawn.NotFalling();
+			}
+		}
+	}
 
-    private static float CrushRadius(GoreSection s)
-    {
-        return s == GoreSection.Head ? 0.055f : 0.07f;
-    }
+	// A pickaxe burst a part open.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_PickBurst(byte section, Vector3 point, Vector3 way, RpcInfo info = default)
+	{
+		if (section > 3) return;
+		if (!OnBody(section, point)) return;
+		if (!Real(way) || way.sqrMagnitude < 0.5f) return;
+		if (!Harms(info.Source)) return;
+		if (!KillMove(info.Source, "Pickaxe")) return;
+		Burst((GoreSection)section, point, way.normalized);
+	}
 
-    // A crush: the skin dented in where it landed (GillaWounds.Crush: its thud, blood and splatter on the copy
-    // that shows them, a head or an arm burst when it's crushed enough), and a wide crater there. A body that
-    // can't be dented (none of its skins can) gets the crater with blood pushed out the way it went.
-    private static void CrushOn(GillaWounds w, Dismemberment copy, GoreSection section, Vector3 point, Vector3 way)
-    {
-        if (w == null) return;
-        Vector3 landed = w.Crush(section, point, way);
-        w.Add(section, landed, CrushRadius(section));
-        if (landed != point) return;   // dented: its blood is GillaWounds.Crush's
-        if (copy == null || !copy.spawnPieces || copy.bloodMaterial == null) return;
-        Vector3 at = w.WorldOn(section, point);
-        Vector3 dir = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.up;
-        Blood.Burst(at, dir + Vector3.up * 0.35f, copy.bloodMaterial, 0.9f);
-    }
+	// A burst: a crush, plus a blowout of blood when seen on someone else.
+	private void Burst(GoreSection s, Vector3 point, Vector3 way)
+	{
+		if (GoreHasAuthority || tearing == null || IsMonster)
+		{
+			Crushed(s, point, way);
+			return;
+		}
+		GillaWounds w = GillaWounds.On(tearing);
+		Vector3 at = w.WorldOn(s, point);
+		Vector3 toward = w.WorldOn(s, point + way * 0.1f) - at;
+		Crushed(s, point, way);
+		GillaWounds.Blowout(at, toward, 1f);
+	}
 
-    // ---- bodies --------------------------------------------------------------------------------------------
-    // This ape's owner punched a body (GillaCorpse.PunchBite in the shipped build: a punch's wound on it).
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    public void RPC_PunchCorpse(int corpse, byte section, Vector3 point, RpcInfo info = default)
-    {
-        if (!FromOwner(info) || !SaneWound(section, point)) return;
-        if (!info.IsInvokeLocal && (!InBudget(info.Source) || !MayHandleBody(corpse))) return;
-        if (GillaCorpse.Find(corpse) == null) return;
-        GillaCorpse.PunchBite(corpse, (GoreSection)section, point);
-    }
+	// A brute burst a part open.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_BruteBurst(byte section, Vector3 point, Vector3 way, RpcInfo info = default)
+	{
+		if (section > 3) return;
+		if (!OnBody(section, point)) return;
+		if (!Real(way) || way.sqrMagnitude < 0.5f) return;
+		if (!Harms(info.Source)) return;
+		if (!KillMove(info.Source, "Brute")) return;
+		Burst((GoreSection)section, point, way.normalized);
+	}
 
-    // This ape's owner crushed a body (GillaCorpse.Crush in the shipped build).
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    public void RPC_CrushCorpse(int corpse, byte section, Vector3 point, Vector3 way, RpcInfo info = default)
-    {
-        if (!FromOwner(info, way) || !SaneWound(section, point)) return;
-        if (!info.IsInvokeLocal && (!InBudget(info.Source) || !MayHandleBody(corpse))) return;
-        if (GillaCorpse.Find(corpse) == null) return;
-        GillaCorpse.Crush(corpse, (GoreSection)section, point, way);
-    }
+	// The owner tells everyone where it was wounded.
+	[Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+	public void RPC_Wound(byte section, Vector3 point, RpcInfo info = default)
+	{
+		if (!OnBody(section, point)) return;
+		if (!FromOwner(info)) return;
+		if (GoreHasAuthority)
+		{
+			WoundHere((GoreSection)section, point);
+			return;
+		}
+		if (tearing == null) return;
+		GillaWounds w = GillaWounds.On(tearing);
+		if (w != null)
+		{
+			w.AddSoon((GoreSection)section, point, true);
+		}
+	}
 
-    // The blood every ape bleeds (the rig's, or any ape's here).
-    private static Material BloodLook()
-    {
-        NetworkBootstrap rig = NetworkBootstrap.Instance;
-        if (rig != null && rig.tearing != null && rig.tearing.copies != null)
-        {
-            Dismemberment[] copies = rig.tearing.copies;
-            for (int i = 0; i < copies.Length; i++)
-            {
-                if (copies[i] != null && copies[i].bloodMaterial != null) return copies[i].bloodMaterial;
-            }
-        }
-        for (int i = 0; i < All.Count; i++)
-        {
-            NetworkApe a = All[i];
-            if (a != null && a.tearing != null && a.tearing.bloodMaterial != null) return a.tearing.bloodMaterial;
-        }
-        return null;
-    }
+	// Wound the local ape: record it and show it on our own copies.
+	private static void WoundHere(GoreSection s, Vector3 point)
+	{
+		if (Local != null)
+		{
+			Local.Record(s, point, -1f);
+		}
+		NetworkBootstrap rig = NetworkBootstrap.Instance;
+		if (rig == null || rig.tearing == null || rig.tearing.copies == null) return;
+		foreach (Dismemberment copy in rig.tearing.copies)
+		{
+			GillaWounds w = GillaWounds.On(copy);
+			if (w != null)
+			{
+				w.AddSoon(s, point, true);
+			}
+		}
+	}
+
+	// Keep a wound in the networked list so late joiners see it.
+	// Kept as (point, section + size); a slit adds 0.5 to the size.
+	private void Record(GoreSection s, Vector3 point, float radius, bool slit = false)
+	{
+		if (!GoreLive(this)) return;
+		if (!GoreHasAuthority) return;
+		if (WoundsMade >= GoreMaxWounds) return;
+		float size;
+		if (slit)
+		{
+			size = Mathf.Clamp(radius, 0.001f, 0.1f) + 0.5f;
+		}
+		else
+		{
+			size = radius > 0f ? Mathf.Min(radius, 0.999f) : 0f;
+		}
+		NetworkArray<Vector4> wounds = Wounds;
+		wounds.Set(WoundsMade, new Vector4(point.x, point.y, point.z, (float)(byte)s + size));
+		WoundsMade = WoundsMade + 1;
+	}
+
+	// Healed: clear the kept wounds and splashes.
+	private void Healed()
+	{
+		if (!GoreLive(this)) return;
+		if (!GoreHasAuthority) return;
+		WoundsMade = 0;
+		SplashesMade = 0;
+		WoundsCleared = WoundsCleared + 1;
+	}
+
+	// Blood splashed the local ape; keep it so others see it.
+	public static void SplashedYou(Vector4 v)
+	{
+		NetworkApe me = Local;
+		if (!GoreLive(me)) return;
+		if (me.SplashesMade >= GoreMaxSplashes) return;
+		NetworkArray<Vector4> splashes = me.Splashes;
+		splashes.Set(me.SplashesMade, v);
+		me.SplashesMade = me.SplashesMade + 1;
+	}
+
+	// The local ape washed off.
+	public static void WashedYou()
+	{
+		NetworkApe me = Local;
+		if (!GoreLive(me)) return;
+		if (!me.GoreHasAuthority) return;
+		me.SplashesMade = 0;
+	}
+
+	// Show the kept splashes once, when this ape's blood can be seen.
+	private void Splashed()
+	{
+		if (splashesSeen >= 0) return;
+		if (tearing == null) return;
+		if (Time.time < splashLookAt) return;
+		splashLookAt = Time.time + 0.5f;
+		int made = SplashesMade;
+		int n = Mathf.Min(made, GoreMaxSplashes);
+		if (made < 1)
+		{
+			splashesSeen = n;
+			return;
+		}
+		GillaBloodied bloodied = GillaBloodied.On(tearing);
+		if (!bloodied.Showing) return;
+		NetworkArray<Vector4> splashes = Splashes;
+		for (int i = 0; i < n; i++)
+		{
+			GillaSplatter.ThrowAgain(tearing, splashes[i]);
+		}
+		splashesSeen = n;
+	}
+
+	// Bring the shown wounds in line with the kept ones, a little at a time.
+	private void Reconcile()
+	{
+		if (!GoreLive(this)) return;
+		if (WoundsCleared != clearsSeen)
+		{
+			if (clearsSeen < 0 || GoreHasAuthority || Time.time - clearedHereAt >= 2f)
+			{
+				int was = clearsSeen;
+				clearedHereAt = Time.time;
+				clearsSeen = WoundsCleared;
+				if (was >= 0 && !GoreHasAuthority && tearing != null)
+				{
+					GillaWounds.FinishAll();
+					GillaWounds wounds = tearing.GetComponent<GillaWounds>();
+					if (wounds != null)
+					{
+						wounds.Clear();
+					}
+					GillaBloodied bloodied = tearing.GetComponent<GillaBloodied>();
+					if (bloodied != null)
+					{
+						bloodied.Clear();
+					}
+					if (splashesSeen >= 0)
+					{
+						splashesSeen = 0;
+					}
+				}
+			}
+		}
+		int made = WoundsMade;
+		int n = Mathf.Min(made, GoreMaxWounds);
+		if (n == woundsSeen && Time.time < reconcileAt) return;
+		woundsSeen = n;
+		reconcileAt = Time.time + 0.5f;
+		if (made == 0) return;
+		Dismemberment[] list;
+		if (GoreHasAuthority)
+		{
+			NetworkBootstrap rig = NetworkBootstrap.Instance;
+			if (rig == null || rig.tearing == null) return;
+			list = rig.tearing.copies;
+		}
+		else
+		{
+			if (tearing == null) return;
+			if (oneCopy == null)
+			{
+				oneCopy = new Dismemberment[1];
+			}
+			oneCopy[0] = tearing;
+			list = oneCopy;
+		}
+		if (list == null) return;
+		NetworkArray<Vector4> kept = Wounds;
+		foreach (Dismemberment copy in list)
+		{
+			GillaWounds w = GillaWounds.On(copy);
+			if (w == null || made < 1) continue;
+			for (int i = 0; i < n; i++)
+			{
+				Vector4 v = kept[i];
+				if (!Real(v.x) || !Real(v.y) || !Real(v.z) || !Real(v.w)) continue;
+				if (v.w < 0f || v.w >= 6f) continue;
+				int part = (int)Math.Floor(v.w);
+				Vector3 at = new Vector3(v.x, v.y, v.z);
+				if (w.Has((GoreSection)part, at)) continue;
+				float size = v.w - part;
+				if (size < 0.5f)
+				{
+					w.Add((GoreSection)part, at, size > 0f ? size : -1f);
+				}
+				else
+				{
+					w.Slit((GoreSection)part, at, Vector3.zero, Vector3.zero, size - 0.5f);
+				}
+				// One missing wound per pass; look again next pass.
+				woundsSeen = -1;
+				return;
+			}
+		}
+	}
+
+	// This ape was seen knocked down by its owner.
+	public void SeenKnocked(Vector3 going)
+	{
+		if (GoreHasAuthority) return;
+		if (DownHere) return;
+		knockedHereAt = Time.time;
+		if (limp != null)
+		{
+			limp.Begin(going);
+		}
+		if (drawn != null)
+		{
+			drawn.NotFalling();
+		}
+	}
+
+	// Wound the local ape: over the network when in a session, else here.
+	public static void WoundYou(GoreSection s, Vector3 point)
+	{
+		NetworkApe me = Local;
+		if (GoreLive(me))
+		{
+			me.RPC_Wound((byte)s, point);
+			return;
+		}
+		WoundHere(s, point);
+	}
+
+	// The local ape crushed something: tell everyone, or just show it offline.
+	public static void Crushed(Vector3 at, Vector3 way)
+	{
+		NetworkApe me = Local;
+		if (GoreLive(me))
+		{
+			me.RPC_Crushed(at, way);
+			return;
+		}
+		CrushGore(at, way);
+	}
+
+	// Gore of something the sender crushed.
+	[Rpc(RpcSources.All, RpcTargets.All)]
+	public void RPC_Crushed(Vector3 at, Vector3 way, RpcInfo info = default)
+	{
+		if (!FromOwner(info, at, way)) return;
+		if (way.sqrMagnitude > 4f)
+		{
+			way = way.normalized * 2f;
+		}
+		CrushGore(at, way);
+	}
 }

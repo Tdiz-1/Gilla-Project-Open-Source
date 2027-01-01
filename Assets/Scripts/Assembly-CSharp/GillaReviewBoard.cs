@@ -1,373 +1,367 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// GillaReviewBoard: the lobby board that asks for a review. Its screen says LEAVE US A 5 STAR
-// REVIEW over five stars that fill in one after another; the plate under it says HOLD TO RATE US,
-// beside the star button (a GillaLinkButton: held, it opens Gilla's page on the store). As the
-// button's held its bar fills on the screen too (its Held), and once it opens (its Opened), the
-// board says THANK YOU!
+// Rebuilt from the decompiled build (round 3).
+// GillaReviewBoard: the lobby board that asks for a review. The 320x240 screen says ENJOYING GILLA? at the top,
+// five stars that fill in one after another (a 7 s loop, with a flash once all five are lit), LEAVE US A 5 STAR
+// REVIEW / IT REALLY HELPS US OUT, then HOLD THE STAR TO OPEN THE STORE with a bar that fills as the star button
+// (a GillaLinkButton) is held, and THEN TAP RATINGS & REVIEWS. Once the button opens the store the board says
+// THANK YOU! for a minute. The plate under it (the label quad) says HOLD TO RATE US, sized to the quad's scale.
+using System;
 using UnityEngine;
 
 public class GillaReviewBoard : MonoBehaviour
 {
     public Renderer screen;
-    [Tooltip("The star button on the plate under the screen: held, it opens the store.")]
     public GillaLinkButton button;
-    [Tooltip("What's written on the plate, the button after it: a sheet as wide as its words.")]
     public Renderer label;
-    [Tooltip("Assets/Gilla/Fonts: the title's (PixelOperatorHB8), and everything else's (GillaLCD).")]
     public TextAsset titleFont;
-    [Tooltip("Assets/Gilla/Fonts: the title's (PixelOperatorHB8), and everything else's (GillaLCD).")]
     public TextAsset textFont;
 
-    private const int W = 256;
-    private const int H = 192;
-    private const int Star = 30;
-    private const int PlateH = 10;
-    private const string Ask = "LEAVE US A 5 STAR REVIEW";
-    private const string Thanks = "THANK YOU!";
-    private const string PlateWords = "HOLD TO RATE US";
-    private const float ThanksFor = 8f;
-    private const float StarEvery = 0.22f;
-    private static readonly Color32[] Orange = new Color32[] { new Color32(255, 196, 70, 255), new Color32(255, 140, 30, 255) };
-    private static readonly Color32[] Green = new Color32[] { new Color32(150, 255, 150, 255), new Color32(70, 210, 90, 255) };
-    private static readonly Color32 StarRim = new Color32(255, 170, 40, 255);
-    private static readonly Color32 StarGlint = new Color32(255, 250, 220, 255);
-    private static readonly Color32 Hollow = new Color32(52, 44, 30, 255);
-    private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    private static bool[] starMask;
-    private static readonly Color32[] Glint = new Color32[] { new Color32(255, 226, 120, 255), new Color32(255, 160, 40, 255) };
-    private Texture2D tex;
-    private Texture2D plateTex;
-    private Color32[] px;
-    private MaterialPropertyBlock block;
-    private ScreenFont title;
-    private ScreenFont text;
-    // What was last drawn (compared as numbers: no key string built every frame); stale forces a redraw.
-    private bool stale = true;
-    private bool shownThanking;
-    private int shownFilled = -1;
-    private int shownBar = -1;
-    private float thanksUntil;
-    private float start;
-    private GillaLinkButton heard;
 
-    public int Filled { get; private set; }
-    public string Showing { get; private set; } = "";
-    public float BarShown { get; private set; }
-    public string PlateShowing { get; private set; } = "";
+    private const int W = 320;
+    private const int H = 240;
+    private const int StarW = 50;
+    private const int StarH = 48;
 
-    public Texture Drawn
+    // Where the glints sit on a lit star (x, y in the star's square).
+    private static readonly ValueTuple<int, int>[] cornerHalo = new ValueTuple<int, int>[]
     {
-        get { return tex; }
+        (23, 8), (23, 9), (22, 10), (22, 11), (22, 12), (21, 13)
+    };
+    // The star's cells: -1 outside, 1 its rim, 0 inside.
+    private static sbyte[] slotTheme;
+    private static readonly int cellChunk = Shader.PropertyToID("_BaseMap");
+    private static readonly Color32 pivotCell = new Color32(190, 122, 24, 255);     // a lit star's rim
+    private static readonly Color32[] trailLoop = new Color32[] { new Color32(255, 190, 105, 255), new Color32(240, 120, 25, 255) };   // orange
+    private static readonly Color32 pulseBeat = new Color32(255, 250, 220, 255);    // glint
+    private static readonly Color32[] padLean = new Color32[] { new Color32(140, 255, 110, 255), new Color32(40, 215, 40, 255) };     // green
+    private static readonly Color32 panelDrift = new Color32(70, 70, 70, 255);      // an unlit star's rim
+
+    private Texture2D nextEcho;         // the screen's sheet
+    private Texture2D heldChunk;        // the plate's sheet
+    private Color32[] hardShadow;       // the screen's pixels
+    private MaterialPropertyBlock rimFrame;
+    private ScreenFont farBeat;         // title font
+    private ScreenFont outerBounds;     // text font
+    private int lowerHint = -1;         // stars shown
+    private int nodeTrail;              // bar shown
+    private bool rimBar;                // flash shown
+    private bool dotGap;                // thanks shown
+    private float lensSheen = -1f;      // thanking until
+    private float labelSway;            // when the star loop started
+    private GillaLinkButton lampSwing;  // the button listened to
+
+    public int Filled { get; private set; } = 5;
+    public string BlurLoop { get; private set; } = "LEAVE US A 5 STAR REVIEW";   // what the screen says
+    public float FlareGlow { get; private set; }                                  // how far the button's held
+    public string FirstLabel { get; private set; }                                // what the plate says
+
+    public Texture EchoPage
+    {
+        get { return nextEcho; }
     }
 
-    // How wide the plate's sheet is for its words in this font (m, at the plate's 0.11 m height).
-    public static float LabelWidth(TextAsset font)
+    // How wide the plate's words are in this font, in m (300 pixels a metre, at scale 3).
+    public static float FlushFlare(TextAsset count)
     {
-        ScreenFont f = font != null ? new ScreenFont(font.text) : null;
-        int w = (f != null ? f.Measure(PlateWords, 1) : PixelFont.Measure(PlateWords, 1)) + 4;
-        return 0.11f * w / PlateH;
+        int w = count != null ? new ScreenFont(count.text).Measure("HOLD TO RATE US", 3) : PixelFont.Measure("HOLD TO RATE US", 3);
+        return w / 300f;
     }
 
     private void OnEnable()
     {
-        if (tex == null && screen != null)
-        {
-            tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
-            tex.filterMode = FilterMode.Point;
-            tex.wrapMode = TextureWrapMode.Clamp;
-            tex.name = "GillaReviewBoard";
-            tex.hideFlags = HideFlags.HideAndDontSave;
-            px = new Color32[W * H];
-        }
-        title = titleFont != null ? new ScreenFont(titleFont.text) : null;
-        text = textFont != null ? new ScreenFont(textFont.text) : null;
-        start = Time.time;
-        heard = button;
-        if (heard != null)
-        {
-            heard.Opened += Thanked;
-        }
-        Plate(PlateWords);
-        Redraw(true);
+        labelSway = UnityEngine.Random.value * 7f;
+        MergeLamp(true);
     }
 
     private void OnDisable()
     {
-        if (heard != null)
-        {
-            heard.Opened -= Thanked;
-        }
-        heard = null;
+        if (lampSwing != null) lampSwing.Opened -= KeepMeter;
+        lampSwing = null;
     }
 
-    public void Refresh()
+    // Redraw now.
+    public void TrimCorner()
     {
-        Plate(PlateWords);
-        Redraw(true);
+        MergeLamp(true);
     }
 
     private void Update()
     {
-        // The button's bar, as it fills (how far it's been held, 0 to 1).
-        BarShown = heard != null ? Mathf.Clamp01(heard.Held) : 0f;
-        // nothing to redraw while no camera sees it: it catches up the frame it's seen again
-        if (screen != null && !screen.isVisible)
+        if (Application.isPlaying && lampSwing == null && button != null)
         {
-            return;
+            lampSwing = button;
+            lampSwing.Opened += KeepMeter;
         }
-        Redraw(false);
+        MergeLamp(false);
     }
 
-    private void Thanked()
+    // The store opened: thank them for a minute, and start the stars over.
+    private void KeepMeter()
     {
-        thanksUntil = Time.time + ThanksFor;
-        stale = true;
+        lensSheen = Time.time + 60f;
+        labelSway = Time.time;
+        MergeLamp(true);
     }
 
-    private void Redraw(bool force)
+    // Redraw (only when something shown changed, unless gap).
+    private void MergeLamp(bool gap)
     {
-        if (tex == null || screen == null)
+        bool flash = false;
+        bool thanking = false;
+        int filled = 5;
+        if (Application.isPlaying)
         {
-            return;
+            float m = Mathf.Repeat(Time.time - labelSway, 7f);
+            if (m < 0.45f)
+            {
+                filled = 0;
+            }
+            else
+            {
+                filled = (int)((m - 0.45f) / 0.18f) + 1;
+                if (filled >= 5)
+                {
+                    filled = 5;
+                    flash = m >= 1.17f && m < 1.52f;
+                }
+            }
+            thanking = Time.time < lensSheen;
         }
-        bool thanking = Time.time < thanksUntil;
-        int filled = thanking ? 5 : Mathf.Clamp((int)(((Time.time - start) % (StarEvery * 9f)) / StarEvery), 0, 5);
-        int barPx = Mathf.RoundToInt(BarShown * (W - 48));
-        // (the old key also held a 4 Hz flip while thanking, but nothing drawn uses it: same picture, not redrawn)
-        if (!force && !stale && thanking == shownThanking && filled == shownFilled && barPx == shownBar)
-        {
-            return;
-        }
-        stale = false;
-        shownThanking = thanking;
-        shownFilled = filled;
-        shownBar = barPx;
+        float held = button != null ? button.Held : 0f;
+        int bar = Mathf.RoundToInt(held * 196f);
+        if (!gap && filled == lowerHint && flash == rimBar && thanking == dotGap && bar == nodeTrail && nextEcho != null) return;
+        rimBar = flash;
+        dotGap = thanking;
+        lowerHint = filled;
+        nodeTrail = bar;
         Filled = filled;
-        GillaBoardLook.Clear(px, W, H);
-        GillaBoardLook.Frame(px, W, H, 3);
+        BlurLoop = thanking ? "THANK YOU!" : "LEAVE US A 5 STAR REVIEW";
+        FlareGlow = held;
+        string plate = FirstLabel;
         if (thanking)
         {
-            Showing = Thanks;
-            Line(title, W / 2, 30, Thanks, Style(Green, 3), true);
-            Line(text, W / 2, 62, "FOR RATING GILLA", Style(GillaBoardLook.Soft, 1), true);
+            if (plate != "THANK YOU!" || gap) DropBand("THANK YOU!");
         }
-        else
+        else if (plate != "HOLD TO RATE US" || gap)
         {
-            Showing = Ask;
-            Line(title, W / 2, 20, "LEAVE US A", Style(Orange, 2), true);
-            Line(title, W / 2, 42, "5 STAR REVIEW", Style(Orange, 2), true);
+            DropBand("HOLD TO RATE US");
         }
-        int gap = 10;
-        int total = Star * 5 + gap * 4;
-        int x0 = (W - total) / 2;
-        for (int i = 0; i < 5; i++)
+        if (nextEcho == null)
+        {
+            nextEcho = new Texture2D(W, H, TextureFormat.RGBA32, true);
+            nextEcho.filterMode = FilterMode.Point;
+            nextEcho.wrapMode = TextureWrapMode.Clamp;
+            nextEcho.hideFlags = HideFlags.DontSave;
+            nextEcho.name = "GillaReview";
+            hardShadow = new Color32[W * H];
+        }
+        GillaBoardLook.Clear(hardShadow, W, H);
+        GillaBoardLook.Frame(hardShadow, W, H, 3);
+        if (farBeat == null) farBeat = titleFont != null ? new ScreenFont(titleFont.text) : null;
+        if (outerBounds == null) outerBounds = textFont != null ? new ScreenFont(textFont.text) : null;
+        SwapBeat(farBeat, 12, 9, "ENJOYING GILLA?", Look(2, GillaBoardLook.White), false);
+        GillaBoardLook.Rule(hardShadow, W, H, 10, 309, 30);
+        for (int i = 0, x = 19; i < 5; i++, x += 58)
         {
             bool on = i < filled;
-            DrawStar(x0 + i * (Star + gap), 84, on, on && (thanking || i == filled - 1));
+            WeighGrainGap(x, 40, on, flash || (on && thanking));
         }
-        // The hold bar, as the button's.
-        int barY = 136;
-        Fill(24, barY, W - 48, 8, new Color32(34, 34, 34, 255));
-        Fill(24, barY, barPx, 8, thanking ? Green[1] : StarRim);
-        Line(text, W / 2, barY + 16, thanking ? "IT MEANS A LOT" : "HOLD THE STAR BUTTON BELOW", Style(GillaBoardLook.Dim, 1), true);
-        tex.SetPixels32(px);
-        tex.Apply(false);
-        if (block == null)
+        if (thanking) SwapBeat(outerBounds, 160, 100, "THANK YOU!", Look(2, padLean), true);
+        else SwapBeat(outerBounds, 160, 100, "LEAVE US A 5 STAR REVIEW", Look(2, GillaBoardLook.White), true);
+        SwapBeat(outerBounds, 160, 120, "IT REALLY HELPS US OUT", Look(1, GillaBoardLook.Soft), true);
+        GillaBoardLook.Rule(hardShadow, W, H, 10, 309, 138);
+        BakeLine(10, 146, 300, 84, GillaBoardLook.Band);
+        SwapBeat(outerBounds, 160, 160, held > 0f ? "KEEP HOLDING..." : "HOLD THE STAR TO OPEN THE STORE", Look(1, trailLoop), true);
+        GillaBoardLook.Box(hardShadow, W, H, 60, 178, 200, 12, thanking || held > 0f ? GillaBoardLook.Solid : GillaBoardLook.Edge);
+        bool full = held <= 0f && thanking;
+        if (bar > 0 || full)
         {
-            block = new MaterialPropertyBlock();
+            if (full) BakeLine(62, 180, 196, 8, padLean[1]);
+            else BakeLine(62, 180, bar, 8, GillaBoardLook.Solid);
         }
-        screen.GetPropertyBlock(block);
-        block.SetTexture(BaseMap, tex);
-        screen.SetPropertyBlock(block);
+        SwapBeat(outerBounds, 160, 204, "THEN TAP RATINGS & REVIEWS", Look(1, GillaBoardLook.Dim), true);
+        nextEcho.SetPixels32(hardShadow);
+        nextEcho.Apply(true);
+        if (screen == null) return;
+        if (rimFrame == null) rimFrame = new MaterialPropertyBlock();
+        screen.GetPropertyBlock(rimFrame);
+        rimFrame.SetTexture(cellChunk, nextEcho);
+        screen.SetPropertyBlock(rimFrame);
     }
 
-    // The plate's words: a sheet as wide as they are, drawn on the label quad.
-    private void Plate(string line)
+    // The plate's words, on a sheet sized to the label quad (300 pixels a metre).
+    private void DropBand(string index)
     {
-        if (label == null)
+        FirstLabel = index;
+        if (label == null) return;
+        Vector3 s = label.transform.lossyScale;
+        int w = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(s.x) * 300f), 16, 1024);
+        int h = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(s.y) * 300f), 8, 256);
+        Color32[] sheet = new Color32[w * h];
+        for (int i = 0; i < sheet.Length; i++) sheet[i] = new Color32(0, 0, 0, 255);
+        if (farBeat == null) farBeat = titleFont != null ? new ScreenFont(titleFont.text) : null;
+        if (farBeat != null)
         {
-            return;
-        }
-        PlateShowing = line;
-        int w = Mathf.Max(Measure(title, line, 1) + 4, 8);
-        if (plateTex == null || plateTex.width != w)
-        {
-            if (plateTex != null)
-            {
-                Destroy(plateTex);
-            }
-            plateTex = new Texture2D(w, PlateH, TextureFormat.RGBA32, false);
-            plateTex.filterMode = FilterMode.Point;
-            plateTex.wrapMode = TextureWrapMode.Clamp;
-            plateTex.name = "GillaReviewPlate";
-            plateTex.hideFlags = HideFlags.HideAndDontSave;
-        }
-        Color32[] sheet = new Color32[w * PlateH];
-        for (int i = 0; i < sheet.Length; i++)
-        {
-            sheet[i] = new Color32(0, 0, 0, 0);
-        }
-        ScreenFont.Style s = new ScreenFont.Style { scale = 1, colours = GillaBoardLook.White };
-        if (title != null)
-        {
-            title.Draw(sheet, w, PlateH, 2, 1, line, in s);
+            int m = farBeat.Measure(index, 3);
+            farBeat.Draw(sheet, w, h, (w - m) / 2, (h - 21) / 2, index, Look(3, GillaBoardLook.White));
         }
         else
         {
-            PixelFont.Draw(sheet, w, PlateH, 2, 1, line, GillaBoardLook.White[0], 1);
+            int m = PixelFont.Measure(index, 3);
+            PixelFont.Draw(sheet, w, h, (w - m) / 2, (h - 21) / 2, index, GillaBoardLook.White[0], 3);
         }
-        plateTex.SetPixels32(sheet);
-        plateTex.Apply(false);
-        MaterialPropertyBlock b = new MaterialPropertyBlock();
-        label.GetPropertyBlock(b);
-        b.SetTexture(BaseMap, plateTex);
-        label.SetPropertyBlock(b);
+        if (heldChunk == null || heldChunk.width != w || heldChunk.height != h)
+        {
+            if (heldChunk != null)
+            {
+                if (Application.isPlaying) Destroy(heldChunk);
+                else DestroyImmediate(heldChunk);
+            }
+            heldChunk = new Texture2D(w, h, TextureFormat.RGBA32, true);
+            heldChunk.filterMode = FilterMode.Point;
+            heldChunk.wrapMode = TextureWrapMode.Clamp;
+            heldChunk.hideFlags = HideFlags.DontSave;
+            heldChunk.name = "GillaReviewPlate";
+        }
+        heldChunk.SetPixels32(sheet);
+        heldChunk.Apply(true);
+        if (rimFrame == null) rimFrame = new MaterialPropertyBlock();
+        label.GetPropertyBlock(rimFrame);
+        rimFrame.SetTexture(cellChunk, heldChunk);
+        label.SetPropertyBlock(rimFrame);
     }
 
-    private void DrawStar(int x, int y, bool filled, bool bright)
+    // A star: lit (orange, top to bottom, glints on it) or not (grey); bright adds a white wash.
+    private void WeighGrainGap(int ratio, int offset, bool phase, bool dot)
     {
-        if (starMask == null)
+        if (slotTheme == null) slotTheme = HoldFlareBatch();
+        Color32[] orange = trailLoop;
+        for (int j = 0; j < StarH; j++)
         {
-            starMask = MakeStar();
-        }
-        for (int j = 0; j < Star; j++)
-        {
-            for (int i = 0; i < Star; i++)
+            Color32 body = Color32.Lerp(orange[0], orange[1], j / 47f);
+            if (dot) body = Color32.Lerp(body, pulseBeat, 0.45f);
+            for (int i = 0; i < StarW; i++)
             {
-                if (!starMask[j * Star + i])
-                {
-                    continue;
-                }
-                bool rim = i == 0 || j == 0 || i == Star - 1 || j == Star - 1
-                    || !starMask[j * Star + i - 1] || !starMask[j * Star + i + 1]
-                    || !starMask[(j - 1) * Star + i] || !starMask[(j + 1) * Star + i];
+                sbyte v = slotTheme[j * StarW + i];
+                if (v < 0) continue;
                 Color32 c;
-                if (rim)
-                {
-                    c = filled ? StarRim : new Color32(120, 96, 50, 255);
-                }
-                else if (!filled)
-                {
-                    c = Hollow;
-                }
-                else
-                {
-                    c = ScreenFont.Gradient(Glint, (float)j / Star);
-                    if (bright && (i + j) % 7 == 0 && j < Star / 2)
-                    {
-                        c = StarGlint;
-                    }
-                }
-                Dot(x + i, y + j, c);
+                if (phase) c = v == 1 ? (dot ? orange[1] : pivotCell) : body;
+                else c = v == 1 ? panelDrift : GillaBoardLook.OtherBand;
+                WrapWaveSwing(ratio + i, offset + j, c);
             }
         }
-    }
-
-    private void Dot(int x, int y, Color32 c)
-    {
-        if (x < 0 || y < 0 || x >= W || y >= H)
+        if (!phase) return;
+        for (int k = 0; k < cornerHalo.Length; k++)
         {
-            return;
+            int x = cornerHalo[k].Item1;
+            int y = cornerHalo[k].Item2;
+            if (slotTheme[y * StarW + x] != 0) continue;
+            WrapWaveSwing(x + ratio, y + offset, pulseBeat);
         }
-        px[(H - 1 - y) * W + x] = c;
     }
 
-    // A five-pointed star, point up, filling a Star x Star square.
-    private static bool[] MakeStar()
+    // MakeStar: a five-pointed star, point up, in a 50x48 square: -1 outside, 1 its rim, 0 inside.
+    private static sbyte[] HoldFlareBatch()
     {
         Vector2[] corners = new Vector2[10];
-        float half = Star * 0.5f;
-        for (int k = 0; k < 10; k++)
+        for (int k = 0; k < corners.Length; k++)
         {
-            float r = (k % 2 == 0 ? 0.5f : 0.21f) * Star;
-            float a = Mathf.PI * 0.5f + k * Mathf.PI / 5f;
-            corners[k] = new Vector2(half + Mathf.Cos(a) * r, half - Mathf.Sin(a) * r + 1.2f);
+            float r = (k & 1) == 0 ? 25f : 10.5f;
+            float a = (k * 36f + 90f) * 0.01745329f;
+            corners[k] = new Vector2(25f + r * Mathf.Cos(a), 25.92f - r * Mathf.Sin(a));
         }
-        bool[] inside = new bool[Star * Star];
-
-        bool In(int a, int b)
+        bool[] inside = new bool[StarW * StarH];
+        for (int y = 0; y < StarH; y++)
         {
-            Vector2 p = new Vector2(a + 0.5f, b + 0.5f);
-            bool odd = false;
-            for (int i = 0, j = corners.Length - 1; i < corners.Length; j = i++)
+            float py = y + 0.5f;
+            for (int x = 0; x < StarW; x++)
             {
-                Vector2 ci = corners[i];
-                Vector2 cj = corners[j];
-                if ((ci.y > p.y) != (cj.y > p.y) && p.x < (cj.x - ci.x) * (p.y - ci.y) / (cj.y - ci.y) + ci.x)
+                float px = x + 0.5f;
+                bool odd = false;
+                for (int i = 0, j = corners.Length - 1; i < corners.Length; j = i++)
                 {
-                    odd = !odd;
+                    Vector2 ci = corners[i];
+                    Vector2 cj = corners[j];
+                    if ((ci.y > py) != (cj.y > py) && px < ci.x + (py - ci.y) * (cj.x - ci.x) / (cj.y - ci.y)) odd = !odd;
                 }
+                inside[y * StarW + x] = odd;
             }
-            return odd;
         }
-
-        for (int y = 0; y < Star; y++)
+        sbyte[] cells = new sbyte[StarW * StarH];
+        for (int y = 0; y < StarH; y++)
         {
-            for (int x = 0; x < Star; x++)
+            for (int x = 0; x < StarW; x++)
             {
-                inside[y * Star + x] = In(x, y);
+                if (!inside[y * StarW + x])
+                {
+                    cells[y * StarW + x] = -1;
+                    continue;
+                }
+                bool rim = !RoundSeat(x - 1, y, inside) || !RoundSeat(x + 1, y, inside)
+                    || !RoundSeat(x, y - 1, inside) || !RoundSeat(x, y + 1, inside);
+                cells[y * StarW + x] = (sbyte)(rim ? 1 : 0);
             }
         }
-        return inside;
+        return cells;
     }
 
-    private static int Measure(ScreenFont font, string s, int scale)
+    // In: inside the square and the star.
+    private static bool RoundSeat(int page, int offset, bool[] rows)
     {
-        if (string.IsNullOrEmpty(s))
+        return (uint)page < StarW && (uint)offset < StarH && rows[offset * StarW + page];
+    }
+
+    // Line: a line of words, centred on beat when pad.
+    private void SwapBeat(ScreenFont span, int beat, int depth, string rows, ScreenFont.Style step, bool pad = true)
+    {
+        if (span != null)
         {
-            return 0;
-        }
-        return font != null ? font.Measure(s, scale) : PixelFont.Measure(s, scale);
-    }
-
-    private static ScreenFont.Style Style(Color32[] colours, int scale)
-    {
-        return new ScreenFont.Style { scale = scale, colours = colours, shadow = new Color32(0, 0, 0, 200) };
-    }
-
-    private void Line(ScreenFont font, int x, int y, string line, ScreenFont.Style style, bool centred)
-    {
-        if (string.IsNullOrEmpty(line))
-        {
+            if (pad) span.DrawCentred(hardShadow, W, H, beat, depth, rows, in step);
+            else span.Draw(hardShadow, W, H, beat, depth, rows, in step);
             return;
         }
-        if (font == null)
-        {
-            int sc = Mathf.Max(style.scale, 1);
-            int w = PixelFont.Measure(line, sc);
-            PixelFont.Draw(px, W, H, centred ? x - w / 2 : x, y, line, style.colours[0], sc);
-            return;
-        }
-        if (centred)
-        {
-            font.DrawCentred(px, W, H, x, y, line, in style);
-        }
-        else
-        {
-            font.Draw(px, W, H, x, y, line, in style);
-        }
+        int sc = Mathf.Max(1, step.scale);
+        int x = beat;
+        if (pad) x = beat - PixelFont.Measure(rows, sc) / 2;
+        PixelFont.Draw(hardShadow, W, H, x, depth, rows, step.colours[0], sc);
     }
 
-    private void Fill(int x, int y, int w, int h, Color32 colour)
+    // Fill.
+    private void BakeLine(int ratio, int count, int phase, int tile, Color32 index)
     {
-        PixelFont.Fill(px, W, H, x, y, w, h, colour);
+        PixelFont.Fill(hardShadow, W, H, ratio, count, phase, tile, index);
+    }
+
+    // Dot (y counts down from the top).
+    private void WrapWaveSwing(int layer, int cue, Color32 rows)
+    {
+        if (layer < 0 || cue < 0 || layer > W - 1 || cue > H - 1) return;
+        hardShadow[(H - 1 - cue) * W + layer] = rows;
+    }
+
+    private static ScreenFont.Style Look(int scale, Color32[] colours)
+    {
+        ScreenFont.Style s = default;
+        s.scale = scale;
+        s.colours = colours;
+        return s;
     }
 
     private void OnDestroy()
     {
-        if (tex != null)
+        Texture2D[] made = new Texture2D[] { nextEcho, heldChunk };
+        for (int i = 0; i < made.Length; i++)
         {
-            Destroy(tex);
-        }
-        if (plateTex != null)
-        {
-            Destroy(plateTex);
+            if (made[i] == null) continue;
+            if (Application.isPlaying) Destroy(made[i]);
+            else DestroyImmediate(made[i]);
         }
     }
 }

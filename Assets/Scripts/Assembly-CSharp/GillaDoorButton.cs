@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3). A door's push button: a hand pushing its cap (or a click on it,
+// off the headset) works the door (GillaDoor.Press) unless it's busy, at most every 0.4 s; the cap goes in while
+// pushed and is green while the door can be worked, red while it's busy. A resting hand (GillaOneArm) doesn't push.
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
@@ -144,7 +147,7 @@ public class GillaDoorButton : MonoBehaviour
 		for (int i = 0; i < 2; i++)
 		{
 			Transform follower = i == 0 ? gt.leftHandFollower : gt.rightHandFollower;
-			if (follower == null)
+			if (follower == null || GillaOneArm.Resting(i))
 			{
 				continue;
 			}

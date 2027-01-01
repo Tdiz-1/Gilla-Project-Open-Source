@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: RobotOlive
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: c25d3ad9229a00e459525ccf30879db6, type: 3}
+  albedo: {fileID: 2800000, guid: 06346b2147b6d524caa30e0fb90ec1bc, type: 3}
   emission: {fileID: 0}
   emissionColor: {r: 0, g: 0, b: 0, a: 1}
   parts: {fileID: 0}
-

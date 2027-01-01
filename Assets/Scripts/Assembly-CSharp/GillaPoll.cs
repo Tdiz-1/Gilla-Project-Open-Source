@@ -1,34 +1,24 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
-// A poll screen: a YES / NO question, YES / NO keys, and the votes so far as percentages; your own vote is
-// lit, and pressing the other key switches it. The poll lives on the server: CloudScript "Poll" answers
-// the current one ({ poll, question, yes, no, mine, ends, next, now, changed } or { refused }), "PollVote"
-// ({ poll, choice }) counts or switches your vote and answers the same. The question is the text of a paste
-// (the CloudScript's POLL_URL): edit the paste to ask something new, and the count starts afresh. ends 0 is
-// a poll with no end. Asked now and then (sooner when it ends or a new one is due), votes at most every few
-// seconds.
-//
-// The look: a dotted outline, a big GILLA POLL, a dotted line, the question, and big grey YES / NO buttons
-// drawn right over the screen's two keys (POLL YES / POLL NO); your vote's button turns white, and once you've
-// voted both show their percentage. Under them: the votes, counting fakeVotes on top of the real ones
-// (fakeYesPercent of them YES, the rest NO, percentages included), and "NEXT QUESTION IN 2D 7H", a countdown that only
-// starts over every questionEveryDays: the question itself changes only when the paste does.
-//
-// The screen is in Main. On a server without the poll functions (the CloudScript not uploaded yet) it reads
-// the question from questionUrl itself and shows it, saying voting isn't on yet, and asks nothing more.
+// Rebuilt from the decompiled IL2CPP build (round 3; Draw, Update, Wrap and the vote replies from the raw ARM64).
+// A poll screen (448 x 224): a big GILLA POLL, a line, the question, big YES / NO buttons drawn over the
+// screen's two keys, and a line under them. The poll lives on the server: CloudScript "PollState" answers the
+// current one ({ poll, question, yes, no, mine, ends, next, now, changed } or { refused }), "PollVote"
+// ({ poll, choice }) counts or switches your vote and answers the same. Asked only while you're near the
+// screen (6 m), every minute or so, and again when the poll ends or the next one is due. Once you've voted,
+// both buttons show their percentage and your vote's button is lit.
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEngine;
-using UnityEngine.Networking;
 
 public class GillaPoll : MonoBehaviour
 {
@@ -41,42 +31,23 @@ public class GillaPoll : MonoBehaviour
     public TextAsset textFont;
     public AudioClip voteSound;
     public AudioClip denySound;
-    [Tooltip("The question's paste, read here only when the server has no poll functions (keep it the CloudScript's POLL_URL).")]
-    public string questionUrl = "https://pastebin.com/raw/5kjiCh5U";
-    [Header("Shown on the board")]
-    [Tooltip("Votes added to the real ones (shown only), split between YES and NO by fakeYesPercent.")]
-    public int fakeVotes = 328235;
-    [Tooltip("How many of fakeVotes are YES, in percent (the rest are NO).")]
-    [Range(0, 100)] public int fakeYesPercent = 65;
-    [Tooltip("The NEXT QUESTION IN countdown runs to this time (UTC), then starts over every questionEveryDays. Only shown: the question changes when the paste does.")]
-    public string nextQuestionUtc = "2026-12-18T16:00:00Z";
-    public int questionEveryDays = 3;
 
-    private const int W = 256;
-    private const int H = 192;
-    private const float AskEvery = 300f;
-    private const float VoteGap = 3f;
-    private const float NoticeFor = 3f;
-    // The buttons cover the keys' touch areas exactly (the glass is the 256x192 picture stretched over 2.3 m x 1.15 m).
-    private static readonly RectInt YesButton = new RectInt(34, 115, 90, 38);
-    private static readonly RectInt NoButton = new RectInt(132, 115, 90, 38);
-    private const int TitleY = 12;
-    private const int RuleY = 34;
-    private const int QuestionTop = 40;
-    private const int QuestionBottom = 111;
-    private const int VotesY = 160;
-    private const int SmallY = 172;
+    // RECOVERY: kept for project callers (not in build): these were the earlier reconstruction's, and
+    // Main.unity still saves values for them. The build has no such fields; nothing reads them.
+    [HideInInspector] public string questionUrl = "";
+    [HideInInspector] public int fakeVotes = 328235;
+    [HideInInspector] [Range(0, 100)] public int fakeYesPercent = 65;
+    [HideInInspector] public string nextQuestionUtc = "2026-12-18T16:00:00Z";
+    [HideInInspector] public int questionEveryDays = 3;
+
+    private const int W = 448;
+    private const int H = 224;
+    // The buttons cover the keys' touch areas.
+    public static readonly RectInt YesButton = new RectInt(60, 134, 156, 44);
+    public static readonly RectInt NoButton = new RectInt(232, 134, 156, 44);
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    private static readonly Color32[] Ink = new Color32[] { new Color32(255, 255, 255, 255), new Color32(205, 205, 205, 255) };
-    private static readonly Color32[] DimInk = new Color32[] { new Color32(124, 124, 124, 255), new Color32(94, 94, 94, 255) };
-    private static readonly Color32[] DarkInk = new Color32[] { new Color32(12, 12, 14, 255), new Color32(12, 12, 14, 255) };
-    private static readonly Color32 Back = new Color32(4, 4, 6, 255);
-    private static readonly Color32 DotInk = new Color32(210, 210, 210, 255);
-    private static readonly Color32 ButtonGrey = new Color32(86, 86, 88, 255);
-    private static readonly Color32 ButtonDown = new Color32(150, 150, 152, 255);
-    private static readonly Color32 ButtonOff = new Color32(48, 48, 50, 255);
-    private static readonly Color32 ButtonMine = new Color32(240, 240, 240, 255);
-    private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    // The text on a lit (white) button.
+    private static readonly Color32[] Ink = new Color32[] { new Color32(6, 6, 6, 255), new Color32(6, 6, 6, 255) };
 
     [Serializable]
     private class State
@@ -95,484 +66,600 @@ public class GillaPoll : MonoBehaviour
 
     private State state;
     private float stateAt;
-    private float endWait = -1f;
-    private string problem = "";
+    private float endWait = 2f;
+    private string problem;
     private string pending;
-    private string notice = "";
+    private string notice;
     private bool busy;
     private float nextAsk;
     private float nextVote;
     private float noticeUntil;
     private float downUntil;
-    private string downOn = "";
+    private string downOn;
     private string drawn;
     private Texture2D tex;
     private Color32[] px;
     private ScreenFont title;
     private ScreenFont text;
     private MaterialPropertyBlock block;
-    private bool noScript;
-    private bool offlineAsked;
-    private string offlineQuestion = "";
+    private float drawAt;
 
     // What the screen shows now (for tests and the log).
-    public string Shown { get; private set; } = "";
+    public string Shown
+    {
+        get { return drawn; }
+    }
 
     private void OnEnable()
     {
-        if (yesKey != null) yesKey.Pressed += PressedYes;
-        if (noKey != null) noKey.Pressed += PressedNo;
-        title = titleFont != null ? new ScreenFont(titleFont.text) : null;
-        text = textFont != null ? new ScreenFont(textFont.text) : null;
-        drawn = null;
-        nextAsk = Mathf.Min(nextAsk, Time.unscaledTime + 2f);
+        if (Application.isPlaying)
+        {
+            if (yesKey != null)
+            {
+                yesKey.Pressed += PressedYes;
+            }
+            if (noKey != null)
+            {
+                noKey.Pressed += PressedNo;
+            }
+        }
+        Redraw();
     }
 
     private void OnDisable()
     {
-        if (yesKey != null) yesKey.Pressed -= PressedYes;
-        if (noKey != null) noKey.Pressed -= PressedNo;
+        if (yesKey != null)
+        {
+            yesKey.Pressed -= PressedYes;
+        }
+        if (noKey != null)
+        {
+            noKey.Pressed -= PressedNo;
+        }
     }
 
     private void OnDestroy()
     {
-        if (tex != null) Destroy(tex);
-        tex = null;
+        if (tex == null)
+        {
+            return;
+        }
+        if (Application.isPlaying)
+        {
+            Destroy(tex);
+        }
+        else
+        {
+            DestroyImmediate(tex);
+        }
     }
 
     public void Redraw()
     {
+        title = titleFont != null ? new ScreenFont(titleFont.text) : null;
+        text = textFont != null ? new ScreenFont(textFont.text) : null;
         drawn = null;
+        Draw();
     }
 
     private void Update()
     {
+        if (!Application.isPlaying)
+        {
+            Draw();
+            return;
+        }
         float t = Time.unscaledTime;
-        if (!noScript && !busy && t >= nextAsk)
+        bool near = false;
+        if (Camera.main != null && screen != null)
         {
-            bool signedIn = PlayFab.PlayFabSettings.staticPlayer != null && PlayFab.PlayFabSettings.staticPlayer.IsClientLoggedIn();
-            if (signedIn) Ask();
-            else nextAsk = t + 10f;
+            near = (Camera.main.transform.position - screen.transform.position).sqrMagnitude < 36f;
         }
-        if (noScript && !offlineAsked)
+        // The poll ended (or the next one is due): ask again soon after.
+        if (state != null && (state.poll != 0 || state.next > 0))
         {
-            offlineAsked = true;
-            StartCoroutine(ReadQuestion());
+            long at = state.poll != 0 ? state.ends : state.next;
+            if (SecondsLeft(at) <= 0f)
+            {
+                float due = t + SecondsLeft(at);
+                due = Mathf.Max(stateAt, due) + endWait;
+                nextAsk = Mathf.Min(nextAsk, due);
+            }
         }
-        if (Live && endWait < 0f)
+        if (near && !busy && t >= nextAsk)
         {
-            float left = SecondsLeft(state.ends);
-            if (left > 0f && left < AskEvery) nextAsk = Mathf.Min(nextAsk, t + left + 2f);
-            endWait = left;
+            Ask();
         }
+        bool keys = Live;
+        if (yesKey != null && yesKey.gameObject.activeSelf != keys)
+        {
+            yesKey.gameObject.SetActive(keys);
+        }
+        if (noKey != null && noKey.gameObject.activeSelf != keys)
+        {
+            noKey.gameObject.SetActive(keys);
+        }
+        if (!near && t < drawAt)
+        {
+            return;
+        }
+        drawAt = t + 1f;
         Draw();
     }
 
     private bool Live
     {
-        get { return state != null && state.poll > 0 && !string.IsNullOrEmpty(state.question) && (state.ends <= 0 || SecondsLeft(state.ends) > 0f); }
-    }
-
-    // The server has no poll functions: the question, read straight from the paste, to show without votes.
-    private IEnumerator ReadQuestion()
-    {
-        if (string.IsNullOrEmpty(questionUrl)) yield break;
-        using (UnityWebRequest req = UnityWebRequest.Get(questionUrl))
-        {
-            req.timeout = 15;
-            yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success)
-            {
-                Debug.Log("[GillaPoll] couldn't read the question from " + questionUrl + ": " + req.error);
-                yield break;
-            }
-            string raw = req.downloadHandler.text ?? "";
-            if (raw.IndexOf("<html", StringComparison.OrdinalIgnoreCase) >= 0 || raw.IndexOf("<!doctype", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                yield break;
-            }
-            string q = Clean(raw);
-            offlineQuestion = q.Length > 200 ? q.Substring(0, 200) : q;
-            drawn = null;
-        }
+        get { return state != null && state.poll != 0 && problem == null; }
     }
 
     private void Ask()
     {
         busy = true;
-        GillaCloud.Run("Poll", null, Ask_b__48_0, Ask_b__48_1);
-    }
-
-    private void Ask_b__48_0(string json)
-    {
-        busy = false;
-        Take(json);
-        nextAsk = Time.unscaledTime + GillaBackoff.Spread(AskEvery, 0.2f);
-        if (state != null && state.next > 0)
-        {
-            float next = SecondsLeft(state.next);
-            if (next > 0f) nextAsk = Mathf.Min(nextAsk, Time.unscaledTime + next + 2f);
-        }
-    }
-
-    private void Ask_b__48_1(string why)
-    {
-        busy = false;
-        Failed(why);
+        nextAsk = Time.unscaledTime + GillaBackoff.Spread(60f, 0.15f);
+        GillaCloud.FlushBoundsRipple("PollState", new Dictionary<string, object>(),
+            json =>
+            {
+                busy = false;
+                Take(json);
+            },
+            why =>
+            {
+                busy = false;
+                Failed(why);
+            });
     }
 
     private void PressedYes(PressKey _)
     {
-        downOn = "yes";
-        downUntil = Time.unscaledTime + 0.25f;
         Vote("yes");
     }
 
     private void PressedNo(PressKey _)
     {
-        downOn = "no";
-        downUntil = Time.unscaledTime + 0.25f;
         Vote("no");
     }
 
     public void Vote(string choice)
     {
-        if (choice != "yes" && choice != "no") return;
-        float t = Time.unscaledTime;
-        if (!Live)
+        if (state == null || state.poll == 0 || problem != null)
         {
-            Say(noScript ? (offlineQuestion.Length > 0 ? "VOTING ISN'T ON YET" : "NO POLLS ON THIS SERVER") : "NO POLL RIGHT NOW");
-            Play(denySound);
             return;
         }
-        if (busy || t < nextVote)
+        if (Time.unscaledTime < nextVote)
         {
-            Say("WAIT A MOMENT");
-            Play(denySound);
             return;
         }
-        if (state.mine == choice)
+        downOn = choice;
+        nextVote = Time.unscaledTime + 0.8f;
+        downUntil = Time.unscaledTime + 0.2f;
+        if (state.mine == choice || busy)
         {
-            Say("YOU VOTED " + choice.ToUpperInvariant() + " ALREADY");
             return;
         }
-        bool switching = state.mine == "yes" || state.mine == "no";
-        busy = true;
         pending = choice;
-        nextVote = t + VoteGap;
+        busy = true;
         Dictionary<string, object> args = new Dictionary<string, object>();
-        args["poll"] = state.poll;
-        args["choice"] = choice;
-        GillaCloud.Run("PollVote", args,
+        args.Add("poll", state.poll);
+        args.Add("choice", choice);
+        GillaCloud.FlushBoundsRipple("PollVote", args,
             json =>
             {
-                busy = false;
                 pending = null;
-                if (Take(json))
+                busy = false;
+                bool counted = Take(json) && state.mine == choice;
+                if (counted)
                 {
-                    if (state.changed)
-                    {
-                        Play(denySound);
-                        Say("THE QUESTION CHANGED");
-                        return;
-                    }
-                    Play(voteSound);
-                    Say((switching ? "SWITCHED TO " : "VOTED ") + choice.ToUpperInvariant());
+                    notice = "THANKS FOR VOTING!";
                 }
                 else
                 {
-                    Play(denySound);
+                    notice = state != null && state.changed ? "A NEW QUESTION'S UP - VOTE AGAIN" : "YOUR VOTE DIDN'T GO THROUGH";
                 }
+                noticeUntil = Time.unscaledTime + 4f;
+                Play(counted ? voteSound : denySound);
             },
             why =>
             {
-                busy = false;
                 pending = null;
+                busy = false;
+                notice = "YOUR VOTE DIDN'T GO THROUGH";
+                noticeUntil = Time.unscaledTime + 4f;
                 Play(denySound);
-                Failed(why);
+                Debug.LogWarning("[GillaPoll] couldn't send a vote: " + why);
             });
     }
 
-    // The server's answer: true when it's a poll (not a refusal).
+    // The server's answer: the poll as it is now, or why there's none.
     private bool Take(string json)
     {
-        State s = null;
-        try { s = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<State>(json); } catch (Exception) { }
+        State s;
+        try
+        {
+            s = JsonUtility.FromJson<State>(json);
+        }
+        catch (Exception)
+        {
+            s = null;
+        }
         if (s == null)
         {
-            problem = "THE SERVER GAVE NO POLL";
+            Failed("no answer");
             return false;
         }
-        if (!string.IsNullOrEmpty(s.refused))
+        if (string.IsNullOrEmpty(s.refused))
         {
-            Say(Clean(s.refused));
-            if (state == null) problem = Clean(s.refused);
-            return false;
+            state = s;
+            stateAt = Time.unscaledTime;
+            endWait = GillaBackoff.Range(2f, 12f);
+            problem = null;
+            return true;
         }
-        state = s;
-        stateAt = Time.unscaledTime;
-        endWait = -1f;
-        problem = "";
-        drawn = null;
-        return true;
+        problem = s.refused == "no-polls" || s.refused == "no-database" ? "NOT ON YET" : "NO ANSWER";
+        nextAsk = Time.unscaledTime + GillaBackoff.Spread(20f, 0.25f);
+        if (s.refused != "no-polls")
+        {
+            Debug.LogWarning("[GillaPoll] the server said " + s.refused);
+        }
+        return false;
     }
 
     private void Failed(string why)
     {
-        if (why == GillaScriptCall.Missing)
+        nextAsk = Time.unscaledTime + GillaBackoff.Spread(20f, 0.25f);
+        // A poll already shown stays up, unless you've been signed out.
+        if (state != null && why != "not signed in")
         {
-            noScript = true;
-            problem = "NO POLLS ON THIS SERVER";
-            Debug.Log("[GillaPoll] the server has no poll functions: the poll screen is off this session");
             return;
         }
-        problem = "COULDN'T REACH THE SERVER";
-        nextAsk = Time.unscaledTime + GillaBackoff.Spread(120f, 0.3f);
+        if (why == "not signed in")
+        {
+            problem = "OFFLINE";
+        }
+        else
+        {
+            problem = why.StartsWith("no ") ? "NOT ON YET" : "NO ANSWER";
+        }
     }
 
     private void Say(string line)
     {
-        notice = line ?? "";
-        noticeUntil = Time.unscaledTime + NoticeFor;
-        drawn = null;
+        notice = line;
+        noticeUntil = Time.unscaledTime + 4f;
     }
 
     private void Play(AudioClip clip)
     {
-        if (clip == null) return;
-        Sfx.Play(new AudioClip[] { clip }, screen != null ? screen.transform.position : transform.position, 0.8f, 0.95f, 1.05f);
+        if (clip == null)
+        {
+            return;
+        }
+        AudioClip[] clips = new AudioClip[] { clip };
+        Vector3 at = screen != null ? screen.transform.position : transform.position;
+        Sfx.Play(clips, at, 0.7f, 0.98f, 1.02f);
     }
 
-    // Seconds till at (ms since 1970, by the server's clock as of its last answer).
+    // Seconds to a server time (ms), as the server's clock runs on from its answer.
     private float SecondsLeft(long at)
     {
-        if (at <= 0 || state == null) return 0f;
-        long serverNow = state.now > 0 ? state.now + (long)((Time.unscaledTime - stateAt) * 1000f) : GillaModeration.ServerNowMs;
-        return Mathf.Max(0f, (at - serverNow) / 1000f);
+        if (at < 1 || state == null)
+        {
+            return 0f;
+        }
+        return (at - state.now) / 1000f - (Time.unscaledTime - stateAt);
     }
 
-    public void ShowForTest(string question, int yes, int no, string mine, float daysLeft)
+    public void ShowForTest(string question, int yes, int no, string mine, float daysLeft = 4.2f)
     {
-        State s = new State();
-        s.poll = 1;
-        s.question = question;
-        s.yes = yes;
-        s.no = no;
-        s.mine = mine;
-        s.now = GillaModeration.ServerNowMs;
-        s.ends = s.now + (long)(daysLeft * 86400000.0);
-        state = s;
+        state = new State
+        {
+            poll = 1,
+            question = question,
+            mine = mine ?? "",
+            yes = yes,
+            no = no,
+            now = 0,
+            ends = (long)(daysLeft * 86400000f)
+        };
         stateAt = Time.unscaledTime;
-        noScript = true;   // nothing asked of the server while shown for a test
-        offlineAsked = true;
+        problem = null;
         drawn = null;
         Draw();
     }
 
     private void Draw()
     {
+        if (screen == null)
+        {
+            return;
+        }
         float t = Time.unscaledTime;
-        string say = t < noticeUntil ? notice : "";
-        string down = t < downUntil ? downOn : "";
-        string next = NextQuestionIn();
-        string key = (Live ? state.poll + "|" + state.question + "|" + state.yes + "|" + state.no + "|" + state.mine : "none|" + problem + "|" + offlineQuestion) + "|" + next + "|" + say + "|" + down + "|" + pending;
-        if (key == drawn && tex != null) return;
+        // In the editor, before any answer: how the board will look.
+        bool preview = !Application.isPlaying && state == null;
+        string question = preview ? "THIS WEEK'S QUESTION GOES HERE" : Clean(state != null ? state.question : "");
+        string choice = pending != null ? pending : (state != null ? (state.mine ?? "") : "");
+        bool voted = choice != "";
+        int yes = 0;
+        int no = 0;
+        bool live;
+        string sub;
+        string small = "";
+        if (preview)
+        {
+            live = true;
+            sub = "VOTE TO SEE THE RESULTS";
+        }
+        else
+        {
+            live = state != null && state.poll != 0 && problem == null;
+            if (state != null)
+            {
+                yes = state.yes;
+                no = state.no;
+            }
+            if (problem == "OFFLINE")
+            {
+                question = "CONNECT TO VOTE";
+                sub = "YOU'RE OFFLINE";
+            }
+            else if (problem == "NOT ON YET")
+            {
+                question = "THE POLL ISN'T ON YET";
+                sub = "COME BACK SOON";
+            }
+            else if (problem != null)
+            {
+                question = "CAN'T REACH THE POLL";
+                sub = "TRYING AGAIN SOON";
+            }
+            else if (state == null)
+            {
+                question = "LOADING...";
+                sub = "";
+            }
+            else if (state.poll == 0)
+            {
+                question = "NO QUESTION RIGHT NOW";
+                sub = state.next > 0 ? "NEXT ONE IN " + Left(SecondsLeft(state.next)) : "CHECK BACK LATER";
+            }
+            else
+            {
+                if (voted)
+                {
+                    int votes = yes + no;
+                    sub = Count(votes) + (votes == 1 ? " VOTE" : " VOTES");
+                }
+                else
+                {
+                    sub = "VOTE TO SEE THE RESULTS";
+                }
+                small = "NEW QUESTION IN " + Left(SecondsLeft(state.ends));
+            }
+        }
+        if (notice != null && t < noticeUntil && live)
+        {
+            sub = notice;
+        }
+        string yesLabel;
+        string noLabel;
+        if (voted)
+        {
+            yesLabel = "YES " + Pct(yes, yes + no).ToString() + "%";
+            noLabel = "NO " + Pct(no, yes + no).ToString() + "%";
+        }
+        else
+        {
+            yesLabel = "YES";
+            noLabel = "NO";
+        }
+        // Everything drawn, as one text: nothing changed, nothing drawn.
+        string key = string.Concat(new string[]
+        {
+            question, "|", sub, "|", small, "|", yesLabel, noLabel, "|", choice, live.ToString(),
+            t < downUntil ? downOn : ""
+        });
+        if (key == drawn)
+        {
+            return;
+        }
         drawn = key;
         if (tex == null)
         {
             tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Clamp;
+            tex.hideFlags = HideFlags.HideAndDontSave;
             tex.name = "GillaPoll";
             px = new Color32[W * H];
         }
-        for (int i = 0; i < px.Length; i++) px[i] = Back;
-        StringBuilder shown = new StringBuilder();
-        // the frame: a dotted outline, the big title, a dotted line under it
-        DotsH(3, W - 4, 3);
-        DotsH(3, W - 4, H - 4);
-        DotsV(3, 3, H - 4);
-        DotsV(W - 4, 3, H - 4);
-        Line(title, W / 2, TitleY, "GILLA POLL", 2, Ink);
-        DotsH(13, W - 14, RuleY);
-        shown.Append("GILLA POLL");
-        bool asking = false;
-        if (Live)
+        GillaBoardLook.Clear(px, W, H);
+        GillaBoardLook.Frame(px, W, H, 3);
+        int titleScale = title == null || title.Measure("GILLA POLL", 3) <= 408 ? 3 : 2;
+        Line(title, 224, 10, "GILLA POLL", titleScale, GillaBoardLook.White);
+        GillaBoardLook.Rule(px, W, H, 12, 435, 42);
+
+        // The question, as big as fits over the buttons (or the whole middle without them).
+        bool buttons = live && problem == null;
+        int room = buttons ? 81 : 90;
+        int scale = 3;
+        List<string> lines;
+        while (true)
         {
-            asking = true;
-            Question(state.question, shown);
-            bool voted = state.mine == "yes" || state.mine == "no";
-            int fakeYes = (int)Math.Round(fakeVotes * (double)Mathf.Clamp(fakeYesPercent, 0, 100) / 100.0);
-            int yes = fakeYes + state.yes;
-            int no = fakeVotes - fakeYes + state.no;
-            int total = yes + no;
-            int yesPct = Pct(yes, total);
-            int noPct = total > 0 ? 100 - yesPct : 0;
-            Button(YesButton, voted ? "YES " + yesPct + "%" : "YES", state.mine == "yes", down == "yes" || pending == "yes", true);
-            Button(NoButton, voted ? "NO " + noPct + "%" : "NO", state.mine == "no", down == "no" || pending == "no", true);
-            Line(text, W / 2, VotesY, Count(total) + (total == 1 ? " VOTE" : " VOTES"), 1, Ink);
-            shown.Append(" | YES ").Append(state.yes).Append(" NO ").Append(state.no).Append(" (real) | ").Append(Count(total)).Append(" VOTES");
-            if (voted) shown.Append(" | YES ").Append(yesPct).Append("% NO ").Append(noPct).Append("%");
+            lines = Wrap(question, scale, 408);
+            if (LineH(scale) * lines.Count <= room)
+            {
+                break;
+            }
+            if (scale-- <= 1)
+            {
+                scale = 1;
+                break;
+            }
         }
-        else if (noScript && offlineQuestion.Length > 0)
+        int lineH = LineH(scale);
+        int shownLines = Mathf.Min(lines.Count, Mathf.Max(room / lineH, 1));
+        int top = (buttons ? 50 : 56) + Mathf.Max((room - lineH * shownLines) / 2, 0);
+        for (int i = 0; i < shownLines; i++)
         {
-            asking = true;
-            Question(offlineQuestion, shown);
-            Button(YesButton, "YES", false, down == "yes", false);
-            Button(NoButton, "NO", false, down == "no", false);
-            Line(text, W / 2, VotesY, "VOTING ISN'T ON THIS SERVER YET", 1, DimInk);
-            shown.Append(" | VOTING ISN'T ON THIS SERVER YET");
+            Line(text, 224, top + i * lineH, lines[i], scale, buttons ? GillaBoardLook.White : GillaBoardLook.Soft);
         }
-        else
+
+        int subY = 160;
+        if (live)
         {
-            string line = problem.Length > 0 ? problem : (state != null && state.poll > 0 ? "THE POLL IS OVER" : "NO POLL RIGHT NOW");
-            Line(text, W / 2, (QuestionTop + QuestionBottom - LineH(1)) / 2, line, 1, DimInk);
-            shown.Append(" | ").Append(line);
+            bool down = t < downUntil;
+            Button(YesButton, yesLabel, !voted || choice == "yes", down && downOn == "yes");
+            Button(NoButton, noLabel, !voted || choice == "no", down && downOn == "no");
+            subY = 187;
         }
-        string small = say.Length > 0 ? say : (asking && next.Length > 0 ? "NEXT QUESTION IN " + next : "");
-        if (small.Length > 0)
+        int subScale = Measure(sub, 2) < 409 ? 2 : 1;
+        Line(text, 224, subY, sub, subScale, sub == notice ? GillaBoardLook.White : GillaBoardLook.Soft);
+        if (small != "")
         {
-            Line(text, W / 2, SmallY, small, 1, DimInk);
-            shown.Append(" | ").Append(small);
+            Line(text, 224, 207, small, 1, GillaBoardLook.Dim);
         }
-        Shown = shown.ToString();
         tex.SetPixels32(px);
         tex.Apply(false);
-        if (screen == null) return;
-        if (block == null) block = new MaterialPropertyBlock();
+        if (block == null)
+        {
+            block = new MaterialPropertyBlock();
+        }
         screen.GetPropertyBlock(block);
         block.SetTexture(BaseMap, tex);
         screen.SetPropertyBlock(block);
     }
 
-    // The question, wrapped and centred between the dotted line and the buttons.
-    private void Question(string question, StringBuilder shown)
+    // A rounded button: white when lit (grey while pressed), dark grey otherwise, its label as big as fits.
+    private void Button(RectInt r, string label, bool lit, bool down)
     {
-        List<string> lines = Wrap(Clean(question), 1, W - 60);
-        int n = Mathf.Min(lines.Count, Cap);
-        int y = QuestionTop + Mathf.Max(0, (QuestionBottom - QuestionTop - n * LineH(1)) / 2);
-        for (int i = 0; i < n; i++)
+        Color32 c = lit ? (down ? GillaBoardLook.Dots : GillaBoardLook.Solid) : GillaBoardLook.Edge;
+        PixelFont.Fill(px, W, H, r.x + 3, r.y, r.width - 6, r.height, c);
+        PixelFont.Fill(px, W, H, r.x, r.y + 3, r.width, r.height - 6, c);
+        PixelFont.Fill(px, W, H, r.x + 1, r.y + 1, r.width - 2, r.height - 2, c);
+        int scale = 3;
+        if (Measure(label, 3) > r.width - 14)
         {
-            Line(text, W / 2, y, lines[i], 1, Ink);
-            y += LineH(1);
+            scale = Measure(label, 2) <= r.width - 10 ? 2 : 1;
         }
-        shown.Append(" | ").Append(string.Join(" ", lines.ToArray()));
+        Line(text, r.x + r.width / 2, r.y + (r.height - Cap * scale) / 2, label, scale, lit ? Ink : GillaBoardLook.Soft);
     }
 
-    // A big flat button: grey, white when it's your vote, lighter while pressed, dark when voting is off.
-    private void Button(RectInt r, string label, bool mine, bool down, bool on)
-    {
-        Color32 fill = mine ? ButtonMine : (down ? ButtonDown : (on ? ButtonGrey : ButtonOff));
-        PixelFont.Fill(px, W, H, r.x, r.y, r.width, r.height, fill);
-        int textH = text != null ? (text.ascent + text.descent) * 2 : 14;
-        Tight(r.x + r.width / 2, r.y + (r.height - textH) / 2, label, 2, mine ? DarkInk : (on ? Ink : DimInk));
-    }
-
-    // Big letters a pixel closer together than the font has them, so "YES 100%" fits a button.
-    private void Tight(int cx, int y, string s, int scale, Color32[] colours)
-    {
-        if (text == null)
-        {
-            Line(null, cx, y, s, scale, colours);
-            return;
-        }
-        int width = Measure(s, scale) - (s.Length - 1) - scale;
-        int x = cx - width / 2;
-        ScreenFont.Style style = new ScreenFont.Style { scale = scale, colours = colours };
-        for (int i = 0; i < s.Length; i++)
-        {
-            x += text.Draw(px, W, H, x, y, s[i].ToString(), style) - 1;
-        }
-    }
-
-    private void DotsH(int x0, int x1, int y)
-    {
-        for (int x = x0; x <= x1; x++) if (((x - x0) & 3) < 2) Dot(x, y);
-    }
-
-    private void DotsV(int x, int y0, int y1)
-    {
-        for (int y = y0; y <= y1; y++) if (((y - y0) & 3) < 2) Dot(x, y);
-    }
-
-    private void Dot(int x, int y)
-    {
-        if (x >= 0 && x < W && y >= 0 && y < H) px[(H - 1 - y) * W + x] = DotInk;
-    }
-
-    // "2D 7H": till the next time in the nextQuestionUtc + questionEveryDays rota (by the server's clock).
-    private string NextQuestionIn()
-    {
-        DateTime at;
-        if (questionEveryDays <= 0 || string.IsNullOrEmpty(nextQuestionUtc)) return "";
-        if (!DateTime.TryParse(nextQuestionUtc, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out at)) return "";
-        long every = questionEveryDays * 86400000L;
-        long now = state != null && state.now > 0 ? state.now + (long)((Time.unscaledTime - stateAt) * 1000f) : GillaModeration.ServerNowMs;
-        long left = ((long)(at - Epoch).TotalMilliseconds - now) % every;
-        if (left <= 0) left += every;
-        float seconds = left / 1000f;
-        int hours = Mathf.CeilToInt(seconds / 3600f);
-        if (hours >= 24) return hours / 24 + "D " + hours % 24 + "H";
-        int minutes = Mathf.CeilToInt(seconds / 60f);
-        if (minutes >= 60) return minutes / 60 + "H " + minutes % 60 + "M";
-        return Mathf.Max(1, minutes) + "M";
-    }
-
-    // How many lines of the question fit above the votes.
     private int Cap
     {
-        get { return Mathf.Max(1, (QuestionBottom - QuestionTop) / Mathf.Max(1, LineH(1))); }
+        get { return text != null ? text.cap : 7; }
     }
 
     private int LineH(int scale)
     {
-        return text != null ? (text.ascent + text.descent + 2) * Mathf.Max(1, scale) : 9 * Mathf.Max(1, scale);
+        return (text != null ? text.cap + 2 : 9) * scale + 2;
     }
 
     private int Measure(string s, int scale)
     {
-        if (string.IsNullOrEmpty(s)) return 0;
-        return text != null ? text.Measure(s, scale) : PixelFont.Measure(s, Mathf.Max(1, scale));
+        return text != null ? text.Measure(s, scale) : PixelFont.Measure(s, scale);
     }
 
+    // Words to lines no wider than width; a word too wide on its own is cut.
     private List<string> Wrap(string s, int scale, int width)
     {
         List<string> lines = new List<string>();
-        string[] words = (s ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-        string line = "";
-        foreach (string word in words)
+        string[] words = s.Split(' ');
+        string cur = "";
+        for (int i = 0; i < words.Length; i++)
         {
-            string tryLine = line.Length == 0 ? word : line + " " + word;
-            if (Measure(tryLine, scale) <= width || line.Length == 0)
+            string w = words[i];
+            if (w.Length == 0)
             {
-                line = tryLine;
+                continue;
+            }
+            while (Measure(w, scale) > width && w.Length >= 2)
+            {
+                int cut = w.Length;
+                while (true)
+                {
+                    if (cut < 3)
+                    {
+                        cut = 1;
+                        break;
+                    }
+                    cut--;
+                    if (Measure(w.Substring(0, cut), scale) <= width)
+                    {
+                        break;
+                    }
+                }
+                if (cur.Length >= 1)
+                {
+                    lines.Add(cur);
+                    cur = "";
+                }
+                lines.Add(w.Substring(0, cut));
+                w = w.Substring(cut);
+            }
+            string test = cur.Length == 0 ? w : cur + " " + w;
+            if (Measure(test, scale) <= width)
+            {
+                cur = test;
             }
             else
             {
-                lines.Add(line);
-                line = word;
+                lines.Add(cur);
+                cur = w;
             }
         }
-        if (line.Length > 0) lines.Add(line);
+        if (cur.Length >= 1)
+        {
+            lines.Add(cur);
+        }
         return lines;
     }
 
-    // Printable capitals only, one line.
+    // The paste's text as the board can show it: capitals, plain ASCII (curly quotes and dashes made
+    // plain), one space between words.
     private static string Clean(string s)
     {
-        if (string.IsNullOrEmpty(s)) return "";
-        StringBuilder sb = new StringBuilder(s.Length);
-        foreach (char c in s)
+        if (string.IsNullOrEmpty(s))
         {
-            if (char.IsControl(c)) sb.Append(' ');
-            else if (c < 127) sb.Append(char.ToUpperInvariant(c));
+            return "";
         }
-        return sb.ToString().Trim();
+        StringBuilder sb = new StringBuilder(s.Length);
+        string up = s.ToUpperInvariant();
+        for (int i = 0; i < up.Length; i++)
+        {
+            char c = up[i];
+            switch (c)
+            {
+                case '\u2013':
+                case '\u2014':
+                    sb.Append('-');
+                    continue;
+                case '\u2018':
+                case '\u2019':
+                    sb.Append('\'');
+                    continue;
+                case '\u201C':
+                case '\u201D':
+                    sb.Append('"');
+                    continue;
+            }
+            if (char.IsWhiteSpace(c))
+            {
+                c = ' ';
+            }
+            if (c >= ' ' && c <= '~')
+            {
+                sb.Append(c);
+            }
+        }
+        return Regex.Replace(sb.ToString(), " {2,}", " ").Trim();
     }
 
     private static int Pct(int n, int total)
     {
-        return total <= 0 ? 0 : Mathf.RoundToInt(100f * n / total);
+        if (total < 1)
+        {
+            return 0;
+        }
+        return (int)Math.Round((double)(n * 100f / total));
     }
 
     private static string Count(int n)
@@ -580,16 +667,40 @@ public class GillaPoll : MonoBehaviour
         return n.ToString("N0", CultureInfo.InvariantCulture);
     }
 
+    private static string Left(float seconds)
+    {
+        if (seconds < 60f)
+        {
+            return "UNDER A MINUTE";
+        }
+        int mins = (int)Math.Floor(seconds / 60f);
+        int hours = mins / 60;
+        int days = mins / 1440;
+        if (mins > 1439)
+        {
+            return days.ToString() + "D " + (hours % 24).ToString() + "H";
+        }
+        if (mins > 59)
+        {
+            return hours.ToString() + "H " + (mins % 60).ToString() + "M";
+        }
+        return mins.ToString() + "M";
+    }
+
+    // Centred on x.
     private void Line(ScreenFont font, int x, int y, string line, int scale, Color32[] colours)
     {
-        if (string.IsNullOrEmpty(line)) return;
-        ScreenFont.Style style = new ScreenFont.Style { scale = scale, colours = colours };
-        if (font != null)
+        if (string.IsNullOrEmpty(line))
         {
-            font.DrawCentred(px, W, H, x, y, line, style);
             return;
         }
-        int w = PixelFont.Measure(line, Mathf.Max(1, scale));
-        PixelFont.Draw(px, W, H, x - w / 2, y, line, colours[0], Mathf.Max(1, scale));
+        if (font != null)
+        {
+            ScreenFont.Style style = new ScreenFont.Style { scale = scale, colours = colours };
+            font.DrawCentred(px, W, H, x, y, line, in style);
+            return;
+        }
+        int w = PixelFont.Measure(line, scale);
+        PixelFont.Draw(px, W, H, x - w / 2, y, line, colours[0], scale);
     }
 }

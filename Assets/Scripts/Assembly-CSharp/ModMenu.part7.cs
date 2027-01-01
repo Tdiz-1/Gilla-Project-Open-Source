@@ -1,11 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3): the mod menu's monster, give, join, door and ESP/tracer mods, and
+// switching every mod off.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -14,69 +16,6 @@ using Object = UnityEngine.Object;
 
 public partial class ModMenu : MonoBehaviour
 {
-    private bool Spot(GameObject prefab, out Vector3 feet, out Quaternion facing)
-    {
-        feet = Vector3.zero;
-        facing = Quaternion.identity;
-        CharacterController cc = prefab.GetComponent<CharacterController>();
-        float height = 2f;
-        if (cc != null)
-        {
-            height = cc.height;
-        }
-        float radius = cc != null ? cc.radius : 0.3f;
-        Transform head = Head();
-        Vector3 start = head.position;
-        Vector3 eye = start;
-        Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-        if (fwd.sqrMagnitude < 0.0001f)
-        {
-            fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        }
-        fwd = fwd.normalized;
-        float low = radius + 0.05f;
-        float high = Mathf.Max(low, height - radius);
-        for (int i = 0; i < 80; i++)
-        {
-            float spread = i > 39 ? 180f : 35f;
-            float angle = UnityEngine.Random.Range(-spread, spread);
-            Vector3 dir = Quaternion.Euler(0f, angle, 0f) * fwd;
-            float dist = UnityEngine.Random.Range(spawnMin, spawnMax);
-            Vector3 end = start + dir * dist;
-            if (Physics.Linecast(start, end, SpawnMask, QueryTriggerInteraction.Ignore))
-            {
-                continue;
-            }
-            RaycastHit hit;
-            if (!Physics.Raycast(end, Vector3.down, out hit, 4f, SpawnMask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.75f)
-            {
-                continue;
-            }
-            Vector3 p = hit.point;
-            eye.y = p.y + 0.4f;
-            if (Physics.Linecast(eye, p + Vector3.up * 0.4f, SpawnMask, QueryTriggerInteraction.Ignore))
-            {
-                continue;
-            }
-            if (Physics.CheckCapsule(p + Vector3.up * low, p + Vector3.up * high, radius, SpawnMask, QueryTriggerInteraction.Ignore))
-            {
-                continue;
-            }
-            Vector3 flat = new Vector3(eye.x - p.x, 0f, eye.z - p.z);
-            feet = p + Vector3.up * 0.02f;
-            if (flat.sqrMagnitude <= 0.0001f)
-            {
-                facing = Quaternion.identity;
-            }
-            else
-            {
-                facing = Quaternion.LookRotation(flat.normalized, Vector3.up);
-            }
-            return true;
-        }
-        return false;
-    }
-
     private void BecomeMonster(int index, string name)
     {
         MonsterPlayer local = MonsterPlayer.Local;
@@ -107,24 +46,25 @@ public partial class ModMenu : MonoBehaviour
         toastUntil = Time.unscaledTime + 2.2f;
     }
 
+    // Coins, bolts and XP given to yourself: only the owner (the editor, or an account that owns the owner menu).
     private void Give(int coins, int bolts, int xp)
     {
         string msg;
-        if (!ModMenuAccess.IsOwner)
+        if (!ModMenuAccess.RowRing)
         {
             msg = "YOUR ID ISN'T IN ModMenuPlayers";
         }
         else
         {
-            Coins.Add(coins);
-            Coins.AddBoltsHere(bolts);
-            GillaLevel.Add(xp);
-            GillaCloud.OwnerGave(coins, bolts, xp);
-            if (coins >= 1)
+            Coins.CacheFlareGauge(coins);
+            Coins.SweepZone(bolts);
+            GillaLevel.Add(xp);   // RECOVERY: the build's GillaLevel.Add takes a 2nd argument (0); the project's takes one
+            GillaCloud.QueuePace(coins, bolts, xp);
+            if (coins > 0)
             {
                 msg = "+" + coins.ToString("N0") + " COINS";
             }
-            else if (bolts >= 1)
+            else if (bolts > 0)
             {
                 msg = "+" + bolts.ToString("N0") + " BOLTS";
             }
@@ -134,6 +74,40 @@ public partial class ModMenu : MonoBehaviour
             }
         }
         toast = msg;
+        toastUntil = Time.unscaledTime + 2.2f;
+    }
+
+    // The XP that takes you to a level (the XP boost counted), given a million at a time.
+    private void GiveLevel(int level)
+    {
+        int need = GillaLevel.TotalFor(level) - GillaLevel.Xp;
+        if (need <= 0)
+        {
+            toast = "YOU'RE LEVEL " + GillaLevel.Level.ToString() + " ALREADY";
+        }
+        else if (!ModMenuAccess.RowRing)
+        {
+            toast = "YOUR ID ISN'T IN ModMenuPlayers";
+        }
+        else
+        {
+            int give = need;
+            if (GillaPurchases.LampCurve)
+            {
+                give = (int)((long)need * 2 / 3);
+                while (GillaLevel.ForYou(give) < need)
+                {
+                    give++;
+                }
+            }
+            while (give >= 1)
+            {
+                int chunk = give >= 1000000 ? 1000000 : give;
+                Give(0, 0, chunk);
+                give -= chunk;
+            }
+            toast = "LEVEL " + GillaLevel.Level.ToString();
+        }
         toastUntil = Time.unscaledTime + 2.2f;
     }
 
@@ -163,6 +137,7 @@ public partial class ModMenu : MonoBehaviour
         get { return NetworkBootstrap.Instance; }
     }
 
+    // The build calls NetworkBootstrap.RaiseRig(kind, code) / SplitBufferGrid(code): the project's JoinLobby / JoinRoom.
     private void Join(NetworkBootstrap.Lobby? kind, string code)
     {
         string msg;
@@ -194,28 +169,17 @@ public partial class ModMenu : MonoBehaviour
             toastUntil = Time.unscaledTime + 2.2f;
             return;
         }
-        string label = Net.RoomLabel ?? "";
-        int dash = label.IndexOf('-');
-        if (dash >= 0)
-        {
-            label = label.Substring(dash + 1);
-        }
-        string code = label;
-        for (int i = 0; i < label.Length; i++)
-        {
-            if (!char.IsDigit(label[i]))
-            {
-                code = "";
-                break;
-            }
-        }
+        // RECOVERY: unsure — the build passes "" when NetworkBootstrap.StepOrder (a public room) and else
+        // NetworkBootstrap.LabelGloss (the room's code); the project's NetworkBootstrap has neither name yet.
+        string room = Net.RoomCode;
+        string code = Net.IsPublicCode(room) ? "" : room;
         Join(new NetworkBootstrap.Lobby?(Net.Kind), code);
     }
 
     private void OpenAllDoors()
     {
         int opened = 0;
-        foreach (GillaDoor door in new List<GillaDoor>(Object.FindObjectsByType<GillaDoor>(FindObjectsSortMode.None)) /* ? */)
+        foreach (GillaDoor door in new List<GillaDoor>(GillaDoor.All))
         {
             if (door != null && !door.IsOpen && !door.Busy)
             {
@@ -230,83 +194,6 @@ public partial class ModMenu : MonoBehaviour
         }
         toast = msg;
         toastUntil = Time.unscaledTime + 2.2f;
-    }
-
-    private void CloseAllDoors()
-    {
-        int closed = GillaDoor.CloseAll();
-        toast = closed > 0 ? string.Format("CLOSED {0} DOORS", closed) : "NO OPEN DOORS";
-        toastUntil = Time.unscaledTime + 2.2f;
-    }
-
-    // The doors knocked down (by a monster, a blast) put back, and every door shut.
-    private void ResetAllDoors()
-    {
-        int reset = GillaDoor.ResetAll();
-        toast = reset > 0 ? string.Format("RESET {0} DOORS", reset) : "DOORS ALREADY RESET";
-        toastUntil = Time.unscaledTime + 2.2f;
-    }
-
-    private void SetFullbright(bool on)
-    {
-        if (fullbright == on)
-        {
-            return;
-        }
-        fullbright = on;
-        if (on)
-        {
-            savedAmbientMode = RenderSettings.ambientMode;
-            savedSky = RenderSettings.ambientSkyColor;
-            savedEquator = RenderSettings.ambientEquatorColor;
-            savedGround = RenderSettings.ambientGroundColor;
-            savedFog = RenderSettings.fog;
-            savedSun = RenderSettings.sun;
-            stilled.Clear();
-            GillaAtmosphere[] atmospheres = Object.FindObjectsByType<GillaAtmosphere>(FindObjectsSortMode.None);
-            for (int i = 0; i < atmospheres.Length; i++)
-            {
-                GillaAtmosphere a = atmospheres[i];
-                if (a.enabled)
-                {
-                    a.enabled = false;
-                    stilled.Add(a);
-                }
-            }
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = fullbrightAmbient;
-            RenderSettings.fog = false;
-            GameObject go = new GameObject("ModMenu Fullbright");
-            lamp = go.AddComponent<Light>();
-            lamp.type = LightType.Directional;
-            lamp.color = new Color(1f, 1f, 1f, 1f);
-            lamp.intensity = 1f;
-            lamp.shadows = LightShadows.None;
-            lamp.transform.SetParent(Head(), false);
-            RenderSettings.sun = lamp;
-        }
-        else
-        {
-            RenderSettings.ambientMode = savedAmbientMode;
-            RenderSettings.ambientSkyColor = savedSky;
-            RenderSettings.ambientEquatorColor = savedEquator;
-            RenderSettings.ambientGroundColor = savedGround;
-            RenderSettings.fog = savedFog;
-            RenderSettings.sun = savedSun;
-            if (lamp != null)
-            {
-                Object.Destroy(lamp.gameObject);
-            }
-            lamp = null;
-            foreach (GillaAtmosphere a in stilled)
-            {
-                if (a != null)
-                {
-                    a.enabled = true;
-                }
-            }
-            stilled.Clear();
-        }
     }
 
     private Material EspMat()
@@ -358,7 +245,7 @@ public partial class ModMenu : MonoBehaviour
         {
             foreach (NetworkApe ape in NetworkApe.All)
             {
-                if (ape == null || ape.IsLocal || ape.head /* ? */ == null)
+                if (ape == null || ape.IsLocal || ape.head == null)
                 {
                     continue;
                 }
@@ -368,7 +255,7 @@ public partial class ModMenu : MonoBehaviour
                     marker = MakeMarker("player", playerColour, null);
                     markers[ape] = marker;
                 }
-                Vector3 pos = ape.head /* ? */.position;
+                Vector3 pos = ape.head.position;
                 string label = string.IsNullOrEmpty(ape.PlayerName) ? "PLAYER" : ape.PlayerName;
                 Bounds b = new Bounds(pos + Vector3.up * -0.55f, new Vector3(0.7f, 1.4f, 0.7f));
                 DrawMarker(marker, b, head, label);
@@ -494,9 +381,9 @@ public partial class ModMenu : MonoBehaviour
         }
         foreach (NetworkApe ape in NetworkApe.All)
         {
-            if (ape != null && !ape.IsLocal && ape.head /* ? */ != null)
+            if (ape != null && !ape.IsLocal && ape.head != null)
             {
-                Line(ape, from, ape.head /* ? */.position, playerColour);
+                Line(ape, from, ape.head.position, playerColour);
             }
         }
         gone.Clear();
@@ -515,5 +402,129 @@ public partial class ModMenu : MonoBehaviour
             }
             lines.Remove(key);
         }
+    }
+
+    private void Line(Object key, Vector3 from, Vector3 to, Color colour)
+    {
+        seen.Add(key);
+        LineRenderer line;
+        if (!lines.TryGetValue(key, out line) || line == null)
+        {
+            GameObject go = new GameObject("ModMenu Tracer");
+            line = go.AddComponent<LineRenderer>();
+            line.sharedMaterial = EspMat();
+            line.useWorldSpace = true;
+            line.positionCount = 2;
+            line.endColor = colour;
+            line.startColor = colour;
+            line.widthMultiplier = 0.006f;
+            line.shadowCastingMode = ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            lines[key] = line;
+        }
+        line.SetPosition(0, from);
+        line.SetPosition(1, to);
+    }
+
+    private void ClearTracers()
+    {
+        foreach (LineRenderer line in lines.Values)
+        {
+            if (line != null)
+            {
+                Object.Destroy(line.gameObject);
+            }
+        }
+        lines.Clear();
+    }
+
+    // The OP menu's mods off (it was taken off or doesn't work here).
+    private void OpModsOff()
+    {
+        fly = false;
+        fastFly = false;
+        hover = false;
+        if (gt != null)
+        {
+            speed = false;
+            superJumpOn = false;
+            ApplyJump();
+            SetLongArms(false);
+        }
+        SetFloating(false);
+        if (gravityMode != 0)
+        {
+            gravityMode = 0;
+            ApplyGravity();
+        }
+    }
+
+    private void AllMods(bool on)
+    {
+        if (on)
+        {
+            return;
+        }
+        hover = false;
+        fly = false;
+        fastFly = false;
+        if (gt != null)
+        {
+            speed = false;
+            superJumpOn = false;
+            ApplyJump();
+            SetNoclip(false);
+            SetLongArms(false);
+        }
+        SetFloating(false);
+        if (gravityMode != 0)
+        {
+            gravityMode = 0;
+            ApplyGravity();
+        }
+        SetPlatforms(false);
+        monsterEsp = false;
+        playerEsp = false;
+        foreach (Marker m in markers.Values)
+        {
+            DestroyMarker(m);
+        }
+        markers.Clear();
+        tracers = false;
+        ClearTracers();
+        if (MonsterBrain.Frozen)
+        {
+            SetFreeze(false);
+        }
+        if (NetworkApe.InvisibleHere)
+        {
+            NetworkApe.SetInvisible(false);
+        }
+        MonsterBrain.IgnoreLocal = false;
+        MonsterPlayer.OwnerPunches = false;
+        MonsterPlayer.MenuPunches = false;
+    }
+
+    private void AllOff()
+    {
+        AllMods(false);
+        foreach (GameObject go in dropped)
+        {
+            if (go != null)
+            {
+                Object.Destroy(go);
+            }
+        }
+        dropped.Clear();
+        if (root != null)
+        {
+            shown = false;
+            root.gameObject.SetActive(false);
+        }
+        if (cursor != null)
+        {
+            cursor.gameObject.SetActive(false);
+        }
+        HideToy(false);
     }
 }

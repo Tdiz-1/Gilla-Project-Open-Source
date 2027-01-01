@@ -1,20 +1,27 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cosmetics.c.txt), not the original source.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+// What the local player wears, one id per slot (Head..Mouth), kept in PlayerPrefs "Gilla.Cosmetic.<Slot>".
 public static class Cosmetics
 {
+	// RECOVERY: kept for project callers (not in build) - the build hard-codes 9.
 	public const int Slots = 9;
-	private static readonly byte[] worn = new byte[Slots];
+
+	private static readonly byte[] worn = new byte[9];
 	private static bool loaded;
+
+	// While set, In() reads these ids instead of what is really worn (a disguise / preview).
+	public static byte[] Disguise;
 
 	public static byte Head
 	{
@@ -32,9 +39,10 @@ public static class Cosmetics
 		{
 			Load();
 			List<string> names = new List<string>();
-			for (int i = 0; i < worn.Length; i++)
+			byte[] w = worn;
+			for (int i = 0; i < w.Length; i++)
 			{
-				byte id = worn[i];
+				byte id = w[i];
 				if (CosmeticCatalog.Of(id) != null)
 				{
 					names.Add(CosmeticCatalog.Of(id).name);
@@ -51,7 +59,8 @@ public static class Cosmetics
 	public static byte In(CosmeticSlot slot)
 	{
 		Load();
-		return worn[(int)slot];
+		byte[] from = Disguise != null ? Disguise : worn;
+		return from[(int)slot];
 	}
 
 	public static void Wear(string name)
@@ -61,7 +70,7 @@ public static class Cosmetics
 
 	public static void Wear(byte id)
 	{
-		var entry = CosmeticCatalog.Of(id);
+		CosmeticCatalog.Entry entry = CosmeticCatalog.Of(id);
 		if (entry != null)
 		{
 			Set(entry.slot, id);
@@ -85,52 +94,66 @@ public static class Cosmetics
 
 	private static void Set(CosmeticSlot slot, byte id)
 	{
+		// The blast slot (9) and anything past it isn't kept here.
+		if ((int)slot > 8)
+		{
+			return;
+		}
 		Load();
 		worn[(int)slot] = id;
 		PlayerPrefs.SetInt(Key(slot), id);
 		PlayerPrefs.Save();
-		GillaCloud.ProfileChanged();
+		GillaCloud.PoseSize();
 	}
 
 	public static void Adopt(string[] names)
 	{
 		Load();
-		Array.Clear(worn, 0, Slots);
+		Array.Clear(worn, 0, 9);
 		for (int i = 0; i < names.Length; i++)
 		{
 			byte id = CosmeticCatalog.IdOf(names[i]);
-			var entry = CosmeticCatalog.Of(id);
-			if (entry != null && string.IsNullOrEmpty(entry.wornWith))
+			CosmeticCatalog.Entry entry = CosmeticCatalog.Of(id);
+			if (entry == null || (int)entry.slot > 8)
 			{
-				worn[(int)entry.slot] = id;
+				continue;
 			}
+			if (!string.IsNullOrEmpty(entry.wornWith))
+			{
+				continue;
+			}
+			worn[(int)entry.slot] = id;
 		}
-		for (int i = 0; i < Slots; i++)
+		for (int s = 0; s != 9; s++)
 		{
-			PlayerPrefs.SetInt(Key((CosmeticSlot)i), worn[i]);
+			PlayerPrefs.SetInt(Key((CosmeticSlot)s), worn[s]);
 		}
 		PlayerPrefs.Save();
+		// Once the inventory has been heard, drop what this account doesn't own.
+		if (Coins.Heard)
+		{
+			TakeOffUnowned();
+		}
 	}
 
-	// Once the inventory is known (GillaEconomy's sync): takes off whatever's worn that isn't owned (left on from
-	// another account on this headset, a refund, an item that's gone). How many came off.
+	// Takes off whatever's worn that this account doesn't own. How many came off.
 	public static int TakeOffUnowned()
 	{
 		Load();
 		int off = 0;
-		for (int i = 0; i < worn.Length; i++)
+		for (int s = 0; s != 9; s++)
 		{
-			byte id = worn[i];
-			if (id == 0 || Coins.Owns(id))
+			byte id = worn[s];
+			if (id == 0 || Coins.PruneNode(id))
 			{
 				continue;
 			}
-			Set((CosmeticSlot)i, 0);
+			Set((CosmeticSlot)s, 0);
 			off++;
 		}
 		if (off > 0)
 		{
-			Debug.Log("[Cosmetics] took off " + off + " worn item(s) this account doesn't own");
+			Debug.Log(string.Format("[Cosmetics] took off {0} worn that your account doesn't own", off));
 		}
 		return off;
 	}
@@ -147,24 +170,44 @@ public static class Cosmetics
 			return;
 		}
 		loaded = true;
-		for (int i = 0; i < Slots; i++)
+		// Two passes: first the ids saved under their own slot, then ids saved under another slot's key
+		// (an item whose slot changed) move to their real slot if it's still free.
+		bool moved = false;
+		for (int pass = 0; pass != 2; pass++)
 		{
-			int id = PlayerPrefs.GetInt(Key((CosmeticSlot)i), 0);
-			var entry = CosmeticCatalog.Of((byte)id);
-			byte value;
-			if (entry == null || i != (int)entry.slot)
+			for (int s = 0; s != 9; s++)
 			{
-				value = 0;
-			}
-			else
-			{
+				int id = PlayerPrefs.GetInt(Key((CosmeticSlot)s), 0);
+				CosmeticCatalog.Entry entry = CosmeticCatalog.Of(id);
+				if (entry == null || (int)entry.slot > 8)
+				{
+					continue;
+				}
 				if (!string.IsNullOrEmpty(entry.wornWith))
 				{
-					id = 0;
+					continue;
 				}
-				value = (byte)id;
+				if ((pass != 0) == (s == (int)entry.slot))
+				{
+					continue;
+				}
+				// RECOVERY: unsure — the build ORs the "moved" flag before the free-slot test; read as set-only-when-moved.
+				if (worn[(int)entry.slot] != 0)
+				{
+					continue;
+				}
+				worn[(int)entry.slot] = (byte)id;
+				moved |= pass == 1;
 			}
-			worn[i] = value;
 		}
+		if (!moved)
+		{
+			return;
+		}
+		for (int s = 0; s != 9; s++)
+		{
+			PlayerPrefs.SetInt(Key((CosmeticSlot)s), worn[s]);
+		}
+		PlayerPrefs.Save();
 	}
 }

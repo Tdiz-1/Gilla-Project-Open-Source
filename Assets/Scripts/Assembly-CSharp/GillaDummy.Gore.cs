@@ -1,419 +1,454 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// GillaDummy's later gore (the shipped build's, rebuilt from its metadata): shoves, a monster's bite, a
-// saw's bites and cuts, crushes and door cuts, each for everyone by the dummy's own RPC (offline, here).
+// GillaDummy's gore, rebuilt from the decompiled build: what each hurt does once it's arrived (for everyone,
+// by the dummy's RPCs; offline, here): punches and stabs open wounds and count towards its death, tears and
+// bites take parts off, saws, chops and drills cut into it and through it, crushes squash it, doors cut it in
+// two, blasts and rips kill it, a monster eats it. When it dies its body is left as a corpse (GillaCorpse).
 //   SawBite / SawThrough: the blade's plane (along) and the slot (middle, way, half) are in the body's own
-//   space, as GillaSaw.Bite and GillaWounds.Kerf have them; SawThrough's plane is turned into the world by
-//   the section's bone (GillaWounds.SawBone / WorldWay / WorldPoint) where it's cut.
-//   CutByDoor: the plane's in the world (normal, off: dot(normal, p) == off); door is GillaDoor.Code (255:
-//   a saw's, no door).
+//   space, as GillaSaw.Bite has them. CutByDoor: the plane's in the world; door is GillaDoor.Code (255: a
+//   saw's, no door).
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Fusion;
 
 public partial class GillaDummy : NetworkBehaviour
 {
     private const byte SawDoor = 255;
-    private const float SawBleedEvery = 0.15f;
-    private const float MostShove = 10f;
-    private float sawBledAt = -10f;
 
-    // ---- shoves ----------------------------------------------------------------------------------------
-    // Knocked: its owner moves it so (offline, here).
-    public void Shove(Vector3 velocity)
-    {
-        if (!Real(velocity) || mode != Mode.Standing)
-        {
-            return;
-        }
-        velocity = Vector3.ClampMagnitude(velocity, MostShove);
-        if (!Live || Mine)
-        {
-            Shoved(velocity);
-            return;
-        }
-        RPC_Shove(velocity);
-        // Shown at once here; the owner's move takes over.
-        vel += new Vector3(velocity.x, 0f, velocity.z) * 0.5f;
-    }
-
-    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    public void RPC_Shove(Vector3 velocity, RpcInfo info = default)
-    {
-        if (!Real(velocity) || !Heard(info, 1))
-        {
-            return;
-        }
-        Shoved(Vector3.ClampMagnitude(velocity, MostShove));
-    }
-
-    private void Shoved(Vector3 velocity)
-    {
-        if (mode != Mode.Standing)
-        {
-            return;
-        }
-        vel += velocity;
-        vel = Vector3.ClampMagnitude(vel, MostSpeed);
-        yawVel += Random.Range(-1f, 1f) * Mathf.Min(velocity.magnitude, 4f) * 0.6f;
-    }
-
-    // ---- a monster's bite ------------------------------------------------------------------------------
-    // Its head bitten off (a monster player's teeth).
-    public void Bitten()
-    {
-        if (!Live)
-        {
-            BittenOff();
-            return;
-        }
-        RPC_Bitten();
-    }
-
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_Bitten(RpcInfo info = default)
-    {
-        if (!Heard(info, 2))
-        {
-            return;
-        }
-        if (!info.IsInvokeLocal && !info.Source.IsNone)
-        {
-            NetworkApe by = NetworkApe.Find(info.Source);
-            if (by != null && !by.IsMonster)
-            {
-                GillaNetGuard.Ignore(this, "a bite from someone who's no monster", 2);
-                return;
-            }
-        }
-        BittenOff();
-    }
-
-    private void BittenOff()
+    private void Punched(GoreSection section, Vector3 point, bool counts)
     {
         if (mode == Mode.Gone || tearing == null)
         {
             return;
         }
-        Vector3 at = head != null ? head.position : Middle;
-        NetworkApe.BiteRipSound(at);
-        if (!tearing.IsTorn(ApePart.Head))
+        GillaWounds wounds = WoundsOn(tearing);
+        if (wounds == null)
         {
-            tearing.Tear(ApePart.Head, Vector3.down * 0.5f);
+            return;
         }
+        if (!counts)
+        {
+            wounds.AddSoon(section, point, true);
+            return;
+        }
+        wounds.Add(section, point, -1f);
+        wounds.Burst(section, point);
+        hits++;
+        if (KillCam.Local != null && hits >= KillCam.Local.punchesToKill)
+        {
+            Die(Vector3.zero, false);
+        }
+    }
+
+    // does: its low bits what it does to it (0 a wound only, 1 counts as a hit, 2 kills it), 16 it bursts,
+    // 32 the wound opens a moment later (32 | 16: and bursts then).
+    private void Stabbed(GoreSection section, Vector3 point, float radius, byte does)
+    {
+        if (mode == Mode.Gone || tearing == null)
+        {
+            return;
+        }
+        GillaWounds wounds = WoundsOn(tearing);
+        if (wounds != null)
+        {
+            if ((does & 32) != 0)
+            {
+                wounds.AddSoon(section, point, radius, ((does >> 4) & 1) != 0);
+            }
+            else
+            {
+                wounds.Add(section, point, radius);
+                if ((does & 16) != 0)
+                {
+                    wounds.Burst(section, point);
+                }
+            }
+        }
+        int kind = does & ~48;
+        // RECOVERY: unsure: a plain wound (0) is taken not to count as a hit, as the project's had it
+        if (kind == 0)
+        {
+            return;
+        }
+        hits++;
+        if (kind == 2 || (KillCam.Local != null && hits >= KillCam.Local.punchesToKill))
+        {
+            Die(Vector3.zero, false);
+        }
+    }
+
+    private void Torn(ApePart part)
+    {
+        if (mode == Mode.Gone || tearing == null || tearing.IsTorn(part))
+        {
+            return;
+        }
+        tearing.Tear(part, Vector3.up * 2f + UnityEngine.Random.insideUnitSphere);
+        if (part == ApePart.Head)
+        {
+            Die(Vector3.zero, false);
+        }
+    }
+
+    private void BittenOff()
+    {
+        if (mode == Mode.Gone || tearing == null || tearing.IsTorn(ApePart.Head))
+        {
+            return;
+        }
+        NetworkApe.BiteRipSound(head != null ? head.position : transform.position);
+        // RECOVERY: unsure: the head's impulse is a static vector the decompiler didn't resolve (taken as up)
+        tearing.Tear(ApePart.Head, Vector3.up, 1.5f);
         Die(Vector3.zero, false);
     }
 
-    // ---- saws ----------------------------------------------------------------------------------------
-    // The saw's blade bites into the section: a slot in it (slot: which of the saw's, -1 any free one).
-    public void SawBite(GoreSection section, int slot, GillaRip.Along along, Vector3 middle, Vector3 way, Vector3 half)
+    private void Ripped(PlayerRef by, byte seed, bool plusInRight, Quaternion rotRight, Quaternion rotLeft)
     {
-        if (!Live)
-        {
-            SawBitten(section, slot, along, middle, way, half, BleedNow());
-            return;
-        }
-        RPC_SawBite((byte)section, (byte)(slot < 0 || slot > 254 ? 255 : slot), along.n, along.off, middle, way, half);
-    }
-
-    // Sawn through the section along the plane: the part comes off cut there (the head: it's dead);
-    // through its middle, it dies cut in two.
-    public void SawThrough(GoreSection section, GillaRip.Along along)
-    {
-        if (!Live)
-        {
-            SawnThrough(section, along);
-            return;
-        }
-        RPC_SawThrough((byte)section, along.n, along.off);
-    }
-
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_SawBite(byte section, byte slot, Vector3 normal, float off, Vector3 middle, Vector3 way, Vector3 half, RpcInfo info = default)
-    {
-        if (!SawOk(section, normal, off) || !SaneWound(section, middle) || !Real(way) || !Real(half) || half.sqrMagnitude > 1f)
+        if (mode == Mode.Gone)
         {
             return;
         }
-        if (!Heard(info, 1))
+        Die(Vector3.zero, true);
+        GillaCorpse.RipIt(by, BodyId, seed, plusInRight, rotRight, rotLeft, true);
+    }
+
+    // Blown apart: the parts the blast took go (with everything else's gore, a moment later), then it dies,
+    // and is torn in two when it went apart.
+    private void Blown(Vector3 velocity, byte torn, bool apart, byte seed)
+    {
+        if (mode == Mode.Gone || blown || tearing == null)
         {
             return;
         }
-        if (!info.IsInvokeLocal)
+        blown = true;
+        int id = BodyId;
+        ApePart[] parts = { ApePart.Head, ApePart.ArmL, ApePart.ArmR };
+        for (int i = 0; i < parts.Length; i++)
         {
-            NetworkApe.SawBogs(info.Source);
+            ApePart part = parts[i];
+            if ((NetworkApe.TornBit(part) & torn) == 0)
+            {
+                continue;
+            }
+            WoundsLater(() =>
+            {
+                if (this == null || mode == Mode.Gone || tearing == null || tearing.IsTorn(part))
+                {
+                    return;
+                }
+                tearing.Tear(part, velocity * 0.5f + UnityEngine.Random.insideUnitSphere * 2f);
+            });
         }
-        SawBitten((GoreSection)section, slot == 255 ? -1 : slot, GillaRip.Along.Across(normal, off), middle, way, half, BleedNow());
+        WoundsLater(() =>
+        {
+            if (this != null)
+            {
+                Die(velocity, false);
+            }
+        });
+        if (apart)
+        {
+            WoundsLater(() => GillaCorpse.RipSoon(id, seed));
+        }
     }
 
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_SawThrough(byte section, Vector3 normal, float off, RpcInfo info = default)
+    private void EatenBy(MonsterBrain brain)
     {
-        if (!SawOk(section, normal, off) || !Heard(info, 2))
+        if (mode != Mode.Standing || brain == null)
         {
             return;
         }
-        if (!info.IsInvokeLocal)
-        {
-            NetworkApe.SawBogs(info.Source);
-        }
-        SawnThrough((GoreSection)section, GillaRip.Along.Across(normal, off));
+        mode = Mode.Eaten;
+        eater = brain;
+        eatenAt = Time.time;
+        biteAt = -1f;
+        pickFrontSet = false;
+        floored = false;
     }
 
-    private static bool SawOk(byte section, Vector3 normal, float off)
+    // The dummy in that monster's jaws, if one is.
+    public static GillaDummy InJawsOf(MonsterBrain brain)
     {
-        return section <= (byte)GoreSection.LegR && Real(normal) && normal.sqrMagnitude > 1e-6f && Real(off) && Mathf.Abs(off) < 8f;
-    }
-
-    private bool BleedNow()
-    {
-        if (Time.time - sawBledAt < SawBleedEvery)
+        foreach (GillaDummy d in All)
         {
-            return false;
+            if (d != null && d.mode == Mode.Eaten && d.eater == brain)
+            {
+                return d;
+            }
         }
-        sawBledAt = Time.time;
-        return true;
+        return null;
     }
 
+    // The monster's bite landed: an arm off (arm), or its head (once).
+    public static void BittenBy(MonsterBrain brain, bool arm)
+    {
+        GillaDummy[] dummies = All.ToArray();
+        for (int i = 0; i < dummies.Length; i++)
+        {
+            GillaDummy d = dummies[i];
+            if (d == null || d.mode != Mode.Eaten || d.eater != brain)
+            {
+                continue;
+            }
+            if (arm)
+            {
+                if (d.tearing != null && !d.tearing.IsTorn(ApePart.ArmR))
+                {
+                    d.tearing.Tear(ApePart.ArmR, Vector3.up * 2f);
+                }
+            }
+            else if (d.biteAt < 0f)
+            {
+                d.biteAt = Time.time;
+                if (d.tearing != null && !d.tearing.IsTorn(ApePart.Head))
+                {
+                    d.tearing.Tear(ApePart.Head, Vector3.up * 2f);
+                }
+            }
+        }
+    }
+
+    private void Die(Vector3 velocity, bool quiet = false)
+    {
+        if (mode == Mode.Gone)
+        {
+            return;
+        }
+        mode = Mode.Gone;
+        goneAt = Time.time;
+        // A kill of it by you (within 10 s of your last hurt) counts toward your smashed dummies.
+        if (Runner != null && lastBy == Runner.LocalPlayer && Time.time - lastByAt < 10f)
+        {
+            NetworkApe.SmashedOne();
+        }
+        if (tearing != null)
+        {
+            GillaCorpse corpse = GillaCorpse.Make(tearing, BodyId, NetworkApe.TornMask(tearing), velocity, quiet);
+            GillaModeRound round = GillaModeRound.Current;
+            if (corpse != null && (round == null || !round.Live || round.Phase != 1))
+            {
+                corpse.GoIn(GillaCorpse.OutOfHunt);
+            }
+            tearing.gameObject.SetActive(false);
+        }
+        All.Remove(this);
+    }
+
+    // ---- crushes ---------------------------------------------------------------------------------------
+    // Squashed where it was hit (its skin, bones and guts: GillaWounds.Crush), the crunch heard there; it dies
+    // once the crush's gore is on it.
+    private void CrushedHere(GoreSection section, Vector3 point, Vector3 way)
+    {
+        if (mode == Mode.Gone || blown || tearing == null)
+        {
+            return;
+        }
+        Bursting = true;
+        GillaWounds w = WoundsOn(tearing);
+        string bone = CrushHammer.BoneOf(section);
+        if (w != null)
+        {
+            w.Crush(section, point, way);
+            CrushHammer.Crunch(w.World(bone, point));
+        }
+        else
+        {
+            CrushHammer.Crunch(Middle);
+        }
+        WoundsThenAll(() =>
+        {
+            if (this != null && mode != Mode.Gone && !blown)
+            {
+                Die(Vector3.zero, false);
+            }
+        });
+    }
+
+    // ---- saws, chops, drills ---------------------------------------------------------------------------
     private void SawBitten(GoreSection section, int slot, GillaRip.Along along, Vector3 middle, Vector3 way, Vector3 half, bool bleed)
     {
         if (mode == Mode.Gone || tearing == null)
         {
             return;
         }
-        GillaWounds w = GillaWounds.On(tearing);
-        if (w == null || w.Gone(section))
+        if (WoundsOn(tearing) == null)
         {
             return;
         }
-        GillaSaw.Bite(tearing, section, slot, along.n, middle, way, half, bleed && tearing.spawnPieces);
+        GillaSaw.Bite(tearing, section, slot, along, middle, way, half, bleed);
     }
 
-    private void SawnThrough(GoreSection section, GillaRip.Along along)
+    // Through a part: it comes off cut along the plane once the cut's worked out (flung; the head: it's
+    // dead); through its middle, it dies cut in two (as a saw's door cut).
+    private void SawnThrough(GoreSection section, GillaRip.Along along, Vector3 fling = default(Vector3))
     {
         if (mode == Mode.Gone || tearing == null)
-        {
-            return;
-        }
-        GillaWounds w = GillaWounds.On(tearing);
-        if (w == null)
         {
             return;
         }
         ApePart part;
-        bool isPart = GillaSaw.PartOf(section, out part);
-        Dismemberment.Part p = isPart ? tearing.Find(part) : null;
-        Vector3 near = p != null && p.joint != null ? p.joint.position : Middle;
-        string bone = w.SawBone(section, near);
-        Vector3 n = w.WorldWay(bone, along.n);
-        Vector3 onPlane = w.WorldPoint(bone, along.n * along.off);
-        if (n.sqrMagnitude < 1e-6f)
+        if (!GillaSaw.PartOf(section, out part))
         {
-            return;
-        }
-        n.Normalize();
-        float off = Vector3.Dot(n, onPlane);
-        if (!isPart)
-        {
-            // Through its middle: dead, cut in two along the blade (as a door cuts: the same seed
-            // everywhere, from which dummy it is).
-            w.EndKerfs();
-            DoorCutHere((byte)(BodyId % 251), n, off, SawDoor);
-            return;
-        }
-        if (tearing.IsTorn(part) && !tearing.IsSawn(part))
-        {
+            DoorCutHere(9, along.n, along.off, SawDoor);
             return;
         }
         Dismemberment copy = tearing;
-        Vector4 plane = new Vector4(n.x, n.y, n.z, off);
-        Vector3 fling = n * 1.2f + Vector3.up * 0.8f;
+        copy.pieceOwner = BodyId;
         GillaSaw.WhenCut(() => copy == null || GillaRip.Ready, () =>
         {
-            if (this == null || copy == null || mode == Mode.Gone)
+            if (this == null || mode == Mode.Gone || tearing == null)
             {
                 return;
             }
-            // dead (a head) once it's off: the cut lands when it's worked out, a frame or two on
-            NetworkApe.PartOff(copy, part, true, plane, fling, () =>
+            if (tearing.IsTorn(part) && !GillaSaw.Resawable(tearing, part))
             {
-                if (part == ApePart.Head && this != null && mode != Mode.Gone)
-                {
-                    Die(Vector3.zero, false);
-                }
-            });
+                return;
+            }
+            // flung the way it was going (else up and out a little)
+            Vector3 impulse = fling.sqrMagnitude >= 0.00273437f ? fling : along.n * (part == ApePart.Head ? 1f : 1.5f);
+            impulse += UnityEngine.Random.insideUnitSphere * 0.8f;
+            GillaSaw.CutPart(tearing, part, along, impulse);
+            if (part == ApePart.Head)
+            {
+                Die(Vector3.zero, false);
+            }
         });
     }
 
-    // ---- crushes ---------------------------------------------------------------------------------------
-    // Something heavy on a section (point in the body's own space, way the way it pushed).
-    public void Crush(GoreSection section, Vector3 point, Vector3 way)
+    // A drill's hole carved in it (AugerDrill.Carve); null when it's gone.
+    private GillaWounds Drilled(GoreSection section, int slot, Vector3 entry, Vector3 way, float radius, float taper, float depth, bool fresh, bool bleed, bool now)
     {
-        if (!Live)
+        if (mode == Mode.Gone || tearing == null)
         {
-            CrushedHere(section, point, way);
-            return;
+            return null;
         }
-        RPC_Crushed((byte)section, point, way);
+        return AugerDrill.Carve(tearing, section, slot, entry, way, radius, taper, depth, fresh, bleed, now);
     }
 
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_Crushed(byte section, Vector3 point, Vector3 way, RpcInfo info = default)
-    {
-        if (!SaneWound(section, point) || !Real(way) || !Heard(info, 1))
-        {
-            return;
-        }
-        CrushedHere((GoreSection)section, point, way);
-    }
-
-    private void CrushedHere(GoreSection section, Vector3 point, Vector3 way)
+    // Drilled through: an arm comes off along the plane; through its head or body it dies (here: its own
+    // drill carved it; elsewhere the hole's carved first).
+    private void DrilledThrough(GoreSection section, int slot, Vector3 entry, Vector3 way, float radius, float taper, float thick, float depth, Vector3 normal, float off, Vector3 fling, bool bleed, bool here)
     {
         if (mode == Mode.Gone || tearing == null)
         {
             return;
         }
-        GillaWounds w = GillaWounds.On(tearing);
-        if (w == null)
+        chopHeldTill = -10f;
+        if (((int)section & 254) == 2)
         {
-            return;
-        }
-        // Dented where it landed (its skin, bones and guts squashed: GillaWounds.Crush, its blood too).
-        Vector3 dir = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.up;
-        w.Crush(section, point, dir);
-        hits++;
-        if (mode == Mode.Standing)
-        {
-            Shoved(new Vector3(dir.x, 0f, dir.z) * 1.5f);
-        }
-        int toKill = KillCam.Local != null ? KillCam.Local.punchesToKill : 3;
-        if (section == GoreSection.Head || hits >= toKill)
-        {
-            // Dead once the crush is on it (its gore first).
-            GillaWounds.Later(() =>
+            if (normal.sqrMagnitude + off * off > 0.5f)
             {
-                if (this != null)
-                {
-                    Die(dir * 1.5f, false);
-                }
-            });
-        }
-    }
-
-    // ---- chunks (Crush's fist) ------------------------------------------------------------------------------
-    // It dies broken into chunks where the fist landed (GillaChunks), for everyone, not thrown.
-    public void Chunked(Vector3 at, Vector3 push)
-    {
-        byte seed = (byte)GillaRip.PickSeed();
-        if (!Live)
-        {
-            ChunkedHere(seed, at, push);
+                SawnThrough(section, GillaRip.Along.Across(normal, off), fling);
+            }
             return;
         }
-        RPC_Chunked(seed, at, push);
-    }
-
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_Chunked(byte seed, Vector3 at, Vector3 push, RpcInfo info = default)
-    {
-        if (!Real(at) || !Real(push) || !Heard(info, 2))
+        if (!here)
         {
-            return;
+            Drilled(section, slot, entry, way, radius, taper, depth, false, bleed, true);
         }
-        ChunkedHere(seed, at, Vector3.ClampMagnitude(push, 14f));
-    }
-
-    private void ChunkedHere(byte seed, Vector3 at, Vector3 push)
-    {
-        if (mode == Mode.Gone || tearing == null)
+        WoundsThenAll(() =>
         {
-            return;
-        }
-        int id = BodyId;
-        Die(Vector3.zero, false);
-        GillaCorpse c = GillaCorpse.Find(id);
-        if (c != null)
-        {
-            GillaChunks.BreakBody(c, at, push, seed);
-        }
+            if (this == null || mode == Mode.Gone || blown)
+            {
+                return;
+            }
+            Die(Vector3.zero, false);
+            GillaCorpse corpse = GillaCorpse.Find(BodyId);
+            if (corpse != null)
+            {
+                corpse.DrillHold(Time.time + 1.2f);
+            }
+        });
     }
 
     // ---- door cuts ---------------------------------------------------------------------------------------
-    // A door's slab (or a saw) has gone through it along the plane: it dies cut in two there.
-    public void CutByDoor(Vector3 normal, float off, byte door)
-    {
-        byte seed = (byte)GillaRip.PickSeed();
-        if (!Live)
-        {
-            DoorCutHere(seed, normal, off, door);
-            return;
-        }
-        RPC_DoorCut(seed, normal, off, door);
-    }
-
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    public void RPC_DoorCut(byte seed, Vector3 normal, float off, byte door, RpcInfo info = default)
-    {
-        if (!Real(normal) || normal.sqrMagnitude < 1e-6f || !Real(off) || !Heard(info, 2))
-        {
-            return;
-        }
-        DoorCutHere(seed, normal, off, door);
-    }
-
+    // Cut in two along the plane (dies quietly, then its corpse is cut: GillaCorpse.DoorCut).
     private void DoorCutHere(byte seed, Vector3 normal, float off, byte door)
     {
         if (mode == Mode.Gone || tearing == null)
         {
             return;
         }
-        Vector3 n = normal.normalized;
-        GillaDoor by = door != SawDoor ? GillaDoor.Number(door) : null;
-        if (by != null && Vector3.Dot(n, by.transform.position) < off)
-        {
-            n = -n;
-            off = -off;
-        }
         int id = BodyId;
-        Material blood = tearing.bloodMaterial;
-        Die(n * 0.5f, false);
-        GillaCorpse c = GillaCorpse.Find(id);
-        if (c == null)
+        Die(Vector3.zero, true);
+        GillaCorpse.DoorCut(id, seed, GillaRip.Along.Across(normal, off), door);
+    }
+
+    // ---- hooks and blades ------------------------------------------------------------------------------
+    // Killed on a grapple's hook: its holder's hook reels the body in (reels) or bounces off it; it dies once
+    // the hook's gore is on it.
+    private void HookKilled(PlayerRef by, bool reels)
+    {
+        if (mode == Mode.Gone || tearing == null)
         {
             return;
         }
-        // Its body's cut in two along the plane (GillaDoorCut, as GillaCorpse.DoorCut does a player's),
-        // bleeding there from the first.
-        CutCorpse(c, seed, n, off, door, blood);
+        if (Live && Runner != null && Runner.LocalPlayer == by)
+        {
+            GrappleHook hook = HookOf(by);
+            Vector3 at = head != null ? head.position : Middle;
+            if (hook != null)
+            {
+                if (reels)
+                {
+                    hook.AwaitBody(at, 1.5f, true);
+                }
+                else
+                {
+                    hook.Bounce(at, true);
+                }
+            }
+        }
+        WoundsThenAll(() =>
+        {
+            if (this != null && mode != Mode.Gone && !blown)
+            {
+                Die(Vector3.zero, false);
+            }
+        });
     }
 
-    private static void CutCorpse(GillaCorpse c, byte seed, Vector3 n, float off, byte door, Material blood)
+    // A skewer's blade slit it open (in, and out the far side when comesOut); the holder's blades are heard.
+    private void SlitOpen(GoreSection section, Vector3 point, Vector3 way, Vector3 wide, bool comesOut, GoreSection outSection, Vector3 outPoint, Vector3 outWay, float thick, PlayerRef by)
     {
-        if (door != SawDoor && GillaDoor.Number(door) != null && !c.IsHalf)
+        if (mode == Mode.Gone || tearing == null)
         {
-            int body = c.Id;
-            GillaWounds.Later(() => GillaCorpse.RipSoon(body, seed));   // a door: torn in two, as dynamite tears a body
+            return;
         }
-        else if (c.GetComponent<GillaDoorCut>() == null && !c.IsHalf)
+        GillaWounds wounds = WoundsOn(tearing);
+        if (wounds != null)
         {
-            GillaDoorCut cut = c.gameObject.AddComponent<GillaDoorCut>();
-            cut.Begin(c, seed, GillaRip.Along.Across(n, off), door != SawDoor ? GillaDoor.Number(door) : null, door == SawDoor);
+            wounds.Stabbed(section, point, way, wide, comesOut, outSection, outPoint, outWay, GillaWounds.ThroughAfter(thick));
         }
-        if (blood != null)
+        SkewerBlades blades = BladesOf(by);
+        if (blades != null)
         {
-            Vector3 middle = c.MiddleNow;
-            Vector3 at = middle - n * (Vector3.Dot(n, middle) - off);
-            if ((at - middle).sqrMagnitude > 1f)
-            {
-                at = middle;
-            }
-            Blood.Burst(at, n, blood, 1.2f);
-            Blood.Burst(at, -n, blood, 1.2f);
-            GillaSplatter.Around(at, 1.4f, null);
+            blades.StabSound(comesOut ? outPoint : Middle);
         }
+    }
+
+    // ---- GillaWounds ---------------------------------------------------------------------------------
+    private static GillaWounds WoundsOn(Dismemberment d)
+    {
+        return GillaWounds.On(d);
+    }
+
+    // Done with everything else's gore this frame (GillaWounds.Later).
+    private static void WoundsLater(Action a)
+    {
+        GillaWounds.Later(a);
+    }
+
+    // Once all of the gore that's coming is on (GillaWounds.ThenAll).
+    private static void WoundsThenAll(Action a)
+    {
+        GillaWounds.ThenAll(a);
     }
 }

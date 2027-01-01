@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
 using UnityEngine;
 
 [DefaultExecutionOrder(100)]
@@ -46,13 +47,26 @@ public class ApeAvatarDriver : MonoBehaviour
     [System.NonSerialized]
     public bool turnHeld;
     public const float HeldNeckTwist = 70;
-    // Runtime only (set while someone's on a SKEWER blade: GillaDummy, GillaHeldApe): the body is turned exactly
-    // rigidTurn (world), whatever the head does (it's fixed to the blade, upside down on a tipped one); the head
-    // turns on it by itself (a limp dummy's flops, a player still looks about).
+    // Runtime only (GillaDummy): the body turns straight to the head's heading, no easing; an ape like this
+    // never rests off screen.
     [System.NonSerialized]
     public bool rigid;
+    // Runtime only (carried about): the arms are laid out from the body's whole turn (tilt included), not its heading.
     [System.NonSerialized]
-    public Quaternion rigidTurn = Quaternion.identity;
+    public bool carried;
+    // Runtime only (set while someone's on a SKEWER blade: GillaDummy, GillaHeldApe, KillCam): the body is turned
+    // exactly pinnedBody (world), whatever the head does (it's fixed to the blade, upside down on a tipped one);
+    // the head turns on it by itself (a limp dummy's flops, a player still looks about).
+    [System.NonSerialized]
+    public bool pinned;
+    [System.NonSerialized]
+    public Quaternion pinnedBody = Quaternion.identity;
+    // Runtime only: the body's heading follows steeredYaw (eased), turning off it only when the head's turned more
+    // than HeldNeckTwist from it.
+    [System.NonSerialized]
+    public bool steered;
+    [System.NonSerialized]
+    public float steeredYaw;
     [Tooltip("Longest the upper arm may stretch to reach a controller (x its own length).")]
     public float maxStretch = 2.2f;
     [Tooltip("How far the elbow swings toward the hand's little-finger side as the hand turns, 0..1. A real elbow goes out as the palm turns down and in as it turns up; following it keeps the wrist from bending back into the arm.")]
@@ -112,8 +126,39 @@ public class ApeAvatarDriver : MonoBehaviour
     private float headYaw;
     private Quaternion tilt = Quaternion.identity;
     private bool ready;
+    // Another player's ape far from your eyes and off screen skips its arms (its fingers too: HandPoser).
+    public static bool RestOffScreen = true;
+    private NetworkApe owner;
+    private SkinnedMeshRenderer[] pieces;
+    private static int eyesFrame = -1;
+    private static bool eyesKnown;
+    private static Vector3 eyesAt;
+    // The head bone's parent (the spine) against the body's turn, at rest.
+    private Quaternion spineFromBody = Quaternion.identity;
 
     public float BodyYaw { get { return yaw; } }
+
+    // This frame its arms weren't driven (another player's ape, far away and off screen).
+    public bool Resting { get; private set; }
+
+    // The body's turn as its spine lies (a limp ape's, hung by it), else the driver's own.
+    public Quaternion BodyBySpine
+    {
+        get
+        {
+            if (ready && headBone.parent != null)
+                return headBone.parent.rotation * Quaternion.Inverse(spineFromBody);
+            return transform.rotation;
+        }
+    }
+
+    // Where the eyes are, given the body's turn body (from the head bone).
+    public Vector3 EyesBySpine(Quaternion body)
+    {
+        if (!ready)
+            return transform.position;
+        return headBone.position - body * headOffset;
+    }
 
     private void Awake()
     {
@@ -138,6 +183,8 @@ public class ApeAvatarDriver : MonoBehaviour
         Vector3 eyes = (eyeL.position + eyeR.position) * 0.5f + body * new Vector3(0f, 0f, -eyeBack);
         headOffset = Quaternion.Inverse(body) * (headBone.position - eyes);
         headRotOffset = Quaternion.Inverse(body) * headBone.rotation;
+        if (headBone.parent != null)
+            spineFromBody = Quaternion.Inverse(body) * headBone.parent.rotation;
         if (handL != null)
             CalibrateHand(handL, indexL, pinkieL, 1f, palmSurfaceL, out handOffsetL, out palmLocalL, out palmDirL);
         if (handR != null)
@@ -177,6 +224,19 @@ public class ApeAvatarDriver : MonoBehaviour
         axisL = DominantAxis(restLowerPosL);
         axisR = DominantAxis(restLowerPosR);
         ready = true;
+        // Another player's ape (the one its NetworkApe drives): its skin, to tell when it's on screen.
+        NetworkApe na = GetComponentInParent<NetworkApe>();
+        if (na != null && na.AvatarDriver == this)
+        {
+            pieces = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (pieces.Length != 0)
+                owner = na;
+        }
+    }
+
+    private void OnDisable()
+    {
+        Resting = false;
     }
 
     private void CalibrateHand(Transform hand, Transform index1, Transform pinkie1, float palmSide, Vector3 surface, out Quaternion offset, out Vector3 palmLocal, out Vector3 palmDir)
@@ -226,44 +286,99 @@ public class ApeAvatarDriver : MonoBehaviour
             float sign = headTarget.forward.y >= 0f ? -1f : 1f;
             flat = new Vector3(up.x * sign, 0f, up.z * sign);
         }
-        float t = 1f - Mathf.Exp(-(turnSmoothing * Time.deltaTime));
+        float t = rigid ? 1f : 1f - Mathf.Exp(-(turnSmoothing * Time.deltaTime));
         if (flat.sqrMagnitude > 1e-05f)
         {
             headYaw = Quaternion.LookRotation(flat.normalized, Vector3.up).eulerAngles.y;
-            float delta = Mathf.DeltaAngle(yaw, headYaw);
-            if (!turnHeld)
+            if (turnHeld)
             {
-                yaw = yaw + delta * Mathf.Clamp01(t);
+                float delta = Mathf.DeltaAngle(yaw, headYaw);
+                if (Mathf.Abs(delta) > HeldNeckTwist)
+                    yaw = yaw + (delta - (delta >= 0f ? HeldNeckTwist : -HeldNeckTwist));
             }
-            else if (Mathf.Abs(delta) > HeldNeckTwist)
+            else if (steered)
             {
-                yaw = yaw + (delta - (delta >= 0f ? HeldNeckTwist : -HeldNeckTwist));
+                // the steered heading, turned off only past the neck's twist
+                float off = Mathf.DeltaAngle(steeredYaw, headYaw);
+                float want = Mathf.Abs(off) > HeldNeckTwist ? steeredYaw + off - (off >= 0f ? HeldNeckTwist : -HeldNeckTwist) : steeredYaw;
+                float k = 1f - Mathf.Exp(Time.deltaTime * -20f);
+                yaw = yaw + Mathf.DeltaAngle(yaw, want) * Mathf.Clamp01(k);
+            }
+            else
+            {
+                yaw = yaw + Mathf.DeltaAngle(yaw, headYaw) * Mathf.Clamp01(t);
             }
         }
         Quaternion body = Quaternion.Euler(0f, yaw, 0f);
         Quaternion lean = Quaternion.Inverse(Quaternion.Euler(0f, headYaw, 0f)) * headTarget.rotation;
+        tilt = Quaternion.Slerp(tilt, Quaternion.Slerp(Quaternion.identity, lean, bodyTiltFollow), t);
         Quaternion rot;
-        if (rigid)
+        if (pinned)
         {
-            rot = rigidTurn;
+            rot = pinnedBody;
             // kept in step, so once it's let go the body eases back upright from where it is
-            yaw = rot.eulerAngles.y;
-            body = Quaternion.Euler(0f, yaw, 0f);
-            tilt = Quaternion.Inverse(body) * rot;
+            Vector3 fw = pinnedBody * Vector3.forward;
+            Vector3 pflat = new Vector3(fw.x, 0f, fw.z);
+            if (pflat.sqrMagnitude > 0.04f)
+            {
+                headYaw = Quaternion.LookRotation(pflat.normalized, Vector3.up).eulerAngles.y;
+                yaw = headYaw;
+            }
+            tilt = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f)) * pinnedBody;
+            body = pinnedBody;
         }
         else
         {
-            tilt = Quaternion.Slerp(tilt, Quaternion.Slerp(Quaternion.identity, lean, bodyTiltFollow), t);
             rot = body * tilt;
         }
         transform.rotation = rot;
         Transform tr = transform;
         tr.position = tr.position + (headTarget.position + rot * headOffset - headBone.position);
         headBone.rotation = headTarget.rotation * headRotOffset;
+        // Another player's ape far from your eyes and off screen: its arms are left as they were.
+        if (RestOffScreen && owner != null && !carried && !pinned && !turnHeld && !rigid && FarFromEyes() && !InSight() && !owner.IsLocal)
+        {
+            Resting = true;
+            return;
+        }
+        if (Resting)
+        {
+            Resting = false;
+            poleL = Vector3.zero;
+            poleR = Vector3.zero;
+        }
+        Quaternion arms = carried ? rot : body;
         if (handL != null && leftHandTarget != null)
-            DriveArm(upperArmL, forearmL, handL, leftHandTarget, restUpperL, restLowerL, restHandL, restLowerPosL, restHandPosL, restUpperScaleL, restLowerScaleL, handOffsetL, handRotTrimL, palmLocalL, palmDirL, -1f, axisL, body, ref poleL, ref twistL);
+            DriveArm(upperArmL, forearmL, handL, GorillaLocomotion.Player.Drawn(leftHandTarget), restUpperL, restLowerL, restHandL, restLowerPosL, restHandPosL, restUpperScaleL, restLowerScaleL, handOffsetL, handRotTrimL, palmLocalL, palmDirL, -1f, axisL, arms, ref poleL, ref twistL);
         if (handR != null && rightHandTarget != null)
-            DriveArm(upperArmR, forearmR, handR, rightHandTarget, restUpperR, restLowerR, restHandR, restLowerPosR, restHandPosR, restUpperScaleR, restLowerScaleR, handOffsetR, handRotTrimR, palmLocalR, palmDirR, 1f, axisR, body, ref poleR, ref twistR);
+            DriveArm(upperArmR, forearmR, handR, GorillaLocomotion.Player.Drawn(rightHandTarget), restUpperR, restLowerR, restHandR, restLowerPosR, restHandPosR, restUpperScaleR, restLowerScaleR, handOffsetR, handRotTrimR, palmLocalR, palmDirR, 1f, axisR, arms, ref poleR, ref twistR);
+    }
+
+    // Any piece of its skin on screen.
+    private bool InSight()
+    {
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            if (pieces[i] != null && pieces[i].isVisible)
+                return true;
+        }
+        return false;
+    }
+
+    // Its head more than 3 m from the main camera (looked up once a frame for every ape).
+    private bool FarFromEyes()
+    {
+        if (eyesFrame != Time.frameCount)
+        {
+            eyesFrame = Time.frameCount;
+            Camera cam = Camera.main;
+            eyesKnown = cam != null;
+            if (eyesKnown)
+                eyesAt = cam.transform.position;
+        }
+        if (!eyesKnown)
+            return false;
+        return (headTarget.position - eyesAt).sqrMagnitude > 9f;
     }
 
     private void DriveArm(Transform upper, Transform lower, Transform end, Transform target, Quaternion restUpper, Quaternion restLower, Quaternion restHand, Vector3 restLowerPos, Vector3 restHandPos, Vector3 restUpperScale, Vector3 restLowerScale, Quaternion handOffset, Vector3 trim, Vector3 palmLocal, Vector3 palmDir, float side, int axis, Quaternion body, ref Vector3 pole, ref float twist)
@@ -345,7 +460,7 @@ public class ApeAvatarDriver : MonoBehaviour
         float ax = Mathf.Abs(v.x);
         float ay = Mathf.Abs(v.y);
         float az = Mathf.Abs(v.z);
-        if (ay > ax && ay >= az)
+        if (ay >= az && ay >= ax)
             return 1;
         return ax < az ? 2 : 0;
     }

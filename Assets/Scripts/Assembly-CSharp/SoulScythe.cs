@@ -1,11 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of the shipped Gilla build), not the original source.
+// A cosmetic scythe: swung fast it leaves an arc and swishes; held and swung through another player's
+// head or body (not a monster, busy or torn) it yanks their soul (NetworkApe.RPC_SoulYank), shown by
+// Yank as a SoulGhost of their body.
 using System;
 using System.Collections.Generic;
 using Fusion;
@@ -113,16 +117,16 @@ public class SoulScythe : MonoBehaviour, IToyMove
         {
             if (ape == null) continue;
             if (ape == local) continue;
-            if (ape.head == null /* ? */ || ape.IsMonster || ape.Busy || ape.IsTorn(0)) continue;
+            if (ape.head == null || ape.IsMonster || ape.Busy || ape.IsTorn(0)) continue;
             float when;
-            if (yanked.TryGetValue(ape.Object.InputAuthority.PlayerId /* ? */, out when) && Time.time - when < perPlayer) continue;
-            Vector3 p = ape.head.position; /* ? */
+            if (yanked.TryGetValue(ape.owner, out when) && Time.time - when < perPlayer) continue;
+            Vector3 p = ape.head.position;
             if (hitRadius < Near(p) && hitRadius < Near(p - Vector3.up * 0.3f)) continue;
 
-            int key = ape.Object.InputAuthority.PlayerId; /* ? */
+            int key = ape.owner;
             lastYank = Time.time;
             yanked[key] = lastYank;
-            local.RPC_SoulYank(ape.Object.InputAuthority /* ? */);
+            local.RPC_SoulYank(ape.ownerRef);
             if (hand > -1)
             {
                 InputDevice device = InputDevices.GetDeviceAtXRNode(hand != 0 ? XRNode.RightHand : XRNode.LeftHand);
@@ -148,7 +152,7 @@ public class SoulScythe : MonoBehaviour, IToyMove
         if (by == null) return;
         if (by.head == null) return;
 
-        bool isLocal = NetworkApe.Local != null && NetworkApe.Local.Object.InputAuthority == target; /* ? */
+        bool isLocal = NetworkApe.Local != null && NetworkApe.Local.ownerRef == target;
         List<SkinnedMeshRenderer> body = new List<SkinnedMeshRenderer>();
         if (isLocal)
         {

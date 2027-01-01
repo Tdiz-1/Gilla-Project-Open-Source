@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (MonsterStoop.c.txt / raw ARM64), not the original source.
+// A monster under a low ceiling stoops: its root comes down (and leans forward) as far as the ceiling
+// ahead needs, its neck leaning back, its legs bent so the feet stay where they were.
 using UnityEngine;
 
 [DefaultExecutionOrder(70)]
@@ -97,8 +100,6 @@ public class MonsterStoop : MonoBehaviour
 		float b = transform.position.y + 1.6f;
 		float t = Mathf.InverseLerp(a, b, hock.y);
 		Vector3 target = hock + Vector3.down * (t * Down);
-		// Called directly: looking "Reach" up by name threw every frame (MonsterAvatar has two of them), so the
-		// legs never bent and the right leg was never reached. Full weight, as MonsterAvatar's own calls use.
 		MonsterAvatar.Reach(up, lo, end, target, side, transform.forward, 1f);
 		end.rotation = turn;
 	}

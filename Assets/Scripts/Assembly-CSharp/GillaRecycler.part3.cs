@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL): the recycler's statics (its screen's layout, colours and item icons).
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -28,6 +29,7 @@ public partial class GillaRecycler : MonoBehaviour
         DimText = new Color32[] { new Color32(40, 150, 80, 255), new Color32(20, 110, 55, 255) };
         BoltText = new Color32[] { new Color32(240, 246, 252, 255), new Color32(160, 182, 205, 255) };
         all = new List<GillaRecycler>();
+        confirming = new List<Paying>();
 
         var icons = new Dictionary<string, (string[] rows, Color32 l, Color32 m, Color32 d)>();
         icons.Add("GOLD BAR", (new string[]

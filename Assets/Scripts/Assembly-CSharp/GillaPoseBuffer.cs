@@ -1,265 +1,339 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
-// The poses of someone else's head and hands as they came in, tick by tick, and a steady playhead through
-// them (GillaPoseSmoothing feeds it from their NetworkTransforms and draws what it plays). Fusion's own
-// render time for another player jumps about a little whenever their packets come in unevenly; this
-// playhead moves on at the tick rate every frame and only eases toward Fusion's time, so the poses
-// it draws move evenly. It never draws between two poses across a teleport (their keys differ: a cut).
-// When it runs out of poses (one came in late) it doesn't stop dead on the newest and then trail behind:
-// it carries on a little past it along the way it was going (at most MostAhead), and keeps a little further
-// behind Fusion's time for a while (Margin, eased back out over some seconds), so the next late one doesn't
-// catch it. Late still says how far past the newest pose it wanted to go.
+// Rebuilt from the decompiled build (IL2CPP, cpp2il ISIL and ARM64) -- not the original source.
+// The poses of someone else's head and hands (parts 0, 1, 2) as they came in, tick by tick: the last 64 of each.
+// GillaPoseSmoothing feeds it the two pose-word snapshots Fusion is drawing between (Frame) and draws what it
+// gives back. Without trailing, a part is drawn at Fusion's own moment between those snapshots. With trailing,
+// a playhead follows the local clock minus an eased offset, runs at 0.9x..1.1x to keep a little behind the
+// newest pose when poses came in late, and never runs past the newest one, so uneven packets don't twitch.
+// Two poses with different teleport keys, or too far apart, are a cut: never drawn between.
 using UnityEngine;
 
 public sealed class GillaPoseBuffer
 {
-    private const int Parts = 3;
-    private const int Kept = 32;
-    // How hard the playhead is pulled toward Fusion's time: a share of the gap, each tick's worth of frame.
-    private const float Pull = 0.06f;
-    // Further than this from Fusion's time (ticks), the playhead jumps there.
-    private const float JumpTicks = 12f;
-    // How far past the newest pose it may go, on the way the last two were going (ticks).
-    private const float MostAhead = 1f;
-    // Poses further apart than this (ticks) say nothing about the way it's going: it holds the newest.
-    private const int GuessFrom = 6;
-    // The most it keeps behind Fusion's time after running out (ticks), and how fast that eases back out
-    // (ticks per tick: a quarter tick a second at 64 ticks a second).
-    private const float MostMargin = 4f;
-    private const float MarginEase = 0.25f / 64f;
+	private struct Snap
+	{
+		public int tick;
+		public Vector3 pos;
+		public Quaternion rot;
+		public int key;
+		public bool cut;
+	}
 
-    private struct Snap
-    {
-        public int tick;
-        public Vector3 pos;
-        public Quaternion rot;
-        public int key;
-        public bool cut;
-    }
+	private const int Parts = 3;
+	private const int Kept = 64;
 
-    private readonly Snap[][] snaps;
-    private readonly int[] count;
-    private readonly int[] newest;
-    private float play = -1f;
-    private float late;
-    private float margin;
+	private readonly Snap[][] snaps;
+	private readonly int[] count;
+	private readonly int[] newest;
+	// The trailing playhead (ticks; NaN until it starts).
+	private float play;
+	// How late the poses came in lately (ticks past the newest the clock was; eases down).
+	private float late;
+	// The local clock minus Fusion's moment, eased.
+	private float offset;
+	// Fusion's own moment between the two snapshots (ticks).
+	private float moment;
+	private bool offsetKnown;
+	private bool trailing;
 
-    // How far behind the newest pose the playhead is (ticks).
-    public float Trail { get; private set; }
+	// How far behind the clock the playhead is (ticks).
+	public float Trail { get; private set; }
 
-    // How far the playhead wanted to go past the newest pose it had (ticks; 0 when it had one).
-    public float Late { get { return late; } }
+	public float Late
+	{
+		get { return late; }
+	}
 
-    // Where the playhead is (ticks; negative before the first pose).
-    public float Moment { get { return play; } }
+	public float Moment
+	{
+		get { return play; }
+	}
 
-    // How much further behind Fusion's time it keeps since it last ran out of poses (ticks).
-    public float Margin { get { return margin; } }
+	public bool Trailing
+	{
+		get { return trailing; }
+	}
 
-    public GillaPoseBuffer()
-    {
-        snaps = new Snap[Parts][];
-        for (int i = 0; i < Parts; i++)
-        {
-            snaps[i] = new Snap[Kept];
-        }
-        count = new int[Parts];
-        newest = new int[Parts];
-        Clear();
-    }
+	// The moment the parts are drawn at: the playhead when trailing, else Fusion's moment.
+	public float DrawnMoment
+	{
+		get { return trailing ? play : moment; }
+	}
 
-    public void Clear()
-    {
-        for (int i = 0; i < Parts; i++)
-        {
-            count[i] = 0;
-            newest[i] = -1;
-        }
-        play = -1f;
-        late = 0f;
-        margin = 0f;
-        Trail = 0f;
-    }
+	public GillaPoseBuffer()
+	{
+		snaps = new Snap[Parts][];
+		count = new int[Parts];
+		newest = new int[Parts];
+		moment = float.NaN;
+		play = float.NaN;
+		late = float.NegativeInfinity;
+		for (int i = 0; i < Parts; i++)
+		{
+			snaps[i] = new Snap[Kept];
+		}
+	}
 
-    public bool Has(int part)
-    {
-        return part >= 0 && part < Parts && count[part] > 0;
-    }
+	public void Clear()
+	{
+		for (int i = 0; i < count.Length && i < Parts; i++)
+		{
+			count[i] = 0;
+		}
+		Trail = 0f;
+		moment = float.NaN;
+		offsetKnown = false;
+		trailing = false;
+		play = float.NaN;
+		late = float.NegativeInfinity;
+	}
 
-    // The newest pose's tick (-1: none).
-    public int Newest(int part)
-    {
-        if (!Has(part)) return -1;
-        return snaps[part][newest[part]].tick;
-    }
+	public bool Has(int part)
+	{
+		return count[part] > 0;
+	}
 
-    // A pose as it came in (key: its teleport key; a different one from the last is a cut).
-    public void Add(int part, int tick, Vector3 pos, Quaternion rot, int key)
-    {
-        if (part < 0 || part >= Parts) return;
-        if (!Finite(pos) || !Finite(rot)) return;
-        rot = Unit(rot);
-        Snap[] ring = snaps[part];
-        if (count[part] > 0)
-        {
-            Snap last = ring[newest[part]];
-            if (tick < last.tick) return;    // older than what we have: already past
-            if (tick == last.tick)
-            {
-                last.pos = pos;
-                last.rot = rot;
-                ring[newest[part]] = last;
-                return;
-            }
-            if (tick - last.tick > 4 * Kept)
-            {
-                count[part] = 0;    // a long gap: start again
-            }
-        }
-        Snap s;
-        s.tick = tick;
-        s.pos = pos;
-        s.rot = rot;
-        s.key = key;
-        s.cut = count[part] > 0 && ring[newest[part]].key != key;
-        int at = (newest[part] + 1) % Kept;
-        ring[at] = s;
-        newest[part] = at;
-        if (count[part] < Kept) count[part]++;
-    }
+	// The newest pose's tick (int.MinValue: none).
+	public int Newest(int part)
+	{
+		if (count[part] < 1)
+		{
+			return int.MinValue;
+		}
+		return snaps[part][newest[part]].tick;
+	}
 
-    // A frame: render is the tick Fusion would draw them at now, frame how many ticks this frame took.
-    public void Step(float render, float frame)
-    {
-        int top = -1;
-        for (int i = 0; i < Parts; i++)
-        {
-            int n = Newest(i);
-            if (n > top) top = n;
-        }
-        if (top < 0 || float.IsNaN(render) || float.IsInfinity(render)) return;
-        if (frame < 0f || float.IsNaN(frame)) frame = 0f;
-        frame = Mathf.Min(frame, JumpTicks);
-        float target = render - margin;
-        if (play < 0f || Mathf.Abs(target - play) > JumpTicks)
-        {
-            play = target;
-        }
-        else
-        {
-            play += frame;
-            play += (target - play) * Mathf.Clamp01(frame * Pull);
-        }
-        late = Mathf.Max(0f, play - top);
-        if (late > 0f)
-        {
-            // Out of poses: keep that much further behind from now on (it eases back out below), and go on
-            // past the newest only a little (Pose carries it on), holding there if it's later still.
-            margin = Mathf.Min(MostMargin, margin + late);
-            if (late > MostAhead) play = top + MostAhead;
-        }
-        else
-        {
-            margin = Mathf.Max(0f, margin - frame * MarginEase);
-        }
-        Trail = Mathf.Max(0f, top - play);
-    }
+	// A pose as it came in. key: its teleport key; a different key from the last, or a jump further than 1.5 m
+	// (40 m when keyed: it came from the pose words, which carry their own key), is a cut.
+	public void Add(int part, int tick, Vector3 pos, Quaternion rot, int key, bool keyed = false)
+	{
+		if (!Finite(pos) || !Finite(rot))
+		{
+			return;
+		}
+		rot = Unit(rot);
+		Snap[] ring = snaps[part];
+		bool cut;
+		int at;
+		if (count[part] < 1)
+		{
+			cut = false;
+			at = 0;
+		}
+		else
+		{
+			int was = newest[part];
+			Snap last = ring[was];
+			if (last.tick >= tick)
+			{
+				return;
+			}
+			if (last.key != key)
+			{
+				cut = true;
+			}
+			else
+			{
+				cut = (pos - last.pos).sqrMagnitude > (keyed ? 1600f : 2.25f);
+			}
+			at = (was + 1) % Kept;
+		}
+		Snap s;
+		s.tick = tick;
+		s.pos = pos;
+		s.rot = rot;
+		s.key = key;
+		s.cut = cut;
+		ring[at] = s;
+		newest[part] = at;
+		if (count[part] <= Kept - 1)
+		{
+			count[part]++;
+		}
+	}
 
-    public bool Pose(int part, out Vector3 pos, out Quaternion rot)
-    {
-        return PoseAt(part, play, out pos, out rot);
-    }
+	// A frame of the trailing playhead. render: the moment the clock says to draw at; frame: this frame in ticks;
+	// most: the most it keeps behind the clock when poses come in late (ticks, at most 8).
+	public void Step(float render, float frame, float most = 8f)
+	{
+		if (count[0] == 0 || float.IsNaN(render) || float.IsInfinity(render))
+		{
+			return;
+		}
+		float top = Newest(0);
+		float f = frame < 0f ? 0f : frame;
+		// Late eases down 0.03 a tick, and jumps up to how far the clock is past the newest pose.
+		late = Mathf.Max(render - top, late + f * -0.03f);
+		float lag = 0f;
+		if (late > 0f)
+		{
+			lag = Mathf.Min(Mathf.Clamp(most, 0f, 8f), late + 0.75f);
+		}
+		float next;
+		if (float.IsNaN(play) || play > render + 1f || render - play > 16f)
+		{
+			next = Mathf.Min(top, render);
+		}
+		else
+		{
+			// Run a little fast or slow (0.9x .. 1.1x) toward lag behind the clock.
+			float speed = Mathf.Clamp((render - play - lag) * 0.08f + 1f, 0.9f, 1.1f);
+			next = play + f * speed;
+		}
+		play = Mathf.Min(next, Mathf.Min(top, render));
+		Trail = render - play;
+	}
 
-    // The part's pose at a tick: between the two poses around it (not across a cut), else the nearest.
-    public bool PoseAt(int part, float tick, out Vector3 pos, out Quaternion rot)
-    {
-        pos = Vector3.zero;
-        rot = Quaternion.identity;
-        if (!Has(part)) return false;
-        Snap[] ring = snaps[part];
-        int n = count[part];
-        int at = newest[part];
-        Snap later = ring[at];
-        if (tick > later.tick && n > 1 && !later.cut)
-        {
-            // Past the newest: on a little the way the last two were going (not across a cut, not from
-            // two far apart).
-            Snap before = ring[((at - 1) % Kept + Kept) % Kept];
-            int gap = later.tick - before.tick;
-            if (gap > 0 && gap <= GuessFrom)
-            {
-                float f = 1f + Mathf.Min(tick - later.tick, MostAhead) / gap;
-                pos = Vector3.LerpUnclamped(before.pos, later.pos, f);
-                rot = Nlerp(before.rot, later.rot, f);
-                return true;
-            }
-        }
-        if (tick >= later.tick || n == 1)
-        {
-            pos = later.pos;
-            rot = later.rot;
-            return true;
-        }
-        for (int k = 1; k < n; k++)
-        {
-            Snap earlier = ring[((at - k) % Kept + Kept) % Kept];
-            if (tick >= earlier.tick)
-            {
-                if (later.cut)
-                {
-                    pos = earlier.pos;
-                    rot = earlier.rot;
-                    return true;
-                }
-                float span = later.tick - earlier.tick;
-                float f = span > 0f ? Mathf.Clamp01((tick - earlier.tick) / span) : 1f;
-                pos = Vector3.LerpUnclamped(earlier.pos, later.pos, f);
-                rot = Nlerp(earlier.rot, later.rot, f);
-                return true;
-            }
-            later = earlier;
-        }
-        pos = later.pos;    // older than all we kept
-        rot = later.rot;
-        return true;
-    }
+	public bool Pose(int part, out Vector3 pos, out Quaternion rot)
+	{
+		return PoseAt(part, play, out pos, out rot);
+	}
 
-    private static Quaternion Nlerp(Quaternion a, Quaternion b, float t)
-    {
-        if (a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0f)
-        {
-            b = new Quaternion(-b.x, -b.y, -b.z, -b.w);
-        }
-        Quaternion q = new Quaternion(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t,
-            a.w + (b.w - a.w) * t);
-        return Unit(q);
-    }
+	// The part's pose at a tick: between the two poses around it (not across a cut), else the nearest one.
+	public bool PoseAt(int part, float tick, out Vector3 pos, out Quaternion rot)
+	{
+		pos = Vector3.zero;
+		rot = Quaternion.identity;
+		int n = count[part];
+		if (n == 0 || float.IsNaN(tick))
+		{
+			return false;
+		}
+		Snap[] ring = snaps[part];
+		int at = newest[part];
+		Snap later = ring[at];
+		if (n == 1 || later.tick <= tick)
+		{
+			pos = later.pos;
+			rot = later.rot;
+			return true;
+		}
+		for (int k = 1; k < n; k++)
+		{
+			Snap earlier = ring[(at - k + Kept) % Kept];
+			if (earlier.tick <= tick)
+			{
+				if (later.cut)
+				{
+					pos = earlier.pos;
+					rot = earlier.rot;
+					return true;
+				}
+				int span = later.tick - earlier.tick;
+				float t = (tick - earlier.tick) / (span > 1 ? span : 1);
+				pos = earlier.pos + (later.pos - earlier.pos) * t;
+				rot = Nlerp(earlier.rot, later.rot, t);
+				return true;
+			}
+			later = earlier;
+		}
+		// Older than all it kept: the oldest.
+		pos = later.pos;
+		rot = later.rot;
+		return true;
+	}
 
-    private static Quaternion Unit(Quaternion q)
-    {
-        float m = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-        if (m < 1e-6f || float.IsNaN(m)) return Quaternion.identity;
-        return new Quaternion(q.x / m, q.y / m, q.z / m, q.w / m);
-    }
+	// The two pose-word snapshots Fusion draws between this frame. clock: the local tick clock; trail: use the
+	// trailing playhead (else Fusion's own moment is drawn).
+	public void Frame(in GillaPoseCodec.Words from, int fromTick, in GillaPoseCodec.Words to, int toTick, float alpha, float clock, float frame, bool trail, float most = 8f)
+	{
+		Take(in from, fromTick);
+		Take(in to, toTick);
+		float m;
+		if (toTick - fromTick > 0)
+		{
+			m = fromTick + Mathf.Clamp01(alpha) * (toTick - fromTick);
+		}
+		else
+		{
+			m = toTick;
+		}
+		moment = m;
+		// Learn the clock's offset only mid-way between two snapshots.
+		if (toTick > fromTick && alpha > 0.02f && alpha < 0.98f)
+		{
+			if (offsetKnown)
+			{
+				offset += (clock - m - offset) * 0.1f;
+			}
+			else
+			{
+				offset = clock - m;
+			}
+			offsetKnown = true;
+		}
+		if (!trail)
+		{
+			trailing = false;
+			return;
+		}
+		trailing = offsetKnown;
+		if (offsetKnown)
+		{
+			Step(clock - offset, frame, most);
+		}
+	}
 
-    private static bool Finite(Vector3 v)
-    {
-        return !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
-            && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
-    }
+	// A snapshot's pose words into the three parts (once per tick).
+	public void Take(in GillaPoseCodec.Words words, int tick)
+	{
+		if (Newest(0) >= tick)
+		{
+			return;
+		}
+		GillaPoseCodec.Decode(in words, out Vector3 head, out Quaternion headTurn, out Vector3 left, out Quaternion leftTurn, out Vector3 right, out Quaternion rightTurn);
+		int key = GillaPoseCodec.KeyOf(words.cell);
+		Add(0, tick, head, headTurn, key, true);
+		Add(1, tick, left, leftTurn, key, true);
+		Add(2, tick, right, rightTurn, key, true);
+	}
 
-    private static bool Finite(Quaternion q)
-    {
-        return !float.IsNaN(q.x) && !float.IsNaN(q.y) && !float.IsNaN(q.z) && !float.IsNaN(q.w)
-            && !float.IsInfinity(q.x) && !float.IsInfinity(q.y) && !float.IsInfinity(q.z) && !float.IsInfinity(q.w);
-    }
+	// The part as it is drawn now.
+	public bool Drawn(int part, out Vector3 pos, out Quaternion rot)
+	{
+		return PoseAt(part, trailing ? play : moment, out pos, out rot);
+	}
+
+	private static Quaternion Nlerp(Quaternion a, Quaternion b, float t)
+	{
+		if (a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0f)
+		{
+			b = new Quaternion(-b.x, -b.y, -b.z, -b.w);
+		}
+		return Unit(new Quaternion(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t));
+	}
+
+	private static Quaternion Unit(Quaternion q)
+	{
+		float m = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+		if (m > 1e-6f)
+		{
+			return new Quaternion(q.x / m, q.y / m, q.z / m, q.w / m);
+		}
+		return Quaternion.identity;
+	}
+
+	// Finite and within 10 km.
+	private static bool Finite(Vector3 v)
+	{
+		float sum = v.x + v.y + v.z;
+		if (float.IsNaN(sum) || float.IsInfinity(sum))
+		{
+			return false;
+		}
+		return v.x * v.x + v.y * v.y + v.z * v.z < 1e8f;
+	}
+
+	private static bool Finite(Quaternion q)
+	{
+		float sum = q.x + q.y + q.z + q.w;
+		return !float.IsNaN(sum) && !float.IsInfinity(sum);
+	}
 }

@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, ISIL).
 using System;
 using UnityEngine;
 
@@ -61,30 +62,28 @@ public partial class GillaAtmosphere : MonoBehaviour
 	{
 		Camera cam = Camera.main;
 		if (cam == null) return;
-		Air a = At(cam.transform.position);
-		float dt = Time.deltaTime;
-		float e = ease;
-		if (ease <= 0.01f) e = 0.01f;
 		if (Underwater.HasValue)
 		{
-			// Head under water (GillaCaveWater sets it): its murk, quickly; the space's light stays
-			// unless the water's air brings its own.
+			// Head under water (GillaCaveWater sets it): the water's air, at once.
+			Apply(Underwater.Value, 1f);
 			wasUnder = true;
-			Apply(UnderwaterIn(a), 1f - Mathf.Exp(-dt * 12f));
 			return;
 		}
 		if (wasUnder)
 		{
-			// Just surfaced: the space's air comes back at the usual ease.
+			// Just surfaced: straight back into the space's air.
 			wasUnder = false;
+			Apply(At(cam.transform.position), 1f);
+			return;
 		}
-		Apply(a, 1f - Mathf.Exp((dt * -3f) / e));
+		Air a = At(cam.transform.position);
+		Apply(a, 1f - Mathf.Exp((Time.deltaTime * -3f) / Mathf.Max(ease, 0.01f)));
 	}
 
 	private static void Apply(Air a, float k)
 	{
 		float dark = GillaDarkness.Amount;
-		RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, Color.Lerp(a.fog, Color.black, dark), k);
+		RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, Color.Lerp(a.fog, Color.clear, dark), k);
 		RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, Mathf.Lerp(a.density, DarkDensity, dark), k);
 		RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, a.sky, k);
 		RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, a.equator, k);

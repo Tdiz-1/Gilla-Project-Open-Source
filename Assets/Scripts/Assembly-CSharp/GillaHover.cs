@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -28,13 +29,27 @@ public class GillaHover : MonoBehaviour
 
 	private void Awake()
 	{
-
 		rest = transform.localPosition;
 		restTurn = transform.localRotation;
+		// Something solid that floats gets a kinematic body of its own (if nothing above it has one), so moving
+		// its colliders every frame doesn't rebuild static colliders.
+		if (Application.isPlaying && GetComponentInParent<Rigidbody>() == null && GetComponentInChildren<Collider>(true) != null)
+		{
+			Rigidbody body = gameObject.AddComponent<Rigidbody>();
+			body.isKinematic = true;
+			body.useGravity = false;
+			body.interpolation = RigidbodyInterpolation.None;
+		}
 	}
 
 	private void Update()
 	{
+		// Not worth moving when the camera's more than 40 m away.
+		Camera cam = Camera.main;
+		if (cam != null && (cam.transform.position - transform.position).sqrMagnitude > 1600f)
+		{
+			return;
+		}
 		Transform t = transform;
 		t.localPosition = rest + Vector3.up * (height * Mathf.Sin(Time.time * 2f * Mathf.PI / period));
 		if (spin == 0f && sway == 0f && drift == Vector3.zero)

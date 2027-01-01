@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -6,9 +7,10 @@
 // attribution and acknowledge the original work.
 
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3): bodies checked against the build; CutShort, Stiff, Stays,
+// Weighed, FarLink and OutOfWalls added; GillaCorpse's Capsule, Swing and Hand called directly.
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 [DefaultExecutionOrder(50)]
@@ -28,6 +30,8 @@ public partial class TornArm : MonoBehaviour
     private readonly Dictionary<Transform, Transform> copied = new Dictionary<Transform, Transform>();
     private SkinnedMeshRenderer skin;
     private int held = -1;
+    // How many links are still there (CutShort takes the far ones away).
+    private int there = 3;
     private int heldBy;
     private bool heldRight;
     private Vector3 heldAt;
@@ -36,6 +40,8 @@ public partial class TornArm : MonoBehaviour
     private Vector3 hingeOnUpper;
     private Vector3 hingeOnFore;
     private static readonly Dictionary<Mesh, bool[]> skinnedOn = new Dictionary<Mesh, bool[]>();
+    // How many arms OutOfWalls has brought out of a wall (a count only).
+    public static int BroughtOut;
 
     public TornPiece Piece { get; private set; }
 
@@ -53,6 +59,12 @@ public partial class TornArm : MonoBehaviour
     {
         if (i > 1) i = 2;
         return links[Mathf.Max(i, 0)];
+    }
+
+    // The last link still there.
+    public Transform FarLink
+    {
+        get { return links[there - 1]; }
     }
 
     public Collider Shape(int i)
@@ -124,7 +136,6 @@ public partial class TornArm : MonoBehaviour
         for (int i = 1; i < 3; i++)
         {
             TornPiece piece = arm.links[i].GetComponent<TornPiece>();
-            /* ? */ // piece.owner = arm.Piece;
             piece.enabled = false;
         }
         Physics.IgnoreCollision(arm.shapes[0], arm.shapes[2]);
@@ -160,8 +171,7 @@ public partial class TornArm : MonoBehaviour
         arm.hingeOnFore = hinge.axis;
 
         CharacterJoint j = arm.links[2].gameObject.AddComponent<CharacterJoint>();
-        typeof(GillaCorpse).GetMethod("Swing", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)
-            .Invoke(null, new object[] { j, arm.bodies[1], 50f, 65f, 30f }); /* ? */
+        GillaCorpse.Swing(j, arm.bodies[1], 50f, 65f, 30f);
         arm.Skin(from, bones, hand, materials, size, (sizeHand * 0.1f + size * length + sizeFore * length2) / size);
         return arm;
     }
@@ -181,8 +191,7 @@ public partial class TornArm : MonoBehaviour
         t.localScale = Vector3.one * size;
         links[i] = t;
         middles[i] = size * length * 0.5f;
-        shapes[i] = (CapsuleCollider)typeof(GillaCorpse).GetMethod("Capsule", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)
-            .Invoke(null, new object[] { t, length, radius }); /* ? */
+        shapes[i] = GillaCorpse.Capsule(t, length, radius);
         Rigidbody body = t.gameObject.AddComponent<Rigidbody>();
         body.mass = mass;
         body.interpolation = RigidbodyInterpolation.None;
@@ -214,19 +223,7 @@ public partial class TornArm : MonoBehaviour
             Transform copy;
             if (!copied.TryGetValue(bone, out copy))
             {
-                if (!bone.IsChildOf(end))
-                {
-                    GameObject go = new GameObject(bone.name);
-                    go.layer = 2;
-                    copy = go.transform;
-                    copy.SetParent(links[0], false);
-                    copy.SetPositionAndRotation(bone.position, bone.rotation);
-                    copy.localScale = Vector3.one * (Size(bone) / sizeUp);
-                    copied[bone] = copy;
-                    mapped[i] = copy;
-                    continue;
-                }
-                copy = CopyUnderHand(bone);
+                copy = bone.IsChildOf(end) ? CopyUnderHand(bone) : Stays(bone, sizeUp);
             }
             mapped[i] = copy;
         }
@@ -267,12 +264,23 @@ public partial class TornArm : MonoBehaviour
 
     private static bool[] SkinnedOn(Mesh mesh)
     {
-        bool[] on;
-        if (skinnedOn.TryGetValue(mesh, out on))
+        if (skinnedOn.TryGetValue(mesh, out bool[] on))
         {
             return on;
         }
-        on = new bool[mesh.bindposeCount];
+        on = Weighed(mesh);
+        skinnedOn[mesh] = on;
+        return on;
+    }
+
+    // Which bones the mesh has any weight on.
+    private static bool[] Weighed(Mesh mesh)
+    {
+        if (mesh == null)
+        {
+            return new bool[0];
+        }
+        bool[] on = new bool[mesh.bindposeCount];
         var weights = mesh.GetAllBoneWeights();
         for (int i = 0; i < weights.Length; i++)
         {
@@ -282,8 +290,111 @@ public partial class TornArm : MonoBehaviour
                 on[w.boneIndex] = true;
             }
         }
-        skinnedOn[mesh] = on;
         return on;
+    }
+
+    // A copy of a bone that isn't under the hand: it rides the upper arm, where the bone is now.
+    private Transform Stays(Transform bone, float sizeUp)
+    {
+        GameObject go = new GameObject(bone.name);
+        go.layer = 2;
+        Transform t = go.transform;
+        t.SetParent(links[0], false);
+        t.SetPositionAndRotation(bone.position, bone.rotation);
+        t.localScale = Vector3.one * (Size(bone) / sizeUp);
+        copied[bone] = t;
+        return t;
+    }
+
+    // The arm was cut shorter: ends are the skins of what's left past the cut (taken onto this arm's copies of
+    // their bones), left how much of each link is left (1 all of it, 0 none: that link and the ones past it go limp
+    // and weightless, out of the way).
+    public void CutShort(List<SkinnedMeshRenderer> ends, float[] left)
+    {
+        if (ends != null)
+        {
+            foreach (SkinnedMeshRenderer e in ends)
+            {
+                if (e == null)
+                {
+                    continue;
+                }
+                Transform[] bones = e.bones;
+                bool[] on = Weighed(e.sharedMesh);
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    Transform b = bones[i];
+                    // RECOVERY: unsure — the branches were read from a partly analysed method; an unweighted or missing
+                    // bone rides the upper arm, a weighted one its copy (made now if there's none).
+                    if (b == null || i >= on.Length || !on[i])
+                    {
+                        bones[i] = links[0];
+                        continue;
+                    }
+                    if (copied.TryGetValue(b, out Transform c) && c != null)
+                    {
+                        bones[i] = c;
+                    }
+                    else
+                    {
+                        bones[i] = Stays(b, links[0].localScale.x);
+                    }
+                }
+                e.transform.SetParent(transform, false);
+                e.gameObject.layer = gameObject.layer;
+                e.bones = bones;
+                e.rootBone = links[0];
+                e.updateWhenOffscreen = false;
+                e.localBounds = skin.localBounds;
+                e.gameObject.SetActive(true);
+            }
+        }
+        if (left == null)
+        {
+            return;
+        }
+        for (int i = 0; i < 3 && i < left.Length; i++)
+        {
+            // RECOVERY: unsure — the build keeps at least a fifth of the upper arm (0.2 compare on left[0]).
+            float k = i == 0 ? Mathf.Max(left[0], 0.2f) : left[i];
+            if (k >= 1f)
+            {
+                continue;
+            }
+            if (k > 0f)
+            {
+                CapsuleCollider shape = shapes[i];
+                float r = shape.radius;
+                float length = (shape.height - r - r) * k;
+                shape.height = length + r + r;
+                shape.center = new Vector3(0f, length * 0.5f, 0f);
+                middles[i] *= k;
+                continue;
+            }
+            there = there >= i ? i : there;
+            Stiff(links[i].gameObject);
+            shapes[i].enabled = false;
+            bodies[i].useGravity = false;
+            bodies[i].mass = 0.02f;
+            bodies[i].inertiaTensor = Vector3.one * 0.0004f;
+            bodies[i].angularDamping = 6f;
+        }
+    }
+
+    // A link that's gone: its joint barely bends.
+    private static void Stiff(GameObject link)
+    {
+        if (link.TryGetComponent(out HingeJoint hinge))
+        {
+            hinge.limits = new JointLimits { min = -0.5f, max = 0.5f };
+        }
+        if (link.TryGetComponent(out CharacterJoint joint))
+        {
+            joint.lowTwistLimit = new SoftJointLimit { limit = -0.5f };
+            joint.highTwistLimit = new SoftJointLimit { limit = 0.5f };
+            joint.swing1Limit = new SoftJointLimit { limit = 0.5f };
+            joint.swing2Limit = new SoftJointLimit { limit = 0.5f };
+        }
     }
 
     public void TakeGore(Transform gore, Transform on)
@@ -330,7 +441,7 @@ public partial class TornArm : MonoBehaviour
         away = float.MaxValue;
         for (int i = 0; i < 3; i++)
         {
-            if (shapes[i] == null) continue;
+            if (shapes[i] == null || !shapes[i].enabled || !shapes[i].gameObject.activeInHierarchy) continue;
             Vector3 p = shapes[i].ClosestPoint(at);
             float d = (p - at).magnitude;
             if (d < away)
@@ -375,11 +486,12 @@ public partial class TornArm : MonoBehaviour
         get
         {
             Bounds box = new Bounds(links[0].position, Vector3.zero);
-            for (int i = 1; i < 3; i++)
+            for (int i = 1; i < there; i++)
             {
                 box.Encapsulate(links[i].position);
             }
-            box.Encapsulate(links[2].TransformPoint(Vector3.up * 0.1f));
+            Transform far = links[there - 1];
+            box.Encapsulate(far.position + far.rotation * MiddleOf(there - 1) * 2f);
             box.Expand(0.1f);
             return box;
         }
@@ -401,6 +513,25 @@ public partial class TornArm : MonoBehaviour
         }
     }
 
+    // Brought out of a wall: the arm moved to the head's side of whatever's between (GillaSlice.HeadsSide).
+    public void OutOfWalls(Vector3 head, Transform skip)
+    {
+        Bounds box = WorldBox;
+        Vector3 to = GillaSlice.HeadsSide(head, box.center, gameObject.layer, skip);
+        Vector3 delta = to - box.center;
+        if (delta == Vector3.zero)
+        {
+            return;
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            Transform t = links[i];
+            t.position = delta + t.position;
+            bodies[i].position = links[i].position;
+        }
+        BroughtOut++;
+    }
+
     public void Hold(int link, int by, bool right, Vector3 pos, Quaternion rot)
     {
         if (link > 1) link = 2;
@@ -416,8 +547,7 @@ public partial class TornArm : MonoBehaviour
         heldTurned = rot;
         heldRoll = 0f;
         bodies[link].isKinematic = true;
-        Transform hand = (Transform)typeof(GillaCorpse).GetMethod("Hand", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)
-            .Invoke(null, new object[] { by, right }); /* ? */
+        Transform hand = GillaCorpse.Hand(by, right);
         if (hand != null)
         {
             Vector3 at = hand.position + hand.rotation * pos;

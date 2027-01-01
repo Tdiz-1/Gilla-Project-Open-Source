@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, ISIL and raw ARM64).
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -20,6 +21,7 @@ public static class Surfaces
     private static readonly (SurfaceKind kind, string[] words)[] Words = new (SurfaceKind kind, string[] words)[]
     {
         (SurfaceKind.Glass, new string[] { "glass", "mirror" }),
+        (SurfaceKind.Ice, new string[] { "caveice" }),
         (SurfaceKind.MetalGrate, new string[] { "grate", "wiremesh", "blacksteel", "cage" }),
         (SurfaceKind.Metal, new string[] { "metal", "steel", "rust", "paint", "plate", "drum", "barrel", "pipe", "shelves", "pedestal" }),
         (SurfaceKind.Wood, new string[] { "wood", "plank", "parquet", "bark", "crate", "pallet" }),
@@ -43,37 +45,44 @@ public static class Surfaces
         return kind;
     }
 
+    // The collider nearest a point among those within radius; snow wins over anything else if there's any.
     public static Collider Under(Vector3 at, float radius, int layers)
     {
         int count = Physics.OverlapSphereNonAlloc(at, radius, near, layers, QueryTriggerInteraction.Ignore);
-        if (count < 1)
+        Collider nearest = null;
+        Collider snow = null;
+        if (count >= 1)
         {
-            return null;
+            float best = float.MaxValue;
+            float bestSnow = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = near[i];
+                Vector3 p;
+                MeshCollider mc = col as MeshCollider;
+                if (mc == null || mc.convex)
+                {
+                    p = col.ClosestPoint(at);
+                }
+                else
+                {
+                    Bounds b = col.bounds;
+                    p = b.ClosestPoint(at);
+                }
+                float d = (p - at).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    nearest = col;
+                }
+                if (d < bestSnow && KindOf(col) == SurfaceKind.Snow)
+                {
+                    bestSnow = d;
+                    snow = col;
+                }
+            }
         }
-        float best = float.MaxValue;
-        Collider bestCollider = null;
-        for (int i = 0; i < count; i++)
-        {
-            Collider col = near[i];
-            Vector3 p;
-            MeshCollider mc = col as MeshCollider;
-            if (mc == null || mc.convex)
-            {
-                p = col.ClosestPoint(at);
-            }
-            else
-            {
-                Bounds b = col.bounds;
-                p = b.ClosestPoint(at);
-            }
-            float d = (p - at).sqrMagnitude;
-            if (d < best)
-            {
-                best = d;
-                bestCollider = col;
-            }
-        }
-        return bestCollider;
+        return snow ? snow : nearest;
     }
 
     public static bool Play(AudioSource src, Collider surface, float loud, float pitchMin = 0.92f, float pitchMax = 1.08f)
@@ -107,7 +116,7 @@ public static class Surfaces
         GillaSurface tag = c.GetComponentInParent<GillaSurface>();
         if (tag != null)
         {
-            return tag.kind /* ? */;
+            return tag.kind;
         }
         names.Clear();
         if (c.sharedMaterial != null)

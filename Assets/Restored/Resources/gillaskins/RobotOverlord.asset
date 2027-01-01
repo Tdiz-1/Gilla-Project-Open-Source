@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: RobotOverlord
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 9c8241adf0b1ddf469a632a52089f7d1, type: 3}
-  emission: {fileID: 2800000, guid: 7466b496b2e5dc94f8e703bcd719574e, type: 3}
+  albedo: {fileID: 2800000, guid: ccacb962f075fc94ab4bebf68f84ede6, type: 3}
+  emission: {fileID: 2800000, guid: a84ac2d1582744b45a3fce316fe769bf, type: 3}
   emissionColor: {r: 2.4, g: 2.4, b: 2.4, a: 1}
-  parts: {fileID: 1709254077376921, guid: dfe000eee2d3e574cb54a810953f9130, type: 2}
-
+  parts: {fileID: 1709254077376921, guid: 3a646b95b8006804cb77d5819e708583, type: 2}

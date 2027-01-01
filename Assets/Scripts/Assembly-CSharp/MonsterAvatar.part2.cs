@@ -1,27 +1,29 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
-using System;
-using System.Reflection;
+// Rebuilt from the decompiled IL2CPP build (MonsterAvatar.c.txt / raw ARM64), not the original source.
 using UnityEngine;
 
-public partial class MonsterAvatar : MonoBehaviour
+public partial class MonsterAvatar
 {
+    // Its neck's and skull's rest in its moves (standing, walking, running: Speed 0, 1, 2), the mean
+    // of 8 samples over each move; Look turns the head from it.
     private void Bases()
     {
         baseLater = true;
-        if (anim == null) return;
-        if (anim.runtimeAnimatorController == null) return;
-        if (!anim.isActiveAndEnabled) return;
-        if (skull == null) return;
-        if (neck == null) return;
-        if (chest == null) return;
-
+        if (anim == null || anim.runtimeAnimatorController == null || !anim.isActiveAndEnabled)
+        {
+            return;
+        }
+        if (skull == null || neck == null || chest == null)
+        {
+            return;
+        }
         bool fire = anim.fireEvents;
         anim.fireEvents = false;
         anim.Rebind();
@@ -30,21 +32,20 @@ public partial class MonsterAvatar : MonoBehaviour
         skullBase = new Quaternion[3];
         for (int s = 0; s < 3; s++)
         {
-            anim.SetFloat(SpeedId, (float)s);
+            anim.SetFloat(SpeedId, s);
             anim.SetFloat(PaceId, 1f);
             anim.Play(0, 0, 0f);
             anim.Update(0f);
             AnimatorStateInfo info = anim.GetCurrentAnimatorStateInfo(0);
-            float length = info.length;
             int samples = s == 0 ? 1 : 8;
-            if (length <= 0.01f) length = 0.01f;
+            float step = Mathf.Max(info.length, 0.01f) / samples;
             Vector4 neckSum = Vector4.zero;
             Vector4 skullSum = Vector4.zero;
             for (int i = 0; i < samples; i++)
             {
                 if (i != 0)
                 {
-                    anim.Update(length / (float)samples);
+                    anim.Update(step);
                 }
                 Add(ref neckSum, neck.localRotation);
                 Add(ref skullSum, skull.localRotation);
@@ -92,206 +93,31 @@ public partial class MonsterAvatar : MonoBehaviour
         }
     }
 
-    private void Stomps(float dt)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            Transform hand = i == 0 ? leftHand : rightHand;
-            if (hand == null) continue;
-            Vector3 pos = hand.position;
-            float v;
-            if (!handsKnown)
-            {
-                v = 0f;
-            }
-            else
-            {
-                v = Vector3.Distance(pos, handWas[i]) / dt;
-            }
-            float peak = v;
-            if (v <= handSpeed[i])
-            {
-                peak = handSpeed[i];
-            }
-            handWas[i] = pos;
-            handSpeed[i] = v;
-            stompIn[i] = stompIn[i] - dt;
-            bool hit;
-            if (v <= 30f)
-            {
-                hit = Physics.Raycast(pos, Vector3.down, 0.18f, Floor, QueryTriggerInteraction.Ignore);
-                if (hit)
-                {
-                    if (!onFloor[i] && stompIn[i] <= 0f && peak >= 0.6f && offFloor[i] >= 0.1f)
-                    {
-                        float k = peak / 5f;
-                        float mul = 0.6f;
-                        if (k >= 0f)
-                        {
-                            mul = 1f;
-                            if (k <= 1f) mul = k * 0.39999998f + 0.6f;
-                        }
-                        typeof(MonsterAnimEvents).GetMethod("Step", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new Type[] { typeof(Vector3), typeof(float) }, null)?.Invoke(events, new object[] { pos, events.footstepVolume * mul }); /* ? */
-                        stompIn[i] = 0.12f;
-                        if (Stomped != null)
-                        {
-                            Stomped();
-                        }
-                    }
-                    offFloor[i] = 0f;
-                }
-                else
-                {
-                    offFloor[i] = offFloor[i] + dt;
-                }
-            }
-            else
-            {
-                hit = false;
-            }
-            onFloor[i] = hit;
-        }
-        handsKnown = true;
-    }
-
-    private void Steps(float walk, float dt)
-    {
-        Steps(walk, walk, dt);
-    }
-
+    // Another player's fingers (their posers, from the network) onto this body's.
     private static void Copy(HandPoser from, HandPoser to)
     {
-        if (from == null) return;
-        if (to == null) return;
+        if (from == null || to == null)
+        {
+            return;
+        }
         to.trigger = from.trigger;
         to.grip = from.grip;
         to.thumbPress = from.thumbPress;
     }
 
-    private static Quaternion Turned(Transform hand, Transform index1, Transform pinkie1, Vector3 palmLocal, Quaternion aim, float palmSide)
+    // Your own seen in a mirror: its head turned as yours is for the frame (LateUpdate turns it back
+    // next frame where the animation hasn't moved it).
+    private void Mirrored(float dt)
     {
-        if (index1 != null && pinkie1 != null && palmLocal.sqrMagnitude >= 1e-06f)
+        if (!mirrored || neck == null || skull == null)
         {
-            Vector3 mid = (index1.position + pinkie1.position) * 0.5f - hand.position;
-            Vector3 palm = hand.TransformDirection(palmLocal);
-            if (mid.sqrMagnitude >= 1e-08f)
-            {
-                Vector3 forward = Quaternion.AngleAxis(60f, aim * Vector3.right) * (aim * Vector3.forward);
-                Vector3 sideDir = Vector3.ProjectOnPlane(aim * Vector3.right * palmSide, forward);
-                palm = Vector3.ProjectOnPlane(palm, mid);
-                if (sideDir.sqrMagnitude < 1e-06f || palm.sqrMagnitude < 1e-06f)
-                {
-                    return hand.rotation;
-                }
-                Quaternion want = Quaternion.LookRotation(forward, sideDir);
-                Quaternion have = Quaternion.LookRotation(mid, palm);
-                return want * Quaternion.Inverse(have) * hand.rotation; /* ? */
-            }
+            return;
         }
-        return hand.rotation;
-    }
-
-    private static Vector3 WristFor(Vector3 at, Transform hand, Transform index1, Transform pinkie1, Quaternion turned)
-    {
-        if (index1 == null || pinkie1 == null) return at;
-        Vector3 mid = (index1.position + pinkie1.position) * 0.5f - hand.position;
-        Vector3 local = Quaternion.Inverse(hand.rotation) * mid;
-        Vector3 off = turned * local;
-        return at - off * 0.5f;
-    }
-
-    private static int Along(Transform bone, Transform child)
-    {
-        Vector3 d = bone.InverseTransformDirection(child.position - bone.position);
-        float ax = Mathf.Abs(d.x);
-        float ay = Mathf.Abs(d.y);
-        float az = Mathf.Abs(d.z);
-        int axis = az < ay ? 1 : 2;
-        if (az < ax && ax > ay)
-        {
-            axis = 0;
-        }
-        return axis;
-    }
-
-    private static Vector3 ScaleAlong(Vector3 scale, int axis, float s)
-    {
-        scale[axis] = scale[axis] * s;
-        return scale;
-    }
-
-    private static void Stretch(Transform up, Transform lo, Transform end, Vector3 target, Vector3 restUp, Vector3 restLo, int axisUp, int axisLo, float w)
-    {
-        Stretch(up, lo, end, target, restUp, restLo, axisUp, axisLo, w, 0.98f, 1.33f);
-    }
-
-    // Internal so MonsterStoop can bend the legs with it directly (it used to look it up by name, which
-    // failed: there are two Reach methods).
-    internal static void Reach(Transform up, Transform lo, Transform end, Vector3 target, Vector3 side, Vector3 back, float w)
-    {
-        if (up == null) return;
-        if (lo == null) return;
-        if (end == null) return;
-        Vector3 upPos = up.position;
-        float a = Vector3.Distance(lo.position, upPos);
-        float b = Vector3.Distance(end.position, lo.position);
-        Vector3 toTarget = target - upPos;
-        float dist = toTarget.magnitude;
-        float reach = 0.01f;
-        if (dist >= 0.01f)
-        {
-            reach = dist;
-            float max = (a + b) * 0.999f;
-            if (max < dist) reach = max;
-        }
-        Vector3 dir = toTarget.normalized;
-        Vector3 bend = Vector3.ProjectOnPlane(side * 0.5f + back * 0.6f + Vector3.down * 0.6f, dir);
-        if (bend.sqrMagnitude <= 1e-06f)
-        {
-            bend = Vector3.down;
-        }
-        else
-        {
-            bend = bend.normalized;
-        }
-        float along = (a * a - b * b + reach * reach) / (reach + reach);
-        float h = Mathf.Sqrt(Mathf.Max(a * a - along * along, 0f));
-        Quaternion upRot = up.rotation;
-        Vector3 elbow = upPos + dir * along + bend * h;
-        Quaternion turnUp = Quaternion.FromToRotation(lo.position - upPos, elbow - upPos);
-        up.rotation = Quaternion.Slerp(upRot, turnUp * upRot, w);
-        Quaternion loRot = lo.rotation;
-        Quaternion turnLo = Quaternion.FromToRotation(end.position - lo.position, upPos + dir * reach - lo.position);
-        lo.rotation = Quaternion.Slerp(loRot, turnLo * loRot, w);
-    }
-
-    public MonsterAvatar()
-    {
-        sizeBy = 1f;
-        HeadStands = "";
-        onFloor = new bool[2];
-        handWas = new Vector3[2];
-        handSpeed = new float[2];
-        offFloor = new float[2];
-        stompIn = new float[2];
-        neckShare = Quaternion.identity;
-        skullOnFace = Quaternion.identity;
-    }
-
-    static MonsterAvatar()
-    {
-        SpeedId = Animator.StringToHash("Speed");
-        PaceId = Animator.StringToHash("Pace");
-    }
-
-    private HandPoser.Finger Poser_g__Chain_82_0(string name, string side)
-    {
-        HandPoser.Finger finger = new HandPoser.Finger();
-        Transform[] bones = new Transform[3];
-        bones[0] = Bone(name + "1" + side);
-        bones[1] = Bone(name + "2" + side);
-        bones[2] = Bone(name + "3" + side);
-        finger.bones = bones;
-        return finger;
+        neckUnturned = neck.localRotation;
+        skullUnturned = skull.localRotation;
+        Look(dt);
+        neckTurned = neck.localRotation;
+        skullTurned = skull.localRotation;
+        turnedForMirror = true;
     }
 }

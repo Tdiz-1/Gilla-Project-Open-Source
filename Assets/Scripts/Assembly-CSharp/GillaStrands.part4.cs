@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (ISIL), not the original source.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -253,7 +254,7 @@ public partial class GillaStrands
             if (!st.snapped)
             {
                 float sz = size;
-                thin = Mathf.Clamp(Mathf.Sqrt(sz * 0.1f / length), 0.27f, 1f);
+                thin = Mathf.Clamp(Mathf.Sqrt(sz * 0.1f / Mathf.Max(length, 0.001f)), 0.27f, 1f);
                 float stretch = Mathf.Clamp01((length + sz * -0.22f) / (sz * 0.5f));
                 flat = thin * (st.kind == Kind.Sheet ? thin : 1f);
                 wobble = (st.kind != Kind.Thread ? 0.38f : 0.5f) * stretch;
@@ -342,6 +343,11 @@ public partial class GillaStrands
                     }
                     float t = num / (float)den;
                     float k = Mathf.Min(t * t, 1f) * 0.68f + 0.32f;
+                    // The rings either side of the torn gap keep at least 0.45 of their girth.
+                    if (r == c2 + 2 || r == c2 - 1)
+                    {
+                        k = Mathf.Max(k, 0.45f);
+                    }
                     float alive = (r != c2 && r != c3) ? 1f - st.gone : 0f;
                     ph = st.phase;
                     w = alive * k * st.wide * (Mathf.Clamp01(t) * 0.6f + 0.4f);
@@ -356,7 +362,7 @@ public partial class GillaStrands
                     (byte)(int)(tint * (bright.g - dark.g) + dark.g),
                     (byte)(int)(tint * (bright.b - dark.b) + dark.b),
                     (byte)(int)(shade * 255f));
-                Vector3 bin = Vector3.Cross(tangent, side);
+                Vector3 bin = Vector3.Cross(side, tangent);
                 for (int k = 0; k < sides; k++)
                 {
                     Vector2 rd = round[k];
@@ -427,36 +433,6 @@ public partial class GillaStrands
         b.center = min + ext;
         b.Expand(size * 0.2f);
         mesh.bounds = b;
-    }
-
-    public GillaStrands()
-    {
-        rimA = new List<Vector3>();
-        anchors = new List<Transform>();
-        dropAt = new Vector3[14];
-        dropGoing = new Vector3[14];
-        dropSize = new float[14];
-        dropLife = new float[14];
-        dropFloor = new float[14];
-        dropShown = new bool[14];
-    }
-
-    static GillaStrands()
-    {
-        Dark = new Color32(78, 5, 7, 0);
-        On = false;
-        Bright = new Color32(156, 24, 19, 0);
-        live = new List<GillaStrands>();
-        rounds = new Dictionary<int, Vector2[]>();
-        weightsOf = new Dictionary<Mesh, BoneWeight[]>();
-        readAt = new List<Vector3>();
-        readFaces = new List<Vector3>();
-        readDown = new List<Vector2>();
-        readTris = new List<int>();
-        ringAt = new Vector3[17];
-        readWorld = new Vector3[4096];
-        DropRound = new Vector3[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
-        DropTris = new int[] { 2, 4, 0, 2, 0, 5, 2, 5, 1, 2, 1, 4, 3, 0, 4, 3, 5, 0, 3, 1, 5, 3, 4, 1 } /* ? */;
     }
 
     private static long Places_g__Key_59_0(int v0, int v1)

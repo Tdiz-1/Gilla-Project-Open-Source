@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (ISIL), not the original source.
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,7 +16,7 @@ using UnityEngine.XR;
 public class GillaLinkButton : MonoBehaviour
 {
 	[Tooltip("Where it takes you (with Store, where it takes you if the headset won't open the store).")]
-	public string url = "https://discord.gg/gilla";
+	public string url = ""; // OPEN SOURCE: set your own link on the button (the scene holds it)
 	[Tooltip("Seconds it has to be held down before it opens: 0, a poke opens it.")]
 	public float hold;
 	[Tooltip("What fills along its own X while it's held (its X scale 0 to 1, from its left end), if anything.")]
@@ -27,8 +28,8 @@ public class GillaLinkButton : MonoBehaviour
 
 	// Told each time it opens (the review board thanks you).
 	public event Action Opened;
-	// Tests: given the address in place of opening it (nothing's opened while it's set).
-	public static Action<string> OpenInstead;
+	// Tests: given the button in place of opening it (nothing's opened while it's set).
+	public static Action<GillaLinkButton> OpenInstead;
 
 	private const float Again = 5;
 	private const float Drain = 3;
@@ -152,11 +153,10 @@ public class GillaLinkButton : MonoBehaviour
 		}
 		if (OpenInstead != null)
 		{
-			OpenInstead(url);
+			OpenInstead(this);
 		}
 		else if (store)
 		{
-			Debug.Log("[GillaLinkButton] opening the store at " + url);
 			OpenStore(url);
 		}
 		else
@@ -170,61 +170,30 @@ public class GillaLinkButton : MonoBehaviour
 		}
 	}
 
-	// GILLA's page in the Meta store, over the game: the store's own link for the app the address names
-	// (https://www.meta.com/experiences/<app id>/). Where the headset can't (the editor, no store), the address itself.
+	// GILLA's page in the Meta store, over the game: the headset's shell is told to open the store at
+	// GILLA's item. Where it can't (the editor, no shell), the address in the browser instead.
 	public static void OpenStore(string web)
 	{
-		if (string.IsNullOrEmpty(web))
+		try
 		{
-			return;
+			using (AndroidJavaClass player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+			using (AndroidJavaObject activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+			using (AndroidJavaObject intent = new AndroidJavaObject("android.content.Intent", Array.Empty<object>()))
+			{
+				intent.Call<AndroidJavaObject>("setClassName", new object[] { "com.oculus.vrshell", "com.oculus.vrshell.MainActivity" })?.Dispose();
+				intent.Call<AndroidJavaObject>("setAction", new object[] { "android.intent.action.VIEW" })?.Dispose();
+				intent.Call<AndroidJavaObject>("putExtra", new object[] { "uri", "/item/1440338659156877" })?.Dispose();
+				intent.Call<AndroidJavaObject>("putExtra", new object[] { "intent_data", "systemux://store" })?.Dispose();
+				activity.Call("startActivity", new object[] { intent });
+			}
+			Debug.Log("[GillaLinkButton] opened GILLA's page in the store");
 		}
-		string id = AppIdIn(web);
-#if UNITY_ANDROID && !UNITY_EDITOR
-		if (id.Length > 0)
+		catch (Exception e)
 		{
-			try
-			{
-				using (AndroidJavaClass player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-				using (AndroidJavaObject activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
-				using (AndroidJavaClass uri = new AndroidJavaClass("android.net.Uri"))
-				using (AndroidJavaObject link = uri.CallStatic<AndroidJavaObject>("parse", "oculus.store://link/products?item_id=" + id + "&referrer=manual"))
-				using (AndroidJavaObject intent = new AndroidJavaObject("android.content.Intent", "android.intent.action.VIEW", link))
-				{
-					intent.Call<AndroidJavaObject>("addFlags", 0x10000000);   // FLAG_ACTIVITY_NEW_TASK
-					activity.Call("startActivity", intent);
-				}
-				return;
-			}
-			catch (Exception e)
-			{
-				Debug.LogWarning("[GillaLinkButton] the store wouldn't open (" + e.Message + "): opening " + web);
-			}
+			// RECOVERY: unsure — the build reads the exception through a virtual getter; e.Message is the likely one.
+			Debug.LogWarning("[GillaLinkButton] the store didn't open (" + e.Message + "): " + web + " in the browser instead");
+			Debug.Log("[GillaLinkButton] opening " + web);
+			Application.OpenURL(web);
 		}
-#endif
-		Application.OpenURL(web);
-	}
-
-	// The longest run of digits in the address: a Meta app's id.
-	private static string AppIdIn(string web)
-	{
-		string best = "";
-		int start = -1;
-		for (int i = 0; i <= web.Length; i++)
-		{
-			bool digit = i < web.Length && web[i] >= '0' && web[i] <= '9';
-			if (digit && start < 0)
-			{
-				start = i;
-			}
-			else if (!digit && start >= 0)
-			{
-				if (i - start > best.Length)
-				{
-					best = web.Substring(start, i - start);
-				}
-				start = -1;
-			}
-		}
-		return best.Length >= 8 ? best : "";
 	}
 }

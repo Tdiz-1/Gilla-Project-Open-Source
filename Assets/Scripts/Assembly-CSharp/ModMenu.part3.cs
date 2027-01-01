@@ -1,11 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3): ModMenu's boards (owner/moderator board, SIZE / PUNCH / OP boards),
+// their rows, keys and sprites, and paging.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -15,6 +17,79 @@ using Object = UnityEngine.Object;
 
 public partial class ModMenu : MonoBehaviour
 {
+    private void BuildBoard()
+    {
+        if (rounded == null) rounded = MakeRounded(64, 22f, 0f, false);
+        if (circle == null) circle = MakeRounded(64, 31.5f, 0f, false);
+        if (soft == null) soft = MakeRounded(128, 30f, 26f, false);
+        if (square == null) square = MakeRounded(32, 3f, 0f, true);
+        if (kind != Kind.Owner && kind != Kind.Moderator)
+        {
+            BuildSimpleBoard();
+            return;
+        }
+        MakeCanvas();
+        backSprite = MakeSimpleBack(Mathf.RoundToInt(W * 0.25f), Mathf.RoundToInt(H * 0.25f), true);
+        Img("Frame", backSprite, Color.white, Vector2.zero, new Vector2(W, H), Image.Type.Simple, null);
+
+        float y = H * 0.5f - 16.5f;
+        Text title = Txt("Title", kind == Kind.Moderator ? "MODERATOR MENU" : "OWNER MENU", new Vector2(0f, y - 52f + 4f), new Vector2(W - 66f, 80f), 64, Color.white, TextAnchor.MiddleCenter, FontStyle.Normal, null);
+        title.font = titleFont;
+        y -= 104f;
+        float tabY = y - 39f;
+        pageText = Txt("Page", "", new Vector2(0f, tabY + 9f), new Vector2(W - 240f, 40f), 36, Color.white, TextAnchor.MiddleCenter, FontStyle.Normal, null);
+        pageText.font = bodyFont;
+        countText = Txt("Count", "", new Vector2(0f, tabY - 21f), new Vector2(200f, 24f), 20, SimpleWhere, TextAnchor.MiddleCenter, FontStyle.Normal, null);
+        countText.font = bodyFont;
+        prev = MakeHit("Prev", new Vector2((22f - W * 0.5f) + 50f, tabY), new Vector2(84f, 60f), "<", () => Turn(-1));
+        next = MakeHit("Next", new Vector2(W * 0.5f - 22f - 50f, tabY), new Vector2(84f, 60f), ">", () => Turn(1));
+
+        int count = Mathf.Max(pages.Count, 1);
+        float step = Mathf.Min((W - 88f) / count, 26f);
+        y -= 78f;
+        for (int i = 0; i < pages.Count; i++)
+        {
+            Image dot = Img("Dot" + i.ToString(), square, DotOff,
+                new Vector2(step * (i + (pages.Count - 1) * -0.5f), y - 15f), new Vector2(12f, 12f), Image.Type.Simple, null);
+            dots.Add(dot);
+        }
+        for (int i = 0; i < 7; i++)
+        {
+            rows.Add(MakeRow(i, new Vector2(0f, y - 30f - 39f + i * -78f)));
+        }
+        footText = Txt("Foot", "", new Vector2(0f, H * -0.5f + 16.5f + 29f), new Vector2(W - 66f, 30f), 24, TextDim, TextAnchor.MiddleCenter, FontStyle.Normal, null);
+        footText.font = bodyFont;
+        if (cursor == null)
+        {
+            MakeCursor();
+        }
+        PointLetters(titleFont);
+        PointLetters(bodyFont);
+    }
+
+    private void MakeCanvas()
+    {
+        GameObject go = new GameObject("ModMenu");
+        canvas = go.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        CanvasScaler scaler = go.AddComponent<CanvasScaler>();
+        scaler.dynamicPixelsPerUnit = 4f;
+        root = go.transform;
+        RectTransform rt = (RectTransform)root;
+        rt.sizeDelta = new Vector2(W, H);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+    }
+
+    // The pixel fonts drawn sharp (point filtered).
+    private void PointLetters(Font f)
+    {
+        if (f == null) return;
+        if (f != titleFont && f != bodyFont) return;
+        if (f.material == null) return;
+        if (f.material.mainTexture == null) return;
+        f.material.mainTexture.filterMode = FilterMode.Point;
+    }
+
     private void BuildSimpleBoard()
     {
         List<Item> sizes = null;
@@ -34,8 +109,9 @@ public partial class ModMenu : MonoBehaviour
         Kind k = kind;
         bool hasSizes = sizes != null;
         bool both = k == Kind.SizeAndOP;
+        teleLook = k == Kind.Teleport;
         bool op = false;
-        if (k != Kind.Size && k != Kind.Punch)
+        if (k != Kind.Size && k != Kind.Punch && k != Kind.Teleport)
         {
             op = mods != null;
             if (op && hasMods && hasSizes && both)
@@ -49,27 +125,19 @@ public partial class ModMenu : MonoBehaviour
         titleRim = null;
         wash = null;
         frameDots = null;
-        if (k == Kind.Teleport)
+        if (k == Kind.Punch)
+        {
+            BuildPunchBoard(mods ?? new List<Item>());
+        }
+        else if (teleLook)
         {
             BuildTeleportBoard(mods ?? new List<Item>());
-        }
-        else if (k == Kind.Punch)
-        {
-            if (mods == null)
-            {
-                mods = new List<Item>();
-            }
-            BuildPunchBoard(mods);
         }
         else
         {
             if (!opLook)
             {
-                if (sizes == null)
-                {
-                    sizes = new List<Item>();
-                }
-                BuildSizeBoard(sizes);
+                BuildSizeBoard(sizes ?? new List<Item>());
             }
             else
             {
@@ -96,7 +164,7 @@ public partial class ModMenu : MonoBehaviour
         float y = H * 0.5f - 22f - 75f;
         Text title = Txt("Title", name, new Vector2(0f, y), new Vector2(W - 66f, 130f), 96, Color.white, TextAnchor.MiddleCenter, FontStyle.Normal, null);
         title.font = titleFont;
-        Text where = Txt("Where", "only works in the regular game", new Vector2(0f, y - 100f), new Vector2(W - 66f, 50f), 32, SimpleWhere, TextAnchor.MiddleCenter, FontStyle.Normal, null);
+        Text where = Txt("Where", "ONLY WORKS IN THE REGULAR GAME", new Vector2(0f, y - 100f), new Vector2(W - 66f, 50f), 32, SimpleWhere, TextAnchor.MiddleCenter, FontStyle.Normal, null);
         where.font = bodyFont;
         return title;
     }
@@ -150,11 +218,7 @@ public partial class ModMenu : MonoBehaviour
     {
         W = 1080f;
         int count = mods.Count;
-        int perCol = (int)(count * 0.5f);
-        if (perCol < 2)
-        {
-            perCol = 1;
-        }
+        int perCol = Mathf.Max(1, Mathf.CeilToInt(count * 0.5f));
         float h = perCol * 118f + 222f + 60f + 22f;
         H = h;
         MakeCanvas();
@@ -285,7 +349,7 @@ public partial class ModMenu : MonoBehaviour
         HiddenParts(r);
         r.box = Lines("Box", Vector2.zero, new Vector2(size.x - 16f, size.y - 16f), 4f, 8f, SimpleBox, r.rt);
         r.label.transform.SetAsLastSibling();
-        r.act = () => MakeSimpleRow_b__0(r);
+        r.act = () => { if (r.item != null && r.item.press != null) r.item.press(); };
         return r;
     }
 
@@ -303,7 +367,7 @@ public partial class ModMenu : MonoBehaviour
         Lines("SwapEdge", Vector2.zero, new Vector2(214f, 46f), 3f, 0f, SimpleBox, hit.rt);
         hit.label = Txt("SwapText", label, Vector2.zero, new Vector2(202f, 42f), 32, Color.white, TextAnchor.MiddleCenter, FontStyle.Normal, hit.rt);
         hit.label.font = bodyFont;
-        hit.act = () => MakeSwapKey_b__182_0();
+        hit.act = () => swapping = true;
         RectTransform foot = footText.rectTransform;
         float fw = W - 66f - 214f - 28f;
         foot.sizeDelta = new Vector2(fw, foot.sizeDelta.y);
@@ -411,7 +475,7 @@ public partial class ModMenu : MonoBehaviour
         r.track = Img("Track", square, SimpleOff, new Vector2(half - 26f - 42f, 0f), new Vector2(84f, 38f), Image.Type.Sliced, r.rt);
         Lines("TrackEdge", Vector2.zero, new Vector2(84f, 38f), 3f, 0f, SimpleBox, r.track.rectTransform);
         r.knob = Img("Knob", square, KnobOff, Vector2.zero, new Vector2(26f, 26f), Image.Type.Simple, r.track.rectTransform);
-        r.act = () => MakeRow_b__0(r);
+        r.act = () => { if (r.item != null && r.item.press != null) r.item.press(); };
         return r;
     }
 
@@ -526,48 +590,16 @@ public partial class ModMenu : MonoBehaviour
 
     private void Turn(int dir)
     {
-        int count = pages.Count;
-        slideDir = dir;
-        int n = page + dir + count;
-        int q = count != 0 ? n / count : 0;
-        slide = 1f;
-        page = n - q * count;
-        if (pages.Count == 0)
+        // Back a step on the moderator board instead, while it's walking a call.
+        if (dir < 0 && kind == Kind.Moderator && ModBack())
         {
             return;
         }
-        page = page < 0 ? 0 : Mathf.Min(page, pages.Count - 1);
-        Page p = pages[page];
-        if (pageText != null)
-        {
-            pageText.text = p.title;
-        }
-        if (countText != null)
-        {
-            countText.text = (page + 1).ToString() + " / " + pages.Count.ToString();
-        }
-        List<Item> items = !Simple ? p.items : simpleItems;
-        for (int i = 0; i < rows.Count; i++)
-        {
-            Row row = rows[i];
-            Item item = i < items.Count ? items[i] : null;
-            row.item = item;
-            row.bg.gameObject.SetActive(item != null);
-            row.glow.gameObject.SetActive(item != null);
-            if (item != null)
-            {
-                row.label.text = row.item.label;
-                row.knobT = (row.item.on != null && row.item.on()) ? 1f : 0f;
-                row.track.gameObject.SetActive(row.item.on != null && !Simple);
-                row.arrow.gameObject.SetActive(row.item.on == null && row.item.value == null && !Simple);
-                row.value.gameObject.SetActive(row.item.value != null && !Simple);
-                row.pressT = 0f;
-                row.hoverT = 0f;
-            }
-        }
-        for (int i = 0; i < dots.Count; i++)
-        {
-            dots[i].color = i == page ? Accent : DotOff;
-        }
+        int count = pages.Count;
+        slideDir = dir;
+        int n = page + dir + count;
+        slide = 1f;
+        page = n - (n / count) * count;
+        ShowPage();
     }
 }

@@ -1,13 +1,17 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (ISIL), not the original source.
+// The map's places (the scene's Places object): each a world box and the objects that are its. Only the
+// place your eyes are in (and the one that's out with it) is switched on; the rest are switched off.
+// It also sends you home when you walk into a mode's map that you didn't come to by its play button,
+// and knows where the school (ModeSchool) is, so toys can be kept out of it (InSchool).
 using System;
-using System.Reflection;
 using UnityEngine;
 
 public class GillaPlaces : MonoBehaviour
@@ -28,6 +32,11 @@ public class GillaPlaces : MonoBehaviour
     public Place[] places = new Place[0];
     private static GillaPlaces instance;
     private int current = -1;
+    // The school's box (its rooms' colliders, 2 m wider and 3 m taller each side), what it was measured
+    // from, and when it was last looked for.
+    private static Bounds? school;
+    private static Transform schoolMeasured;
+    private static float schoolLookedAt = -10f;
 
     public static int Current
     {
@@ -81,9 +90,111 @@ public class GillaPlaces : MonoBehaviour
         return false;
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ForgetSchool()
+    {
+        school = null;
+        schoolMeasured = null;
+        schoolLookedAt = -10f;
+    }
+
+    // In the school (no toy guns there). Looked for again every 2 s until it's found.
+    public static bool InSchool(Vector3 at)
+    {
+        if (schoolMeasured == null && Time.unscaledTime - schoolLookedAt > 2f)
+        {
+            MeasureSchool();
+        }
+        if (schoolMeasured == null || !school.HasValue)
+        {
+            return false;
+        }
+        return school.Value.Contains(at);
+    }
+
+    private static void MeasureSchool()
+    {
+        schoolLookedAt = Time.unscaledTime;
+        school = null;
+        GameObject baseObj = GameObject.Find("Gilla_NewBase");
+        if (baseObj == null)
+        {
+            return;
+        }
+        Transform schoolRoot = baseObj.transform.Find("ModeSchool");
+        if (schoolRoot == null)
+        {
+            return;
+        }
+        Transform rooms = schoolRoot.Find("ModeSchoolRooms");
+        Bounds box;
+        if (!Measure(rooms, out box) && !Measure(schoolRoot, out box))
+        {
+            return;
+        }
+        Vector3 grow = new Vector3(2f, 3f, 2f);
+        box.SetMinMax(box.min - grow, box.max + grow);
+        school = new Bounds?(box);
+        schoolMeasured = schoolRoot;
+    }
+
+    // The world box round the solid box and mesh colliders under root (their 8 corners each).
+    private static bool Measure(Transform root, out Bounds box)
+    {
+        box = default(Bounds);
+        if (root == null)
+        {
+            return false;
+        }
+        Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
+        bool any = false;
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            Collider c = colliders[i];
+            if (c.isTrigger)
+            {
+                continue;
+            }
+            Vector3 center;
+            Vector3 extents;
+            BoxCollider boxCol = c as BoxCollider;
+            if (boxCol != null)
+            {
+                center = boxCol.center;
+                extents = boxCol.size * 0.5f;
+            }
+            else
+            {
+                MeshCollider meshCol = c as MeshCollider;
+                if (meshCol == null || meshCol.sharedMesh == null)
+                {
+                    continue;
+                }
+                Bounds mb = meshCol.sharedMesh.bounds;
+                center = mb.center;
+                extents = mb.extents;
+            }
+            Matrix4x4 toWorld = c.transform.localToWorldMatrix;
+            for (int k = 0; k < 8; k++)
+            {
+                Vector3 corner = center + new Vector3((k & 1) != 0 ? extents.x : -extents.x, (k & 2) != 0 ? extents.y : -extents.y, (k & 4) != 0 ? extents.z : -extents.z);
+                Vector3 world = toWorld.MultiplyPoint3x4(corner);
+                if (!any)
+                {
+                    box = new Bounds(world, Vector3.zero);
+                    any = true;
+                }
+                else
+                {
+                    box.Encapsulate(world);
+                }
+            }
+        }
+        return any;
+    }
+
     private void Awake()
     {
-
         instance = this;
     }
 
@@ -114,19 +225,13 @@ public class GillaPlaces : MonoBehaviour
         KeepOut();
     }
 
+    // Walked into a mode's map without its play button (not while being carried, dying, or flying the
+    // freecam; not in a tagged test room): sent home, and told to use the play button.
     private void KeepOut()
     {
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         KillCam cam = KillCam.Local;
-        if (boot == null)
-        {
-            return;
-        }
-        if (cam == null)
-        {
-            return;
-        }
-        if (cam.head == null || cam.Busy)
+        if (boot == null || cam == null || cam.head == null || cam.Busy)
         {
             return;
         }
@@ -134,8 +239,8 @@ public class GillaPlaces : MonoBehaviour
         {
             return;
         }
-        string tag = NetworkBootstrap.RoomTag;
-        if (tag.Length > 0)
+        // RECOVERY: the build reads NetworkBootstrap.FlarePulse (not in the project); RoomTag is the same.
+        if (NetworkBootstrap.RoomTag.Length > 0)
         {
             return;
         }
@@ -144,41 +249,40 @@ public class GillaPlaces : MonoBehaviour
         {
             return;
         }
+        // RECOVERY: the build reads boot.FrameStage (not in the project); Going is the same.
         if (mode == boot.Going)
         {
             return;
         }
         cam.SendHome();
-        int hand = GillaToast.NearerHand(cam.head.position);
-        GillaToast toast = UnityEngine.Object.FindAnyObjectByType<GillaToast>(); /* ? */
-        if (!(toast != null))
-        {
-            return;
-        }
-        MethodInfo begin = typeof(GillaToast).GetMethod("Begin", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new Type[] { typeof(int), typeof(string), typeof(string), typeof(bool) }, null); /* ? */
-        if (begin != null)
-        {
-            begin.Invoke(toast, new object[] { hand, "PLAY BUTTON ONLY", "PRESS PLAY TO GO TO THAT MAP", true }); /* ? */
-        }
+        GillaToast.Show(GillaToast.NearerHand(cam.head.position), "PLAY BUTTON ONLY", "PRESS PLAY TO GO TO THAT MAP", true);
     }
 
+    // Whether this point is in a mode's place (SPLASH, MONSTER, SANDBOX or PVP), and which mode. A point in
+    // any other place isn't (whatever came before it in the list).
     public bool InMode(Vector3 at, out NetworkBootstrap.Lobby mode)
     {
         mode = NetworkBootstrap.Lobby.Regular;
         for (int i = 0; i < places.Length; i++)
         {
             Place place = places[i];
-            if (place.area.Contains(at))
+            if (!place.area.Contains(at))
             {
-                bool splash = place.name.Contains("SPLASH");
-                bool monster = place.name.Contains("MONSTER");
-                if (!splash && !monster)
-                {
-                    mode = NetworkBootstrap.Lobby.Regular;
-                    return false;
-                }
-                mode = splash ? NetworkBootstrap.Lobby.Splash : NetworkBootstrap.Lobby.Monster;
+                continue;
             }
+            bool splash = place.name.Contains("SPLASH");
+            bool monster = place.name.Contains("MONSTER");
+            bool sandbox = place.name == "SANDBOX";
+            bool pvp = place.name == "PVP";
+            if (!splash && !monster && !sandbox && !pvp)
+            {
+                mode = NetworkBootstrap.Lobby.Regular;
+                return false;
+            }
+            mode = splash ? NetworkBootstrap.Lobby.Splash
+                : sandbox ? NetworkBootstrap.Lobby.Sandbox
+                : pvp ? NetworkBootstrap.Lobby.Pvp
+                : NetworkBootstrap.Lobby.Monster;
         }
         return mode != NetworkBootstrap.Lobby.Regular;
     }

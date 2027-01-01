@@ -1,15 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
-// The shop's spaces (the boombox's Shop boxes) for everyone else: InShopArea says whether a point is in
-// the shop (no shoving in the shop: NetworkApe.ShoveInShop; and whatever else keeps the shop calm),
-// known from the moment the boombox wakes, even while it's switched off or out of earshot.
-using System.Collections.Generic;
+// Rebuilt from the decompiled build (IL2CPP ISIL of GillaBoombox: Awake, InShopArea, ForgetShop).
+// The shop's spaces (the boombox's Shop boxes) for everyone else: InShopArea says whether a point is in the shop
+// (MonsterPlayer.InShop), known from the moment the boombox wakes, even while it's off or out of earshot.
 using UnityEngine;
 
 public partial class GillaBoombox : MonoBehaviour
@@ -18,16 +17,10 @@ public partial class GillaBoombox : MonoBehaviour
 
     private void Awake()
     {
-        if (shop == null || shop.Length == 0) return;
-        List<Bounds> all = new List<Bounds>(shopBoxes);
-        for (int i = 0; i < shop.Length; i++)
+        if (Application.isPlaying && shop != null && shop.Length != 0)
         {
-            if (!all.Contains(shop[i]))
-            {
-                all.Add(shop[i]);
-            }
+            shopBoxes = shop;
         }
-        shopBoxes = all.ToArray();
     }
 
     public static bool InShopArea(Vector3 p)

@@ -1,181 +1,257 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Shipped-build additions to GillaOwned: what the server says about other players' accounts.
-// Along with what an account shows (its published items), its read-only data (which only the
-// server writes) can say it is muted or banned, and which Photon user it signed in as. These are
-// read with the rest, at most a few reads a second, and kept for a while.
-// With no such data on the title (this project's), nobody is ever server-muted and no Photon user
-// is known: the reads just come back empty.
+// Rebuilt from the decompiled IL2CPP build (GillaOwned.c.txt), not the original source.
+// What the server says about other players' accounts (their read-only data: "Muted", "Banned", "Kicked"),
+// read with the rest by GillaOwned.KeepFog. Plus the readable names the project's callers use; in the build those
+// forward to the bodies, which carry the random names (GillaOwned.cs).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using PlayFab;
-using PlayFab.ClientModels;
 
 public static partial class GillaOwned
 {
-    public const string MutedKey = "Muted";
-    public const string BannedKey = "Banned";
-    public const string PhotonKey = "Photon";
-    // How long (s) what the server says about a mute is trusted before it's read again.
-    public static float MuteStale = 120f;
-    private const float AskBurst = 8f;       // reads that may go at once
-    private const float AskRate = 2f;        // and then this many a second
-    private const int MostSeen = 256;        // accounts kept (the oldest reads go first)
-
-    private static readonly HashSet<string> photonRead = new HashSet<string>();
-    private static float askTokens = AskBurst;
-    private static float askTokensAt;
-    private static float liveAgainAt;
-    private static int liveFails;
-
-    // Reads which Photon user an account signed in as: done(user id or null), failed(why).
-    public static Action<string, Action<string>, Action<string>> ReadAccount = ReadPhotonFromPlayFab;
-
-    // The Photon user the server saw this account sign in as (null: not known yet).
-    public static string PhotonOf(string account)
+    // Whether the account is kicked or banned by the server right now (only while others are checked).
+    // Read again once older than coolLine (times its spread).
+    public static bool OffsetColumnGauge(string beat)
     {
-        Seen s;
-        if (string.IsNullOrEmpty(account) || !seen.TryGetValue(account, out s))
+        if (string.IsNullOrEmpty(beat))
         {
-            return null;
+            return false;
         }
-        return string.IsNullOrEmpty(s.photon) ? null : s.photon;
+        if (!beamFrame().GetValueOrDefault())
+        {
+            return false;
+        }
+        Seen s;
+        if (!cellPanel.TryGetValue(beat, out s))
+        {
+            s = new Seen();
+            s.of = float.NegativeInfinity;
+            s.spread = 1f;
+            cellPanel[beat] = s;
+            KeepFog(beat, s);
+            return false;
+        }
+        TakeAgain(beat, s);
+        long now = GillaModeration.DriftNoise;
+        return s.kickedUntil > now || s.bannedUntil > now;
     }
 
-    // Whether the account's published list has this item (false while it isn't known).
+    // Whether the account is muted (or banned) by the server right now.
+    public static bool SlideSwayArc(string step)
+    {
+        if (string.IsNullOrEmpty(step))
+        {
+            return false;
+        }
+        if (!beamFrame().GetValueOrDefault())
+        {
+            return false;
+        }
+        Seen s;
+        if (!cellPanel.TryGetValue(step, out s))
+        {
+            s = new Seen();
+            s.of = float.NegativeInfinity;
+            s.spread = 1f;
+            cellPanel[step] = s;
+            KeepFog(step, s);
+            return false;
+        }
+        TakeAgain(step, s);
+        long now = GillaModeration.DriftNoise;
+        return s.mutedUntil > now || s.bannedUntil > now;
+    }
+
+    // The same from what's known only (never asks).
+    public static bool ClampTheme(string ratio)
+    {
+        if (string.IsNullOrEmpty(ratio))
+        {
+            return false;
+        }
+        if (beamFrame() != true)
+        {
+            return false;
+        }
+        Seen s;
+        if (cellPanel.TryGetValue(ratio, out s) && s.names != null)
+        {
+            return GillaModeration.AnchorTotal(s.mutedUntil) || GillaModeration.AnchorTotal(s.bannedUntil);
+        }
+        return false;
+    }
+
+    // Kicked or banned at "size" (ms since 1970).
+    public static bool GatherDriftDust(long offset, long frame, long size)
+    {
+        return offset > size || frame > size;
+    }
+
+    // Asks again unless a read is on its way or was just asked: one never read after Again, one read once it's older
+    // than coolLine (times its spread).
+    private static void TakeAgain(string account, Seen s)
+    {
+        if (s.pending)
+        {
+            return;
+        }
+        float now = Time.unscaledTime;
+        if (now - s.asked < blurDial)
+        {
+            return;
+        }
+        if (s.names == null || now - s.at >= coolLine * s.spread)
+        {
+            KeepFog(account, s);
+        }
+    }
+
+    // ---- readable names, kept for the project's callers ----
+
+    // Readable name, kept for project callers.
+    public static Func<bool?> Checking
+    {
+        get { return beamFrame; }
+    }
+
+    // Readable name, kept for project callers
+    public static int Version
+    {
+        get { return CellGlow; }
+    }
+
+    // Readable name, kept for project callers
+    public static int Filter(byte[] said, string account, bool trusted, byte[] shown)
+    {
+        return PushGrainPad(said, account, trusted, shown);
+    }
+
+    // Readable name, kept for project callers
+    public static bool Allows(string account, byte id)
+    {
+        return SpaceArea(account, id);
+    }
+
+    // Readable name, kept for project callers
+    public static HashSet<string> Known(string account)
+    {
+        return PoseBeamPad(account);
+    }
+
+    // Readable name, kept for project callers
+    public static HashSet<string> Parse(string value)
+    {
+        return ThinPath(value);
+    }
+
+    // Readable name, kept for project callers
     public static bool HasItem(string account, string item)
     {
-        if (string.IsNullOrEmpty(account) || string.IsNullOrEmpty(item))
-        {
-            return false;
-        }
-        HashSet<string> names = Known(account);
-        return names != null && names.Contains(item);
+        return FadeRing(account, item);
     }
 
-    // Whether the server has published this account's list (it was read, and it was there).
+    // Readable name, kept for project callers
+    public static bool HasItemAsking(string account, string item)
+    {
+        return EaseSwing(account, item);
+    }
+
+    // Readable name, kept for project callers
+    public static bool ReadSince(string account, float since)
+    {
+        return FitHint(account, since);
+    }
+
+    // Readable name, kept for project callers
+    public static string PhotonOf(string account)
+    {
+        return MoveTempo(account);
+    }
+
+    // Readable name, kept for project callers.
+    // RECOVERY: unsure — mapped to WrapLean (the only real string->bool left over; it checks the "~2" item).
     public static bool Republished(string account)
     {
-        Seen s;
-        if (string.IsNullOrEmpty(account) || !seen.TryGetValue(account, out s))
-        {
-            return false;
-        }
-        return s.names != null && !s.unpublished;
+        return WrapLean(account);
     }
 
-    // Muted by the moderators, as far as is known now (never asks: cheap enough for every frame).
+    // Readable name, kept for project callers
+    public static bool ServerOut(string account)
+    {
+        return OffsetColumnGauge(account);
+    }
+
+    // Readable name, kept for project callers
+    public static bool ServerMuted(string account)
+    {
+        return SlideSwayArc(account);
+    }
+
+    // Readable name, kept for project callers
     public static bool ServerMutedIfKnown(string account)
     {
-        Seen s;
-        if (string.IsNullOrEmpty(account) || !seen.TryGetValue(account, out s))
-        {
-            return false;
-        }
-        return MutedNow(s);
+        return ClampTheme(account);
     }
 
-    private static Seen Entry(string account)
+    // Readable name, kept for project callers
+    public static bool Running(long kickedUntil, long bannedUntil, long nowMs)
     {
-        Seen s;
-        if (!seen.TryGetValue(account, out s))
-        {
-            Trim();
-            s = new Seen();
-            s.spread = UnityEngine.Random.Range(0f, Stale * 0.1f);
-            seen[account] = s;
-        }
-        return s;
+        return GatherDriftDust(kickedUntil, bannedUntil, nowMs);
     }
 
-    // Muted by the moderators (or banned), reading it again once what's known is old.
-    public static bool ServerMuted(string account)
+    // ---- not in the build; kept for project callers ----
+
+    // RECOVERY: kept for project callers (not in build). Your own "Shown" was just published (GillaCloud): your own
+    // entry is read again, so checking other players can start.
+    public static void ShownChanged()
+    {
+        palmPath = null;
+        beatCorner = 0f;
+        CellGlow = CellGlow + 1;
+    }
+
+    // RECOVERY: kept for project callers (not in build). Has the account's list read if it isn't known yet.
+    public static void Look(string account)
+    {
+        LiftEdge(account);
+    }
+
+    // RECOVERY: kept for project callers (not in build). Whether the account's published list has the owner's or a
+    // dev's tag (only the server puts it there); null while not known (it's asked for).
+    public static bool? IsStaff(string account)
     {
         if (string.IsNullOrEmpty(account))
         {
-            return false;
+            return null;
         }
-        Seen s = Entry(account);
-        float now = Time.unscaledTime;
-        if (!s.pending && GillaCloud.SignedIn && now - s.asked >= Again)
+        Seen s = LiftEdge(account);
+        if (s == null || s.names == null)
         {
-            bool stale = s.names == null || now - s.at >= MuteStale + s.spread;
-            if (stale)
-            {
-                Ask(account, s);
-            }
+            return null;
         }
-        return MutedNow(s);
+        return s.names.Contains(NameTitles.Items[NameTitles.Owner - 1]) || s.names.Contains(NameTitles.Items[NameTitles.Dev - 1]);
     }
 
-    private static bool MutedNow(Seen s)
+    // RECOVERY: kept for project callers (not in build). Whether the account may use the owner menu (the server
+    // publishes "ModMenu" for it, or its owner/dev tag); null while not known or never published.
+    public static bool? OwnerMenu(string account)
     {
-        return GillaModeration.Still(s.mutedUntil) || GillaModeration.Still(s.bannedUntil);
-    }
-
-    // Keeps the list from growing without end: the oldest reads go (never one on its way).
-    private static void Trim()
-    {
-        if (seen.Count < MostSeen)
+        if (string.IsNullOrEmpty(account))
         {
-            return;
+            return null;
         }
-        List<KeyValuePair<string, Seen>> old = new List<KeyValuePair<string, Seen>>();
-        foreach (KeyValuePair<string, Seen> e in seen)
+        Seen s = LiftEdge(account);
+        if (s == null || s.names == null || s.unpublished)
         {
-            if (!e.Value.pending) old.Add(e);
+            return null;
         }
-        old.Sort((a, b) => a.Value.at.CompareTo(b.Value.at));
-        int drop = seen.Count - MostSeen * 3 / 4;
-        for (int i = 0; i < old.Count && i < drop; i++)
-        {
-            seen.Remove(old[i].Key);
-            photonRead.Remove(old[i].Key);
-        }
-        Version = Version + 1;
-    }
-
-    private static bool TakeAsk()
-    {
-        float now = Time.unscaledTime;
-        askTokens = Mathf.Min(AskBurst, askTokens + Mathf.Max(0f, now - askTokensAt) * AskRate);
-        askTokensAt = now;
-        if (askTokens < 1f)
-        {
-            return false;
-        }
-        askTokens -= 1f;
-        return true;
-    }
-
-    private static void ReadPhotonFromPlayFab(string account, Action<string> done, Action<string> failed)
-    {
-        if (!GillaCloud.SignedIn)
-        {
-            if (failed != null) failed("not signed in");
-            return;
-        }
-        GetUserDataRequest request = new GetUserDataRequest();
-        request.Keys = new List<string> { PhotonKey };
-        if (account != null)
-        {
-            request.PlayFabId = account;
-        }
-        PlayFabClientAPI.GetUserReadOnlyData(request,
-            result =>
-            {
-                if (done != null) done(ValueOf(result, PhotonKey));
-            },
-            error =>
-            {
-                if (failed != null) failed(error.GenerateErrorReport());
-            },
-            null, null);
+        return s.names.Contains(ModMenuAccess.Item) || s.names.Contains(NameTitles.Items[NameTitles.Owner - 1]) || s.names.Contains(NameTitles.Items[NameTitles.Dev - 1]);
     }
 }

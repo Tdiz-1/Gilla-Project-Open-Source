@@ -1,10 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// RECOVERY: kept for project callers (not in build) — GorillaSim uses ModMenu.DeskShowing; the board code (part4) uses DeskPlaced.
 // PC (desktop controls, no headset): the mod menu isn't on your hand, where the desktop camera can't see it, but
 // in front of the camera, and the mouse uses it.
 //  - M opens it and M (or Escape) closes it again (on a headset it's still held on the menu button).

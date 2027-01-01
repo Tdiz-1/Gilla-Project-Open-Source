@@ -1,3 +1,11 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Editor-only test (never in a build): what the wounds look like. A sandbox dummy is put somewhere open, then
 // given a punch wound on its chest, one on its head, a stab in its belly, its left arm torn off and its right arm
 // sawn off, through its own calls (as a monster's would), and photographed from in front and from the side, and

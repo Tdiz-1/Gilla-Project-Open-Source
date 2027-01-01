@@ -1,14 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt from the decompiled build (round 3).
 // The ban hammer's model (GillaBanHammer): where a hand holds it, its head's middle and the two faces
-// it strikes with, and its sounds. PoseIn puts its grip in a hand at an ape's size. The shipped build
-// had no MonoScript for it in its scenes: the model came with content this project doesn't have.
+// it strikes with, and its sounds. PoseIn puts its grip in a hand at an ape's size.
 using UnityEngine;
 
 public class GillaBanHammerModel : MonoBehaviour
@@ -26,35 +26,23 @@ public class GillaBanHammerModel : MonoBehaviour
     [Tooltip("As it comes out (one at random).")]
     public AudioClip[] outSounds = new AudioClip[0];
 
-    // The grip's turn and place in the model's own frame, taken once at its own scale.
     private Quaternion gripTurn = Quaternion.identity;
-    private Vector3 gripAt;
-    private Vector3 baseScale = Vector3.one;
     private bool measured;
 
     public void PoseIn(Transform hand, float size)
     {
-        if (hand == null) return;
-        Transform t = transform;
-        if (!measured)
-        {
-            measured = true;
-            baseScale = t.localScale;
-            if (grip != null)
-            {
-                gripTurn = Quaternion.Inverse(t.rotation) * grip.rotation;
-                gripAt = t.InverseTransformPoint(grip.position);
-            }
-        }
-        float s = Mathf.Max(size, 0.01f);
-        t.localScale = baseScale * s;
-        Quaternion turn = hand.rotation * Quaternion.Inverse(gripTurn);
-        t.rotation = turn;
+        transform.localScale = Vector3.one * size;
         if (grip == null)
         {
-            t.position = hand.position;
+            transform.SetPositionAndRotation(hand.position, hand.rotation);
             return;
         }
-        t.position = hand.position - turn * Vector3.Scale(gripAt, t.lossyScale);
+        if (!measured)
+        {
+            gripTurn = Quaternion.Inverse(transform.rotation) * grip.rotation;
+            measured = true;
+        }
+        transform.rotation = hand.rotation * Quaternion.Inverse(gripTurn);
+        transform.position = transform.position + (hand.position - grip.position);
     }
 }

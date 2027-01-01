@@ -1,134 +1,90 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's saw cuts through a part (rebuilt from its metadata: no method bodies survived).
-// A saw through a head or an arm cuts its skin in two along the blade's plane (GillaRip, in the body's
-// rest-pose space): what's past the plane comes off as the piece (SawPiece: baked where it is, its cut
-// end raw flesh; an ape's arm a TornArm of what's left of it), what's this side stays on the body, its
-// skin cut there and its cut end capped with flesh (a skin of its own on the same bones: SawnFleshSkins).
-// The cuts are begun as soon as the saw bites (a kerf: SawAhead / BeginSaw, on worker threads), so they
-// are ready when it's through (SawReady / SawSkinReady / SawPartReady; GillaSaw.WhenCut waits on them).
-// A part sawn again (what's left of it) is cut again, its earlier flesh split along the new plane too
-// (EarlierFlesh / FleshSide). Everything a cut made is the wounds' own (sawnMade) and goes on Clear.
+// Rebuilt from the decompiled build (ISIL).
+// This file: the saw side of the wounds - limbs cut short by earlier saws, the saw's readiness (rips worked out ahead),
+// the open kerfs (the slot a blade leaves in the skin, its walls of flesh), which bone a saw is on, and sawing an arm or
+// the head off.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading;
-using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Debug = UnityEngine.Debug;
-using Random = UnityEngine.Random;
 
 public partial class GillaWounds
 {
-    private const int SawSeed = 0;
-    private const int MostSawBegun = 8;
-    private const float SawPieceLife = 40f;
-    private static readonly int RipOnId = Shader.PropertyToID("_RipOn");
-    private static readonly ProfilerMarker LandMark = new ProfilerMarker("Gilla.Wound.Land");
-    private static readonly ProfilerMarker PrepMark = new ProfilerMarker("Gilla.Wound.Prep");
-    private static readonly ProfilerMarker MarkMark = new ProfilerMarker("Gilla.Wound.Mark");
-    private static readonly ProfilerMarker SawMark = new ProfilerMarker("Gilla.Wound.Saw");
+    // ---------------------------------------------------------------- limbs left by earlier saws
 
-    // What the saw made here (meshes, materials, objects: destroyed on Clear), the flesh skins capping the
-    // parts' cut ends, and the plane each part was sawn at (body space; its normal out to the piece).
-    private readonly List<UnityEngine.Object> sawnMade = new List<UnityEngine.Object>();
-    private readonly List<SkinnedMeshRenderer> sawnFlesh = new List<SkinnedMeshRenderer>();
-    private readonly Dictionary<ApePart, GillaRip.Along> sawnAt = new Dictionary<ApePart, GillaRip.Along>();
-    private readonly List<(SkinnedMeshRenderer skin, Mesh mesh, Material[] mats, bool on)> sawnFrom = new List<(SkinnedMeshRenderer, Mesh, Material[], bool)>();
-    private readonly List<(Mesh mesh, GillaRip.Along along)> sawBegun = new List<(Mesh, GillaRip.Along)>();
-    private CancellationTokenSource sawDrop;
-    // Every mesh any saw cut made (so a body made from a copy owns its own copies of them).
-    private static readonly HashSet<Mesh> sawMeshes = new HashSet<Mesh>();
-
-    // How long the last saw cut waited on its halves, the worst wait, and why the last one wasn't made.
-    public static float LastSawWaitMs;
-    public static float WorstSawWaitMs;
-    public static string LastSawRefused = "";
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void FreshSaws()
+    // A limb (bone a..b, body space) for the list, cut short where an earlier saw took the rest of it.
+    private void AddLimb(List<(GoreSection section, Vector3 a, Vector3 b, float radius)> into, ApePart part, GoreSection section, string bone, Vector3 a, Vector3 b, float radius)
     {
-        sawMeshes.Clear();
-        LastSawWaitMs = 0f;
-        WorstSawWaitMs = 0f;
-        LastSawRefused = "";
-        ForgetPoses();
-    }
-
-    // ---- the kerf's plane ---------------------------------------------------------------------------
-    public void Kerf(int slot, GoreSection section, GillaRip.Along along, Vector3 middle, Vector3 way, Vector3 half, bool now)
-    {
-        Vector3 n = along.IsMiddle && along.n.sqrMagnitude < 0.25f ? Vector3.right : along.n;
-        Kerf(slot, section, n, middle, way, half, now);
-        if (slot < 0 || slot >= Kerfs || !kerfCuts[slot].on)
+        float lo = 0f;
+        float hi = 1f;
+        if (part != ApePart.Head && sawnAt[(int)part].Count >= 1 && bones.ContainsKey(bone))
         {
-            return;
-        }
-        KerfCut k = kerfCuts[slot];
-        if (!SameCut(k.along, along))
-        {
-            k.along = along;
-            k.meshes.Clear();
-            SawAhead(k);
-        }
-    }
-
-    public int KerfOn(GoreSection section, GillaRip.Along along)
-    {
-        return KerfOn(section, along.n);
-    }
-
-    // A kerf on a part: its cut begun now (the part's skin, along the blade), so it's ready when through.
-    private void SawAhead(KerfCut k)
-    {
-        if (k == null || !k.on)
-        {
-            return;
-        }
-        ApePart part;
-        if (!GillaSaw.PartOf(k.section, out part) || Gone(k.section))
-        {
-            return;
-        }
-        if (sawDrop == null)
-        {
-            sawDrop = new CancellationTokenSource();
-        }
-        List<Mesh> begun = BeginSaw(k.section, k.along, sawDrop.Token);
-        for (int i = 0; i < begun.Count; i++)
-        {
-            if (!k.meshes.Contains(begun[i]))
+            Vector3 ba = OnBody(bone, a);
+            Vector3 bb = OnBody(bone, b);
+            Vector3 dB = bb - ba;
+            float lenB = dB.magnitude;
+            float scale = lenB / Mathf.Max((b - a).magnitude, 0.0001f);
+            Vector3 dir = lenB > 1e-5f ? dB / lenB : Vector3.zero;
+            float rr = scale * radius;
+            foreach ((GillaRip.Along along, int keep) in sawnAt[(int)part])
             {
-                k.meshes.Add(begun[i]);
+                float c = Vector3.Dot(dir, along.n);
+                float s2 = 1f - c * c;
+                if (s2 < 0f)
+                {
+                    s2 = 0f;
+                }
+                float ia = along.In(ba).x;
+                float ib = along.In(bb).x;
+                float pad = rr * (Mathf.Sqrt(s2) / Mathf.Max(Mathf.Abs(c), 0.25f) + 0.6f);
+                float fa = ia * keep - pad;
+                float fb = ib * keep - pad;
+                if (fa < 0f && fb < 0f)
+                {
+                    return;
+                }
+                if (fa >= 0f && fb >= 0f)
+                {
+                    continue;
+                }
+                float t = fa / (fa - fb);
+                if (fa < 0f)
+                {
+                    lo = Mathf.Max(lo, t);
+                }
+                else
+                {
+                    hi = Mathf.Min(hi, t);
+                }
             }
         }
-    }
-
-    // Whether the kerf's skins (this section's) are cut by it.
-    private bool KerfCuts(SkinnedMeshRenderer s, GoreSection section)
-    {
-        if (s == null)
+        if (hi - lo < 0.001f)
         {
-            return false;
+            return;
         }
-        List<SkinnedMeshRenderer> on = SectionSkins(section);
-        return on.Contains(s);
+        float t0 = Mathf.Clamp01(lo);
+        float t1 = Mathf.Clamp01(hi);
+        into.Add((section, a + (b - a) * t0, a + (b - a) * t1, radius));
     }
 
-    // ---- ready ------------------------------------------------------------------------------------------
-    internal bool SawReady(GoreSection section, GillaRip.Along along)
+    // Whether a body point is on the part that's left (every earlier saw of the part keeps it), by margin.
+    internal bool OnStump(ApePart part, Vector3 body, float margin)
     {
-        Find();
-        List<SkinnedMeshRenderer> on = SectionSkins(section);
-        for (int i = 0; i < on.Count; i++)
+        if (part == ApePart.Head)
         {
-            if (!SawSkinReady(on[i], along))
+            return true;
+        }
+        foreach ((GillaRip.Along along, int keep) in sawnAt[(int)part])
+        {
+            if (along.In(body).x * keep < margin)
             {
                 return false;
             }
@@ -136,32 +92,92 @@ public partial class GillaWounds
         return true;
     }
 
-    // The skin's halves along the plane are cut (begun now if they weren't). A skin that can't be cut
-    // (none, unreadable) is ready: the cut's made the old way.
-    internal static bool SawSkinReady(SkinnedMeshRenderer skin, GillaRip.Along along)
+    // Whether the arm's hand is still on the copy (an earlier saw left it).
+    internal static bool HandStillOn(Dismemberment copy, ApePart part)
     {
-        if (skin == null || skin.sharedMesh == null || !skin.sharedMesh.isReadable)
+        if (part == ApePart.Head || copy == null)
+        {
+            return false;
+        }
+        if (!copy.TryGetComponent(out GillaWounds w))
+        {
+            return false;
+        }
+        w.Find();
+        string side = part == ApePart.ArmL ? "_L" : "_R";
+        if (w.sawnAt[(int)part].Count == 0)
+        {
+            return false;
+        }
+        if (!w.bones.TryGetValue("lowerarm" + side, out (Transform bone, Matrix4x4 bind) lo))
+        {
+            return false;
+        }
+        if (!w.bones.TryGetValue("hand" + side, out (Transform bone, Matrix4x4 bind) hand))
+        {
+            return false;
+        }
+        Vector3 pa = lo.bind.inverse.MultiplyPoint3x4(Vector3.zero);
+        Vector3 pb = hand.bind.inverse.MultiplyPoint3x4(Vector3.zero);
+        return w.OnStump(part, pb + (pb - pa) * 0.2f, 0f);
+    }
+
+    // ---------------------------------------------------------------- kerfs
+
+    public int KerfCount => kerfsOn;
+
+    // How deep a kerf is and how deep it's going (x now, y wanted), -1 when the slot's empty.
+    public Vector2 KerfDepth(int slot)
+    {
+        if ((uint)slot > 1u)
+        {
+            return new Vector2(-1f, -1f);
+        }
+        KerfCut k = kerfCuts[slot];
+        if (k == null)
+        {
+            return new Vector2(-1f, -1f);
+        }
+        return new Vector2(k.d.w * 2f, k.wantD.w * 2f);
+    }
+
+    // Whether the rips of the kerf on this plane are all worked out (true when there's no kerf there).
+    internal bool SawReady(GoreSection section, GillaRip.Along along)
+    {
+        int i = KerfOn(section, along);
+        if (i < 0)
         {
             return true;
         }
-        Mesh m = skin.sharedMesh;
-        GillaWounds w = skin.GetComponentInParent<GillaWounds>();
-        if (w != null)
+        KerfCut k = kerfCuts[i];
+        if (k == null)
         {
-            along = w.SnapAlong(m, along);
+            return true;
         }
-        if (!GillaRip.IsBegun(m, SawSeed, along))
+        foreach (Mesh m in k.meshes)
         {
-            if (w != null)
+            if (!GillaRip.IsReady(m, 9, k.along))
             {
-                w.Begin(m, along);
-            }
-            else
-            {
-                GillaRip.Begin(m, SawSeed, along, CancellationToken.None);
+                return false;
             }
         }
-        return GillaRip.IsReady(m, SawSeed, along);
+        return true;
+    }
+
+    // Whether the skin's rip along the plane is worked out; starts it when it isn't.
+    internal static bool SawSkinReady(SkinnedMeshRenderer skin, GillaRip.Along along)
+    {
+        Mesh m = skin != null ? Unwounded(skin.sharedMesh) : null;
+        if (m == null || !m.isReadable)
+        {
+            return true;
+        }
+        if (GillaRip.IsReady(m, 9, along))
+        {
+            return true;
+        }
+        GillaRip.Begin(m, 9, along, default(CancellationToken));
+        return false;
     }
 
     internal static bool SawPartReady(Dismemberment copy, ApePart part, GillaRip.Along along)
@@ -171,1448 +187,709 @@ public partial class GillaWounds
             return true;
         }
         Dismemberment.Part p = copy.Find(part);
-        if (p == null || p.renderer == null || (p.torn && !p.sawn))
+        if (p == null || p.renderer == null)
         {
             return true;
         }
         return SawSkinReady(p.renderer, along);
     }
 
-    // The section's skins start being cut along the plane (worker threads); the meshes begun.
+    // Starts the rips a saw along the plane will want, for every skin the section cuts; the meshes begun.
     internal List<Mesh> BeginSaw(GoreSection section, GillaRip.Along along, CancellationToken drop)
     {
-        Find();
         List<Mesh> begun = new List<Mesh>();
-        List<SkinnedMeshRenderer> on = SectionSkins(section);
-        for (int i = 0; i < on.Count; i++)
+        Find();
+        if (fitted != null)
         {
-            BeginOn(on[i], along, drop, begun);
+            return begun;
+        }
+        if (skins == null)
+        {
+            return begun;
+        }
+        if (section == GoreSection.Head && Headless)
+        {
+            return begun;
+        }
+        if (Gone(section))
+        {
+            if (!GillaSaw.ArmOf(section, out ApePart part) || !Stump(part))
+            {
+                return begun;
+            }
+        }
+        foreach (SkinnedMeshRenderer s in skins)
+        {
+            if (s != null && KerfCuts(s, section))
+            {
+                BeginOn(s);
+            }
+        }
+        if (section <= GoreSection.Torso)
+        {
+            foreach (SkinnedMeshRenderer r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (WornSawable_F5(r, section))
+                {
+                    BeginOn(r);
+                }
+            }
         }
         return begun;
+
+        void BeginOn(SkinnedMeshRenderer s)
+        {
+            Mesh m = Unwounded(s.sharedMesh);
+            if (m == null || !m.isReadable || begun.Contains(m))
+            {
+                return;
+            }
+            begun.Add(m);
+            if (!GillaRip.IsReady(m, 9, along))
+            {
+                GillaRip.Begin(m, 9, along, drop);
+            }
+        }
     }
 
-    private void BeginOn(SkinnedMeshRenderer s, GillaRip.Along along, CancellationToken drop, List<Mesh> begun)
+    // A skin under the ape that isn't one of its own (a suit worn over it) the saw cuts too (inlined twice in the build).
+    private bool WornSawable_F5(SkinnedMeshRenderer r, GoreSection section)
     {
-        if (s == null || s.sharedMesh == null || !s.sharedMesh.isReadable)
+        return r != null && r.enabled && r.sharedMesh != null && Array.IndexOf(skins, r) < 0
+            && r.name != "SuitTrim"
+            && KerfCuts(r, section)
+            && r.GetComponentInParent<CosmeticToy>() == null;
+    }
+
+    public bool KerfWalled(int slot)
+    {
+        if ((uint)slot > 1u)
+        {
+            return false;
+        }
+        KerfCut k = kerfCuts[slot];
+        if (k == null || !k.walled)
+        {
+            return false;
+        }
+        return k.walls.Count > 0;
+    }
+
+    // Opens (or moves) the kerf in a slot: the blade's box at middle, going way, half its size.
+    public void Kerf(int slot, GoreSection section, GillaRip.Along along, Vector3 middle, Vector3 way, Vector3 half, bool now = false)
+    {
+        if ((uint)slot > 1u)
         {
             return;
         }
-        Mesh m = s.sharedMesh;
-        GillaRip.Along a = SnapAlong(m, along);
-        if (!GillaRip.IsBegun(m, SawSeed, a))
-        {
-            GillaRip.Begin(m, SawSeed, a, drop);
-            Begun(m, a);
-        }
-        begun.Add(m);
-    }
-
-    private void Begin(Mesh m, GillaRip.Along along)
-    {
-        if (sawDrop == null)
-        {
-            sawDrop = new CancellationTokenSource();
-        }
-        GillaRip.Begin(m, SawSeed, along, sawDrop.Token);
-        Begun(m, along);
-    }
-
-    private void Begun(Mesh m, GillaRip.Along along)
-    {
-        sawBegun.Add((m, along));
-        while (sawBegun.Count > MostSawBegun)
-        {
-            GillaRip.Forget(sawBegun[0].mesh, SawSeed, sawBegun[0].along);
-            sawBegun.RemoveAt(0);
-        }
-    }
-
-    // A plane near enough one already begun on this mesh is that one (the blade sways a little as it
-    // goes through; the cut's the one it started).
-    private GillaRip.Along SnapAlong(Mesh m, GillaRip.Along along)
-    {
-        for (int i = sawBegun.Count - 1; i >= 0; i--)
-        {
-            if (sawBegun[i].mesh == m && SameCut(sawBegun[i].along, along))
-            {
-                return sawBegun[i].along;
-            }
-        }
-        return along;
-    }
-
-    private static bool SameCut(GillaRip.Along a, GillaRip.Along b)
-    {
-        if (a.IsMiddle != b.IsMiddle)
-        {
-            return false;
-        }
-        if (a.IsMiddle)
-        {
-            return true;
-        }
-        float d = Vector3.Dot(a.n, b.n);
-        if (Mathf.Abs(d) < 0.995f)
-        {
-            return false;
-        }
-        float off = d > 0f ? b.off : -b.off;
-        return Mathf.Abs(a.off - off) < 0.012f;
-    }
-
-    // ---- the cut ----------------------------------------------------------------------------------------
-    // A saw's through an ape copy's arm: what's past the plane comes off as a torn arm of what's left of
-    // it, the rest stays on, cut. False when it can't be cut so (the caller takes the arm off whole).
-    internal bool SawArm(ApePart part, GillaRip.Along along, Vector3 impulse, out GameObject piece, out Vector3 cutAt, out Vector3 outWay)
-    {
-        piece = null;
-        cutAt = Vector3.zero;
-        outWay = Vector3.zero;
         Find();
-        if (copy == null || part == ApePart.Head)
-        {
-            return false;
-        }
-        Dismemberment.Part p = copy.Find(part);
-        if (p == null || p.renderer == null)
-        {
-            LastSawRefused = "no arm";
-            return false;
-        }
-        SkinnedMeshRenderer skin = p.renderer;
-        GillaRip.Half cut;
-        int keep;
-        if (!Halves(part, skin, ref along, out cut, out GillaRip.Half gone, out keep))
-        {
-            return false;
-        }
-        List<Mesh> earlier = EarlierFlesh(part, skin, along, keep);
-        piece = copy.spawnPieces ? SawArmPiece(part, along, impulse, out cutAt, out outWay, gone, keep, earlier) : null;
-        if (piece == null)
-        {
-            CutEnds(part, along, gone, keep, out cutAt, out outWay);
-            DropAll(earlier);
-        }
-        KeepCut(part, skin, cut, along, keep);
-        return true;
-    }
-
-    private GameObject SawArmPiece(ApePart part, GillaRip.Along along, Vector3 impulse, out Vector3 cutAt, out Vector3 outWay, GillaRip.Half cut, int keep, List<Mesh> earlier)
-    {
-        CutEnds(part, along, cut, keep, out cutAt, out outWay);
-        Dismemberment.Part p = copy.Find(part);
-        SkinnedMeshRenderer skin = p.renderer;
-        Mesh goneSkin = cut.skin;
-        if (goneSkin == null || goneSkin.vertexCount == 0)
-        {
-            return null;
-        }
-        string name = "Torn_" + part.ToString() + (copy.pieceOwner >= 0 ? "_" + copy.pieceOwner : "");
-        Material[] ripped = PieceMaterials(skin.sharedMaterials, out List<Material> temp);
-        Mesh was = skin.sharedMesh;
-        Mesh own = UnityEngine.Object.Instantiate(goneSkin);
-        own.name = name;
-        TornArm arm;
-        skin.sharedMesh = own;
-        try
-        {
-            arm = TornArm.Make(skin, name, part == ApePart.ArmL, ripped, copy.transform.forward, impulse, Random.insideUnitSphere * 3f);
-        }
-        finally
-        {
-            skin.sharedMesh = was;
-        }
-        // its own copies of the materials (drawing the flesh at its cut): it was left drawing the temporary
-        // ones destroyed just below, and showed magenta
-        if (arm != null && arm.Piece != null)
-        {
-            TornPiece owner = arm.Piece;
-            arm.CopyMaterials(m =>
-            {
-                Material[] own = owner.Own(m);
-                Rip(own);
-                return own;
-            });
-        }
-        for (int i = 0; i < temp.Count && (arm == null || arm.Piece != null); i++)
-        {
-            UnityEngine.Object.Destroy(temp[i]);
-        }
-        if (arm == null)
-        {
-            UnityEngine.Object.Destroy(own);
-            return SawPiece(part, skin, along, impulse, true, copy.dropSounds, copy.pieceLifetime, copy.transform, out cutAt, out outWay, cut, keep, earlier);
-        }
-        GameObject go = arm.gameObject;
-        GillaOwnMeshes.Own(go, own);
-        // its cut end: the flesh baked where it is, on the arm's link nearest the cut
-        Transform near = ArmLink(skin, part, cutAt);
-        List<Mesh> flesh = new List<Mesh>();
-        if (cut.inside != null)
-        {
-            flesh.Add(cut.inside);
-        }
-        flesh.AddRange(earlier);
-        for (int i = 0; i < flesh.Count; i++)
-        {
-            Mesh baked = Bake(skin, flesh[i], "Torn_Flesh");
-            if (baked == null)
-            {
-                continue;
-            }
-            GameObject f = FleshObject(baked, skin.transform, skin.gameObject.layer);
-            if (f == null)
-            {
-                continue;
-            }
-            GillaOwnMeshes.Own(go, baked);
-            if (near != null)
-            {
-                f.transform.SetParent(near, true);
-                arm.TakeGore(f.transform, near);
-            }
-            else
-            {
-                f.transform.SetParent(go.transform, true);
-            }
-            MeshRenderer fr = f.GetComponent<MeshRenderer>();
-            if (fr != null && arm.Piece != null)
-            {
-                fr.sharedMaterials = arm.Piece.Own(fr.sharedMaterials);
-            }
-        }
-        DropAll(earlier);
-        if (arm.Piece != null)
-        {
-            arm.Piece.dropSounds = copy.dropSounds;
-            arm.Piece.life = copy.pieceLifetime;
-            arm.Piece.BleedsFrom(cutAt);
-        }
-        arm.OutOfDoors();
-        IgnoreBody(null, arm, copy.transform);
-        Spurts(go.transform, cutAt, -outWay);
-        return go;
-    }
-
-    // A saw's through a part of a body (a copy's head, any part of a body): what's past the plane comes
-    // off as a piece baked where it is, the rest stays on, cut. owner: the body whose colliders it's
-    // let through. False when it can't be cut so.
-    internal bool SawBodyPart(ApePart part, SkinnedMeshRenderer skin, GillaRip.Along along, Vector3 impulse, AudioClip[] dropSounds, Transform owner, out GameObject piece, out Vector3 cutAt, out Vector3 outWay)
-    {
-        piece = null;
-        cutAt = Vector3.zero;
-        outWay = Vector3.zero;
-        Find();
-        GillaRip.Half cut;
-        GillaRip.Half gone;
-        int keep;
-        if (!Halves(part, skin, ref along, out cut, out gone, out keep))
-        {
-            return false;
-        }
-        List<Mesh> earlier = EarlierFlesh(part, skin, along, keep);
-        bool throwIt = copy == null || copy.spawnPieces;
-        float life = copy != null ? copy.pieceLifetime : SawPieceLife;
-        piece = SawPiece(part, skin, along, impulse, throwIt, dropSounds, life, owner, out cutAt, out outWay, gone, keep, earlier);
-        DropAll(earlier);
-        KeepCut(part, skin, cut, along, keep);
-        return true;
-    }
-
-    // Both halves of the skin along the plane (waiting for them if they're not done yet), and the side
-    // the body keeps.
-    private bool Halves(ApePart part, SkinnedMeshRenderer skin, ref GillaRip.Along along, out GillaRip.Half cut, out GillaRip.Half gone, out int keep)
-    {
-        cut = null;
-        gone = null;
-        keep = 1;
-        if (skin == null || skin.sharedMesh == null)
-        {
-            LastSawRefused = "no skin to saw";
-            return false;
-        }
-        Mesh m = skin.sharedMesh;
-        if (!m.isReadable)
-        {
-            LastSawRefused = m.name + " isn't readable";
-            return false;
-        }
-        if (!bones.ContainsKey("spine"))
-        {
-            LastSawRefused = "no spine";
-            return false;
-        }
-        along = SnapAlong(m, along);
-        keep = KeepSign(along);
-        using (SawMark.Auto())
-        {
-            Stopwatch clock = Stopwatch.StartNew();
-            try
-            {
-                cut = GillaRip.Cut(m, keep, SawSeed, along);
-                gone = GillaRip.Cut(m, -keep, SawSeed, along);
-            }
-            catch (Exception e)
-            {
-                LastSawRefused = "the cut failed: " + e.Message;
-                Debug.LogException(e);
-                return false;
-            }
-            LastSawWaitMs = (float)clock.Elapsed.TotalMilliseconds;
-            WorstSawWaitMs = Mathf.Max(WorstSawWaitMs, LastSawWaitMs);
-        }
-        if (gone == null || gone.skin == null || gone.skin.vertexCount == 0 || cut == null)
-        {
-            LastSawRefused = "nothing past the cut";
-            return false;
-        }
-        LastSawRefused = "";
-        return true;
-    }
-
-    // The side of the plane the body keeps: the spine's (the body's middle).
-    private int KeepSign(GillaRip.Along along)
-    {
-        (Transform bone, Matrix4x4 bind) spine;
-        Vector3 middle = Vector3.zero;
-        if (bones.TryGetValue("spine", out spine))
-        {
-            middle = spine.bind.inverse.MultiplyPoint3x4(Vector3.zero);
-        }
-        return along.In(middle).x >= 0f ? 1 : -1;
-    }
-
-    // Where the cut is (world) and the way out of it to the piece.
-    private void CutEnds(ApePart part, GillaRip.Along along, GillaRip.Half cut, int keep, out Vector3 cutAt, out Vector3 outWay)
-    {
-        Vector3 body = cut != null ? cut.middle : along.Out(Vector3.zero);
-        string bone = BodyBone(SectionOf(part), body);
-        cutAt = WorldPoint(bone, body);
-        outWay = WorldWay(bone, along.Way(Vector3.right * -keep));
-    }
-
-    // What's past the plane, as a piece: the skin's half (and the flesh at its cut end) baked where it is.
-    private GameObject SawPiece(ApePart part, SkinnedMeshRenderer skin, GillaRip.Along along, Vector3 impulse, bool throwIt, AudioClip[] dropSounds, float life, Transform owner, out Vector3 cutAt, out Vector3 outWay, GillaRip.Half cut, int keep, List<Mesh> earlier)
-    {
-        CutEnds(part, along, cut, keep, out cutAt, out outWay);
-        if (!throwIt || skin == null || cut == null || cut.skin == null)
-        {
-            return null;
-        }
-        string name = "Torn_" + part.ToString() + (copy != null && copy.pieceOwner >= 0 ? "_" + copy.pieceOwner : "");
-        Mesh baked = Bake(skin, cut.skin, name);
-        if (baked == null || baked.vertexCount == 0)
-        {
-            if (baked != null)
-            {
-                UnityEngine.Object.Destroy(baked);
-            }
-            return null;
-        }
-        GameObject go = new GameObject(name);
-        go.layer = 2;
-        go.transform.SetPositionAndRotation(skin.transform.position, skin.transform.rotation);
-        go.AddComponent<MeshFilter>().sharedMesh = baked;
-        MeshRenderer mr = go.AddComponent<MeshRenderer>();
-        BoxCollider box = go.AddComponent<BoxCollider>();
-        box.center = baked.bounds.center;
-        box.size = Vector3.Max(baked.bounds.size * 0.85f, Vector3.one * 0.03f);
-        Rigidbody rb = go.AddComponent<Rigidbody>();
-        rb.mass = part == ApePart.Head ? 3f : 2f;
-        rb.interpolation = RigidbodyInterpolation.Interpolate;
-        // speculative till the gore budget looks it over (the newest few continuous, the rest discrete)
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-        rb.linearVelocity = impulse;
-        rb.angularVelocity = Random.insideUnitSphere * 3f;
-        TornPiece tp = go.AddComponent<TornPiece>();
-        tp.dropSounds = dropSounds;
-        tp.life = life > 0f ? life : SawPieceLife;
-        Material[] ripped = PieceMaterials(skin.sharedMaterials, out List<Material> temp);
-        mr.sharedMaterials = tp.Own(ripped);
-        for (int i = 0; i < temp.Count; i++)
-        {
-            UnityEngine.Object.Destroy(temp[i]);
-        }
-        Rip(mr.sharedMaterials);
-        GillaOwnMeshes.Own(go, baked);
-        List<Mesh> flesh = new List<Mesh>();
-        if (cut.inside != null)
-        {
-            flesh.Add(cut.inside);
-        }
-        if (earlier != null)
-        {
-            flesh.AddRange(earlier);
-        }
-        for (int i = 0; i < flesh.Count; i++)
-        {
-            Mesh f = Bake(skin, flesh[i], "Torn_Flesh");
-            if (f == null)
-            {
-                continue;
-            }
-            GameObject fo = FleshObject(f, skin.transform, 2);
-            if (fo == null)
-            {
-                UnityEngine.Object.Destroy(f);
-                continue;
-            }
-            fo.transform.SetParent(go.transform, true);
-            MeshRenderer fr = fo.GetComponent<MeshRenderer>();
-            fr.sharedMaterials = tp.Own(fr.sharedMaterials);
-            GillaOwnMeshes.Own(go, f);
-        }
-        IgnoreBody(box, null, owner);
-        GillaDoor.OutOfSlabs(go.transform, mr.bounds, rb);
-        tp.BleedsFrom(cutAt);
-        Spurts(go.transform, cutAt, -outWay);
-        return go;
-    }
-
-    // Blood from the piece's cut end a while (its own anchor, so it goes with it).
-    private void Spurts(Transform on, Vector3 at, Vector3 way)
-    {
-        Material blood = copy != null ? copy.bloodMaterial : (corpse != null ? corpse.BloodMaterial : null);
-        if (blood == null || on == null)
+        if (fitted != null)
         {
             return;
         }
-        GameObject anchorGo = new GameObject("BloodAnchor");
-        Transform anchor = anchorGo.transform;
-        anchor.SetParent(on, false);
-        anchor.position = at;
-        Vector3 dir = way.sqrMagnitude > 1e-8f ? way.normalized : Vector3.down;
-        Blood.Spray(anchor, dir, blood, 2f, 45, 3, 1f);
-    }
-
-    // The piece doesn't hit the body it came off, nor you.
-    private static void IgnoreBody(Collider c, TornArm arm, Transform owner)
-    {
-        if (c == null && arm == null)
+        if (section == GoreSection.Head && Headless)
         {
             return;
         }
-        List<Collider> others = new List<Collider>();
-        if (owner != null)
-        {
-            Rigidbody body = owner.GetComponentInParent<Rigidbody>();
-            Transform root = body != null ? body.transform : owner;
-            others.AddRange(root.GetComponentsInChildren<Collider>(true));
-        }
-        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance;
-        if (player != null)
-        {
-            others.AddRange(player.GetComponentsInChildren<Collider>(true));
-        }
-        for (int i = 0; i < others.Count; i++)
-        {
-            if (others[i] == null || others[i] == c)
-            {
-                continue;
-            }
-            if (arm != null)
-            {
-                arm.Ignore(others[i]);
-            }
-            else
-            {
-                Physics.IgnoreCollision(c, others[i]);
-            }
-        }
-    }
-
-    // What stays: the skin cut along the plane, its cut end raw (its own materials, ripped), capped with
-    // flesh on the same bones; the plane kept for the stump.
-    private void KeepCut(ApePart part, SkinnedMeshRenderer skin, GillaRip.Half cut, GillaRip.Along along, int keep)
-    {
-        if (skin == null || cut == null)
+        if (Gone(section) && !(GillaSaw.ArmOf(section, out ApePart part) && Stump(part)))
         {
             return;
         }
-        bool known = false;
-        for (int i = 0; i < sawnFrom.Count; i++)
+        Open();
+        KerfCut k = kerfCuts[slot];
+        if (k != null && (k.section != section || Vector3.Dot(k.along.n, along.n) < 0.999f || Mathf.Abs(k.along.off - along.off) > 0.0005f))
         {
-            known |= sawnFrom[i].skin == skin;
+            EndKerf(slot);
+            k = null;
         }
-        if (!known)
+        Vector3 n = along.n;
+        float nl = n.magnitude;
+        n = nl > 1e-5f ? n / nl : Vector3.zero;
+        Vector3 d = Vector3.ProjectOnPlane(way, n);
+        float dl = d.magnitude;
+        d = dl > 1e-5f ? d / dl : Vector3.zero;
+        float hx = Mathf.Max(half.x, 0.0005f);
+        float hz = Mathf.Max(half.z, 0.0005f);
+        if (k == null)
         {
-            sawnFrom.Add((skin, skin.sharedMesh, skin.sharedMaterials, skin.enabled));
-        }
-        Mesh made = cut.skin;
-        if (made == null || made.vertexCount == 0 || made.triangles.Length == 0)
-        {
-            skin.enabled = false;
-        }
-        else
-        {
-            Mesh own = UnityEngine.Object.Instantiate(made);
-            own.name = BaseName(skin.sharedMesh.name) + "_Sawn";
-            MadeHere(own);
-            sawMeshes.Add(own);
-            skin.sharedMesh = own;
-            Material[] mats = skin.sharedMaterials;
-            skin.sharedMaterials = Ripped(mats, Told(mats));
-        }
-        GillaGoreAssets a = Assets;
-        if (cut.inside != null && a != null && a.lump != null && skin.enabled)
-        {
-            Mesh flesh = UnityEngine.Object.Instantiate(cut.inside);
-            flesh.name = "Corpse_SawnFlesh_" + part.ToString();
-            MadeHere(flesh);
-            sawMeshes.Add(flesh);
-            Material fm = FleshOpen(a.lump, a.lump.name + "_Sawn");
-            MadeHere(fm);
-            GameObject go = Skinned("SawnFlesh_" + part.ToString(), flesh, skin, fm);
-            if (go != null)
+            k = new KerfCut
             {
-                MadeHere(go);
-                sawnFlesh.Add(go.GetComponent<SkinnedMeshRenderer>());
-            }
-        }
-        // the plane, its normal out to the piece
-        sawnAt[part] = keep > 0 ? GillaRip.Along.Across(-along.n, -along.off) : along;
-    }
-
-    private void MadeHere(UnityEngine.Object o)
-    {
-        if (o != null && !sawnMade.Contains(o))
-        {
-            sawnMade.Add(o);
-        }
-    }
-
-    // The flesh skins capping the parts' cut ends.
-    internal IEnumerable<SkinnedMeshRenderer> SawnFleshSkins()
-    {
-        for (int i = 0; i < sawnFlesh.Count; i++)
-        {
-            if (sawnFlesh[i] != null)
+                section = section,
+                along = along
+            };
+            kerfCuts[slot] = k;
+            kerfsOn++;
+            foreach (SkinnedMeshRenderer s in skins)
             {
-                yield return sawnFlesh[i];
-            }
-        }
-    }
-
-    // Whether a saw cut here made this (a mesh, a material, an object).
-    internal bool MadeBySaw(UnityEngine.Object o)
-    {
-        return o != null && sawnMade.Contains(o);
-    }
-
-    // Whether any saw cut made this mesh (on any body).
-    internal static bool SawMade(Mesh m)
-    {
-        return m != null && sawMeshes.Contains(m);
-    }
-
-    // A made mesh's name back to its source's ("Ape_Head_Half_Sawn" -> "Ape_Head").
-    private static string BaseName(string name)
-    {
-        if (string.IsNullOrEmpty(name))
-        {
-            return "Mesh";
-        }
-        string[] tails = { "_Sawn", "_Half", "_Inside", "(Clone)", " (Instance)" };
-        bool cut = true;
-        while (cut)
-        {
-            cut = false;
-            for (int i = 0; i < tails.Length; i++)
-            {
-                if (name.EndsWith(tails[i], StringComparison.Ordinal) && name.Length > tails[i].Length)
+                if (s != null && KerfCuts(s, section))
                 {
-                    name = name.Substring(0, name.Length - tails[i].Length).TrimEnd();
-                    cut = true;
+                    Mesh m = Unwounded(s.sharedMesh);
+                    if (m != null && m.isReadable)
+                    {
+                        k.meshes.Add(m);
+                        GillaRip.Begin(m, 9, along, default(CancellationToken));
+                    }
                 }
             }
+            if (section <= GoreSection.Torso)
+            {
+                foreach (SkinnedMeshRenderer r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (WornSawable_F5(r, section))
+                    {
+                        Mesh m = Unwounded(r.sharedMesh);
+                        if (m != null && m.isReadable && !k.meshes.Contains(m))
+                        {
+                            GillaRip.Begin(m, 9, along, default(CancellationToken));
+                        }
+                    }
+                }
+            }
+            if (!now)
+            {
+                k.c = new Vector4(middle.x - d.x * half.z, middle.y - d.y * half.z, middle.z - d.z * half.z, hx);
+                k.d = new Vector4(d.x, d.y, d.z, 0.0005f);
+            }
         }
-        return name;
-    }
-
-    // Whether these materials already draw the rip (a cut skin's own, ripped).
-    private bool Told(Material[] mats)
-    {
-        if (mats == null || mats.Length == 0)
+        k.n = new Vector4(n.x, n.y, n.z, Mathf.Max(half.y, 0.001f));
+        k.wantC = new Vector4(middle.x, middle.y, middle.z, hx);
+        k.wantD = new Vector4(d.x, d.y, d.z, hz);
+        if (now)
         {
-            return false;
+            k.c = k.wantC;
+            k.d = k.wantD;
         }
-        for (int i = 0; i < mats.Length; i++)
-        {
-            if (mats[i] == null)
-            {
-                continue;
-            }
-            if (!sawnMade.Contains(mats[i]) || !mats[i].HasProperty(RipOnId) || mats[i].GetFloat(RipOnId) < 0.5f)
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    // The skin's materials, ripped (its own copies, drawing the flesh at the cut: Gilla/ApeWounded's _RipOn),
-    // still getting the wounds and kerfs (they're among the skin's materials). told: they're that already.
-    private Material[] Ripped(Material[] mats, bool told)
-    {
-        if (mats == null || told)
-        {
-            return mats;
-        }
-        Material[] now = new Material[mats.Length];
-        GillaGoreAssets a = Assets;
-        for (int i = 0; i < mats.Length; i++)
-        {
-            Material m = mats[i];
-            if (m == null)
-            {
-                continue;
-            }
-            if (OwnLook(m))
-            {
-                now[i] = m;
-                continue;
-            }
-            Material r;
-            if (m.HasProperty(RipOnId))
-            {
-                r = new Material(m);
-                r.name = m.name + "_Sawn";
-            }
-            else if (a != null && a.wound != null)
-            {
-                r = WoundedCopy(m);
-                r.name = m.name + "_Sawn";
-            }
-            else
-            {
-                now[i] = m;
-                continue;
-            }
-            r.SetFloat(RipOnId, 1f);
-            MadeHere(r);
-            if (!skinMats.Contains(r))
-            {
-                skinMats.Add(r);
-            }
-            now[i] = r;
-        }
-        Uniforms();
         KerfUniforms();
-        return now;
-    }
-
-    // A piece's materials before it owns them (temp: copies made here, to destroy once it has its own).
-    private static Material[] PieceMaterials(Material[] mats, out List<Material> temp)
-    {
-        temp = new List<Material>();
-        if (mats == null)
+        foreach ((GameObject go, Material mat, SkinnedMeshRenderer skin) w in k.walls)
         {
-            return new Material[0];
-        }
-        Material[] now = new Material[mats.Length];
-        GillaGoreAssets a = Assets;
-        for (int i = 0; i < mats.Length; i++)
-        {
-            Material m = mats[i];
-            if (m != null && !m.HasProperty(RipOnId) && !OwnLook(m) && a != null && a.wound != null)
+            if (w.mat != null)
             {
-                m = WoundedCopy(m);
-                temp.Add(m);
+                KerfBox(w.mat, k);
             }
-            now[i] = m;
         }
-        return now;
     }
 
-    private static void Rip(Material[] mats)
+    // The kerfs open: slot, section, plane, middle, way and half size (as last asked for).
+    // RECOVERY: kept for project callers (not in build) — the build returns a plain
+    // IEnumerable<(int, GoreSection, Along, Vector3, Vector3, Vector3)>. The result is wrapped in OpenKerfList so that
+    // older callers that read it as the open slot numbers (new List<int>(w.OpenKerfs())) still compile.
+    internal OpenKerfList OpenKerfs()
     {
-        if (mats == null)
+        return new OpenKerfList(OpenKerfsBuild());
+    }
+
+    private IEnumerable<(int, GoreSection, GillaRip.Along, Vector3, Vector3, Vector3)> OpenKerfsBuild()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            KerfCut k = kerfCuts[i];
+            if (k != null)
+            {
+                yield return (i, k.section, k.along, (Vector3)k.wantC, (Vector3)k.wantD, new Vector3(k.wantC.w, k.n.w, k.wantD.w));
+            }
+        }
+    }
+
+    public void EndKerf(int slot)
+    {
+        if ((uint)slot > 1u)
         {
             return;
         }
-        for (int i = 0; i < mats.Length; i++)
+        KerfCut k = kerfCuts[slot];
+        if (k == null)
         {
-            if (mats[i] != null && mats[i].HasProperty(RipOnId))
-            {
-                mats[i].SetFloat(RipOnId, 1f);
-            }
-        }
-    }
-
-    // The flesh at the cut ends of a part sawn before: split along the new plane, this side kept on the
-    // body, the other side's meshes given back (skinned, as they were) for the piece.
-    private List<Mesh> EarlierFlesh(ApePart part, SkinnedMeshRenderer skin, GillaRip.Along along, int keep)
-    {
-        List<Mesh> past = new List<Mesh>();
-        string tag = "SawnFlesh_" + part.ToString();
-        for (int i = sawnFlesh.Count - 1; i >= 0; i--)
-        {
-            SkinnedMeshRenderer r = sawnFlesh[i];
-            if (r == null)
-            {
-                sawnFlesh.RemoveAt(i);
-                continue;
-            }
-            if (r.name != tag || r.sharedMesh == null)
-            {
-                continue;
-            }
-            Split(r, past, along, keep, () => sawnFlesh.Remove(r));
-        }
-        return past;
-    }
-
-    private void Split(SkinnedMeshRenderer r, List<Mesh> past, GillaRip.Along along, int keep, Action gone)
-    {
-        Mesh m = r.sharedMesh;
-        Mesh here = FleshSide(m, along, keep, m.name);
-        Mesh there = FleshSide(m, along, -keep, m.name + "_Off");
-        if (there != null)
-        {
-            MadeHere(there);
-            past.Add(there);
-        }
-        if (here == null)
-        {
-            GameObject go = r.gameObject;
-            gone();
-            UnityEngine.Object.Destroy(go);
             return;
         }
-        MadeHere(here);
-        sawMeshes.Add(here);
-        r.sharedMesh = here;
+        foreach ((GameObject go, Material mat, SkinnedMeshRenderer skin) w in k.walls)
+        {
+            if (w.go != null)
+            {
+                UnityEngine.Object.Destroy(w.go);
+            }
+            if (w.mat != null)
+            {
+                UnityEngine.Object.Destroy(w.mat);
+            }
+        }
+        foreach (Mesh m in k.made)
+        {
+            if (m != null)
+            {
+                UnityEngine.Object.Destroy(m);
+            }
+        }
+        kerfCuts[slot] = null;
+        kerfsOn--;
+        KerfUniforms();
     }
 
-    // The part of a mesh on one side of the plane (sign: +1 the frame's +x), the triangles across it cut
-    // at it: positions, normals, weights and every UV channel carried. Null when nothing's on that side.
-    private static Mesh FleshSide(Mesh m, GillaRip.Along along, int sign, string name)
+    public void EndKerfs()
     {
-        if (m == null || !m.isReadable)
+        EndKerf(0);
+        EndKerf(1);
+        foreach ((GameObject go, SkinnedMeshRenderer skin) f in sawnFlesh)
         {
-            return null;
-        }
-        Vector3[] oAt = m.vertices;
-        int n = oAt.Length;
-        if (n == 0)
-        {
-            return null;
-        }
-        Vector3[] oN = m.normals;
-        bool hasN = oN != null && oN.Length == n;
-        BoneWeight[] oW = m.boneWeights;
-        bool hasW = oW != null && oW.Length == n;
-        List<Vector4>[] oUv = new List<Vector4>[4];
-        for (int c = 0; c < 4; c++)
-        {
-            List<Vector4> l = new List<Vector4>();
-            m.GetUVs(c, l);
-            oUv[c] = l.Count == n ? l : null;
-        }
-        float[] d = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            d[i] = along.In(oAt[i]).x * sign;
-        }
-        int[] map = new int[n];
-        for (int i = 0; i < n; i++)
-        {
-            map[i] = -1;
-        }
-        List<Vector3> at = new List<Vector3>(n);
-        List<Vector3> normals = new List<Vector3>(hasN ? n : 0);
-        List<BoneWeight> weights = new List<BoneWeight>(hasW ? n : 0);
-        List<Vector4>[] uvs = new List<Vector4>[4];
-        for (int c = 0; c < 4; c++)
-        {
-            uvs[c] = oUv[c] != null ? new List<Vector4>(n) : null;
-        }
-        Dictionary<long, int> crossed = new Dictionary<long, int>();
-
-        int Keep(int i)
-        {
-            if (map[i] >= 0)
+            if (f.go != null)
             {
-                return map[i];
+                UnityEngine.Object.Destroy(f.go);
             }
-            map[i] = at.Count;
-            at.Add(oAt[i]);
-            if (hasN) normals.Add(oN[i]);
-            if (hasW) weights.Add(oW[i]);
-            for (int c = 0; c < 4; c++)
+        }
+        sawnFlesh.Clear();
+        foreach (UnityEngine.Object o in sawnMade)
+        {
+            if (o != null)
             {
-                if (uvs[c] != null) uvs[c].Add(oUv[c][i]);
+                UnityEngine.Object.Destroy(o);
             }
-            return map[i];
         }
-
-        int Cross(int inside, int outside)
+        sawnMade.Clear();
+        foreach (List<(GillaRip.Along along, int keep)> list in sawnAt)
         {
-            long key = ((long)inside << 32) | (uint)outside;
-            int found;
-            if (crossed.TryGetValue(key, out found))
-            {
-                return found;
-            }
-            float t;
-            if (!Crossing(along, oAt[inside], oAt[outside], out t))
-            {
-                t = 0f;
-            }
-            found = at.Count;
-            at.Add(Vector3.Lerp(oAt[inside], oAt[outside], t));
-            if (hasN) normals.Add(Vector3.Lerp(oN[inside], oN[outside], t).normalized);
-            if (hasW) weights.Add(GillaRip.MixWeights(oW[inside], oW[outside], t));
-            for (int c = 0; c < 4; c++)
-            {
-                if (uvs[c] != null) uvs[c].Add(Vector4.Lerp(oUv[c][inside], oUv[c][outside], t));
-            }
-            crossed[key] = found;
-            return found;
+            list.Clear();
         }
-
-        int subs = m.subMeshCount;
-        List<int>[] tris = new List<int>[subs];
-        int total = 0;
-        for (int s = 0; s < subs; s++)
-        {
-            int[] t = m.GetTriangles(s);
-            List<int> now = new List<int>(t.Length);
-            for (int i = 0; i + 2 < t.Length; i += 3)
-            {
-                int a = t[i], b = t[i + 1], c = t[i + 2];
-                bool ia = d[a] >= 0f, ib = d[b] >= 0f, ic = d[c] >= 0f;
-                int count = (ia ? 1 : 0) + (ib ? 1 : 0) + (ic ? 1 : 0);
-                if (count == 0)
-                {
-                    continue;
-                }
-                if (count == 3)
-                {
-                    now.Add(Keep(a)); now.Add(Keep(b)); now.Add(Keep(c));
-                    continue;
-                }
-                // turn the triangle so its odd one out comes first (winding kept)
-                int p = a, q = b, r = c;
-                bool ip = ia, iq = ib, ir = ic;
-                bool odd = count == 1;
-                if (ip != odd)
-                {
-                    if (iq == odd) { p = b; q = c; r = a; ip = ib; iq = ic; ir = ia; }
-                    else { p = c; q = a; r = b; ip = ic; iq = ia; ir = ib; }
-                }
-                if (count == 1)
-                {
-                    // p in, q and r out
-                    int kp = Keep(p);
-                    int pq = Cross(p, q);
-                    int pr = Cross(p, r);
-                    now.Add(kp); now.Add(pq); now.Add(pr);
-                }
-                else
-                {
-                    // p out, q and r in
-                    int kq = Keep(q);
-                    int kr = Keep(r);
-                    int qp = Cross(q, p);
-                    int rp = Cross(r, p);
-                    now.Add(qp); now.Add(kq); now.Add(kr);
-                    now.Add(qp); now.Add(kr); now.Add(rp);
-                }
-            }
-            tris[s] = now;
-            total += now.Count;
-        }
-        if (total == 0)
-        {
-            return null;
-        }
-        Mesh made = new Mesh();
-        made.name = name;
-        if (at.Count > 65000)
-        {
-            made.indexFormat = IndexFormat.UInt32;
-        }
-        made.SetVertices(at);
-        if (hasN) made.SetNormals(normals);
-        for (int c = 0; c < 4; c++)
-        {
-            if (uvs[c] != null) made.SetUVs(c, uvs[c]);
-        }
-        if (hasW)
-        {
-            made.boneWeights = weights.ToArray();
-            made.bindposes = m.bindposes;
-        }
-        made.subMeshCount = subs;
-        for (int s = 0; s < subs; s++)
-        {
-            made.SetTriangles(tris[s], s);
-        }
-        made.RecalculateBounds();
-        return made;
     }
 
-    // Where the segment a..b crosses the plane (t along it, 0..1); false when it doesn't.
-    private static bool Crossing(GillaRip.Along along, Vector3 a, Vector3 b, out float found)
+    // The slot of the kerf on this section and plane, -1 when there's none.
+    public int KerfOn(GoreSection section, GillaRip.Along along)
     {
-        float da = along.In(a).x;
-        float db = along.In(b).x;
-        found = 0f;
-        if ((da >= 0f) == (db >= 0f) || Mathf.Abs(da - db) < 1e-9f)
+        for (int i = 0; i < kerfCuts.Length; i++)
+        {
+            KerfCut k = kerfCuts[i];
+            if (k != null && k.section == section && Vector3.Dot(k.along.n, along.n) > 0.999f && Mathf.Abs(k.along.off - along.off) < 0.0005f)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // An empty slot, else the one the section takes over (arms and legs slot 1, head and torso slot 0).
+    public int FreeKerf(GoreSection section)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (kerfCuts[i] == null)
+            {
+                return i;
+            }
+        }
+        return section > GoreSection.Torso ? 1 : 0;
+    }
+
+    // Whether a skin is one a kerf on the section cuts (by its name's end).
+    private bool KerfCuts(SkinnedMeshRenderer s, GoreSection section)
+    {
+        bool l = s.name.EndsWith("ArmL");
+        bool r = s.name.EndsWith("ArmR");
+        if (section == GoreSection.ArmL)
+        {
+            return l;
+        }
+        if (section == GoreSection.ArmR)
+        {
+            return r;
+        }
+        if (l || r)
         {
             return false;
         }
-        found = Mathf.Clamp01(da / (da - db));
-        return true;
+        return s.name.EndsWith("Head") || s.name.EndsWith("Torso");
     }
 
-    // ---- pieces of a cut ------------------------------------------------------------------------------
-    // A skinned mesh on the skin's bones, baked where it is now (in the skin's own space).
-    private static Mesh Bake(SkinnedMeshRenderer skin, Mesh m, string name)
+    // The mesh a skin had before it was wounded (the wounded copy it carries maps back to it).
+    internal static Mesh Unwounded(Mesh m)
     {
-        if (skin == null || m == null)
+        foreach (KeyValuePair<Mesh, Mesh> kv in carrying)
+        {
+            if (kv.Value == m)
+            {
+                return kv.Key;
+            }
+        }
+        return m;
+    }
+
+    private void KerfUniforms()
+    {
+        foreach (Material mat in skinMats)
+        {
+            if (mat == null)
+            {
+                continue;
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                KerfCut k = kerfCuts[i];
+                mat.SetVector(KerfCIds[i], k != null ? k.c : Vector4.zero);
+                mat.SetVector(KerfNIds[i], k != null ? k.n : new Vector4(1f, 0f, 0f, 0f));
+                mat.SetVector(KerfDIds[i], k != null ? k.d : new Vector4(0f, 0f, 1f, 0f));
+            }
+        }
+    }
+
+    private static void KerfBox(Material m, KerfCut k)
+    {
+        m.SetFloat(KerfOnId, 1f);
+        m.SetVector(KerfCId, k.c);
+        m.SetVector(KerfNId, k.n);
+        m.SetVector(KerfDId, k.d);
+    }
+
+    // Each frame: the kerfs ease toward where they're wanted, get their walls once the rips are done, and their walls
+    // (and the sawn flesh) show only while their skins do.
+    private void KerfPump()
+    {
+        bool live = isActiveAndEnabled && gameObject.activeInHierarchy;
+        float e = Mathf.Clamp01(1f - Mathf.Exp(Time.deltaTime / -0.12f));
+        bool changed = false;
+        for (int i = 0; i < 2; i++)
+        {
+            KerfCut k = kerfCuts[i];
+            if (k == null)
+            {
+                continue;
+            }
+            if ((k.c - k.wantC).sqrMagnitude > 1e-12f || Mathf.Abs(k.d.w - k.wantD.w) > 1e-6f)
+            {
+                k.c += (k.wantC - k.c) * e;
+                k.d = new Vector4(k.wantD.x, k.wantD.y, k.wantD.z, k.d.w + (k.wantD.w - k.d.w) * e);
+                foreach ((GameObject go, Material mat, SkinnedMeshRenderer skin) w in k.walls)
+                {
+                    if (w.mat != null)
+                    {
+                        KerfBox(w.mat, k);
+                    }
+                }
+                changed = true;
+            }
+            if (!k.walled)
+            {
+                bool all = true;
+                foreach (Mesh m in k.meshes)
+                {
+                    all &= GillaRip.IsReady(m, 9, k.along);
+                }
+                if (all)
+                {
+                    Walls(k);
+                }
+            }
+            foreach ((GameObject go, Material mat, SkinnedMeshRenderer skin) w in k.walls)
+            {
+                Show(w.go, live && Drawn(w.skin));
+            }
+        }
+        foreach ((GameObject go, SkinnedMeshRenderer skin) f in sawnFlesh)
+        {
+            Show(f.go, live && Drawn(f.skin));
+        }
+        if (changed)
+        {
+            KerfUniforms();
+        }
+    }
+
+    private static bool Drawn(SkinnedMeshRenderer skin)
+    {
+        return skin != null && skin.enabled && skin.gameObject.activeInHierarchy;
+    }
+
+    // The ape's skin drawing the mesh: the first one shown, else the first one at all.
+    private SkinnedMeshRenderer SkinOf(Mesh source)
+    {
+        SkinnedMeshRenderer best = null;
+        if (skins == null)
         {
             return null;
         }
-        Mesh was = skin.sharedMesh;
-        Mesh baked = new Mesh();
-        baked.name = name;
-        skin.sharedMesh = m;
-        try
+        foreach (SkinnedMeshRenderer s in skins)
         {
-            skin.BakeMesh(baked, false);
+            if (s == null)
+            {
+                continue;
+            }
+            if (Unwounded(s.sharedMesh) != source)
+            {
+                continue;
+            }
+            if (Drawn(s))
+            {
+                return s;
+            }
+            if (best == null)
+            {
+                best = s;
+            }
         }
-        finally
-        {
-            skin.sharedMesh = was;
-        }
-        if (m.subMeshCount > 1 && baked.subMeshCount != m.subMeshCount)
-        {
-            baked.subMeshCount = m.subMeshCount;
-        }
-        baked.RecalculateBounds();
-        return baked;
+        return best;
     }
 
-    // A baked flesh mesh as an object where the skin is (the flesh's material, opened).
-    private static GameObject FleshObject(Mesh baked, Transform at, int layer)
+    private static void Show(GameObject go, bool on)
     {
-        GillaGoreAssets a = Assets;
-        if (a == null || a.lump == null || baked == null)
+        if (go != null && go.activeSelf != on)
         {
-            return null;
+            go.SetActive(on);
         }
-        GameObject go = new GameObject("GoreBone_SawnFlesh");
-        go.layer = layer;
-        go.transform.SetPositionAndRotation(at.position, at.rotation);
-        go.AddComponent<MeshFilter>().sharedMesh = baked;
-        MeshRenderer r = go.AddComponent<MeshRenderer>();
-        // one shared look for every piece's cut end (each piece makes its own copy of it: TornPiece.Own),
-        // not a new material each cut that nothing ever let go of
-        if (sawnPieceFlesh == null || sawnPieceFleshFrom != a.lump)
-        {
-            sawnPieceFlesh = FleshOpen(a.lump, a.lump.name + "_SawnPiece");
-            sawnPieceFleshFrom = a.lump;
-        }
-        r.sharedMaterial = sawnPieceFlesh;
-        r.shadowCastingMode = ShadowCastingMode.Off;
-        return go;
     }
 
-    private static Material sawnPieceFlesh;
-    private static Material sawnPieceFleshFrom;
+    private void OnDisable()
+    {
+        foreach (KerfCut k in kerfCuts)
+        {
+            if (k == null)
+            {
+                continue;
+            }
+            foreach ((GameObject go, Material mat, SkinnedMeshRenderer skin) w in k.walls)
+            {
+                Show(w.go, false);
+            }
+        }
+        foreach ((GameObject go, SkinnedMeshRenderer skin) f in sawnFlesh)
+        {
+            Show(f.go, false);
+        }
+    }
 
-    // The flesh material for a cut's end: a copy of the crater flesh, opened, wet.
+    // The open-flesh copy of the lump material (the inside of a cut).
     private static Material FleshOpen(Material lump, string name)
     {
-        if (lump == null)
-        {
-            return null;
-        }
         Material m = new Material(lump);
         m.name = name;
         m.SetFloat("_Open", 1f);
-        m.SetFloat("_Film", 0.26f);
-        m.SetFloat("_Runs", 0.3f);
-        m.SetFloat("_Least", 0.1f);
+        m.SetFloat("_Film", 0.3f);
+        m.SetFloat("_Runs", 0.35f);
+        m.SetFloat("_Least", 0.15f);
         m.SetFloat("_Pool", 0.45f);
         return m;
     }
 
-    // A skin of its own on the same bones as this one (a cut's flesh cap that moves with it).
+    // A skin of its own on the same bones as this one (a kerf's wall that moves with it).
     private static GameObject Skinned(string name, Mesh mesh, SkinnedMeshRenderer skin, Material mat)
     {
-        if (mesh == null || skin == null)
-        {
-            return null;
-        }
         GameObject go = new GameObject(name);
         go.layer = skin.gameObject.layer;
-        go.transform.SetParent(skin.transform, false);
+        go.transform.SetPositionAndRotation(skin.transform.position, skin.transform.rotation);
+        go.transform.localScale = skin.transform.lossyScale;
         SkinnedMeshRenderer s = go.AddComponent<SkinnedMeshRenderer>();
         s.sharedMesh = mesh;
         s.bones = skin.bones;
         s.rootBone = skin.rootBone;
-        s.localBounds = skin.localBounds;
         s.updateWhenOffscreen = true;
         s.shadowCastingMode = ShadowCastingMode.Off;
         s.sharedMaterial = mat;
         return go;
     }
 
-    // The skin's bone nearest a point (world).
-    private static Transform NearestBone(SkinnedMeshRenderer skin, Vector3 at)
+    // The kerf's walls: each side's inside (the rip's cap) pushed out to the blade's side, skinned with the ape.
+    private void Walls(KerfCut k)
     {
-        Transform best = null;
-        float most = float.MaxValue;
-        Transform[] bs = skin != null ? skin.bones : null;
-        if (bs == null)
-        {
-            return null;
-        }
-        for (int i = 0; i < bs.Length; i++)
-        {
-            if (bs[i] == null) continue;
-            float d = (bs[i].position - at).sqrMagnitude;
-            if (d < most)
-            {
-                most = d;
-                best = bs[i];
-            }
-        }
-        return best;
-    }
-
-    // The arm's bone (of the three a torn arm's links copy) nearest a point (world).
-    private static Transform ArmLink(SkinnedMeshRenderer skin, ApePart part, Vector3 at)
-    {
-        string side = part == ApePart.ArmL ? "_L" : "_R";
-        Transform best = null;
-        float most = float.MaxValue;
-        Transform[] bs = skin != null ? skin.bones : null;
-        if (bs == null)
-        {
-            return null;
-        }
-        for (int i = 0; i < bs.Length; i++)
-        {
-            Transform b = bs[i];
-            if (b == null || (b.name != "upperarm" + side && b.name != "lowerarm" + side && b.name != "hand" + side))
-            {
-                continue;
-            }
-            float d = (b.position - at).sqrMagnitude;
-            if (d < most)
-            {
-                most = d;
-                best = b;
-            }
-        }
-        return best;
-    }
-
-    private static void DropAll(List<Mesh> meshes)
-    {
-        // they're the wounds' own (sawnMade): nothing else to do with them
-    }
-
-    // ---- the sections' skins and bones -------------------------------------------------------------
-    private static GoreSection SectionOf(ApePart part)
-    {
-        return part == ApePart.Head ? GoreSection.Head : (part == ApePart.ArmL ? GoreSection.ArmL : GoreSection.ArmR);
-    }
-
-    // The skins a section is drawn with: a part's own skin (and the flesh capping it), else the body's.
-    private List<SkinnedMeshRenderer> SectionSkins(GoreSection section)
-    {
-        List<SkinnedMeshRenderer> on = new List<SkinnedMeshRenderer>();
-        ApePart part;
-        bool isPart = GillaSaw.PartOf(section, out part);
-        if (isPart)
-        {
-            SkinnedMeshRenderer s = PartSkin(part);
-            if (s != null)
-            {
-                on.Add(s);
-            }
-            return on;
-        }
-        if (skins == null)
-        {
-            return on;
-        }
-        for (int i = 0; i < skins.Length; i++)
-        {
-            SkinnedMeshRenderer s = skins[i];
-            if (s == null || !Drawn(s))
-            {
-                continue;
-            }
-            if (IsPartSkin(s))
-            {
-                continue;
-            }
-            on.Add(s);
-        }
-        return on;
-    }
-
-    private SkinnedMeshRenderer PartSkin(ApePart part)
-    {
-        if (copy != null)
-        {
-            Dismemberment.Part p = copy.Find(part);
-            return p != null ? p.renderer : null;
-        }
-        if (corpse != null)
-        {
-            int i = GillaCorpse.Part(part);
-            if (corpse.IsOff(i))
-            {
-                return null;
-            }
-            Transform t = corpse.PartTransform(i);
-            return t != null ? t.GetComponent<SkinnedMeshRenderer>() : null;
-        }
-        if (skins == null)
-        {
-            return null;
-        }
-        string end = PartName(SectionOf(part));
-        for (int i = 0; i < skins.Length; i++)
-        {
-            if (skins[i] != null && skins[i].name.EndsWith(end, StringComparison.Ordinal))
-            {
-                return skins[i];
-            }
-        }
-        return null;
-    }
-
-    private bool IsPartSkin(SkinnedMeshRenderer s)
-    {
-        for (int p = 0; p <= (int)ApePart.ArmR; p++)
-        {
-            if (PartSkin((ApePart)p) == s)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // The skin drawing this mesh (or the mesh made of it).
-    private SkinnedMeshRenderer SkinOf(Mesh source)
-    {
-        Find();
-        if (source == null || skins == null)
-        {
-            return null;
-        }
-        Mesh carried;
-        carrying.TryGetValue(source, out carried);
-        for (int i = 0; i < skins.Length; i++)
-        {
-            SkinnedMeshRenderer s = skins[i];
-            if (s != null && (s.sharedMesh == source || (carried != null && s.sharedMesh == carried)))
-            {
-                return s;
-            }
-        }
-        return null;
-    }
-
-    // Whether the skin's drawn (on, in the world, with a mesh).
-    private static bool Drawn(SkinnedMeshRenderer skin)
-    {
-        return skin != null && skin.enabled && skin.gameObject.activeInHierarchy && skin.sharedMesh != null;
-    }
-
-    // Shows or hides what's drawn under it (not the object itself: what holds it keeps going).
-    private static void Show(GameObject go, bool on)
-    {
-        if (go == null)
+        if (k == null)
         {
             return;
         }
-        Renderer[] rs = go.GetComponentsInChildren<Renderer>(true);
-        for (int i = 0; i < rs.Length; i++)
+        k.walled = true;
+        GillaGoreAssets a = Assets;
+        if (a == null || a.lump == null)
         {
-            rs[i].enabled = on;
+            return;
         }
-    }
-
-    // The bone a body point of a section moves with (the section's nearest bone, by its rest pose).
-    internal string BodyBone(GoreSection section, Vector3 body)
-    {
-        Find();
-        string[] names;
-        switch (section)
+        const string name = "SawKerfWall";
+        foreach (Mesh m in k.meshes)
         {
-            case GoreSection.Head: names = new[] { "head", "neck" }; break;
-            case GoreSection.ArmL: names = new[] { "upperarm_L", "lowerarm_L", "hand_L" }; break;
-            case GoreSection.ArmR: names = new[] { "upperarm_R", "lowerarm_R", "hand_R" }; break;
-            default: names = new[] { "spine", "spine_01", "spine_02", "pelvis", "neck" }; break;
-        }
-        string best = null;
-        float most = float.MaxValue;
-        for (int i = 0; i < names.Length; i++)
-        {
-            (Transform bone, Matrix4x4 bind) b;
-            if (!bones.TryGetValue(names[i], out b) || b.bone == null)
+            SkinnedMeshRenderer skin = SkinOf(m);
+            if (skin == null)
             {
                 continue;
             }
-            Vector3 at = b.bind.inverse.MultiplyPoint3x4(Vector3.zero);
-            float d = (at - body).sqrMagnitude;
-            if (d < most)
+            int[] keeps = new int[2] { 1, -1 };
+            foreach (int keep in keeps)
             {
-                most = d;
-                best = names[i];
+                GillaRip.Half half = GillaRip.Cut(m, keep, 9, k.along);
+                if (half == null || half.inside == null)
+                {
+                    continue;
+                }
+                Mesh wall = UnityEngine.Object.Instantiate(half.inside);
+                if (wall == null)
+                {
+                    continue;
+                }
+                wall.name = name;
+                Vector3[] verts = wall.vertices;
+                Vector3 n = k.along.n;
+                float nl = n.magnitude;
+                n = nl > 1e-5f ? n / nl : Vector3.zero;
+                Vector3 push = n * (k.c.w * keep);
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    verts[i] += push;
+                }
+                wall.vertices = verts;
+                wall.SetUVs(5, verts);
+                wall.RecalculateBounds();
+                k.made.Add(wall);
+                Material mat = FleshOpen(a.lump, name);
+                KerfBox(mat, k);
+                GameObject go = Skinned(name, wall, skin, mat);
+                k.walls.Add((go, mat, skin));
             }
         }
-        return best ?? SawBone(section, Vector3.zero);
+    }
+
+    // ---------------------------------------------------------------- bones a saw is on
+
+    // A little past the hand (world): where the arm's last segment ends.
+    private Vector3 HandTip(string side)
+    {
+        Vector3 hand = bones["hand" + side].bind.inverse.MultiplyPoint3x4(Vector3.zero);
+        Vector3 lower = bones["lowerarm" + side].bind.inverse.MultiplyPoint3x4(Vector3.zero);
+        return World("hand" + side, hand + (hand - lower) * 0.45f);
+    }
+
+    // The bone a saw at a world point is on: the head, the spine, or the arm segment nearest.
+    internal string SawBone(GoreSection section, Vector3 world)
+    {
+        Find();
+        string side;
+        switch (section)
+        {
+            case GoreSection.ArmL:
+                side = "_L";
+                break;
+            case GoreSection.Torso:
+                return "spine";
+            case GoreSection.Head:
+                return "head";
+            default:
+                side = "_R";
+                break;
+        }
+        if (!bones.TryGetValue("upperarm" + side, out (Transform bone, Matrix4x4 bind) up)
+            || !bones.TryGetValue("lowerarm" + side, out (Transform bone, Matrix4x4 bind) lo)
+            || !bones.TryGetValue("hand" + side, out (Transform bone, Matrix4x4 bind) hand))
+        {
+            return "spine";
+        }
+        float t1 = ToSegment(world, up.bone.position, lo.bone.position, out _);
+        float t2 = ToSegment(world, lo.bone.position, hand.bone.position, out _);
+        float t3 = ToSegment(world, hand.bone.position, HandTip(side), out _);
+        if (t3 < t2 && t3 < t1)
+        {
+            return "hand" + side;
+        }
+        return (t1 <= t2 ? "upperarm" : "lowerarm") + side;
+    }
+
+    // The same, for a point in body space (the bones where they were bound).
+    internal string BodyBone(GoreSection section, Vector3 body)
+    {
+        Find();
+        string side;
+        switch (section)
+        {
+            case GoreSection.ArmL:
+                side = "_L";
+                break;
+            case GoreSection.Torso:
+                return "spine";
+            case GoreSection.Head:
+                return "head";
+            default:
+                side = "_R";
+                break;
+        }
+        if (!bones.TryGetValue("upperarm" + side, out (Transform bone, Matrix4x4 bind) up)
+            || !bones.TryGetValue("lowerarm" + side, out (Transform bone, Matrix4x4 bind) lo)
+            || !bones.TryGetValue("hand" + side, out (Transform bone, Matrix4x4 bind) hand))
+        {
+            return "spine";
+        }
+        Vector3 pu = up.bind.inverse.MultiplyPoint3x4(Vector3.zero);
+        Vector3 pl = lo.bind.inverse.MultiplyPoint3x4(Vector3.zero);
+        Vector3 ph = hand.bind.inverse.MultiplyPoint3x4(Vector3.zero);
+        float t1 = ToSegment(body, pu, pl, out _);
+        float t2 = ToSegment(body, pl, ph, out _);
+        float t3 = ToSegment(body, ph, ph + (ph - pl) * 0.45f, out _);
+        if (t3 < t2 && t3 < t1)
+        {
+            return "hand" + side;
+        }
+        return (t1 <= t2 ? "upperarm" : "lowerarm") + side;
     }
 
     internal bool HasBone(string name)
     {
         Find();
-        return name != null && bones.ContainsKey(name);
+        return bones.TryGetValue(name, out (Transform bone, Matrix4x4 bind) b) && b.bone != null;
     }
 
-    // ---- stumps: what's left of a sawn part ------------------------------------------------------------
-    // The part was sawn with some of it left on (its plane's kept).
-    internal bool Stump(ApePart part)
+    // ---------------------------------------------------------------- sawing a part off
+
+    // Saws an arm along the plane; whether it was cut (piece is the arm that fell, when one did).
+    internal bool SawArm(ApePart part, GillaRip.Along along, Vector3 impulse, out GameObject piece, out Vector3 cutAt, out Vector3 outWay)
     {
-        return sawnAt.ContainsKey(part);
+        piece = SawArmPiece(part, along, impulse, out cutAt, out outWay, out bool cut);
+        return cut;
     }
 
-    internal bool HasStumps
+    private GameObject SawArmPiece(ApePart part, GillaRip.Along along, Vector3 impulse, out Vector3 cutAt, out Vector3 outWay, out bool cut)
     {
-        get { return sawnAt.Count > 0; }
+        cutAt = Vector3.zero;
+        outWay = Vector3.zero;
+        cut = false;
+        Find();
+        Dismemberment.Part p = copy != null ? copy.Find(part) : null;
+        if (p == null || p.renderer == null || (p.torn && !GillaSaw.Resawable(copy, part)))
+        {
+            LastSawRefused = string.Format("{0}: no such part, or off whole", part);
+            return null;
+        }
+        Component owner = copy.GetComponentInParent<Rigidbody>();
+        Transform ownerTransform = owner != null ? owner.transform : copy.transform;
+        return SawPiece(part, p.renderer, along, impulse, copy.spawnPieces, copy.dropSounds, copy.pieceLifetime, ownerTransform, out cutAt, out outWay, out cut);
     }
 
-    // A body made from this copy takes its sawn parts' planes (what's left of them is on it too).
-    internal void TakeStumps(GillaWounds from)
-    {
-        if (from == null || from == this)
-        {
-            return;
-        }
-        foreach (KeyValuePair<ApePart, GillaRip.Along> kv in from.sawnAt)
-        {
-            sawnAt[kv.Key] = kv.Value;
-        }
-    }
-
-    // The sawn parts' planes as they are now (a body made from this copy keeps them: the copy's are let
-    // go when it's put back together).
-    internal Dictionary<ApePart, GillaRip.Along> StumpPlanes()
-    {
-        return new Dictionary<ApePart, GillaRip.Along>(sawnAt);
-    }
-
-    internal void TakeStumps(Dictionary<ApePart, GillaRip.Along> planes)
-    {
-        if (planes == null)
-        {
-            return;
-        }
-        foreach (KeyValuePair<ApePart, GillaRip.Along> kv in planes)
-        {
-            sawnAt[kv.Key] = kv.Value;
-        }
-    }
-
-    // Whether a body point is on what's left of the part (this side of its cut, within margin).
-    internal bool OnStump(ApePart part, Vector3 body, float margin)
-    {
-        GillaRip.Along a;
-        if (!sawnAt.TryGetValue(part, out a))
-        {
-            return false;
-        }
-        return a.In(body).x <= margin;
-    }
-
-    // Whether the part was sawn (off, or partly).
-    private bool SawnOff(ApePart p)
-    {
-        if (sawnAt.ContainsKey(p))
-        {
-            return true;
-        }
-        return copy != null && copy.IsSawn(p);
-    }
-
-    // A limb's shape (world: from a to b, radius) for the part, unless it's off; what's left of a sawn
-    // part only up to its cut.
-    private void AddLimb(List<(GoreSection section, string bone, Vector3 a, Vector3 b, float radius)> into, ApePart part, GoreSection section, string bone, Vector3 a, Vector3 b, float radius)
-    {
-        if (into == null)
-        {
-            return;
-        }
-        if (Off(part))
-        {
-            if (!Stump(part) || bone == null || !bones.ContainsKey(bone))
-            {
-                return;
-            }
-            Vector3 ba = OnBody(bone, a);
-            Vector3 bb = OnBody(bone, b);
-            bool ina = OnStump(part, ba, 0f);
-            bool inb = OnStump(part, bb, 0f);
-            if (!ina && !inb)
-            {
-                return;
-            }
-            if (ina != inb)
-            {
-                float t;
-                GillaRip.Along cutAt = sawnAt[part];
-                if (Crossing(cutAt, ba, bb, out t))
-                {
-                    Vector3 mid = Vector3.Lerp(a, b, t);
-                    if (ina) b = mid; else a = mid;
-                }
-            }
-        }
-        into.Add((section, bone, a, b, radius));
-    }
-
-    // Every shape the body's hit on (world capsules: the head, the middle, the arms; stumps as far as
-    // they're left).
-    public void Shapes(List<(GoreSection section, string bone, Vector3 a, Vector3 b, float radius)> into)
+    // Saws a part (the head) off a skin of its own; whether it was cut.
+    internal bool SawBodyPart(ApePart part, SkinnedMeshRenderer skin, GillaRip.Along along, Vector3 impulse, AudioClip[] dropSounds, Transform owner, out GameObject piece, out Vector3 cutAt, out Vector3 outWay)
     {
         Find();
-        if (into == null || !bones.ContainsKey("head") || !bones.ContainsKey("spine"))
+        piece = SawPiece(part, skin, along, impulse, true, dropSounds, 45f, owner, out cutAt, out outWay, out bool cut);
+        return cut;
+    }
+
+    // The skins of the sawn flesh still shown.
+    internal IEnumerable<SkinnedMeshRenderer> SawnFleshSkins()
+    {
+        foreach ((GameObject go, SkinnedMeshRenderer skin) f in sawnFlesh)
         {
-            return;
-        }
-        float size = bones["spine"].bone.lossyScale.x;
-        AddLimb(into, ApePart.Head, GoreSection.Head, "head", World("head", new Vector3(0f, -0.04f, 0.345f)), World("head", new Vector3(0f, -0.02f, 0.37f)), 0.082f * size);
-        into.Add((GoreSection.Torso, "spine", World("spine", new Vector3(0f, 0.004f, 0.075f)), World("spine", new Vector3(0f, 0.004f, 0.205f)), 0.078f * size));
-        for (int i = 0; i < 2; i++)
-        {
-            ApePart part = i == 0 ? ApePart.ArmL : ApePart.ArmR;
-            GoreSection sec = i == 0 ? GoreSection.ArmL : GoreSection.ArmR;
-            string suffix = i == 0 ? "_L" : "_R";
-            if (!bones.ContainsKey("upperarm" + suffix) || !bones.ContainsKey("lowerarm" + suffix) || !bones.ContainsKey("hand" + suffix))
+            if (f.go == null)
             {
                 continue;
             }
-            Transform upper = bones["upperarm" + suffix].bone;
-            Transform lower = bones["lowerarm" + suffix].bone;
-            Transform hand = bones["hand" + suffix].bone;
-            AddLimb(into, part, sec, "upperarm" + suffix, upper.position, lower.position, 0.04f * size);
-            AddLimb(into, part, sec, "lowerarm" + suffix, lower.position, hand.position, 0.034f * size);
-            AddLimb(into, part, sec, "hand" + suffix, hand.position, HandTip(suffix, lower, hand, size), 0.04f * size);
+            SkinnedMeshRenderer r = f.go.GetComponent<SkinnedMeshRenderer>();
+            if (r != null && r.enabled)
+            {
+                yield return r;
+            }
         }
     }
 
-    // ---- going ------------------------------------------------------------------------------------------
-    // Everything the saw cut made here goes; the skins are as they were.
-    private void ForgetSawn()
+    // A piece of sawn flesh went away (it's no longer this ape's to show or hide).
+    internal void FleshGone(GameObject flesh)
     {
-        if (sawDrop != null)
+        for (int i = sawnFlesh.Count - 1; i >= 0; i--)
         {
-            try
+            if (sawnFlesh[i].go == flesh)
             {
-                sawDrop.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-            sawDrop.Dispose();
-            sawDrop = null;
-        }
-        for (int i = 0; i < sawBegun.Count; i++)
-        {
-            GillaRip.Forget(sawBegun[i].mesh, SawSeed, sawBegun[i].along);
-        }
-        sawBegun.Clear();
-        for (int i = 0; i < sawnFrom.Count; i++)
-        {
-            var f = sawnFrom[i];
-            if (f.skin == null)
-            {
-                continue;
-            }
-            // still drawing what the saw made: back to what it was (Clear may have put it back already)
-            if (f.skin.sharedMesh == null || sawnMade.Contains(f.skin.sharedMesh))
-            {
-                f.skin.sharedMesh = f.mesh;
-            }
-            Material[] mats = f.skin.sharedMaterials;
-            bool made = false;
-            for (int k = 0; k < mats.Length; k++)
-            {
-                made |= mats[k] != null && sawnMade.Contains(mats[k]);
-            }
-            if (made)
-            {
-                f.skin.sharedMaterials = f.mats;
-            }
-            f.skin.enabled = f.on;
-        }
-        sawnFrom.Clear();
-        for (int i = 0; i < sawnMade.Count; i++)
-        {
-            UnityEngine.Object o = sawnMade[i];
-            if (o == null)
-            {
-                continue;
-            }
-            if (o is Material mat)
-            {
-                skinMats.Remove(mat);
-            }
-            if (o is Mesh mesh)
-            {
-                sawMeshes.Remove(mesh);
-            }
-            if (Application.isPlaying)
-            {
-                UnityEngine.Object.Destroy(o);
-            }
-            else
-            {
-                UnityEngine.Object.DestroyImmediate(o);
+                sawnFlesh.RemoveAt(i);
             }
         }
-        sawnMade.Clear();
-        sawnFlesh.Clear();
-        sawnAt.Clear();
     }
 
-    // Put away (a copy hidden): its saw's half-made cuts are let go, its slots close.
-    private void OnDisable()
+    internal bool MadeBySaw(UnityEngine.Object o)
     {
-        if (sawDrop != null)
-        {
-            try
-            {
-                sawDrop.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-            sawDrop.Dispose();
-            sawDrop = null;
-        }
-        for (int i = sawBegun.Count - 1; i >= 0; i--)
-        {
-            if (!GillaRip.IsReady(sawBegun[i].mesh, SawSeed, sawBegun[i].along))
-            {
-                GillaRip.Forget(sawBegun[i].mesh, SawSeed, sawBegun[i].along);
-                sawBegun.RemoveAt(i);
-            }
-        }
-        if (kerfsOn > 0)
-        {
-            EndKerfs();
-        }
+        return o != null && sawnMade.Contains(o);
     }
 }

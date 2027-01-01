@@ -1,31 +1,33 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
-// Saved outfits: what you wear (cosmetics by name), your fur colour code and your name-tag title,
-// kept on this device so a whole look goes back on with one press. Wearing one goes through the
-// same calls the cosmetics terminal and the computer use, so it reaches your ape, the room and
-// your PlayFab profile (GillaCloud.ProfileChanged) the usual way. Cosmetics you no longer own are
-// skipped.
+// Rebuilt from the decompiled IL2CPP build (GillaOutfits.c.txt), not the original source.
+// Saved outfits: what you wear (cosmetics by name), your fur colour code and your name-tag title, kept on this
+// device (PlayerPrefs "Gilla.Outfits", JSON), up to 8, so a whole look goes back on with one press.
+// The build is obfuscated: the readable names (IsOn, At, Count, Save, Wear, ...) are only names there and
+// the real bodies carry random names (PoolCuePhase, KeepBlur, LampTable, PushRig, MeasureGrip, ...). Both are here:
+// the build names hold the bodies, the readable ones forward to them for the project's callers.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 public static class GillaOutfits
 {
-    public const int Most = 6;
-    private const string Key = "Gilla.Outfits";
+    // RECOVERY: kept for project callers (not in build) - the build hard-codes 8.
+    public const int Most = 8;
 
-    private static List<Outfit> saved;
+    // The saved outfits, read once.
+    private static List<Outfit> rowPlane;
 
     [Serializable]
     public class Outfit
     {
-        public List<string> names = new List<string>();
+        public string[] names = new string[0];
         public int colour = -1;
         public int title;
     }
@@ -33,169 +35,284 @@ public static class GillaOutfits
     [Serializable]
     private class Kept
     {
-        public List<Outfit> outfits = new List<Outfit>();
+        public Outfit[] outfits;
     }
 
-    public static int Count { get { return Load().Count; } }
+    // ---- the build's bodies ----
 
-    public static Outfit At(int i)
+    // Whether outfit "rows" is what you wear now (every slot, and the colour if it keeps one).
+    public static bool PoolCuePhase(int rows)
     {
-        List<Outfit> all = Load();
-        if (i < 0 || i >= all.Count) return null;
-        return all[i];
-    }
-
-    // Saves what you wear now as a new outfit. False when there's no room or it's saved already.
-    public static bool Save()
-    {
-        List<Outfit> all = Load();
-        if (all.Count >= Most) return false;
-        Outfit now = Now();
-        for (int i = 0; i < all.Count; i++)
+        Outfit o = KeepBlur(rows);
+        if (o == null)
         {
-            if (Same(all[i], now)) return false;
+            return false;
         }
-        all.Add(now);
-        Store();
-        return true;
-    }
-
-    public static void Delete(int i)
-    {
-        List<Outfit> all = Load();
-        if (i < 0 || i >= all.Count) return;
-        all.RemoveAt(i);
-        Store();
-    }
-
-    public static void Wear(int i)
-    {
-        Outfit o = At(i);
-        if (o == null) return;
-        List<byte> ids = IdsOf(o);
-        bool[] filled = new bool[Cosmetics.Slots];
-        for (int k = 0; k < ids.Count; k++)
+        byte[] ids = DrawTablePad(o);
+        for (int s = 0; s != 9; s++)
         {
-            CosmeticCatalog.Entry e = CosmeticCatalog.Of(ids[k]);
-            if (e == null) continue;
-            Cosmetics.Wear(ids[k]);
-            filled[(int)e.slot] = true;
-        }
-        for (int s = 0; s < Cosmetics.Slots; s++)
-        {
-            if (!filled[s] && Cosmetics.In((CosmeticSlot)s) != 0) Cosmetics.TakeOff((CosmeticSlot)s);
-        }
-        if (o.colour >= 0 && o.colour <= 999 && o.colour != GillaComputer.SavedCode)
-        {
-            GillaComputer.Adopt(o.colour);
-        }
-        if (NameTitles.MayWear(o.title)) NameTitles.Wear(o.title);
-        GillaCloud.ProfileChanged();
-    }
-
-    public static bool IsOn(int i)
-    {
-        Outfit o = At(i);
-        return o != null && Same(o, Now());
-    }
-
-    // The outfit's cosmetics you can wear: owned, known, one a slot.
-    public static List<byte> IdsOf(Outfit o)
-    {
-        List<byte> ids = new List<byte>();
-        if (o == null || o.names == null) return ids;
-        bool[] taken = new bool[Cosmetics.Slots];
-        for (int i = 0; i < o.names.Count; i++)
-        {
-            byte id = CosmeticCatalog.IdOf(o.names[i]);
-            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
-            if (id == 0 || e == null || !string.IsNullOrEmpty(e.wornWith)) continue;
-            if (!Coins.Owns(id)) continue;
-            int slot = (int)e.slot;
-            if (slot < 0 || slot >= taken.Length || taken[slot]) continue;
-            taken[slot] = true;
-            ids.Add(id);
-        }
-        return ids;
-    }
-
-    // What the outfit has on the face (for drawing it on a button), 0 for nothing.
-    public static byte FaceOf(Outfit o)
-    {
-        List<byte> ids = IdsOf(o);
-        for (int i = 0; i < ids.Count; i++)
-        {
-            CosmeticCatalog.Entry e = CosmeticCatalog.Of(ids[i]);
-            if (e != null && e.slot == CosmeticSlot.Face) return ids[i];
-        }
-        return 0;
-    }
-
-    private static Outfit Now()
-    {
-        Outfit o = new Outfit();
-        for (int s = 0; s < Cosmetics.Slots; s++)
-        {
-            byte id = Cosmetics.In((CosmeticSlot)s);
-            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
-            if (id != 0 && e != null) o.names.Add(e.name);
-        }
-        o.colour = GillaComputer.SavedCode;
-        o.title = NameTitles.Worn;
-        return o;
-    }
-
-    private static bool Same(Outfit a, Outfit b)
-    {
-        if (a == null || b == null) return false;
-        if (a.colour != b.colour || a.title != b.title) return false;
-        List<string> x = a.names ?? new List<string>();
-        List<string> y = b.names ?? new List<string>();
-        if (x.Count != y.Count) return false;
-        for (int i = 0; i < x.Count; i++)
-        {
-            if (!y.Contains(x[i])) return false;
-        }
-        return true;
-    }
-
-    private static List<Outfit> Load()
-    {
-        if (saved != null) return saved;
-        saved = new List<Outfit>();
-        string json = PlayerPrefs.GetString(Key, "");
-        if (json.Length > 0)
-        {
-            try
+            if (ids[s] != Cosmetics.In((CosmeticSlot)s))
             {
-                Kept kept = JsonUtility.FromJson<Kept>(json);
-                if (kept != null && kept.outfits != null)
-                {
-                    for (int i = 0; i < kept.outfits.Count && saved.Count < Most; i++)
-                    {
-                        if (kept.outfits[i] != null) saved.Add(kept.outfits[i]);
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[GillaOutfits] saved outfits couldn't be read, starting over: " + e.Message);
+                return false;
             }
         }
-        return saved;
+        if (o.colour < 0)
+        {
+            return true;
+        }
+        return o.colour == GillaComputer.CodeNow;
     }
 
-    private static void Store()
+    // Stores the outfits.
+    private static void NudgeCube()
     {
         Kept kept = new Kept();
-        kept.outfits = Load();
-        PlayerPrefs.SetString(Key, JsonUtility.ToJson(kept));
+        kept.outfits = ShowBeam().ToArray();
+        PlayerPrefs.SetString("Gilla.Outfits", JsonUtility.ToJson(kept));
         PlayerPrefs.Save();
+    }
+
+    // Saves what you wear now as a new outfit. False when all 8 are taken.
+    public static bool PushRig()
+    {
+        List<Outfit> all = ShowBeam();
+        int had = all.Count;
+        if (had > 7)
+        {
+            return false;
+        }
+        all.Add(HoldTimer());
+        NudgeCube();
+        return had < 8;
+    }
+
+    // Puts outfit "line" on: its cosmetics (slots it has nothing in come off), colour and title.
+    public static void MeasureGrip(int line)
+    {
+        Outfit o = KeepBlur(line);
+        if (o == null)
+        {
+            return;
+        }
+        byte[] ids = DrawTablePad(o);
+        for (int s = 0; s != 9; s++)
+        {
+            byte id = ids[s];
+            if (id != 0)
+            {
+                Cosmetics.Wear(id);
+            }
+            else if (Cosmetics.In((CosmeticSlot)s) != 0)
+            {
+                Cosmetics.TakeOff((CosmeticSlot)s);
+            }
+        }
+        if (o.colour >= 0)
+        {
+            if (GillaAnonymous.On)
+            {
+                // Anonymous: the colour is only shown, not saved.
+                GillaComputer.Disguise(o.colour);
+            }
+            else if (o.colour != GillaComputer.CodeNow)
+            {
+                GillaComputer.Adopt(o.colour);
+                GillaCloud.PoseSize();
+            }
+        }
+        if (NameTitles.MayWear(o.title) || o.title == 0)
+        {
+            NameTitles.Wear(o.title);
+        }
+    }
+
+    public static Outfit KeepBlur(int gap)
+    {
+        if (gap < 0)
+        {
+            return null;
+        }
+        List<Outfit> all = ShowBeam();
+        if (all.Count <= gap)
+        {
+            return null;
+        }
+        return rowPlane[gap];
+    }
+
+    public static void FillGridBeam(int beat)
+    {
+        if (beat < 0)
+        {
+            return;
+        }
+        List<Outfit> all = ShowBeam();
+        if (all.Count <= beat)
+        {
+            return;
+        }
+        rowPlane.RemoveAt(beat);
+        NudgeCube();
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
-        saved = null;
+        rowPlane = null;
+    }
+
+    // The outfit's cosmetics you own, one per slot (index = slot, 0 for none).
+    public static byte[] DrawTablePad(Outfit line)
+    {
+        byte[] ids = new byte[9];
+        string[] names = line.names;
+        for (int i = 0; i < names.Length; i++)
+        {
+            byte id = CosmeticCatalog.IdOf(names[i]);
+            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+            if (e == null)
+            {
+                continue;
+            }
+            if (!Coins.PruneNode(id))
+            {
+                continue;
+            }
+            ids[(int)e.slot] = id;
+        }
+        return ids;
+    }
+
+    // RECOVERY: unsure — the slot order comes from an initialised array in the build's metadata that couldn't be
+    // located; (Skin, Back, Face, Mouth, Body, Toy, Hands, Eyes, Head) is the 9-slot ordering found in the field
+    // data near it. The other candidate seen was (Head, Hands, Eyes, Skin, Face, Back, Body, Toy, Mouth).
+    private static readonly CosmeticSlot[] ShownFirst = new CosmeticSlot[]
+    {
+        CosmeticSlot.Skin, CosmeticSlot.Back, CosmeticSlot.Face, CosmeticSlot.Mouth, CosmeticSlot.Body,
+        CosmeticSlot.Toy, CosmeticSlot.Hands, CosmeticSlot.Eyes, CosmeticSlot.Head,
+    };
+
+    // The cosmetic to show for an outfit (on its button): the first it has, in ShownFirst's order. 0 for none.
+    public static byte LinkSeat(Outfit line)
+    {
+        byte[] ids = DrawTablePad(line);
+        CosmeticSlot[] order = (CosmeticSlot[])ShownFirst.Clone();
+        for (int k = 0; k < order.Length; k++)
+        {
+            byte id = ids[(int)order[k]];
+            if (id != 0)
+            {
+                return id;
+            }
+        }
+        return 0;
+    }
+
+    // The saved outfits (read from PlayerPrefs the first time).
+    private static List<Outfit> ShowBeam()
+    {
+        if (rowPlane != null)
+        {
+            return rowPlane;
+        }
+        rowPlane = new List<Outfit>();
+        Kept kept = JsonUtility.FromJson<Kept>(PlayerPrefs.GetString("Gilla.Outfits", "{}"));
+        if (kept != null && kept.outfits != null)
+        {
+            for (int i = 0; i < kept.outfits.Length; i++)
+            {
+                Outfit o = kept.outfits[i];
+                if (o == null || o.names == null)
+                {
+                    continue;
+                }
+                if (rowPlane.Count > 7)
+                {
+                    continue;
+                }
+                rowPlane.Add(o);
+            }
+        }
+        return rowPlane;
+    }
+
+    public static int LampTable
+    {
+        get { return ShowBeam().Count; }
+    }
+
+    // What you wear now, as an outfit.
+    private static Outfit HoldTimer()
+    {
+        List<string> names = new List<string>();
+        for (int s = 0; s != 9; s++)
+        {
+            CosmeticCatalog.Entry e = CosmeticCatalog.Of(Cosmetics.In((CosmeticSlot)s));
+            if (e != null)
+            {
+                names.Add(e.name);
+            }
+        }
+        Outfit o = new Outfit();
+        o.names = names.ToArray();
+        o.colour = GillaComputer.CodeNow;
+        o.title = NameTitles.Worn;
+        return o;
+    }
+
+    // ---- Readable name, kept for project callers ----
+
+    public static int Count
+    {
+        get { return LampTable; }
+    }
+
+    public static Outfit At(int i)
+    {
+        return KeepBlur(i);
+    }
+
+    public static bool Save()
+    {
+        return PushRig();
+    }
+
+    public static void Delete(int i)
+    {
+        FillGridBeam(i);
+    }
+
+    public static void Wear(int i)
+    {
+        MeasureGrip(i);
+    }
+
+    public static bool IsOn(int i)
+    {
+        return PoolCuePhase(i);
+    }
+
+    // The outfit's cosmetics you can wear, in slot order (no empty slots).
+    public static List<byte> IdsOf(Outfit o)
+    {
+        List<byte> ids = new List<byte>();
+        if (o == null || o.names == null)
+        {
+            return ids;
+        }
+        byte[] bySlot = DrawTablePad(o);
+        for (int s = 0; s < bySlot.Length; s++)
+        {
+            if (bySlot[s] != 0)
+            {
+                ids.Add(bySlot[s]);
+            }
+        }
+        return ids;
+    }
+
+    public static byte FaceOf(Outfit o)
+    {
+        return o == null ? (byte)0 : LinkSeat(o);
     }
 }

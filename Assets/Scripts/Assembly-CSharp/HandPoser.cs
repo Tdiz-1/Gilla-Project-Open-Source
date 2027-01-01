@@ -1,11 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
+// A hand's fingers curled by the controller's trigger (index), grip (the rest) and face buttons (thumb), springing
+// to their pose; an item or toy in the hand forces a grip, a held ToyHold bends them round its shape, and
+// another player's ape is posed from what NetworkApe sets (remote).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -30,11 +34,6 @@ public class HandPoser : MonoBehaviour
         public Vector3[] axis;
         public float value;
         public float vel;
-        // What its bones were last set to, and for which curl: a still finger isn't set again (see Apply).
-        public Quaternion[] written;
-        public float writtenValue = float.NaN;
-        public float writtenDegrees = float.NaN;
-        public float writtenKnuckle = float.NaN;
     }
 
     public XRNode node = XRNode.RightHand;
@@ -72,8 +71,19 @@ public class HandPoser : MonoBehaviour
     // its twirl (a revolver spun on the index finger) holds the index out, the rest loosely closed.
     [NonSerialized]
     public float toyGrip;
+    // The shape a toy in this hand holds the fingers in (CosmeticWearer's), and how much of it they take.
+    [NonSerialized]
+    public ToyHold toyHold;
+    [NonSerialized]
+    public float toyHoldShare = 1f;
+    // The shape of an item glued in this hand (GillaItemNet's); it wins over the toy's.
+    [NonSerialized]
+    public ToyHold heldHold;
     [NonSerialized]
     public float toyTwirl;
+    // Fingers held closed this much round a cup (a mug), whatever the buttons say.
+    [NonSerialized]
+    public float cupGrip;
     [Header("Desktop testing (no headset)")]
     [Tooltip("Left mouse = trigger, right mouse = grip, space = thumb.")]
     public bool desktopFallback = true;
@@ -89,10 +99,17 @@ public class HandPoser : MonoBehaviour
     private HandPoser.Curler _thumb;
     private HandPoser.Curler _index;
     private HandPoser.Curler[] _grip;
+    private ApeAvatarDriver restsWith;
+    private bool restLooked;
     private Vector3 _palmCentre;
     private Vector3 _palmN;
     private Vector3 _palmFace;
     private bool _ready;
+    private ToyHold _round;
+    private float _held;
+    private float _share = 1f;
+    private Vector3 _thumbOut;
+    private Vector3 _thumbRoll;
 
     private void Start()
     {
@@ -129,42 +146,52 @@ public class HandPoser : MonoBehaviour
             }
             _grip = list.ToArray();
         }
+        // The thumb's own axes for a held shape (ToyHold.Bend), once the palm's known.
+        if (_thumb != null && _thumb.bones.Length >= 3 && _palmN != Vector3.zero)
+        {
+            ToyHold.ThumbAxes(_thumb.bones[0], _thumb.bones[2], _palmN, node == XRNode.LeftHand, out _thumbOut, out _thumbRoll);
+        }
         _ready = true;
     }
 
+    // Across the knuckles: the widest pair of first (then second) joints of the fingers; the hand's right if none.
     private Vector3 KnuckleAxis()
     {
-        List<Vector3> pts = new List<Vector3>();
-        if (index != null && index.bones != null && index.bones.Length != 0 && index.bones[0] != null)
-            pts.Add(index.bones[0].position);
-        if (gripFingers != null)
+        for (int joint = 0; joint < 2; joint++)
         {
-            for (int i = 0; i < gripFingers.Length; i++)
+            List<Vector3> pts = new List<Vector3>();
+            if (index != null && index.bones != null && joint < index.bones.Length && index.bones[joint] != null)
+                pts.Add(index.bones[joint].position);
+            if (gripFingers != null)
             {
-                Finger f = gripFingers[i];
-                if (f != null && f.bones != null && f.bones.Length != 0 && f.bones[0] != null)
-                    pts.Add(f.bones[0].position);
-            }
-        }
-        if (pts.Count < 2)
-            return hand.right;
-
-        Vector3 best = Vector3.zero;
-        float bestDist = 0f;
-        for (int i = 0; i < pts.Count; i++)
-        {
-            for (int j = i + 1; j < pts.Count; j++)
-            {
-                Vector3 d = pts[j] - pts[i];
-                float m = d.magnitude;
-                if (bestDist < m)
+                for (int i = 0; i < gripFingers.Length; i++)
                 {
-                    bestDist = m;
-                    best = d;
+                    Finger f = gripFingers[i];
+                    if (f != null && f.bones != null && joint < f.bones.Length && f.bones[joint] != null)
+                        pts.Add(f.bones[joint].position);
                 }
             }
+            if (pts.Count < 2)
+                continue;
+            Vector3 best = Vector3.zero;
+            float bestDist = 0f;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                for (int j = i + 1; j < pts.Count; j++)
+                {
+                    Vector3 d = pts[j] - pts[i];
+                    float m = d.magnitude;
+                    if (m > bestDist)
+                    {
+                        bestDist = m;
+                        best = d;
+                    }
+                }
+            }
+            if (bestDist > 0.0001f)
+                return best.normalized;
         }
-        return best.normalized;
+        return hand.right;
     }
 
     private Vector3 KnuckleCentre()
@@ -318,13 +345,48 @@ public class HandPoser : MonoBehaviour
     {
         if (!_ready)
             return;
+        if (remote)
+        {
+            // Another player's ape resting off screen (ApeAvatarDriver.Resting): its fingers aren't posed.
+            if (!restLooked)
+            {
+                restsWith = GetComponent<ApeAvatarDriver>();
+                restLooked = true;
+            }
+            if (restsWith != null && restsWith.Resting)
+                return;
+        }
         if (!remote)
             ReadInput(out trigger, out grip, out thumbPress);
 
-        float t;
-        float gr;
-        float th;
-        Posed(trigger, grip, thumbPress, out t, out gr, out th);
+        float t = trigger;
+        float gr = grip;
+        float th = thumbPress;
+        // An item or a toy in the hand: the fingers close at least this far.
+        float held = Mathf.Max(gripOverride, toyGrip);
+        if (held > 0f)
+        {
+            gr = Mathf.Max(gr, held);
+            t = Mathf.Max(t, held * 0.9f);
+            th = Mathf.Max(th, held * 0.7f);
+        }
+        // A cup, or a toy only partly gripped: the fingers stand exactly there.
+        float exact = cupGrip;
+        if (!(exact > 0f) && toyGrip < 1f)
+            exact = toyGrip;
+        if (exact > 0f)
+        {
+            gr = exact;
+            t = exact * 0.9f;
+            th = exact * 0.7f;
+        }
+        // A toy twirled on the index finger.
+        if (toyTwirl > 0f)
+        {
+            t = Mathf.Max(t, toyTwirl);
+            gr = Mathf.Min(gr, 1f - toyTwirl);
+            th = Mathf.Min(th, 1f - toyTwirl);
+        }
         float dt = Time.deltaTime;
         Apply(_index, t, fingerCurl, dt, fingerJointWeights);
         Apply(_thumb, th, thumbCurl, dt, thumbJointWeights);
@@ -332,6 +394,51 @@ public class HandPoser : MonoBehaviour
         {
             for (int i = 0; i < _grip.Length; i++)
                 Apply(_grip[i], gr, fingerCurl, dt, fingerJointWeights);
+        }
+        HoldToy(dt);
+    }
+
+    // The fingers bent round a held shape: an item's (heldHold), else a gripped toy's (toyHold), eased in and out.
+    private void HoldToy(float dt)
+    {
+        bool toy = toyHold != null && toyGrip > 0f && !(toyTwirl > 0f) && !(cupGrip > 0f);
+        float target = 0f;
+        if (toy || heldHold != null)
+        {
+            bool item = !toy;
+            if (_thumbOut != Vector3.zero)
+            {
+                _round = item ? heldHold : toyHold;
+                target = 1f;
+                _share = item ? 1f : toyHoldShare;
+            }
+        }
+        _held = Mathf.MoveTowards(_held, target, dt / 0.12f);
+        if (_held > 0f && _round != null)
+        {
+            float w = Mathf.SmoothStep(0f, 1f, _held);
+            Wrap(_index, 0, w, _share);
+            Wrap(_thumb, 2, w, _share);
+            if (_grip != null)
+            {
+                for (int i = 0; i < _grip.Length; i++)
+                    Wrap(_grip[i], 1, w, _share);
+            }
+        }
+    }
+
+    // A finger's first three joints turned (w of the way) to the held shape's bend for them.
+    private void Wrap(HandPoser.Curler c, int finger, float w, float share)
+    {
+        if (c == null || c.bones == null)
+            return;
+        for (int j = 0; j <= 2 && j < c.bones.Length; j++)
+        {
+            Transform b = c.bones[j];
+            Quaternion now = b.localRotation;
+            // RECOVERY: unsure — the build multiplies these with vector code; read as rest * bend.
+            Quaternion bent = c.rest[j] * _round.Bend(finger, j, c.axis[j], _thumbOut, _thumbRoll, share);
+            b.localRotation = Quaternion.Slerp(now, bent, w);
         }
     }
 
@@ -342,78 +449,30 @@ public class HandPoser : MonoBehaviour
         float k = Mathf.Max(responsiveness, 0.01f);
         float o = Mathf.Clamp01(overshoot);
         float damp = 1f - o * 0.6f;
-        c.vel += (k * k * (target - c.value) - k * (damp + damp) * c.vel) * dt;
-        c.value = Mathf.Clamp(c.value + c.vel * dt, -0.25f, 1.25f);
-        // Come to rest on its pose (a hundredth of a degree off): it stops there, so a still finger
-        // stops changing.
-        if (Mathf.Abs(target - c.value) < 1e-4f && Mathf.Abs(c.vel) < 1e-3f)
+        // A long frame is cut to half the spring's time, so it can't blow up.
+        dt = Mathf.Min(dt, 0.5f / k);
+        if (float.IsNaN(c.value) || float.IsInfinity(c.value) || float.IsNaN(c.vel) || float.IsInfinity(c.vel))
         {
-            c.value = target;
+            c.value = 0f;
             c.vel = 0f;
         }
-
-        // The same curl as last frame: each bone is only set again if something else moved it since (so a
-        // still hand, most of them most of the time, costs no bone writes, and nothing else's pose is kept).
-        bool same = c.written != null && c.value == c.writtenValue && degrees == c.writtenDegrees && knuckleWeight == c.writtenKnuckle;
-        if (c.written == null)
-            c.written = new Quaternion[c.bones.Length];
+        c.vel += (k * k * (target - c.value) - k * (damp + damp) * c.vel) * dt;
+        c.value = Mathf.Clamp(c.value + c.vel * dt, -0.25f, 1.25f);
         for (int i = 0; i < c.bones.Length; i++)
         {
-            if (same && c.bones[i].localRotation == c.written[i])
-                continue;
             float w;
             if (weights == null || weights.Length == 0)
                 w = i == 0 ? knuckleWeight : 1f;
             else
                 w = weights[Mathf.Min(i, weights.Length - 1)];
-            Quaternion q = c.rest[i] * Quaternion.AngleAxis(w * degrees * c.value, c.axis[i]);
-            c.bones[i].localRotation = q;
-            c.written[i] = q;
+            c.bones[i].localRotation = c.rest[i] * Quaternion.AngleAxis(w * degrees * c.value, c.axis[i]);
         }
-        c.writtenValue = c.value;
-        c.writtenDegrees = degrees;
-        c.writtenKnuckle = knuckleWeight;
     }
 
-    // How the fingers stand now (trigger, grip, thumb): what the buttons say (or the network, for
-    // another player's ape), with what's held in the hand forcing them (an item, a toy).
+    // What the buttons say now (trigger, grip, thumb).
     public void ReadNow(out float trigger, out float grip, out float thumbPress)
     {
-        float t;
-        float g;
-        float th;
-        if (remote)
-        {
-            t = this.trigger;
-            g = this.grip;
-            th = this.thumbPress;
-        }
-        else
-        {
-            ReadInput(out t, out g, out th);
-        }
-        Posed(t, g, th, out trigger, out grip, out thumbPress);
-    }
-
-    private void Posed(float trigger, float grip, float thumbPress, out float t, out float gr, out float th)
-    {
-        float g = Mathf.Max(gripOverride, toyGrip);
-        t = trigger;
-        gr = grip;
-        th = thumbPress;
-        if (0f < g)
-        {
-            if (gr <= g) gr = g;
-            if (t <= g * 0.9f) t = g * 0.9f;
-            if (th <= g * 0.7f) th = g * 0.7f;
-        }
-        float spin = Mathf.Clamp01(toyTwirl);
-        if (0f < spin)
-        {
-            t = Mathf.Lerp(t, 0.12f, spin);
-            gr = Mathf.Lerp(gr, Mathf.Max(gr, 0.65f), spin);
-            th = Mathf.Lerp(th, 0.2f, spin);
-        }
+        ReadInput(out trigger, out grip, out thumbPress);
     }
 
     private void ReadInput(out float trigger, out float grip, out float thumbPress)
@@ -421,15 +480,12 @@ public class HandPoser : MonoBehaviour
         thumbPress = 0f;
         grip = 0f;
         trigger = 0f;
-        bool primary = false;
-        InputDevice device = InputDevices.GetDeviceAtXRNode(node);
-        if (device.isValid)
+        if (GillaSticks.AnyController(node))
         {
-            device.TryGetFeatureValue(CommonUsages.trigger, out trigger);
-            device.TryGetFeatureValue(CommonUsages.grip, out grip);
-            if (!device.TryGetFeatureValue(CommonUsages.primaryButton, out primary))
-                return;
-            thumbPress = primary ? 1f : 0f;
+            trigger = GillaSticks.Trigger(node);
+            grip = GillaSticks.Grip(node);
+            bool pressed = GillaSticks.Button(node, CommonUsages.primaryButton, "primaryButton") | GillaSticks.Button(node, CommonUsages.secondaryButton, "secondaryButton");
+            thumbPress = pressed ? 1f : 0f;
             return;
         }
         if (!desktopFallback)

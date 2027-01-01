@@ -1,27 +1,26 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source), brought up to the shipped
-// build's members. The room connection: which lobby you're in (Kind), joining rooms (public by Photon's
-// matchmaking, or by a code), your ape in the room, voice, and what happens when a room goes wrong.
-//  - Joins go through Ask (what was asked, typed at the computer or not) -> Join (one at a time, the
-//    newest wins) -> JoinCore (the runner). A typed code that turns out to be a room of another lobby
-//    takes you to that lobby (Hop, GillaModeButton.Arrival).
-//  - A room that drops you is joined again (WatchForDrop / rejoin with backoff; RejoinPublicInstead).
-//  - A party's leader at the computer takes the party along (NetworkBootstrap.Party.cs, GillaParty).
-//  - Words for why you're offline (OfflineWhy, JoinWhy...), room places and gating (NetworkBootstrap.Rooms.cs),
-//    the mic (NetworkBootstrap.Mic.cs).
-// No auth server in this project: ShiftAuthNeeded stays false, rooms need no sign-in.
+// Rebuilt from the decompiled IL2CPP build (round 3). The room connection: which lobby you're in (Kind),
+// joining rooms (public by Photon's matchmaking, or by a code), your ape in the room, voice, and what
+// happens when a room goes wrong.
+//  - Joins go Ask -> Join (async void: catches what JoinCore throws) -> JoinCore (one at a time: one asked
+//    for while joining waits as "queued", the newest wins; the runner, the start with a 45 s limit, and
+//    what the result means).
+//  - Words (OfflineWhy, JoinWhy...), rooms (places, gating, kicks, rejoining), the party and the mic are
+//    in the other NetworkBootstrap.*.cs files.
+// OPEN SOURCE: no sign-in of any kind. A join never waits on a login, never fetches a ticket and never sends
+// Photon AuthValues; PlayFab is never asked before a join. Use your own Photon app id (PhotonAppSettings).
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.Android;
 using Fusion;
 using Fusion.Photon.Realtime;
 using Photon.Voice.Unity;
@@ -33,13 +32,30 @@ public partial class NetworkBootstrap : MonoBehaviour
         Regular = 0,
         Monster = 1,
         Splash = 2,
-        Sandbox = 3
+        Sandbox = 3,
+        Pvp = 4
+    }
+
+    // What to do after a room turned you away (NextAfterRefused).
+    public enum AfterRefused
+    {
+        Random = 0,
+        OwnRoom = 1,
+        Later = 2
+    }
+
+    // What a room's places say about it for a party (GateForParty).
+    public enum PlacesGate
+    {
+        Leave = 0,
+        Hide = 1,
+        Show = 2
     }
 
     // Why a join was asked for.
     private enum Look
     {
-        None = 0,     // the game's own (start-up, a mode button, going public)
+        None = 0,     // the game's own (start-up, a mode button, the computer)
         Typed = 1,    // a code typed at the computer
         Before = 2,   // back to where you were (a dropped room, after idling, a party look that didn't fit)
         Probe = 3     // a friend's or the party's room, by its code
@@ -48,7 +64,7 @@ public partial class NetworkBootstrap : MonoBehaviour
     public NetworkObject apePrefab;
     [Tooltip("What every room's name starts with: this, the version, the kind of lobby and the code.")]
     public string roomName = "Gilla";
-    public const int NetVersion = 82;   // v82 build 487427 (Christmas update: SKEWER, Christmas state and saw cuts changed what goes over the network, so v70 rooms stay apart)
+    public const int NetVersion = 93;   // v93 build 515899, as the owner set it (the shipped build put 95 in room names, "-v95-")
     public const int PublicCodeLength = 5;
     public const string CodeChars = "BCDFGHJKLMNPQRSTVWXZ23456789";
     public static int TestRoomSize;
@@ -71,31 +87,39 @@ public partial class NetworkBootstrap : MonoBehaviour
     [Tooltip("Sends your microphone to the room's voice chat. It owns the mic while you are in a room (the Quest lets one thing record at a time), so the mouth's MicLevel follows its loudness then.")]
     public Recorder voice;
     private const string KindProperty = "kind";
+    private const string HomeProperty = "home";
     public const float SettleSeconds = 5;
     private const int MostFullTries = 5;
-    private const float LeaveTimeout = 5f;
+    // Build: Leave waits 10 s for Fusion's shutdown, a start gets 45 s.
+    private const float LeaveTimeout = 10f;
+    private const int StartTimeoutMs = 45000;
+    // Build: after a room turned you away, the next public joins scatter (random matching) for 10 min.
+    private const float ScatterSeconds = 600f;
     private const string PlayerIdKey = "GillaPlayerId";
 
     private NetworkRunner kept;
-    private float askedAt = -999f;
+    private float askedAt = -1f;
     private float joinedAt;
-    private static string playerId;
+    internal static string playerId;
     private NetworkRunner runner;
     private string joining;
     private string queued;
     private Lobby queuedKind;
     private Look queuedLook;
     private bool? queuedVisible;
-    private bool waitingOnAuth;
-    private string pendingCode;
     private int fullTries;
-    private static readonly System.Random pick = new System.Random();
+    // A group's public room to try first (JoinGroup), the rooms that turned you away in a row, and till when
+    // public joins scatter.
+    private string groupCode;
+    private int refusedTries;
+    private float scatterUntil;
+    internal static readonly System.Random pick = new System.Random();
     private bool micAllowed;
     private bool quitting;
     private float joiningSince = -1f;
-    private bool authWas;
     private int joinTurn;
-    // The next join's own wishes (JoinSession): seen in a public list, and must already exist.
+    // RECOVERY: kept for project callers (not in build): JoinSession's own wishes for the next join (seen in
+    // a public list, must already exist).
     private bool? nextVisible;
     private bool nextMustExist;
 
@@ -107,17 +131,12 @@ public partial class NetworkBootstrap : MonoBehaviour
     // Editor tests only (GillaSkewerVideoTest): the editor never joins a room, so a test can't land in a real one.
     public static bool TestStayOffline;
 
-    // No auth server for this project: rooms never wait for a sign-in.
-    public static bool ShiftAuthNeeded
-    {
-        get { return false; }
-    }
-
     public static string KindCode(Lobby kind)
     {
         if (kind == Lobby.Monster) return "MONSTER";
         if (kind == Lobby.Splash) return "SPLASH";
         if (kind == Lobby.Sandbox) return "SANDBOX";
+        if (kind == Lobby.Pvp) return "PVP";
         return "";
     }
 
@@ -126,22 +145,22 @@ public partial class NetworkBootstrap : MonoBehaviour
         if (code == "MONSTER") return Lobby.Monster;
         if (code == "SPLASH") return Lobby.Splash;
         if (code == "SANDBOX") return Lobby.Sandbox;
+        if (code == "PVP") return Lobby.Pvp;
         return Lobby.Regular;
     }
 
+    // A fresh code for a public room of your own: five of CodeChars.
     public static string NewPublicCode()
     {
         char[] chars = new char[PublicCodeLength];
-        lock (pick)
+        for (int i = 0; i < chars.Length; i++)
         {
-            for (int i = 0; i < chars.Length; i++)
-            {
-                chars[i] = CodeChars[pick.Next(CodeChars.Length)];
-            }
+            chars[i] = CodeChars[pick.Next(CodeChars.Length)];
         }
         return new string(chars);
     }
 
+    // Build: "" (a play-test build's rooms had their own tag; this one has none).
     public static string RoomTag { get { return ""; } }
 
     private static bool InPlayTest { get { return false; } }
@@ -150,16 +169,16 @@ public partial class NetworkBootstrap : MonoBehaviour
 
     public string RoomLabel { get; private set; } = "OFFLINE";
 
+    // In a room the public can find: visible, or hidden only while its places are held for a party.
     public bool IsPublicRoom
     {
         get
         {
-            if (runner != null && runner.IsRunning)
-            {
-                SessionInfo info = runner.SessionInfo;
-                if (info != null && info.IsValid) return info.IsVisible;
-            }
-            return false;
+            if (runner == null || !runner.IsRunning) return false;
+            SessionInfo info = runner.SessionInfo;
+            if (info == null) return false;
+            if (info.IsVisible || HeldForParty) return true;
+            return Marked(info);
         }
     }
 
@@ -172,9 +191,11 @@ public partial class NetworkBootstrap : MonoBehaviour
         if (kind == Lobby.Monster) return "BE THE MONSTER";
         if (kind == Lobby.Splash) return "DON'T SPLASH";
         if (kind == Lobby.Sandbox) return "SANDBOX";
+        if (kind == Lobby.Pvp) return "BARREL PVP";
         return "REGULAR";
     }
 
+    // The lobby you're in, or the one a queued join goes to.
     public Lobby Going { get { return queued != null ? queuedKind : Kind; } }
 
     public string WaitingCode { get; private set; }
@@ -193,18 +214,15 @@ public partial class NetworkBootstrap : MonoBehaviour
         return result;
     }
 
+    // The room's "kind" property (the lobby it belongs to), or otherwise.
     private Lobby RoomKind(Lobby otherwise)
     {
         if (runner != null)
         {
             SessionInfo info = runner.SessionInfo;
-            if (info != null && info.IsValid && info.Properties != null && info.Properties.TryGetValue(KindProperty, out SessionProperty prop))
+            if (info != null && info.Properties != null && info.Properties.TryGetValue(KindProperty, out SessionProperty prop) && prop.IsInt)
             {
-                if (prop.IsInt)
-                {
-                    int k = (int)prop;
-                    if (k >= 0 && k <= (int)Lobby.Sandbox) otherwise = (Lobby)k;
-                }
+                return (Lobby)(int)prop;
             }
         }
         return otherwise;
@@ -217,7 +235,13 @@ public partial class NetworkBootstrap : MonoBehaviour
     // Whether r is the room this keeps (not an old one being left, nor someone else's).
     public bool Kept(NetworkRunner r)
     {
-        return r != null && r == kept && r == runner;
+        return r != null && r == kept;
+    }
+
+    // Whether this client is the room's master (or alone, single player).
+    public static bool MasterHere(NetworkRunner r)
+    {
+        return r != null && (r.IsSharedModeMasterClient || r.GameMode == GameMode.Single);
     }
 
     public int PlayerCount
@@ -227,17 +251,18 @@ public partial class NetworkBootstrap : MonoBehaviour
             if (runner != null && runner.IsRunning)
             {
                 SessionInfo info = runner.SessionInfo;
-                if (info != null && info.IsValid) return info.PlayerCount;
+                if (info != null) return info.PlayerCount;
             }
             return 0;
         }
     }
 
+    // In a room for at least SettleSeconds.
     public bool Settled
     {
         get
         {
-            if (!Joining && runner != null && runner.IsRunning)
+            if (runner != null && runner.IsRunning)
             {
                 return Time.unscaledTime - joinedAt >= SettleSeconds;
             }
@@ -271,61 +296,75 @@ public partial class NetworkBootstrap : MonoBehaviour
 
     public static void SetPlayerId(string id)
     {
-        if (!string.IsNullOrEmpty(id) && id != playerId)
-        {
-            playerId = id;
-            PlayerPrefs.SetString(PlayerIdKey, id);
-            PlayerPrefs.Save();
-        }
+        if (string.IsNullOrEmpty(id) || id == playerId) return;
+        playerId = id;
+        PlayerPrefs.SetString(PlayerIdKey, id);
+        PlayerPrefs.Save();
+    }
+
+    // Photon's matchmaking: random while rooms keep turning you away, else the fullest room first.
+    private static Fusion.Photon.Realtime.MatchmakingMode Matching(bool scattered)
+    {
+        return scattered ? Fusion.Photon.Realtime.MatchmakingMode.RandomMatching : Fusion.Photon.Realtime.MatchmakingMode.FillRoom;
+    }
+
+    // What to do after this many rooms in a row turned you away: another random room twice, then a room of
+    // your own, then wait and try again.
+    public static AfterRefused NextAfterRefused(int refused)
+    {
+        if (refused < 3) return AfterRefused.Random;
+        return refused == 3 ? AfterRefused.OwnRoom : AfterRefused.Later;
+    }
+
+    // Whether the start failed because the room turned you away (Photon's plugin error 32752).
+    public static bool RoomRefused(ShutdownReason why, string message)
+    {
+        if (why != ShutdownReason.Error) return false;
+        return Has(message ?? "", "32752");
+    }
+
+    // Whether code names one of the game's own public rooms.
+    public bool IsPublicCode(string code)
+    {
+        if (string.IsNullOrEmpty(code)) return false;
+        return IsGamesPublicRoom(Prefix + code);
     }
 
     private void Awake()
     {
         Instance = this;
-        ShiftAuth.OnSessionLost += OnAuthLost;
         if (GetComponent<GillaOnline>() == null)
         {
             gameObject.AddComponent<GillaOnline>();
         }
-        // Restored from the shipped build: notes why rooms end (logs only, changes nothing).
-        if (GetComponent<GillaNetWatch>() == null)
+        if (voice != null && voice.GetComponent<GillaVoiceGate>() == null)
         {
-            gameObject.AddComponent<GillaNetWatch>();
+            voice.gameObject.AddComponent<GillaVoiceGate>();
+        }
+        if (voice != null && voice.MicrophoneType != Recorder.MicType.Unity)
+        {
+            voice.RecordingEnabled = false;
+            voice.MicrophoneType = Recorder.MicType.Unity;
+        }
+        if (voice != null)
+        {
+            voice.Bitrate = 16000;
+            voice.FrameDuration = Photon.Voice.OpusCodec.FrameDuration.Frame60ms;
         }
     }
 
     private void OnDestroy()
     {
-        ShiftAuth.OnSessionLost -= OnAuthLost;
         if (Instance == this)
         {
             Instance = null;
         }
     }
 
-    private void OnAuthLost()
-    {
-        Debug.LogWarning("[Network] auth session lost, leaving room");
-        RoomLabel = "OFFLINE";
-        wasIn = false;
-        if (runner == null) return;
-        if (runner.IsRunning)
-        {
-            runner.Shutdown(true, ShutdownReason.Ok, false);
-            if (voice != null && mic != null)
-            {
-                mic.Restart();
-            }
-        }
-    }
-
     private void Start()
     {
-        micAllowed = Permission.HasUserAuthorizedPermission("android.permission.RECORD_AUDIO");
-        if (!micAllowed)
-        {
-            Permission.RequestUserPermission("android.permission.RECORD_AUDIO");
-        }
+        MicLevel.AskOnce();
+        micAllowed = MicLevel.Allowed;
         if (tearing != null)
         {
             Dismemberment[] copies = tearing.copies;
@@ -334,83 +373,37 @@ public partial class NetworkBootstrap : MonoBehaviour
                 for (int i = 0; i < copies.Length; i++)
                 {
                     Dismemberment copy = copies[i];
-                    if (copy != null && copy.parts != null)
-                    {
-                        // Your own bodies wear what you're wearing (local). The first-person body has no head
-                        // and wears only the skin (CosmeticWearer.skinOnly: your arms take the skin, nothing
-                        // floats in front of your eyes); the mirror body wears everything.
-                        CosmeticWearer wearer = copy.GetComponent<CosmeticWearer>();
-                        if (wearer == null) wearer = copy.gameObject.AddComponent<CosmeticWearer>();
-                        bool noHead = !Array.Exists(copy.parts, p => p != null && p.id == ApePart.Head && p.renderer != null);
-                        wearer.local = true;
-                        wearer.skinOnly = noHead;
-                    }
+                    if (copy == null) continue;
+                    // Your own bodies wear what you're wearing (local). The first-person body has no head
+                    // and wears only the skin (CosmeticWearer.skinOnly); the mirror body wears everything.
+                    CosmeticWearer wearer = copy.GetComponent<CosmeticWearer>();
+                    if (wearer == null) wearer = copy.gameObject.AddComponent<CosmeticWearer>();
+                    wearer.local = true;
+                    wearer.skinOnly = copy.parts == null || !Array.Exists(copy.parts, p => p != null && p.id == ApePart.Head && p.renderer != null);
                 }
             }
         }
-        if (ShiftAuth.HasDevKey)
-        {
-            ShiftAuth.Begin(null);
-        }
-        if (GillaIntegrity.Cleared)
-        {
-            WaitingCode = null;
-            JoinLobby(Going, "");
-            return;
-        }
-        StartCoroutine(JoinOnceCleared());
+        JoinFirstRoom();
     }
 
-    private IEnumerator JoinOnceCleared()
+    // The first join: a public room of the lobby you're going to.
+    private void JoinFirstRoom()
     {
-        yield return GillaIntegrity.WaitForVerdict();
-        if (GillaIntegrity.Cleared)
-        {
-            WaitingCode = null;
-            JoinLobby(Going, "");
-        }
-    }
-
-    private IEnumerator JoinAfterAuth()
-    {
-        while (!ShiftAuth.IsLoggedIn)
-        {
-            yield return new WaitForSecondsRealtime(0.5f);
-        }
-        waitingOnAuth = false;
-        JoinLobby(Kind, pendingCode);
-    }
-
-    // Signing in again (no auth server here: nothing to do but say so).
-    private static void Relogin()
-    {
-        ForgetWhy();
-        if (ShiftAuthNeeded && !ShiftAuth.IsLoggedIn)
-        {
-            ShiftAuth.Begin(NoteLogin);
-        }
-    }
-
-    private IEnumerator FetchTicket(TaskCompletionSource<string> ticket)
-    {
-        yield return ShiftAuth.RefreshPhotonTicket((ok, fresh) => ticket.TrySetResult(ok ? fresh : ShiftAuth.PhotonTicket));
-    }
-
-    public static Fusion.Photon.Realtime.AuthenticationValues TicketAuth(string ticket)
-    {
-        Fusion.Photon.Realtime.AuthenticationValues auth = new Fusion.Photon.Realtime.AuthenticationValues();
-        auth.AuthType = Fusion.Photon.Realtime.CustomAuthenticationType.Custom;
-        auth.AddAuthParameter("token", ticket ?? "");
-        auth.AddAuthParameter("appId", "gilla");
-        auth.AddAuthParameter("sessionId", ShiftAuth.SessionId ?? "");
-        return auth;
+        JoinRoom("");
     }
 
     private void Update()
     {
-        if (!micAllowed && Permission.HasUserAuthorizedPermission("android.permission.RECORD_AUDIO"))
+        WatchForDrop();
+        GateRoom();
+        PartyTick();
+        // RECOVERY: the build's Update also checks once a second whether the voice chat may record
+        // (MicLevel.Allowed, GillaVoiceChat.On), restarts the mic a beat after the headset gives the game focus
+        // back, and feeds the mouth from the Recorder's level meter; here those are the Mic.cs pieces.
+        if (!micAllowed && MicLevel.Allowed)
         {
             micAllowed = true;
+            Debug.Log("[Network] the microphone's allowed now: your voice goes to the voice chat");
             if (voice != null)
             {
                 voice.RestartRecording();
@@ -418,32 +411,13 @@ public partial class NetworkBootstrap : MonoBehaviour
         }
         VoiceToMic();
         WatchMic();
-        WatchForDrop();
-        GateRoom();
-        PartyTick();
-        if (Joining && joiningSince > 0f && Time.unscaledTime - joiningSince > 90f)
-        {
-            joiningSince = Time.unscaledTime;
-            Debug.LogWarning("[Network] still joining '" + joining + "' after a minute and a half");
-        }
-        bool auth = ShiftAuth.IsLoggedIn;
-        if (auth != authWas)
-        {
-            authWas = auth;
-            if (!auth) ForgetWhy();
-        }
     }
 
-    // A code typed at the computer (nothing typed: a public room) for the lobby you're going to.
+    // The computer's code (nothing typed: a public room) for the lobby you're going to.
     public void JoinRoom(string code)
     {
-        bool typed = AtComputer();
-        if (!typed && string.IsNullOrEmpty(code) && rejoining)
-        {
-            return;   // out of the computer's corner while a dropped room's being joined again: that goes on
-        }
         WaitingCode = null;
-        Ask(Going, code, typed);
+        Ask(Going, code, true);
     }
 
     // Leaves the room (you stay in none till you join one or leave the computer's corner).
@@ -455,30 +429,30 @@ public partial class NetworkBootstrap : MonoBehaviour
     public async void Disconnect(string label)
     {
         if (Joining || runner == null || !runner.IsRunning) return;
-        WaitingCode = null;
         Joining = true;
+        WaitingCode = null;
+        joiningSince = Time.unscaledTime;
+        int mine = ++joinTurn;
+        carrying = "";
         wasIn = false;
         rejoining = false;
-        int mine = ++joinTurn;
-        await Leave(runner, "disconnecting");
+        await Leave(runner, "leaving the room");
         if (this == null) return;
-        string code = queued;
         Joining = false;
         if (mine != joinTurn) return;
-        if (code == null)
-        {
-            RoomLabel = string.IsNullOrEmpty(label) ? "NOT CONNECTED" : label;
-            if (mic != null && voice != null)
-            {
-                mic.Restart();
-            }
-            Debug.Log("[Network] disconnected (" + RoomLabel + "): in no room till you join one or leave the computer's corner");
-        }
-        else
+        string code = queued;
+        if (code != null)
         {
             queued = null;
-            Join(queuedKind, code, queuedLook);
+            Join(queuedKind, code, Look.None);
+            return;
         }
+        RoomLabel = label;
+        if (mic != null && voice != null)
+        {
+            mic.Restart();
+        }
+        Debug.Log("[Network] disconnected: in no room till you join one or leave the computer's corner");
     }
 
     public void JoinLobby(Lobby kind, string code)
@@ -486,8 +460,18 @@ public partial class NetworkBootstrap : MonoBehaviour
         Ask(kind, code, false);
     }
 
-    // A friend's or a party's room: by its code, seen in a public list or not; mustExist: don't make
-    // it if it's gone.
+    // A group's room (GillaFriends): one of the game's public rooms is tried first, then a public room.
+    public void JoinGroup(Lobby kind, string code)
+    {
+        if (IsPublicCode(code))
+        {
+            groupCode = code;
+        }
+        Ask(kind, "", false);
+    }
+
+    // RECOVERY: kept for project callers (not in build): a friend's or a party's room by its code, seen in a
+    // public list or not; mustExist: don't make it if it's gone.
     public void JoinSession(Lobby kind, string code, bool visible, bool mustExist)
     {
         rejoining = false;
@@ -496,79 +480,94 @@ public partial class NetworkBootstrap : MonoBehaviour
         Join(kind, code ?? "", Look.Probe);
     }
 
-    // What was asked for: the checks, then the join (or the party's move).
+    // What was asked for. Build: no longer a rejoin, no hop pending, when, and the code typed (if typed).
     private void Ask(Lobby kind, string code, bool typed)
     {
-        code = (code ?? "").Trim().ToUpperInvariant();
-        askedAt = Time.unscaledTime;
-        if (typed && code.Length > 0)
-        {
-            typedCode = code;
-            GillaBotReport.LobbyCodeTyped(code);
-        }
-        if (GillaCloud.Banned)
-        {
-            Debug.LogWarning("[Network] not joining: this account is banned");
-            return;
-        }
-        if (!GillaIntegrity.Cleared)
-        {
-            Debug.LogWarning(string.Format("[Network] not joining: the start-up checks haven't cleared this build ({0} {1})", GillaIntegrity.Result, GillaIntegrity.Codes));
-            return;
-        }
-        if (GillaIdle.Away && !typed && code.Length == 0)
-        {
-            return;   // away: the room to come back to is kept (BackFromIdle)
-        }
-        Lobby? carried = CarriedKind(code);
-        if (carried.HasValue)
-        {
-            kind = carried.Value;
-        }
-        if (typed && code.Length > 0)
-        {
-            string name = Prefix + code;
-            if (GillaModeration.KeptOut != null && GillaModeration.KeptOut(name) && !GillaModeration.Avoided(name))
-            {
-                GillaModeration.SayKeptOut();
-                return;
-            }
-        }
-        // out of the Sandbox's room (to another lobby, or another room) only as a normal ape
-        if (Runner != null && Runner.IsRunning && (kind != Lobby.Sandbox || code.Length > 0) && !GillaSandbox.MayLeave(true))
-        {
-            return;
-        }
         rejoining = false;
-        freshPublic = false;
-        if (typed && PartyJoin(kind, code))
+        hopCode = null;
+        askedAt = Time.unscaledTime;
+        typedCode = typed && !string.IsNullOrEmpty(code) ? code : null;
+        // RECOVERY: kept for project callers (not in build's Ask): a party's leader at the computer takes the
+        // party along (Party.cs). The build does this inside JoinCore through GillaGroupJoin, which the project
+        // doesn't have.
+        if (typed && PartyJoin(kind, (code ?? "").Trim().ToUpperInvariant()))
         {
             return;
         }
-        Join(kind, code, typed ? Look.Typed : Look.None);
+        Join(kind, code, Look.None);
     }
 
-    // One join at a time: one asked for while joining waits, and the newest asked wins.
+    // The join and what to do if it threw.
     private async void Join(Lobby kind, string code, Look look)
     {
         if (code == null) code = "";
+        int turn = joinTurn;
+        try
+        {
+            await JoinCore(kind, code, look);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning(string.Format("[Network] joining {0} went wrong: {1}", code.Length > 0 ? "'" + code + "'" : "the public rooms", e));
+            if (this == null) return;
+            if (Joining)
+            {
+                if (joinTurn != turn + 1) return;
+                Joining = false;
+                joinTurn++;
+            }
+            if (runner != null && runner.IsRunning) return;
+            string next = queued;
+            if (next != null)
+            {
+                queued = null;
+                Join(queuedKind, next, Look.None);
+                return;
+            }
+            RoomLabel = "OFFLINE";
+            joinWhy = "COULDN'T JOIN: ERROR";
+            RetryLater(kind, code);
+        }
+    }
+
+    private async Task JoinCore(Lobby kind, string code, Look look)
+    {
         if (TestStayOffline && Application.isEditor)
         {
             Debug.Log("[Network] editor test: staying offline");
             return;
         }
-        if (ShiftAuthNeeded && !ShiftAuth.IsLoggedIn)
+        // Moderation, before anything is left.
+        if (GillaCloud.Banned)
         {
-            pendingCode = code;
-            Kind = kind;
-            if (!waitingOnAuth)
-            {
-                waitingOnAuth = true;
-                Debug.Log("[Network] waiting on auth");
-                StartCoroutine(JoinAfterAuth());
-            }
+            Debug.LogWarning("[Network] not joining: this account is banned");
+            RoomLabel = BanSaid();
             return;
         }
+        if (GillaModeration.Kicked)
+        {
+            Debug.LogWarning("[Network] not joining: kicked by a moderator for " + GillaModeration.Left(GillaModeration.KickUntil - GillaModeration.ServerNowMs) + " more");
+            RoomLabel = "KICKED";
+            return;
+        }
+        // A code that's a room of another lobby, carried in its name (Carried), takes you to that lobby.
+        if (code.Length > 0)
+        {
+            Lobby? carried = CarriedKind(code);
+            if (carried.HasValue)
+            {
+                carryingHome = kind;   // the lobby it was carried from, the room's "home"
+                kind = carried.Value;
+            }
+        }
+        string prefix = Prefix;
+        if (code.Length > 0 && GillaModeration.KeptOut != null && GillaModeration.KeptOut(prefix + code) && !GillaModeration.Avoided(prefix + code))
+        {
+            Debug.LogWarning("[Network] not joining '" + code + "': a moderator kicked you from that room");
+            GillaModeration.SayKeptOut();
+            return;
+        }
+        // One join at a time: one asked for meanwhile waits, the newest wins.
         if (Joining)
         {
             queued = (code == joining && kind == Kind && !nextVisible.HasValue) ? null : code;
@@ -579,23 +578,16 @@ public partial class NetworkBootstrap : MonoBehaviour
             nextMustExist = false;
             return;
         }
-        int turnBefore = joinTurn;
-        await JoinCore(kind, code, look);
-        if (this == null) return;
-        if (joinTurn != turnBefore + 1 || Joining) return;
-        string next = queued;
-        if (next != null)
+        // A group's public room is tried first (JoinGroup).
+        if (code.Length == 0 && !string.IsNullOrEmpty(groupCode) && look != Look.Before)
         {
-            queued = null;
-            nextVisible = queuedVisible;
-            queuedVisible = null;
-            Join(queuedKind, next, queuedLook);
+            code = groupCode;
+            groupCode = null;
+            nextVisible = true;
         }
-    }
-
-    private async Task JoinCore(Lobby kind, string code, Look look)
-    {
         bool looking = look == Look.Probe;
+        bool typed = typedCode != null && code.Length > 0 && code == typedCode;
+        if (typed) typedCode = null;
         bool goingPublic = code.Length == 0;
         bool visible = nextVisible ?? goingPublic;
         bool mustExist = nextMustExist;
@@ -616,34 +608,23 @@ public partial class NetworkBootstrap : MonoBehaviour
             cameFromPublic = IsPublicRoom;
         }
         Kind = kind;
-        string kindCode = KindCode(kind);
-        string prefix = Prefix;
+        float askedFrom = Time.unscaledTime;
+        float leftAt = askedFrom;
         bool voiced = false;
         string failure = null;
         StartGameResult result = null;
         NetworkRunner mineRunner = null;
+        bool gaveUp = false;
         try
         {
             if (runner != null)
             {
                 NetworkRunner old = runner;
                 kept = null;
-                await Leave(old, "for " + (goingPublic ? "a public room" : "'" + code + "'"));
+                await Leave(old, "leaving the old room");
                 if (this == null) return;
             }
-            Fusion.Photon.Realtime.AuthenticationValues auth = null;
-            if (ShiftAuthNeeded)
-            {
-                if (ShiftAuth.HasDevKey)
-                {
-                    SetPlayerId(ShiftAuth.PlayerId);
-                }
-                TaskCompletionSource<string> ticket = new TaskCompletionSource<string>();
-                StartCoroutine(FetchTicket(ticket));
-                string fresh = await ticket.Task;
-                if (this == null) return;
-                auth = TicketAuth(fresh);
-            }
+            leftAt = Time.unscaledTime;
             GameObject runnerObject = new GameObject("Runner " + prefix + code);
             runnerObject.transform.SetParent(transform, false);
             mineRunner = runnerObject.AddComponent<NetworkRunner>();
@@ -651,29 +632,32 @@ public partial class NetworkBootstrap : MonoBehaviour
             kept = mineRunner;
             if (voice != null)
             {
-                // Restored from the shipped build: the game's own voice client (owner checks, volume, gate).
+                // The game's own voice client (owner checks, volume, gate).
                 GillaVoiceClient voiceClient = runnerObject.AddComponent<GillaVoiceClient>();
                 voiceClient.PrimaryRecorder = voice;
                 if (mic != null)
                 {
                     mic.externalOnly = true;
+                    voiced = true;
                 }
-                voiced = true;
             }
             Dictionary<string, SessionProperty> properties = new Dictionary<string, SessionProperty>();
             properties.Add(KindProperty, (SessionProperty)(int)kind);
+            if (CarriedKind(code).HasValue)
+            {
+                properties.Add(HomeProperty, (SessionProperty)(int)carryingHome);
+            }
             StartGameArgs args = new StartGameArgs
             {
                 GameMode = GameMode.Shared,
                 SessionName = goingPublic ? null : prefix + code,
                 SessionNameGenerator = goingPublic ? new Func<string>(() => prefix + NewPublicCode()) : null,
-                CustomLobbyName = LobbyName(kind),
+                CustomLobbyName = PublicLobbyOf(kind),
                 SessionProperties = properties,
-                MatchmakingMode = new Fusion.Photon.Realtime.MatchmakingMode?((Fusion.Photon.Realtime.MatchmakingMode)0),
+                MatchmakingMode = new Fusion.Photon.Realtime.MatchmakingMode?(Matching(Time.unscaledTime < scatterUntil)),
                 IsVisible = new bool?(visible),
                 PlayerCount = TestRoomSize < 1 ? (int?)null : new int?(TestRoomSize),
-                AuthValues = auth,
-                // Restored from the shipped build: Fusion's default, but rooms can't make you change scenes.
+                // Fusion's default, but rooms can't make you change scenes.
                 SceneManager = runnerObject.AddComponent<GillaNetworkScenes>(),
                 ObjectProvider = runnerObject.AddComponent<NetworkObjectProviderDefault>()
             };
@@ -694,30 +678,54 @@ public partial class NetworkBootstrap : MonoBehaviour
             {
                 throw new InvalidOperationException("test: the start throws");
             }
-            result = await mineRunner.StartGame(args);
+            Task<StartGameResult> start = mineRunner.StartGame(args);
+            Task done = await Task.WhenAny(start, Task.Delay(StartTimeoutMs));
+            if (this == null) return;
+            if (done != start)
+            {
+                gaveUp = true;
+                Debug.LogWarning(string.Format("[Network] joining '{0}{1}' hadn't got anywhere after {2:0.#} s: given up on", prefix, code, StartTimeoutMs / 1000f));
+                failure = "Timeout";
+                await Leave(mineRunner, "giving up on the join");
+                if (this == null) return;
+            }
+            else
+            {
+                result = start.Result;
+            }
         }
         catch (Exception e)
         {
             failure = e.GetType().Name + ": " + e.Message;
-            Debug.LogWarning("[Network] joining '" + prefix + code + "' threw: " + failure);
+            Debug.LogWarning("[Network] joining '" + prefix + code + "' went wrong: " + failure);
         }
         if (this == null) return;
         joiningSince = -1f;
 
         string next = queued;
         Joining = false;
-        if (mine != joinTurn)
+        if (mine != joinTurn || next != null)
         {
-            return;   // something newer took over
+            // let go of: something newer took over (or was asked for meanwhile)
+            if (mineRunner != null && mineRunner.IsRunning && mineRunner != runner)
+            {
+                Debug.Log("[Network] the join to '" + prefix + code + "' came back after it was let go of: leaving whatever it got");
+                await Leave(mineRunner, "leaving a join that was let go of");
+            }
+            if (mine == joinTurn && next != null)
+            {
+                queued = null;
+                nextVisible = queuedVisible;
+                queuedVisible = null;
+                Join(queuedKind, next, queuedLook);
+            }
+            return;
         }
-        if (next != null)
-        {
-            return;   // Join starts what was asked for meanwhile (and leaves this one)
-        }
-        bool ok = failure == null && result != null && result.Ok && mineRunner != null && mineRunner.IsRunning;
+        bool ok = !gaveUp && failure == null && result != null && result.Ok && mineRunner != null && mineRunner.IsRunning;
         if (ok)
         {
             fullTries = 0;
+            refusedTries = 0;
             joinWhy = "";
             JoinDetail = "";
             joinedAt = Time.unscaledTime;
@@ -730,9 +738,26 @@ public partial class NetworkBootstrap : MonoBehaviour
             Lobby roomKind = RoomKind(kind);
             string name = runner.SessionInfo.Name ?? "";
             string label = name.StartsWith(prefix) ? name.Substring(prefix.Length) : name;
-            if (!goingPublic && roomKind != kind && (look == Look.Typed || looking))
+            // A public room the game didn't make (someone made one with a public room's name): kept out of
+            // it for an hour, on to one of your own.
+            if (goingPublic && !IsGamesPublicRoom(name))
             {
-                Debug.Log(string.Concat(new string[] { "[Network] '", code, "' is a room of ", LabelOf(roomKind), ", and you were in ", LabelOf(kind) }));
+                Debug.LogWarning("[Network] '" + name + "' isn't a public room the game makes: on to one of your own");
+                GillaModeration.Avoid(name, 3600f);
+                freshPublic = true;
+                Join(kind, "", Look.None);
+                return;
+            }
+            if (goingPublic && GillaModeration.KeptOut != null && GillaModeration.KeptOut(name))
+            {
+                Debug.LogWarning("[Network] '" + name + "' is a room a moderator kicked you from: on to another");
+                freshPublic = true;
+                Join(kind, "", Look.None);
+                return;
+            }
+            if (!goingPublic && roomKind != kind && (typed || looking))
+            {
+                Debug.Log("[Network] '" + code + "' is a room of " + LabelOf(roomKind) + ", and you're in " + LabelOf(kind) + ": looking for anyone who's brought it here");
                 if (Hop(code, roomKind, kind))
                 {
                     kind = roomKind;
@@ -758,25 +783,25 @@ public partial class NetworkBootstrap : MonoBehaviour
             RoomLabel = Shown(label);
             Carry(label, kind, ownRoom);
             runner.Spawn(apePrefab, new Vector3?(Vector3.zero), new Quaternion?(Quaternion.identity), new PlayerRef?(runner.LocalPlayer), null, (NetworkSpawnFlags)0);
-            string region = runner.SessionInfo.Region;
-            int playerNumber = runner.LocalPlayer.PlayerId;
-            int count = runner.SessionInfo.PlayerCount;
-            Debug.Log(string.Format("[Network] joined '{0}' (region {1}) as player {2}, {3} in the room", name, region, playerNumber, count));
+            float now = Time.unscaledTime;
+            string line = string.Format("[Network] joined '{0}' (region {1}) as player {2}, ", name, runner.SessionInfo.Region, runner.LocalPlayer.PlayerId)
+                + string.Format("{0} in the room; this join {1:0.0} s (leaving {2:0.0}, ", runner.SessionInfo.PlayerCount, now - askedFrom, leftAt - askedFrom)
+                + string.Format("Photon {0:0.0})", now - leftAt)
+                + (askedAt >= 0f ? string.Format(", {0:0.0} s since it was asked for", now - askedAt) : "");
+            Debug.Log(line);
+            askedAt = -1f;
             PartyJoined(kind, label, visible, cameFrom, cameFromPublic, cameFromKind);
             return;
         }
 
         ShutdownReason reason = result != null ? result.ShutdownReason : ShutdownReason.Error;
         string message = result != null ? result.ErrorMessage : failure;
-        joinWhy = failure != null ? "THE GAME COULDN'T START THE ROOM" : JoinWhy(reason, message);
-        JoinDetail = message ?? "";
         Debug.LogWarning(string.Format("[Network] could not join room '{0}{1}': {2} {3}", new object[] { prefix, code, reason, message }));
         if (PartyJoinFailed(kind, code, reason, cameFrom, cameFromPublic, cameFromKind))
         {
             return;
         }
-        int r = (int)reason;
-        if ((r - 5 >= 0 && r - 5 < 2 || reason == ShutdownReason.GameIsFull) && goingPublic && fullTries < MostFullTries)
+        if ((reason == ShutdownReason.GameClosed || reason == ShutdownReason.GameNotFound || reason == ShutdownReason.GameIsFull) && goingPublic && fullTries < MostFullTries)
         {
             fullTries++;
             if (reason == ShutdownReason.GameIsFull)
@@ -786,70 +811,79 @@ public partial class NetworkBootstrap : MonoBehaviour
             Join(kind, "", Look.None);
             return;
         }
+        fullTries = 0;
+        if (RoomRefused(reason, message))
+        {
+            refusedTries++;
+            scatterUntil = Time.unscaledTime + ScatterSeconds;
+            AfterRefused after = NextAfterRefused(refusedTries);
+            Debug.LogWarning(string.Format("[Network] that room turned you away ({0} in a row): {1}", refusedTries, after));
+            if (after == AfterRefused.Later)
+            {
+                refusedTries = 0;
+                RetryLater(kind, "");
+            }
+            else
+            {
+                // RECOVERY: unsure how the build picks "a room of your own": a fresh public code, seen in the list.
+                if (after == AfterRefused.OwnRoom) nextVisible = true;
+                Join(kind, after == AfterRefused.OwnRoom ? NewPublicCode() : "", Look.None);
+            }
+            return;
+        }
         if (mustExist && reason == ShutdownReason.GameNotFound)
         {
             // a friend's or the party's room that's gone: a public room of that lobby
             Join(kind, "", Look.None);
             return;
         }
+        if (!goingPublic && typed && reason == ShutdownReason.GameIsFull)
+        {
+            Debug.Log("[Network] '" + code + "' is full in " + LabelOf(kind) + ": back where you were");
+            nextVisible = cameFromPublic;
+            Join(cameFromKind, cameFrom, Look.Before);
+            RoomLabel = "ROOM FULL";
+            return;
+        }
         if (look == Look.Before && !quitting)
         {
             RetryLater(kind, code);
         }
-        fullTries = 0;
         RoomLabel = reason == ShutdownReason.GameIsFull ? "ROOM FULL" : "OFFLINE";
+        joinWhy = failure != null && !gaveUp ? "" : JoinWhy(reason, message);
+        JoinDetail = ((goingPublic ? "PUBLIC " : "CODE ") + (goingPublic ? LabelOf(kind) : code) + " " + reason + " " + (message ?? "")).Trim();
         if (mic != null && voiced)
         {
             mic.Restart();
         }
     }
 
-    // The lobby rooms of a kind are listed in (Photon's custom lobby).
-    public string LobbyName(Lobby kind)
+    // The Photon lobby a kind's public rooms are listed in: prefix, the kind's code, "lobby".
+    public string PublicLobbyOf(Lobby kind)
     {
         string kindCode = KindCode(kind);
         return Prefix + (kindCode.Length > 0 ? kindCode + "-" : "") + "lobby";
     }
 
-    // Whether you (your head) are at the computer, in its corner.
-    private bool AtComputer()
+    // RECOVERY: kept for project callers (not in build): PublicLobbyOf.
+    public string LobbyName(Lobby kind)
     {
-        Vector3 at;
-        if (head != null)
-        {
-            at = head.position;
-        }
-        else if (Camera.main != null)
-        {
-            at = Camera.main.transform.position;
-        }
-        else
-        {
-            return false;
-        }
-        Bounds corner = GillaComputer.Corner;
-        corner.Expand(1f);
-        at.y = corner.center.y;
-        return corner.Contains(at);
+        return PublicLobbyOf(kind);
     }
 
+    // Shuts a runner down, waiting at most LeaveTimeout for Fusion.
     private static async Task Leave(NetworkRunner r, string what)
     {
         if (r == null) return;
-        Task done;
-        try
-        {
-            done = r.Shutdown(true, ShutdownReason.Ok, false);
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[Network] leaving (" + what + ") threw: " + e.Message);
-            return;
-        }
+        Task done = r.Shutdown(true, ShutdownReason.Ok, false);
         Task first = await Task.WhenAny(done, Task.Delay((int)(LeaveTimeout * 1000f)));
         if (first != done)
         {
-            Debug.LogWarning("[Network] leaving the room (" + what + ") took over " + LeaveTimeout + " s: going on");
+            Debug.LogWarning(string.Format("[Network] {0}: Fusion's shutdown hadn't finished after {1} s, so on without it", what, LeaveTimeout));
+        }
+        else if (done.IsFaulted)
+        {
+            Debug.LogWarning("[Network] " + what + " went wrong: " + done.Exception.GetBaseException().Message);
         }
     }
 }

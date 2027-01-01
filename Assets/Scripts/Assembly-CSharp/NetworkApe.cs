@@ -1,236 +1,622 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, cpp2il ISIL) -- not the original source.
+// NetworkApe: fields, nested types and [Networked] state, exactly as the build declares them.
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using Fusion;
+using Photon.Voice.Fusion;
 using UnityEngine;
 
 [DefaultExecutionOrder(200)]
 public partial class NetworkApe : NetworkBehaviour
 {
-    [Header("Synced targets (NetworkTransform)")]
-    public Transform head;
-    public Transform leftHand;
-    public Transform rightHand;
-    [Header("The ape the others see")]
-    public GameObject ape;
-    public ApeColor color;
-    public ApeFace face;
-    [Tooltip("Its finger posers (remote: posed from the network), left then right.")]
-    public HandPoser fingersL;
-    [Tooltip("Its finger posers (remote: posed from the network), left then right.")]
-    public HandPoser fingersR;
-    public Dismemberment tearing;
-    [Tooltip("What the name over their head is drawn with (NameTag).")]
-    public Material tagMaterial;
+	private struct RigPose
+	{
+		public float t;
 
-    private const float ProofPoll = 1;
-    private const float ProofDelay = 3;
-    private const float ProofAgain = 30;
-    private const int RefusalsToHide = 2;
-    private float nextProofPoll;
-    private float lastProofAt;
-    private float askAgainAt;
-    private int refusals;
-    private bool checkingProof;
-    private string lastProof;
-    private string verifiedProof;
-    private string sentAuthSig;
-    private const float TornHereFor = 3;
-    private int appliedRgb = -1;
-    private int appliedTorn = -1;
-    private byte tornHere;
-    private float tornHereAt;
-    internal GillaHeldApe drawn;
-    private GillaLimp limp;
-    private int appliedMonster;
-    private int appliedSkin;   // the monster skin shown on its monster body (GillaMonsterSkins number)
-    private long appliedCos = -1;
-    private CosmeticWearer wearer;
-    private readonly byte[] cos = new byte[Cosmetics.Slots];
-    private readonly byte[] said = new byte[Cosmetics.Slots];
-    private long weighedCos = -1;
-    // the ninth slot (Mouth) doesn't fit the 8-byte keys above: watched on its own
-    private int appliedMouth = -1;
-    private int weighedMouth = -1;
-    private int weighedOwned = -1;
-    private bool weighedTrusted;
-    private bool someHidden;
-    private float recheckAt;
-    private const float OwnedRecheck = 2;
-    private string provenProof;
-    private bool proofProven;
-    private bool started;
-    internal int owner;
-    internal PlayerRef ownerRef;
-    private MonsterAvatar monsterBody;
-    private ApeAvatarDriver driver;
-    private int punches;
-    private int seenHits;
-    private float hiddenTill;
-    private float bodyLeftAt = -10f;
-    private float rippedAt = -10f;
-    private float bodyHereAt = -10f;
-    private Dismemberment tornFrom;
-    private VoicePitch pitch;
-    private NameTag nameTag;
-    private string sentName;
-    private string sentId;
-    private NetworkString<_32> shownNick;
-    private NetworkString<_32> knownId;
-    private string accountId = "";
-    private AudioSource voiceOut;
-    private bool mutedHere;
-    public static readonly List<NetworkApe> All = new List<NetworkApe>();
-    private static GillaGoreAssets gore;
-    private float squashedAt = -10f;
-    private static byte tearsComing;
-    private static readonly HashSet<string> proofsYes = new HashSet<string>();
-    private static readonly HashSet<string> proofsNo = new HashSet<string>();
+		public Vector3 head;
 
-    [Networked] private NetworkString<_32> Nick { get; set; }
-    [Networked] private int FurRgb { get; set; }
-    [Networked] private float Voice { get; set; }
-    [Networked] private int FingersL { get; set; }
-    [Networked] private int FingersR { get; set; }
-    [Networked] private byte Torn { get; set; }
-    [Networked] private int Doors { get; set; }
-    [Networked] private int DoorsVersion { get; set; }
-    [Networked] private int DoorsBy { get; set; }
-    [Networked] private int ModeShut { get; set; }
-    [Networked] private int ModeBroken { get; set; }
-    [Networked] private int ModeDoorsVersion { get; set; }
-    [Networked] private int ModeDoorsBy { get; set; }
-    [Networked] private byte Monster { get; set; }
-    [Networked] private byte MonsterSkin { get; set; }   // the skin it wears as that monster (GillaMonsterSkins.WornIndex)
-    [Networked] private NetworkBool Caught { get; set; }
-    [Networked] private PlayerRef Holder { get; set; }
-    [Networked] private NetworkBool HolderRight { get; set; }
-    [Networked] private Vector3 HolderEyes { get; set; }
-    [Networked] private byte Hits { get; set; }
-    [Networked] private NetworkBool Down { get; set; }
-    [Networked] private byte CosHead { get; set; }
-    [Networked] private byte CosFace { get; set; }
-    [Networked] private byte CosEyes { get; set; }
-    [Networked] private byte CosBody { get; set; }
-    [Networked] private byte CosHands { get; set; }
-    [Networked] private byte CosBack { get; set; }
-    [Networked] private NetworkString<_32> CloudId { get; set; }
-    [Networked] private ushort LevelNow { get; set; }
-    [Networked] private byte CosSkin { get; set; }
-    [Networked] private byte CosToy { get; set; }
-    [Networked] private byte CosMouth { get; set; }
-    [Networked] private byte Title { get; set; }
-    [Networked] private float Size { get; set; }
-    [Networked] private byte ToyHeld { get; set; }
-    [Networked] private NetworkString<_32> AuthPlayer { get; set; }
-    [Networked] private NetworkString<_64> AuthSession { get; set; }
-    [Networked] private NetworkString<_128> AuthSig { get; set; }
-    [Networked] private NetworkBool NoPunches { get; set; }
+		public Vector3 left;
 
-    private void RPC_Tear_b__272_0(byte part)
-    {
-        if (this != null)
-        {
-            TearHere((ApePart)part);
-        }
-    }
+		public Vector3 right;
 
-    private static void RPC_Tear_b__272_1(byte part, NetworkBootstrap rig)
-    {
-        tearsComing = (byte)(tearsComing & ~TornBit((ApePart)part));
-        rig.tearing.Tear((ApePart)part);
-    }
+		public Quaternion headRot;
 
-    // A crush's blood: Blood.Burst at 1.4 (what this was written out as, by hand, with its chunks found by
-    // reflection each time). Gore overhaul: the burst's pooled systems and direct chunk call are Blood's now.
-    private static void CrushGore_b__293_0(Vector3 at, Vector3 way, Dismemberment body)
-    {
-        if (body == null || body.bloodMaterial == null) return;
-        Vector3 dir = Vector3.up * 0.35f - way;
-        if (dir.sqrMagnitude < 1e-06f) dir = Vector3.up;
-        Blood.Burst(at, dir, body.bloodMaterial, 1.4f);
-    }
+		public Quaternion leftRot;
 
-    private static void CrushGore_b__293_1(Vector3 at)
-    {
-        GillaSplatter.Around(at, 2f, null);
-    }
+		public Quaternion rightRot;
+	}
 
-    private static void TearYou_b__294_0(ApePart part, NetworkBootstrap rig)
-    {
-        tearsComing = (byte)(tearsComing & ~TornBit(part));
-        rig.tearing.Tear(part);
-    }
+	public Transform head;
 
-    private void RPC_Corpse_b__301_0(byte torn, Vector3 velocity)
-    {
-        if (this != null)
-        {
-            BodyNow(torn, velocity);
-        }
-    }
+	public Transform leftHand;
 
-    private void RPC_BlownApart_b__303_0(byte torn, Vector3 velocity)
-    {
-        if (this == null) return;
-        if (Object == null) return;
-        if (!Object.Runner) return;
-        if (!Object.IsValid /* ? */) return;
-        BodyHere(torn, velocity, false);
-        if (Object.HasStateAuthority /* ? */)
-        {
-            if (KillCam.Local != null)
-            {
-                var hide = typeof(KillCam).GetMethod("HideBody", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, Type.EmptyTypes, null);
-                if (hide != null) hide.Invoke(KillCam.Local, null); /* ? */
-            }
-            return;
-        }
-        if (ape == null) return;
-        hiddenTill = Time.time + 1.5f;
-        ape.SetActive(false);
-    }
+	public Transform rightHand;
 
-    private void RPC_BlownApart_b__303_1(byte seed)
-    {
-        GillaCorpse.RipSoon(owner, seed);
-    }
+	public GameObject ape;
 
-    private IEnumerator VerifyProof(string player, string session, string sig, string account, string nick, string room)
-    {
-        bool valid = true;
-        yield return ShiftAuth.VerifyPeer(player, session, sig, ok => valid = ok);
-        checkingProof = false;
-        string proof = string.Concat(new string[] { player, "|", session, "|", sig, "|", account });
-        if (proof != lastProof) yield break;
-        if (valid)
-        {
-            provenProof = proof;
-            proofProven = true;
-            refusals = 0;
-            proofsYes.Add(player);
-            proofsNo.Remove(player);
-            yield break;
-        }
-        refusals++;
-        askAgainAt = Time.unscaledTime + 30f;
-        if (!proofsYes.Contains(player))
-        {
-            proofsNo.Add(player);
-        }
-        Debug.LogWarning(string.Format(
-            "[Network] ShiftAuth's server says {0}'s proof isn't theirs ({1} in a row; it's said no to {2} and yes to {3} here{4})",
-            new object[] { nick, refusals, proofsNo.Count, proofsYes.Count, ProofsLookBroken ? ": its fault, so nothing's held back" : "" }));
-        if (refusals != 2) yield break;
-        if (ProofsLookBroken) yield break;
-        yield return ShiftAuth.ReportKick(player, nick, "peer_proof_invalid", "session " + session, room);
-    }
+	public ApeColor color;
+
+	public ApeFace face;
+
+	public HandPoser fingersL;
+
+	public HandPoser fingersR;
+
+	public Dismemberment tearing;
+
+	public Material tagMaterial;
+
+
+
+
+
+
+
+
+
+	private int appliedRgb = -1;
+
+	private int appliedTorn = -1;
+
+	private float tornOffSince = -1f;
+
+	private static readonly ApePart[] AllParts = (ApePart[])Enum.GetValues(typeof(ApePart));
+
+	private byte tornHere;
+
+	private float tornHereAt;
+
+	// RECOVERY: internal (private in the build) for project callers: GillaPickaxe, MonsterPlayer.
+	internal GillaHeldApe drawn;
+
+	private GillaLimp limp;
+
+	private GillaPoseSmoothing smoothing;
+
+	private int appliedMonster;
+
+	private int appliedSkin;
+
+	private long appliedCos = -1;
+
+	private int appliedMouth = -1;
+
+	private int weighedMouth = -1;
+
+	private CosmeticWearer wearer;
+
+	private readonly byte[] cos = new byte[9];
+
+	private readonly byte[] said = new byte[9];
+
+	private long weighedCos = -1;
+
+	private int weighedOwned = -1;
+
+	private bool weighedTrusted;
+
+	private bool someHidden;
+
+	private float recheckAt;
+
+
+
+	private bool started;
+
+	private bool extra;
+
+	// RECOVERY: internal (private in the build) for project callers: GillaPickaxe, MonsterPlayer.
+	internal int owner;
+
+	// RECOVERY: internal (private in the build) for project callers: GillaPickaxe, MonsterPlayer, sandbox Tank/Sander.
+	internal PlayerRef ownerRef;
+
+	private MonsterAvatar monsterBody;
+
+	private ApeAvatarDriver driver;
+
+	private int punches;
+
+	private int seenHits;
+
+	private float hiddenTill;
+
+	private float bodyLeftAt = -10f;
+
+	private float rippedAt = 0f;
+
+	private float bodyHereAt = 0f;
+
+	private Dismemberment tornFrom;
+
+	private VoicePitch pitch;
+
+	private NameTag nameTag;
+
+	private string sentName;
+
+	private string sentId;
+
+	private NetworkString<_32> knownId;
+
+	private string accountId = "";
+
+	private AudioSource voiceOut;
+
+	private bool mutedHere;
+
+	private bool mutedByUs;
+
+	public static readonly List<NetworkApe> All = new List<NetworkApe>();
+
+	private byte brokenHere;
+
+	private float brokenHereAt;
+
+	private float bladeDrawn;
+
+	private int bladeDrawnFrame = -10;
+
+	private bool hookNamed;
+
+	private bool hookLeftKept;
+
+	private Vector3 hookLeftAt;
+
+	private Quaternion hookLeftTurn = Quaternion.identity;
+
+	private Transform hookLeft;
+
+	private float blade2Drawn;
+
+	private int blade2Frame = -10;
+
+	private NetworkString<_32> accountIdOf;
+
+	private string accountIdText = "";
+
+
+	private PlayerRef lastHolder;
+
+	private float lastHeldAt = -100f;
+
+
+
+	private float catchSeen = 0f;
+
+	private float notHeldAt = -1f;
+
+	private float notHeldSaidAt = -100f;
+
+	// The smallest and largest sizes sold in the size menu (ModMenu.SoldSizes), 0 if none.
+	private static readonly float SoldLeast = SoldBound(false);
+
+	private static readonly float SoldMost = SoldBound(true);
+
+	public static bool InvisibleHere;
+
+	private readonly HashSet<Renderer> unseenOff = new HashSet<Renderer>();
+
+	private readonly List<Renderer> unseenFound = new List<Renderer>();
+
+	private static int freezeFrame;
+
+	private static bool othersFreeze;
+
+
+
+
+
+
+
+
+
+
+
+
+	private float groupAt = -999f;
+
+	private static readonly MonsterPlayer.ProngCut[] prongsTaken = new MonsterPlayer.ProngCut[4];
+
+	private SkewerBlades.Ride skewerRide;
+
+	private SkewerBlades.Ride skewerRide2;
+
+	public static readonly Vector3 Dropped = Vector3.down * 0.5f;
+
+	private static GillaGoreAssets gore;
+
+	private int splashesSeen = -1;
+
+	private float splashLookAt;
+
+	private Dismemberment healedFrom;
+
+	private Dismemberment[] oneCopy;
+
+	private int woundsSeen = -1;
+
+	private int clearsSeen = -1;
+
+	private float reconcileAt;
+
+	private float squashedAt = -10f;
+
+	private static byte tearsComing;
+
+	private float holdLostFor;
+
+	public static bool PoseAtTickTime = true;
+
+	public static Action<NetworkApe> AfterLocalTick;
+
+	public static Action BeforeRigPose;
+
+	private readonly RigPose[] rigPoses = new RigPose[12];
+
+	private int rigPoseCount;
+
+	private int rigPoseLast = -1;
+
+	private int tickInFrame;
+
+	private float anchorTime;
+
+	private float anchorAlpha;
+
+	private float lookBack = 1f / 72f;
+
+	private bool anchorKnown;
+
+	private float tornShownAt = -10f;
+
+	private float monsterShownAt = -10f;
+
+	private float nextWeigh;
+
+	private float healedHereAt = 0f;
+
+	private float clearedHereAt = 0f;
+
+
+
+
+
+
+	private string nameShown;
+
+	private NetworkString<_32> nameFrom;
+
+
+
+	private int titleShown;
+
+	private int levelShown = -1;
+
+	private int streakShown;
+
+	private float knockedHereAt = -100f;
+
+
+
+
+
+	private static readonly byte HeadBit = 1;
+
+
+	private string photonUser = "";
+
+
+	private float accountSince;
+
+	private static readonly string[] StaffTitles = new string[] { "OwnerTag", "CreatorTag", "DevTag", "ModeratorTag", "AdminTag" };
+
+	private string uidKeyFor;
+
+	private string uidKeyText = "";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	private float skinShownAt = -10f;
+
+	private static byte grinnerNumber;
+
+	private GillaPoseCodec.Words poseSent;
+
+	private bool poseFresh = true;
+
+	private int poseStill;
+
+	private static int poseAt = -1;
+
+	private GillaLivCameraRemote livCam;
+
+	private string livCamName = "";
+
+	// RECOVERY: unsure -- the build fills this from a static data blob the dump doesn't show; -10 (long ago) like the other times.
+	private readonly float[] sawnHereAt = new float[] { -10f, -10f, -10f };
+
+	[Networked]
+	private NetworkString<_32> Nick { get; set; }
+
+	[Networked]
+	private int FurRgb { get; set; }
+
+	[Networked]
+	private byte VoiceStep { get; set; }
+
+	[Networked]
+	private int FingersL { get; set; }
+
+	[Networked]
+	private int FingersR { get; set; }
+
+	[Networked]
+	private byte Torn { get; set; }
+
+	[Networked]
+	private byte Broken { get; set; }
+
+	[Networked]
+	private byte SawnParts { get; set; }
+
+	[Networked]
+	private Vector4 SawHead { get; set; }
+
+	[Networked]
+	private Vector4 SawArmL { get; set; }
+
+	[Networked]
+	private Vector4 SawArmR { get; set; }
+
+	[Networked]
+	private int Doors { get; set; }
+
+	[Networked]
+	private int DoorsVersion { get; set; }
+
+	[Networked]
+	private int DoorsBy { get; set; }
+
+	[Networked]
+	private int ModeShut { get; set; }
+
+	[Networked]
+	private int ModeBroken { get; set; }
+
+	[Networked]
+	private int ModeDoorsVersion { get; set; }
+
+	[Networked]
+	private int ModeDoorsBy { get; set; }
+
+	[Networked]
+	private byte Monster { get; set; }
+
+	[Networked]
+	private byte MonsterSkin { get; set; }
+
+	[Networked]
+	private NetworkBool Caught { get; set; }
+
+	[Networked]
+	private PlayerRef Holder { get; set; }
+
+	[Networked]
+	private NetworkBool HolderRight { get; set; }
+
+	[Networked]
+	private Vector3 HolderEyes { get; set; }
+
+	[Networked]
+	private byte HolderBlade { get; set; }
+
+	[Networked]
+	private Quaternion HolderTurn { get; set; }
+
+	[Networked]
+	private Quaternion HolderBody { get; set; }
+
+	[Networked]
+	private byte HolderBlade2 { get; set; }
+
+	[Networked]
+	private Vector3 HolderEyes2 { get; set; }
+
+	[Networked]
+	private Quaternion HolderTurn2 { get; set; }
+
+	[Networked]
+	private byte HolderThick { get; set; }
+
+	[Networked]
+	private byte HolderHook { get; set; }
+
+	[Networked]
+	private byte PlacesHeld { get; set; }
+
+	[Networked]
+	private PlayerRef HoldsLeft { get; set; }
+
+	[Networked]
+	private PlayerRef HoldsRight { get; set; }
+
+	[Networked]
+	[Capacity(6)]
+	private NetworkArray<PlayerRef> HoldsOnBlades => default;
+
+	[Networked]
+	private byte Hits { get; set; }
+
+	[Networked]
+	private NetworkBool Down { get; set; }
+
+	[Networked]
+	private byte CosHead { get; set; }
+
+	[Networked]
+	private byte CosFace { get; set; }
+
+	[Networked]
+	private byte CosEyes { get; set; }
+
+	[Networked]
+	private byte CosBody { get; set; }
+
+	[Networked]
+	private byte CosHands { get; set; }
+
+	[Networked]
+	private byte CosBack { get; set; }
+
+	[Networked]
+	private NetworkString<_32> CloudId { get; set; }
+
+	[Networked]
+	private ushort LevelNow { get; set; }
+
+	[Networked]
+	private byte CosSkin { get; set; }
+
+	[Networked]
+	private byte CosToy { get; set; }
+
+	[Networked]
+	private byte Title { get; set; }
+
+	[Networked]
+	private float Size { get; set; }
+
+	[Networked]
+	private byte ToyHeld { get; set; }
+
+	[Networked]
+	private NetworkBool HammerOut { get; set; }
+
+	[Networked]
+	private byte SnowHeld { get; set; }
+
+	[Networked]
+	private byte CocoaHeld { get; set; }
+
+	[Networked]
+	private int WoundsMade { get; set; }
+
+	[Networked]
+	private int WoundsCleared { get; set; }
+
+	[Networked]
+	[Capacity(24)]
+	private NetworkArray<Vector4> Wounds => default;
+
+	[Networked]
+	private int SplashesMade { get; set; }
+
+	[Networked]
+	[Capacity(16)]
+	private NetworkArray<Vector4> Splashes => default;
+
+	[Networked]
+	private NetworkBool NoPunches { get; set; }
+
+	[Networked]
+	private byte LivCam { get; set; }
+
+	[Networked]
+	private Vector3 LivCamAt { get; set; }
+
+	[Networked]
+	private Quaternion LivCamTurn { get; set; }
+
+	[Networked]
+	private ushort Smashed { get; set; }
+
+	[Networked]
+	private int GameBuild { get; set; }
+
+	[Networked]
+	private NetworkBool FreezesMonsters { get; set; }
+
+	[Networked]
+	private NetworkBool Invisible { get; set; }
+
+	[Networked]
+	private byte CosMouth { get; set; }
+
+	[Networked]
+	private float WalkingAt { get; set; }
+
+	[Networked]
+	private int Streak { get; set; }
+
+	[Networked]
+	private byte StreakBack { get; set; }
+
+	[Networked]
+	private int PoseCell { get; set; }
+
+	[Networked]
+	private int PoseHeadX { get; set; }
+
+	[Networked]
+	private int PoseHeadY { get; set; }
+
+	[Networked]
+	private int PoseHeadZ { get; set; }
+
+	[Networked]
+	private int PoseHeadTurn { get; set; }
+
+	[Networked]
+	private int PoseLeftA { get; set; }
+
+	[Networked]
+	private int PoseLeftB { get; set; }
+
+	[Networked]
+	private int PoseRightA { get; set; }
+
+	[Networked]
+	private int PoseRightB { get; set; }
+
+	[Networked]
+	private byte PoseBeat { get; set; }
+
+	// .cctor: min (or max) of ModMenu.SoldSizes, as the build's static constructor computes it.
+	private static float SoldBound(bool most)
+	{
+		float[] sizes = ModMenu.SoldSizes;
+		if (sizes == null || sizes.Length == 0)
+		{
+			return 0f;
+		}
+		float v = sizes[0];
+		for (int i = 1; i < sizes.Length; i++)
+		{
+			v = most ? Mathf.Max(v, sizes[i]) : Mathf.Min(v, sizes[i]);
+		}
+		return v;
+	}
 }

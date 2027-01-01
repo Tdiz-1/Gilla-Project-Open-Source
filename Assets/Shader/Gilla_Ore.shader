@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -8,39 +9,46 @@
 Shader "Gilla/Ore" {
 	// Mineable ore (GillaOre's mineral / crystal views and the carried ore items).
 	// The ore meshes are low-poly and flat shaded, with the parts painted in the vertex colour:
-	// white = mineral (_PrimaryColor), black = rock (_SecondaryColor). Every texture is projected
-	// from the object's own shape (scaled to metres, so it rides along with a carried piece) on
-	// the axis each flat face looks along most: one sample per texture, no seams on a facet.
-	//   Veins: _VeinMap seen _VeinDepth metres below the surface (along your view), glowing
-	//          the mineral's colour, through the rock too at _RockGlow strength.
-	//   Hits:  GillaOre sets _Health (1 whole .. 0 broken) and _Flash (1 at a hit, dying away)
-	//          with a MaterialPropertyBlock, and _CrackAt: where it was struck, object space
-	//          (not a material property: a plain uniform, so the material stays SRP batched).
-	//          _CrackMap red is the crack line, green when that crack opens: high green opens
-	//          first, nearer the strike opens first, and an open crack widens and glows.
-	//   Outline: the one-sided screen outline of Gilla/RimLit (back faces pushed out along the
-	//          smooth normal the ore meshes carry in UV3, so it doesn't split at the facets).
+	// white = mineral (_PrimaryColor), black = rock (_SecondaryColor, tinting the grey rock photo).
+	// Textures are projected triplanar from the object's own position and normal, so they ride along
+	// with a carried piece. Lit with plain Lambert (main light with its realtime shadow, extra lights,
+	// probe light per vertex), no highlight.
+	//   Veins: _VeinMap seen _VeinDepth below the surface (along your view), glowing the mineral's
+	//          colour; the rock glows a little too (_RockGlow) so its seams read in the dark.
+	//   Rim:   a Fresnel rim in the mineral's colour.
+	//   Hits:  GillaOre sets _Health (1 whole .. 0 broken), _Flash (1 at a hit, dying away) and _CrackAt
+	//          (where it was struck, its own space) with a MaterialPropertyBlock. The newer build draws the
+	//          cracks procedurally (no crack texture): the edges between Voronoi pieces (_CrackCells per
+	//          unit) crack open, reaching further from the strike and widening as health drops; a crack
+	//          darkens the surface (_CrackDark) and glows in its core (_CrackCore x the mineral's colour).
+	//   Snow:  the map's snow (GillaSnowTexGlobal's _GillaSnowTex* globals) settles on the rock, a lot
+	//          less on the mineral.
+	//   Outline: "WhiteEdge": back faces pushed out sideways in view space along the smooth normal (UV3),
+	//          only towards _RimSide, drawn only around the ore (stencil bit 128 the forward pass marks).
 	Properties {
-		_PrimaryColor ("Mineral", Vector) = (0.65,0.31,0.16,1)
-		_SecondaryColor ("Rock", Vector) = (0.21,0.37,0.47,1)
+		_PrimaryColor ("Mineral", Color) = (0.65,0.31,0.16,1)
+		_SecondaryColor ("Rock", Color) = (0.21,0.37,0.47,1)
 		_PrimarySmoothness ("Mineral Smoothness", Range(0, 1)) = 0.6
 		_SecondarySmoothness ("Rock Smoothness", Range(0, 1)) = 0.05
-		[NoScaleOffset] _RockMap ("Rock Photo (grey, tinted the rock's colour)", 2D) = "white" {}
+		_RockMap ("Rock Photo (grey, tinted the rock's colour)", 2D) = "white" {}
 		_RockTiling ("Rock Photo Tiling (per metre)", Float) = 1.6
-		[Header(Glow)] [NoScaleOffset] _VeinMap ("Veins (grey)", 2D) = "black" {}
+		[Header(Glow)] _VeinMap ("Veins (grey)", 2D) = "black" {}
 		_VeinTiling ("Vein Tiling (per metre)", Float) = 1.1
 		_VeinDepth ("Vein Depth (m, along your view)", Range(0, 0.2)) = 0.05
 		_GlowBase ("Glow Everywhere", Range(0, 2)) = 0.12
 		_RockGlow ("Rock Glow (so its seams read in the dark, not as holes)", Range(0, 1)) = 0.35
 		_Glow ("Glow Through The Veins", Range(0, 8)) = 1.4
-		[HDR] _FresnelColor ("Rim", Vector) = (2,2,2,1)
-		_FresnelPower ("Rim Tightness", Range(1, 16)) = 6
-		[Header(Hits)] [NoScaleOffset] _CrackMap ("Cracks (red line, green when it opens)", 2D) = "black" {}
-		_CrackTiling ("Crack Tiling (per metre)", Float) = 1.8
-		[HDR] _CracksColor ("Cracks", Vector) = (3,3,3,1)
+		_FresnelColor ("Rim", Color) = (40,40,40,1)
+		_FresnelPower ("Rim Tightness", Range(1, 16)) = 8
+		[Header(Hits)] _CrackCells ("Crack Pieces (per metre)", Float) = 6.5
+		_CrackWidth ("Crack Width (of a piece, at its widest)", Range(0.01, 0.2)) = 0.12
+		_CrackDark ("Inside A Crack (its darkness, 0 black)", Range(0, 1)) = 0.05
+		_CrackCore ("Crack Core Glow (times the mineral's colour)", Color) = (0.6,0.6,0.6,1)
 		_Health ("Health", Range(0, 1)) = 1
 		_Flash ("Flash", Range(0, 1)) = 0
-		[Header(Outline)] _OutlineColor ("Outline Colour", Vector) = (1,1,1,1)
+		_CrackAt ("Cracks From (its own space)", Vector) = (0,0.2,0,0)
+		_CrackSpread ("Crack Reach Times (a deep mines' growth's go further)", Float) = 1
+		[Header(Outline)] _OutlineColor ("Outline Colour", Color) = (1,1,1,1)
 		_EdgeWidth ("Outline Width (m)", Range(0, 0.01)) = 0.0015
 		_EdgePixels ("At Least (screen pixels, for far away)", Range(0, 4)) = 1.2
 		_RimSide ("Outline Side, as you see it (x right, y up)", Vector) = (1,0.3,0,0)
@@ -51,113 +59,59 @@ Shader "Gilla/Ore" {
 
 		HLSLINCLUDE
 		#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+		// The build's UnityPerMaterial order (forward pass members, then the outline's). The two
+		// smoothness properties are no longer read by the build; kept last so materials still batch.
 		CBUFFER_START(UnityPerMaterial)
 			half4 _PrimaryColor;
 			half4 _SecondaryColor;
-			half _PrimarySmoothness;
-			half _SecondarySmoothness;
 			float _RockTiling;
 			float _VeinTiling;
 			float _VeinDepth;
+			float _CrackCells;
+			float _CrackWidth;
+			float _CrackSpread;
 			half _GlowBase;
 			half _RockGlow;
 			half _Glow;
-			half4 _FresnelColor;
 			half _FresnelPower;
-			float _CrackTiling;
-			half4 _CracksColor;
+			half _CrackDark;
+			half4 _FresnelColor;
+			half4 _CrackCore;
 			half _Health;
 			half _Flash;
+			float4 _CrackAt;        // GillaOre (CrackAtId), through its MaterialPropertyBlock
 			half4 _OutlineColor;
 			float _EdgeWidth;
 			float _EdgePixels;
-			float4 _RimSide;
 			half _RimReach;
+			float4 _RimSide;
+			half _PrimarySmoothness;
+			half _SecondarySmoothness;
 		CBUFFER_END
-		// GillaOre (CrackAtId): the strike point in object space. Script-only uniform, outside the
-		// material CBUFFER on purpose; (0,0,0) = the middle of the ore.
-		float4 _CrackAt;
-
 		TEXTURE2D(_RockMap);
 		TEXTURE2D(_VeinMap);
-		TEXTURE2D(_CrackMap);
 		#include "GillaCore.hlsl"
-
-		// Uniform object scale, so "per metre" means metres on a scaled ore too.
-		float OreScale()
-		{
-			float4x4 m = GetObjectToWorldMatrix();
-			return length(float3(m[0].x, m[1].x, m[2].x));
-		}
-
-		// The plane a facet looks along most (n = object normal, flat across a facet).
-		float2 OreProject(float3 p, half3 n)
-		{
-			half3 a = abs(n);
-			return (a.x >= a.y && a.x >= a.z) ? p.zy : ((a.y >= a.z) ? p.xz : p.xy);
-		}
-
-		struct OreSurface
-		{
-			half3 albedo;
-			half3 emission;     // view independent glow (veins, cracks, flash)
-			half smoothness;
-			half mineral;       // 1 mineral, 0 rock
-		};
-
-		// pS = object position in metres, veinP = where the veins are looked up (pS pushed in along
-		// the view), nOS = object normal, mineral = vertex colour mask, distStrike = metres to _CrackAt.
-		OreSurface OreSurfaceAt(float3 pS, float3 veinP, half3 nOS, half mineral, float distStrike)
-		{
-			OreSurface s;
-			s.mineral = mineral;
-
-			half rockPhoto = SAMPLE_TEXTURE2D(_RockMap, sampler_gilla_trilinear_repeat, OreProject(pS, nOS) * _RockTiling).r;
-			half vein = SAMPLE_TEXTURE2D(_VeinMap, sampler_gilla_trilinear_repeat, OreProject(veinP, nOS) * _VeinTiling).r;
-			half2 crk = SAMPLE_TEXTURE2D(_CrackMap, sampler_gilla_trilinear_repeat, OreProject(pS, nOS) * _CrackTiling).rg;
-
-			half3 rock = _SecondaryColor.rgb * rockPhoto;
-			half3 mineralCol = _PrimaryColor.rgb * lerp(1.0h, rockPhoto, 0.25h);
-			half3 albedo = lerp(rock, mineralCol, mineral);
-
-			// Cracks: a crack (green = when it opens) opens once its green, pulled up near the
-			// strike, beats the health; the more open it is, the more of the red line shows.
-			half near = half(saturate(1.0 - distStrike / 0.45));
-			half open = saturate((crk.g * 0.65h + near * 0.35h - _Health) * 8.0h);
-			half crack = saturate((crk.r - (1.0h - open)) * 4.0h);
-			albedo *= 1.0h - 0.8h * crack;
-
-			half3 glowTint = _PrimaryColor.rgb;
-			half rockShare = lerp(_RockGlow, 1.0h, mineral);
-			half3 emission = glowTint * ((_GlowBase + _Glow * vein) * rockShare);
-			emission += _CracksColor.rgb * (0.35h + 0.65h * glowTint) * crack;
-			emission += (0.5h + glowTint) * (1.5h * _Flash);
-
-			s.albedo = albedo;
-			s.emission = emission;
-			s.smoothness = lerp(_SecondarySmoothness, _PrimarySmoothness, mineral);
-			return s;
-		}
 		ENDHLSL
 
 		Pass {
-			Name "UniversalForward"
+			Name "ForwardLit"
 			Tags { "LightMode"="UniversalForward" }
 			Cull Back
 			ZWrite On
+			ZTest LEqual
+			// Mark the ore (bit 128) so the outline only draws around it.
+			Stencil {
+				Ref 128
+				WriteMask 128
+				Comp Always
+				Pass Replace
+			}
 			HLSLPROGRAM
 			#pragma vertex vert
 			#pragma fragment frag
 			#pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-			#pragma multi_compile _ _ADDITIONAL_LIGHTS
-			#pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-			#pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-			#pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-			#pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-			#pragma multi_compile _ LIGHTMAP_ON
-			#pragma multi_compile _ DIRLIGHTMAP_COMBINED
-			#pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
-			#pragma multi_compile _ SHADOWS_SHADOWMASK
+			#pragma multi_compile_fragment _ _SHADOWS_SOFT
+			#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
 			#pragma multi_compile_fog
 			#pragma multi_compile_instancing
 
@@ -165,17 +119,21 @@ Shader "Gilla/Ore" {
 				float4 positionOS : POSITION;
 				float3 normalOS : NORMAL;
 				half4 color : COLOR;            // r: 1 mineral, 0 rock
-				float2 lightmapUV : TEXCOORD1;
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 			};
 			struct Varyings {
 				float4 positionCS : SV_POSITION;
-				float4 positionWSFog : TEXCOORD0;   // xyz = world position, w = fog
-				half3 normalWS : TEXCOORD1;
-				float4 positionSStrike : TEXCOORD2; // xyz = object position in metres, w = metres to the strike
-				float4 viewOSMineral : TEXCOORD3;   // xyz = object-space view vector (un-normalised), w = mineral
-				half3 normalOS : TEXCOORD4;
-				GILLA_GI_VARYINGS(5)
+				float3 positionWS : TEXCOORD0;
+				float3 normalWS : TEXCOORD1;
+				float3 positionOS : TEXCOORD2;
+				float3 normalOS : TEXCOORD3;
+				half mineral : TEXCOORD4;
+				float fogFactor : TEXCOORD5;
+				float4 shadowCoord : TEXCOORD6;  // per vertex, as the build does (cascade picked per vertex)
+				half3 vertexSH : TEXCOORD7;
+			#if defined(_ADDITIONAL_LIGHTS_VERTEX)
+				half3 vertexLight : TEXCOORD8;
+			#endif
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 				UNITY_VERTEX_OUTPUT_STEREO
 			};
@@ -187,54 +145,222 @@ Shader "Gilla/Ore" {
 				UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
 				VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
 				o.positionCS = p.positionCS;
-				o.positionWSFog = float4(p.positionWS, ComputeFogFactor(p.positionCS.z));
+				o.positionWS = p.positionWS;
 				o.normalWS = TransformObjectToWorldNormal(i.normalOS);
+				o.positionOS = i.positionOS.xyz;
 				o.normalOS = i.normalOS;
-				float scale = OreScale();
-				o.positionSStrike = float4(i.positionOS.xyz * scale, distance(i.positionOS.xyz, _CrackAt.xyz) * scale);
-				// Linear in the vertex position, so it interpolates exactly (per eye in stereo).
-				o.viewOSMineral = float4(TransformWorldToObjectDir(GetWorldSpaceViewDir(p.positionWS), false), i.color.r);
-				GILLA_TRANSFER_GI(i.lightmapUV, o.normalWS, o)
+				o.mineral = i.color.r;
+				o.fogFactor = ComputeFogFactor(p.positionCS.z);
+			#if !defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+				o.shadowCoord = TransformWorldToShadowCoord(p.positionWS);
+			#endif
+				o.vertexSH = SampleSH(o.normalWS);
+			#if defined(_ADDITIONAL_LIGHTS_VERTEX)
+				o.vertexLight = VertexLighting(p.positionWS, o.normalWS);
+			#endif
 				return o;
+			}
+
+			// ---- The map's snow (globals set by GillaSnowTexGlobal) ------------------------------------
+			TEXTURE2D(_GillaSnowTex);
+			SAMPLER(sampler_GillaSnowTex);
+			float4 _GillaSnowTex_TexelSize;
+			float _GillaSnowTexAmount;
+			float _GillaSnowTexScale;
+			float4 _GillaSnowTexColor;
+			float _GillaSnowTexWalls;
+
+			// One plane of the snow mask: the texture plus a rotated, ~2.4x larger copy of itself (a mip
+			// lower) so it doesn't visibly tile, contrast pushed up a little.
+			half OreSnowPlane(float2 uv, float lod)
+			{
+				float2 uv2 = float2(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8) * 0.4142 + float2(0.37, 0.71);
+				half m = SAMPLE_TEXTURE2D_LOD(_GillaSnowTex, sampler_GillaSnowTex, uv, lod).r * 0.62h
+				       + SAMPLE_TEXTURE2D_LOD(_GillaSnowTex, sampler_GillaSnowTex, uv2, lod - 1.27).r * 0.38h;
+				return saturate((m - 0.5h) * 1.6h + 0.5h);
+			}
+
+			// How much snow lies here (0..1): the same snow as Gilla/Rock's, laid out in the ore's own
+			// space (so it rides along with a carried piece), facing taken from the world normal.
+			half OreSnow(float3 positionOS, half3 nWS)
+			{
+				float3 sp = positionOS / max(_GillaSnowTexScale, 0.01);
+				float3 dx = ddx(sp);
+				float3 dy = ddy(sp);
+				half snow = 0.0h;
+				UNITY_BRANCH if (_GillaSnowTexAmount > 0.001)
+				{
+					float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-12)) + log2(max(_GillaSnowTex_TexelSize.z, 1.0));
+					half3 a = abs(nWS);
+					half3 tw = a / max(max(a.x, a.y), max(a.z, 0.001h));
+					tw = smoothstep(0.0h, 1.0h, saturate(tw * 2.0h - 1.0h));
+					half3 m = 0.5h;
+					UNITY_BRANCH if (tw.x > 0.0h) m.x = OreSnowPlane(sp.zy + float2(0.37, 0.11), lod);
+					UNITY_BRANCH if (tw.y > 0.0h) m.y = OreSnowPlane(sp.xz, lod);
+					UNITY_BRANCH if (tw.z > 0.0h) m.z = OreSnowPlane(sp.xy + float2(0.19, 0.83), lod);
+					half mask = saturate(dot(m - 0.5h, tw) * rsqrt(dot(tw, tw)) + 0.5h);
+					half cover = lerp((half)_GillaSnowTexWalls, 1.0h, saturate(nWS.y)) * (half)_GillaSnowTexAmount;
+					half threshold = 1.0h - cover * saturate(nWS.y * 4.0h + 1.0h);
+					snow = saturate((mask - threshold) * 5.0h);
+				}
+				return snow;
+			}
+
+			// ---- Procedural cracks ----------------------------------------------------------------------
+			// Dave Hoskins' hashes.
+			float3 OreHash33(float3 p)
+			{
+				float3 p3 = frac(p * float3(0.1031, 0.1030, 0.0973));
+				p3 += dot(p3, p3.yxz + 33.33);
+				return frac((p3.xxy + p3.yxx) * p3.zyx);
+			}
+
+			float OreHash31(float3 p)
+			{
+				float3 p3 = frac(p * float3(0.1031, 0.1030, 0.0973));
+				p3 += dot(p3, p3.yxz + 33.33);
+				return frac((p3.x + p3.y) * p3.z);
+			}
+
+			// Darkens col inside a crack and adds the crack's glowing core. Only called once damaged.
+			void OreCracks(float3 positionOS, half damage, inout half3 col)
+			{
+				// The pieces: a 3D Voronoi of _CrackCells per unit, its lattice warped so the
+				// edges wander instead of running straight.
+				float3 c = positionOS * _CrackCells;
+				float3 q = c + sin(c.yzx * 2.3 + sin(c.zxy * 1.7) * 1.3) * 0.22;
+				float3 cell = floor(q);
+				float3 f = frac(q);
+
+				// Nearest two feature points (offsets r1, r2) and their cells.
+				float3 r1 = 0, r2 = 0, id1 = 0, id2 = 0;
+				float d1 = 8.0, d2 = 8.0;
+				[unroll] for (int z = -1; z <= 1; z++)
+				[unroll] for (int y = -1; y <= 1; y++)
+				[unroll] for (int x = -1; x <= 1; x++)
+				{
+					float3 o = float3(x, y, z);
+					float3 id = cell + o;
+					float3 r = o + OreHash33(id) - f;
+					float d = dot(r, r);
+					if (d < d1)
+					{
+						r2 = r1; id2 = id1; d2 = d1;
+						r1 = r; id1 = id; d1 = d;
+					}
+					else if (d < d2)
+					{
+						r2 = r; id2 = id; d2 = d;
+					}
+				}
+				// Distance to the edge between the two nearest pieces.
+				float edge = dot((r1 + r2) * 0.5, normalize(r2 - r1));
+				// Each edge (the pair of pieces, either way round) cracks or not: three in four do.
+				float edgeCracks = OreHash31(id1 + id2 + 0.37) <= 0.75 ? 1.0 : 0.0;
+
+				// As health drops the cracks reach further from the strike, widen and glow more.
+				half3 grow = damage * half3(0.5h, 0.4h, 0.6h) + half3(0.1h, 0.6h, 0.4h);
+				float reach = grow.x * _CrackSpread;
+				float width = grow.y * _CrackWidth;
+				float near = 1.0 - saturate(distance(positionOS, _CrackAt.xyz) / reach);
+				float wobble = sin(dot(c, float3(3.1, 4.7, 2.3))) * 0.4 + 0.6;
+				width *= wobble * min(near * 3.0, 1.0) * (near * 0.55 + 0.45) * edgeCracks;
+
+				// Anti-aliased against the edge distance's own screen rate; too-thin cracks fade out.
+				float aa = max(abs(ddx(edge)) + abs(ddy(edge)), 1e-4);
+				float show = saturate(width / aa);
+				half dark = (half)((1.0 - smoothstep(width - aa, width + aa, edge)) * show);
+				half core = (half)((1.0 - smoothstep(width * 0.22 - aa, width * 0.22 + aa, edge)) * show);
+
+				col = lerp(col, col * _CrackDark, dark);
+				col += _PrimaryColor.rgb * _CrackCore.rgb * (core * grow.z);
+			}
+
+			half3 OreLambert(Light l, half3 n, half3 albedo)
+			{
+				return albedo * l.color * (l.distanceAttenuation * l.shadowAttenuation * saturate(dot(n, l.direction)));
 			}
 
 			half4 frag(Varyings i) : SV_Target {
 				UNITY_SETUP_INSTANCE_ID(i);
 				UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-				float3 positionWS = i.positionWSFog.xyz;
+				float3 pOS = i.positionOS;
 				half3 n = normalize(i.normalWS);
-				half3 v = GetWorldSpaceNormalizeViewDir(positionWS);
+				half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
+				half mineral = saturate(i.mineral);
 
-				float3 pS = i.positionSStrike.xyz;
-				float3 vOS = SafeNormalize(i.viewOSMineral.xyz);
-				float3 veinP = pS - vOS * _VeinDepth;
-				OreSurface s = OreSurfaceAt(pS, veinP, i.normalOS, half(saturate(i.viewOSMineral.w)), i.positionSStrike.w);
+				// Triplanar weights from the object normal (to the 4th power: sharp, the facets are flat).
+				half3 nOS = normalize(i.normalOS);
+				half3 w = nOS * nOS;
+				w *= w;
+				w /= w.x + w.y + w.z;
 
-				GillaGI gi = GillaSurfaceGI(GILLA_GI_UV(i), positionWS, n, i.positionCS);
-				half3 col = s.albedo * gi.bakedGI * gi.ambientOcclusion;
-				col += GillaShadeLight(gi.mainLight, n, v, s.albedo, s.smoothness) * gi.directOcclusion;
-				GILLA_ADDITIONAL_LIGHTS_BEGIN(positionWS, i.positionCS, gi.shadowMask)
-					col += GillaShadeLight(light, n, v, s.albedo, s.smoothness);
-				GILLA_ADDITIONAL_LIGHTS_END
+				half rockPhoto = SAMPLE_TEXTURE2D(_RockMap, sampler_gilla_trilinear_repeat, pOS.yz * _RockTiling).r * w.x
+				               + SAMPLE_TEXTURE2D(_RockMap, sampler_gilla_trilinear_repeat, pOS.xz * _RockTiling).r * w.y
+				               + SAMPLE_TEXTURE2D(_RockMap, sampler_gilla_trilinear_repeat, pOS.xy * _RockTiling).r * w.z;
+				half3 rock = _SecondaryColor.rgb * rockPhoto;
+				half3 albedo = lerp(rock, _PrimaryColor.rgb, mineral);
 
-				// Self glow + rim
-				half ndv = saturate(dot(n, v));
-				col += s.emission;
-				col += _FresnelColor.rgb * (pow(1.0h - ndv, _FresnelPower) * lerp(0.5h, 1.0h, s.mineral));
+				// Snow: on the rock, a lot less on the mineral.
+				half snow = OreSnow(pOS, n) * (1.0h - mineral * 0.7h);
+				albedo = lerp(albedo, (half3)_GillaSnowTexColor.rgb, snow);
 
-				col = MixFog(col, i.positionWSFog.w);
+				// Lambert: main light (realtime shadow), probes, extra lights.
+			#if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+				float4 shadowCoord = GillaShadowCoord(i.positionWS, i.positionCS);
+			#else
+				float4 shadowCoord = i.shadowCoord;
+			#endif
+				Light mainLight = GetMainLight(shadowCoord, i.positionWS, half4(1, 1, 1, 1));
+				half3 col = OreLambert(mainLight, n, albedo);
+				col += i.vertexSH * albedo;
+			#if defined(_ADDITIONAL_LIGHTS)
+				uint lightCount = GetAdditionalLightsCount();
+				for (uint li = 0u; li < lightCount; ++li)
+					col += OreLambert(GetAdditionalLight(li, i.positionWS), n, albedo);
+			#endif
+			#if defined(_ADDITIONAL_LIGHTS_VERTEX)
+				col += i.vertexLight * albedo;
+			#endif
+
+				// Veins, looked up _VeinDepth below the surface along the view (in its own space).
+				float3 vOS = normalize(TransformWorldToObjectDir(v, false));
+				float3 veinP = (pOS - vOS * _VeinDepth) * _VeinTiling;
+				half vein = SAMPLE_TEXTURE2D(_VeinMap, sampler_gilla_trilinear_repeat, veinP.yz).r * w.x
+				          + SAMPLE_TEXTURE2D(_VeinMap, sampler_gilla_trilinear_repeat, veinP.xz).r * w.y
+				          + SAMPLE_TEXTURE2D(_VeinMap, sampler_gilla_trilinear_repeat, veinP.xy).r * w.z;
+				col += mineral * _PrimaryColor.rgb * (vein * _Glow + _GlowBase);
+				col += rock * (1.0h - mineral) * _RockGlow;
+
+				// Rim, in the mineral's colour (weaker on the rock).
+				half rim = pow(1.0h - saturate(dot(n, v)), _FresnelPower);
+				col += _PrimaryColor.rgb * _FresnelColor.rgb * rim * (mineral * 0.65h + 0.35h);
+
+				half damage = 1.0h - _Health;
+				UNITY_BRANCH if (damage > 0.001h)
+					OreCracks(pOS, damage, col);
+
+				col += _Flash;
+				col = MixFog(col, i.fogFactor);
 				return half4(col, 1);
 			}
 			ENDHLSL
 		}
 
-		// One-sided screen outline (as Gilla/RimLit): the back faces pushed out along the smooth
-		// normal (UV3, else the mesh normal). Not mirrored into the depth / shadow passes on purpose.
+		// One-sided outline: the back faces pushed out sideways (in view space) along the smooth normal
+		// the ore meshes carry in UV3, only on the _RimSide side, at least _EdgePixels wide. It draws
+		// only where the ore itself isn't (stencil bit 128 from ForwardLit), a hair nearer than it is.
 		Pass {
-			Name "Outline"
-			Tags { "LightMode"="SRPDefaultUnlit" }
-			Cull Front ZWrite On
-
+			Name "WhiteEdge"
+			Tags { "LightMode"="UniversalForwardOnly" }
+			Cull Front
+			ZWrite On
+			ZTest LEqual
+			Stencil {
+				Ref 128
+				ReadMask 128
+				Comp NotEqual
+			}
 			HLSLPROGRAM
 			#pragma vertex vert
 			#pragma fragment frag
@@ -244,46 +370,49 @@ Shader "Gilla/Ore" {
 			struct Attributes {
 				float4 positionOS : POSITION;
 				float3 normalOS : NORMAL;
-				float4 smoothNormal : TEXCOORD3;   // ore meshes: averaged normal across the facets
+				float3 smoothNormal : TEXCOORD3;   // ore meshes: averaged normal across the facets
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 			};
 			struct Varyings {
 				float4 positionCS : SV_POSITION;
-				half4 normalVS : TEXCOORD0;     // xyz = view-space normal, w = fog factor
+				float fogFactor : TEXCOORD0;
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 				UNITY_VERTEX_OUTPUT_STEREO
 			};
 
-			Varyings vert(Attributes v) {
+			Varyings vert(Attributes i) {
 				Varyings o = (Varyings)0;
-				UNITY_SETUP_INSTANCE_ID(v);
-				UNITY_TRANSFER_INSTANCE_ID(v, o);
+				UNITY_SETUP_INSTANCE_ID(i);
+				UNITY_TRANSFER_INSTANCE_ID(i, o);
 				UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-				float3 nOS = dot(v.smoothNormal.xyz, v.smoothNormal.xyz) > 0.25 ? v.smoothNormal.xyz : v.normalOS;
-				float3 pWS = TransformObjectToWorld(v.positionOS.xyz);
+				float3 nOS = dot(i.smoothNormal, i.smoothNormal) > 0.25 ? i.smoothNormal : i.normalOS;
 				float3 nWS = TransformObjectToWorldNormal(nOS);
-				float dist = length(GetCameraPositionWS() - pWS);
-				float pix = dist * 2.0 / max(_ScreenParams.y * abs(UNITY_MATRIX_P[1][1]), 1e-4);
-				if (unity_OrthoParams.w > 0.5) pix = 2.0 * unity_OrthoParams.y / _ScreenParams.y;
-				float w = max(_EdgeWidth, _EdgePixels * pix);
-				pWS += nWS * w;
-				o.positionCS = TransformWorldToHClip(pWS);
-				// No outline wanted (width and pixels both 0): move the triangle outside the clip
-				// volume so the un-inflated back faces don't speckle along the silhouette.
-				if (w <= 0.0) o.positionCS = float4(2.0, 2.0, 2.0, 1.0);
-				o.normalVS = half4(TransformWorldToViewDir(nWS, true), ComputeFogFactor(o.positionCS.z));
+
+				// The normal as seen on screen: which way to push, and how much it faces sideways.
+				float2 nVS = mul((float3x3)UNITY_MATRIX_V, nWS).xy;
+				float sideways = length(nVS);
+				float2 dir = nVS / max(sideways, 1e-4);
+				float2 side = normalize(_RimSide.xy);
+				float onSide = smoothstep(0.0, 1.0, saturate((dot(dir, side) - _RimReach) / 0.45));
+				float2 push = dir * (min(sideways * 6.0, 1.0) * onSide);
+
+				// Width: _EdgeWidth metres, or _EdgePixels screen pixels if that's more.
+				float3 positionVS = TransformWorldToView(TransformObjectToWorld(i.positionOS.xyz));
+				float pixel = -positionVS.z * 2.0 / (_ScaledScreenParams.y * abs(UNITY_MATRIX_P[1][1]));
+				positionVS.xy += push * max(pixel * _EdgePixels, _EdgeWidth);
+
+				float4 positionCS = TransformWViewToHClip(positionVS);
+				// Depth from 3 mm nearer the eye (kept at this w), so it isn't lost in the ore's own depth.
+				float4 nearerCS = TransformWViewToHClip(positionVS + float3(0, 0, 0.003));
+				o.positionCS = float4(positionCS.xy, nearerCS.z / nearerCS.w * positionCS.w, positionCS.w);
+				o.fogFactor = ComputeFogFactor(positionCS.z);
 				return o;
 			}
 
 			half4 frag(Varyings i) : SV_Target {
 				UNITY_SETUP_INSTANCE_ID(i);
 				UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-				half2 side = _RimSide.xy;
-				side = dot(side, side) > 1e-6h ? normalize(side) : half2(1, 0);
-				half2 nv = i.normalVS.xy;
-				nv = dot(nv, nv) > 1e-6h ? normalize(nv) : half2(0, 0);
-				clip(dot(nv, side) - _RimReach);
-				return half4(MixFog(_OutlineColor.rgb, i.normalVS.w), 1);
+				return half4(MixFog(_OutlineColor.rgb, i.fogFactor), 1);
 			}
 			ENDHLSL
 		}
@@ -303,81 +432,11 @@ Shader "Gilla/Ore" {
 		Pass {
 			Name "DepthOnly"
 			Tags { "LightMode"="DepthOnly" }
-			ZWrite On ColorMask R Cull Back
+			ZWrite On ZTest LEqual ColorMask R Cull Back
 			HLSLPROGRAM
 			#pragma vertex GillaDepthVert
 			#pragma fragment GillaDepthFrag
 			#pragma multi_compile_instancing
-			ENDHLSL
-		}
-
-		Pass {
-			Name "DepthNormals"
-			Tags { "LightMode"="DepthNormals" }
-			ZWrite On Cull Back
-			HLSLPROGRAM
-			#pragma vertex GillaDepthNormalsVert
-			#pragma fragment GillaDepthNormalsFrag
-			#pragma multi_compile_instancing
-			#pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-			ENDHLSL
-		}
-
-		// What the lightmapper sees. Its own vertex stage (GillaMetaVert has no vertex colour, and
-		// the mineral / rock split lives there). No viewer: the veins are taken at the surface,
-		// the rim and the hit effects are left out.
-		Pass {
-			Name "Meta"
-			Tags { "LightMode"="Meta" }
-			Cull Off
-			HLSLPROGRAM
-			#pragma vertex vert
-			#pragma fragment frag
-			#pragma shader_feature EDITOR_VISUALIZATION
-			#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
-
-			struct Attributes {
-				float4 positionOS : POSITION;
-				float3 normalOS : NORMAL;
-				half4 color : COLOR;
-				float2 uv0 : TEXCOORD0;
-				float2 uv1 : TEXCOORD1;
-				float2 uv2 : TEXCOORD2;
-			};
-			struct Varyings {
-				float4 positionCS : SV_POSITION;
-				float4 positionSMineral : TEXCOORD0;   // xyz = object position in metres, w = mineral
-				half3 normalOS : TEXCOORD1;
-			#if defined(EDITOR_VISUALIZATION)
-				float2 VizUV : TEXCOORD2;
-				float4 LightCoord : TEXCOORD3;
-			#endif
-			};
-
-			Varyings vert(Attributes i) {
-				Varyings o = (Varyings)0;
-				o.positionCS = UnityMetaVertexPosition(i.positionOS.xyz, i.uv1, i.uv2);
-				o.positionSMineral = float4(i.positionOS.xyz * OreScale(), i.color.r);
-				o.normalOS = i.normalOS;
-			#if defined(EDITOR_VISUALIZATION)
-				UnityEditorVizData(i.positionOS.xyz, i.uv0, i.uv1, i.uv2, o.VizUV, o.LightCoord);
-			#endif
-				return o;
-			}
-
-			half4 frag(Varyings i) : SV_Target {
-				float3 pS = i.positionSMineral.xyz;
-				// Health 1 / no flash in a bake: pass a strike distance far enough to keep cracks shut.
-				OreSurface s = OreSurfaceAt(pS, pS, i.normalOS, half(saturate(i.positionSMineral.w)), 1e3);
-				UnityMetaInput m = (UnityMetaInput)0;
-				m.Albedo = s.albedo;
-				m.Emission = s.emission;
-			#if defined(EDITOR_VISUALIZATION)
-				m.VizUV = i.VizUV;
-				m.LightCoord = i.LightCoord;
-			#endif
-				return UnityMetaFragment(m);
-			}
 			ENDHLSL
 		}
 	}

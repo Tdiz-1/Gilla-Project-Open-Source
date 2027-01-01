@@ -1,36 +1,16 @@
-// The shipped build's later hand helpers of the locomotion (rebuilt from its metadata: no method
-// bodies survived). Nothing here changes how you move unless something asks for it:
-// - GoesInto: colliders a hand goes into instead of stopping on (soft things); while it's unset
-//   every cast is exactly Physics' own. A hand that went into one says so (HeldInto).
-// - HandOff: a hand that's off (its arm torn off: the hand sits at your head). Coming back, it comes
-//   back on your side of what's between your head and it (OnYourSide), not inside a wall.
-// - Drawn: where a hand's drawn (its follower, turned as the controller), as a free transform.
-using System;
+// Rebuilt from the decompiled build (IL2CPP ISIL + ARM64), not the original source.
+// The hand helpers of the locomotion:
+// - OnYourSide: a hand coming back comes back on your side of what's between your head and it.
+// - HandOff: a hand that's off (its arm torn off) or resting (GillaOneArm).
+// - Drawn: for a disabled hand, a free transform at the controller (its follower sits at your head).
+// - HeldInto / HeldTouching: what the held thing went into (GoesInto) or touches this frame.
+// - SphereCast / Raycast / Nearest: Physics' own, except while a held shape that goesIn is cast.
 using UnityEngine;
 
 namespace GorillaLocomotion
 {
     public partial class Player
     {
-        // Which colliders a hand goes into, not stopping on them (soft things). Unset: none.
-        public static Func<Collider, bool> GoesInto;
-
-        private bool leftWasResting;
-        private bool rightWasResting;
-        private bool passing;
-        private bool metSoft;
-        private Vector3 softPoint;
-        private Vector3 softNormal;
-        private Collider softCollider;
-        private float softDistance;
-        private readonly bool[] intoNow = new bool[2];
-        private readonly Vector3[] intoAt = new Vector3[2];
-        private readonly Vector3[] intoFaces = new Vector3[2];
-        private readonly Collider[] intoOn = new Collider[2];
-        private readonly RaycastHit[] castHits = new RaycastHit[16];
-        private Transform drawnLeft;
-        private Transform drawnRight;
-
         // Where a hand at `hand` comes to, from your head: short of anything in between.
         private Vector3 OnYourSide(Vector3 hand)
         {
@@ -38,47 +18,44 @@ namespace GorillaLocomotion
             Vector3 origin = headCollider.transform.position;
             Vector3 delta = hand - origin;
             float distance = delta.magnitude;
-            if (distance > 0.0001f)
+            if (distance <= 0.0001f)
             {
-                Vector3 dir = delta / distance;
-                if (Physics.SphereCast(origin, minimumRaycastDistance, dir, out hit, distance, locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore))
-                {
-                    hand = origin + dir * hit.distance;
-                }
+                return hand;
+            }
+            Vector3 dir = delta / distance;
+            if (Physics.SphereCast(origin, minimumRaycastDistance, dir, out hit, distance, locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore))
+            {
+                return origin + dir * hit.distance;
             }
             return hand;
         }
 
-        // Whether that hand's off (it touches nothing: its arm's torn off).
+        // Whether that hand moves nothing: off (its arm torn off) or resting (busy as something else).
         public bool HandOff(bool right)
         {
-            return right ? rightHandDisabled : leftHandDisabled;
+            if (right ? rightHandDisabled : leftHandDisabled)
+            {
+                return true;
+            }
+            return GillaOneArm.Resting(right ? 1 : 0);
         }
 
-        // Where the hand's drawn: for the locomotion's own hands (their controller transform or their
-        // follower) a free transform at the follower, turned as the controller; any other, itself.
+        // Where the hand's drawn: for a disabled hand's follower (it sits at your head) a free transform at
+        // the controller (arm's length at most); any other, itself.
         public static Transform Drawn(Transform hand)
         {
             Player p = _instance;
-            if (p == null || hand == null)
+            if (p == null || hand == null || p.headCollider == null)
             {
                 return hand;
             }
-            if (hand == p.leftHandTransform || hand == p.leftHandFollower)
+            if (p.leftHandDisabled && hand == p.leftHandFollower && p.leftHandTransform != null)
             {
-                if (p.leftHandFollower == null || p.leftHandTransform == null)
-                {
-                    return hand;
-                }
-                return p.FreeHand(ref p.drawnLeft, "DrawnHandL", p.leftHandFollower.position, p.leftHandTransform.rotation);
+                return p.FreeHand(ref p.drawnLeft, "DrawnHandL", p.CurrentLeftHandPosition(), p.leftHandTransform.rotation);
             }
-            if (hand == p.rightHandTransform || hand == p.rightHandFollower)
+            if (p.rightHandDisabled && hand == p.rightHandFollower && p.rightHandTransform != null)
             {
-                if (p.rightHandFollower == null || p.rightHandTransform == null)
-                {
-                    return hand;
-                }
-                return p.FreeHand(ref p.drawnRight, "DrawnHandR", p.rightHandFollower.position, p.rightHandTransform.rotation);
+                return p.FreeHand(ref p.drawnRight, "DrawnHandR", p.CurrentRightHandPosition(), p.rightHandTransform.rotation);
             }
             return hand;
         }
@@ -87,128 +64,100 @@ namespace GorillaLocomotion
         {
             if (drawn == null)
             {
-                GameObject go = new GameObject(name);
-                go.hideFlags = HideFlags.DontSave;
-                drawn = go.transform;
+                drawn = new GameObject(name).transform;
+                drawn.SetParent(transform, false);
             }
             drawn.SetPositionAndRotation(at, turn);
             return drawn;
         }
 
-        // Once a frame, as Update ends: the drawn hands follow theirs.
-        private void DrawHands()
-        {
-            if (drawnLeft != null && leftHandFollower != null && leftHandTransform != null)
-            {
-                drawnLeft.SetPositionAndRotation(leftHandFollower.position, leftHandTransform.rotation);
-            }
-            if (drawnRight != null && rightHandFollower != null && rightHandTransform != null)
-            {
-                drawnRight.SetPositionAndRotation(rightHandFollower.position, rightHandTransform.rotation);
-            }
-        }
-
-        // Whether that hand (0 left, 1 right) is left out of moving you this frame: off (its arm torn
-        // off), resting (busy as something else: GillaOneArm, the robot's saw), or its arm broken
-        // (GillaBrokenArm: it hangs, it can't push you, till you're whole again).
-        private bool Rests(int hand)
-        {
-            bool off = hand == 0 ? leftHandDisabled : rightHandDisabled;
-            return off || GillaOneArm.Resting(hand) || GillaBrokenArm.Broken(hand);
-        }
-
-        // Once a frame, as Update starts: nothing gone into yet; a hand that's back on (its arm's
-        // back, done resting) starts from your side of the wall, touching nothing.
-        private void HandsBack()
-        {
-            intoNow[0] = false;
-            intoNow[1] = false;
-            bool leftRests = Rests(0);
-            bool rightRests = Rests(1);
-            if (leftWasResting && !leftRests && leftHandFollower != null)
-            {
-                lastLeftHandPosition = OnYourSide(CurrentLeftHandPosition());
-                wasLeftHandTouching = false;
-                leftWhich = -1;
-            }
-            if (rightWasResting && !rightRests && rightHandFollower != null)
-            {
-                lastRightHandPosition = OnYourSide(CurrentRightHandPosition());
-                wasRightHandTouching = false;
-                rightWhich = -1;
-            }
-            leftWasResting = leftRests;
-            rightWasResting = rightRests;
-        }
-
-        // Whether the hand went into something soft this frame (GoesInto), where, which way it faces, what.
+        // Whether what the hand holds went into something soft last step (GoesInto), where, which way it faces, what.
         public bool HeldInto(bool right, out Vector3 at, out Vector3 faces, out Collider on)
         {
             int i = right ? 1 : 0;
             at = intoAt[i];
             faces = intoFaces[i];
             on = intoOn[i];
-            return intoNow[i];
+            return into[i];
         }
 
-        // Physics.SphereCast, but a hand's cast passes through what it goes into. Triggers (zones, not
-        // things) are never a surface: with the project's queries hitting triggers, a hand could catch on one.
+        // Whether what the hand holds touches something (it bears on it, or it's stopped by it), and where.
+        public bool HeldTouching(bool right, out Vector3 at, out Vector3 faces, out Collider on)
+        {
+            if (right)
+            {
+                at = rightHeldAt;
+                faces = rightHeldFaces;
+            }
+            else
+            {
+                at = leftHeldAt;
+                faces = leftHeldFaces;
+            }
+            on = right ? rightHeldOn : leftHeldOn;
+            if (right)
+            {
+                if (rightStopOn)
+                {
+                    return true;
+                }
+                return wasRightHandTouching && rightWhich >= 0;
+            }
+            if (leftStopOn)
+            {
+                return true;
+            }
+            return wasLeftHandTouching && leftWhich >= 0;
+        }
+
+        // Physics.SphereCast, but while passing (a held shape that goesIn) it goes through GoesInto.
         private bool SphereCast(Vector3 from, float radius, Vector3 direction, out RaycastHit hit, float distance, int mask)
         {
-            if (!passing || GoesInto == null)
+            if (passing)
             {
-                return Physics.SphereCast(from, radius, direction, out hit, distance, mask, QueryTriggerInteraction.Ignore);
+                int n = Physics.SphereCastNonAlloc(from, radius, direction, castHits, distance, mask, QueryTriggerInteraction.UseGlobal);
+                return Nearest(n, out hit);
             }
-            int n = Physics.SphereCastNonAlloc(from, radius, direction, castHits, distance, mask, QueryTriggerInteraction.Ignore);
-            return Nearest(n, out hit);
+            return Physics.SphereCast(from, radius, direction, out hit, distance, mask, QueryTriggerInteraction.UseGlobal);
         }
 
         // Physics.Raycast, the same way.
         private bool Raycast(Vector3 from, Vector3 direction, out RaycastHit hit, float distance, int mask)
         {
-            if (!passing || GoesInto == null)
+            if (passing)
             {
-                return Physics.Raycast(from, direction, out hit, distance, mask, QueryTriggerInteraction.Ignore);
+                int n = Physics.RaycastNonAlloc(from, direction, castHits, distance, mask, QueryTriggerInteraction.UseGlobal);
+                return Nearest(n, out hit);
             }
-            int n = Physics.RaycastNonAlloc(from, direction, castHits, distance, mask, QueryTriggerInteraction.Ignore);
-            return Nearest(n, out hit);
+            return Physics.Raycast(from, direction, out hit, distance, mask, QueryTriggerInteraction.UseGlobal);
         }
 
-        // The nearest of the cast's n hits that isn't gone into (those are noted: metSoft).
+        // The nearest of the cast's n hits that isn't in GoesInto; the nearest one that is, if nearer, is
+        // noted (metSoft: the first this cast).
         private bool Nearest(int n, out RaycastHit hit)
         {
             hit = default(RaycastHit);
-            bool found = false;
             float best = float.MaxValue;
-            for (int i = 0; i < n && i < castHits.Length; i++)
+            float softBest = float.MaxValue;
+            int soft = -1;
+            for (int i = 0; i < n; i++)
             {
                 RaycastHit h = castHits[i];
-                if (h.collider == null)
+                Collider c = h.collider;
+                if (c == null)
                 {
                     continue;
                 }
-                if (h.distance <= 0f && h.point == Vector3.zero)
+                if (!(h.distance > 0f) && h.point == Vector3.zero)
                 {
                     continue;   // the cast started inside it: no hit, as with Physics.SphereCast
                 }
-                bool soft = false;
-                try
+                if (GoesInto.Contains(h.collider))
                 {
-                    soft = GoesInto != null && GoesInto(h.collider);
-                }
-                catch (Exception e)
-                {
-                    Debug.LogException(e);
-                }
-                if (soft)
-                {
-                    if (!metSoft || h.distance < softDistance)
+                    if (h.distance < softBest)
                     {
-                        metSoft = true;
-                        softDistance = h.distance;
-                        softPoint = h.point;
-                        softNormal = h.normal;
-                        softCollider = h.collider;
+                        soft = i;
+                        softBest = h.distance;
                     }
                     continue;
                 }
@@ -216,10 +165,16 @@ namespace GorillaLocomotion
                 {
                     best = h.distance;
                     hit = h;
-                    found = true;
                 }
             }
-            return found;
+            if (soft >= 0 && softBest < best && !metSoft)
+            {
+                metSoft = true;
+                softPoint = castHits[soft].point;
+                softNormal = castHits[soft].normal;
+                softCollider = castHits[soft].collider;
+            }
+            return best < float.MaxValue;
         }
     }
 }

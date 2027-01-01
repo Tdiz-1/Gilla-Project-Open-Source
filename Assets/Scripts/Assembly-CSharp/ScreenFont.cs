@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL + raw ARM64), not the original source.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -183,7 +184,7 @@ public sealed class ScreenFont
                                             colour = default(Color32);
                                         }
                                     }
-                                    int startX = colX + (int)(float)(int)(slant * (float)(bottom - py) + 0.5f);
+                                    int startX = colX + Mathf.FloorToInt(slant * (float)(bottom - py) + 0.5f);
                                     for (int bx = 0; bx < (s.bold ? 1 : 0) + scale; bx++)
                                     {
                                         int xx = startX + bx;
@@ -218,7 +219,7 @@ public sealed class ScreenFont
     {
         if (stops == null || stops.Length == 0)
         {
-            return new Color32(255, 0, 0, 255);
+            return new Color32(255, 255, 255, 255);
         }
         int n = stops.Length;
         if (n - 1 == 0)

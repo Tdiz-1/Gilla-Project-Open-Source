@@ -1,12 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Christmas update: frost and snowflakes dressing a window pane (GillaGlass). They vanish when the
-// pane breaks and frost back over once it has grown back.
+// Rebuilt from the decompiled build (round 3).
+// Christmas update: frost and snowflakes dressing a window pane (GillaGlass). The pane learns about them
+// (Dress/Undress) so it can print the flat ones onto its shards; those vanish at once when it breaks,
+// the rest fade out, and all fade back in once the pane has grown back.
 using UnityEngine;
 
 public class GillaGlassDressing : MonoBehaviour
@@ -14,12 +17,11 @@ public class GillaGlassDressing : MonoBehaviour
     public GillaGlass glass;
 
     private static readonly int ColorId = Shader.PropertyToID("_BaseColor");
-    private const float SettleSeconds = 2.5f;
     private Renderer[] parts;
     private Color[] colors;
     private MaterialPropertyBlock block;
     private bool gone;
-    private float age;
+    private float age = -1f;
 
     public Renderer[] Parts => parts;
 
@@ -32,46 +34,64 @@ public class GillaGlassDressing : MonoBehaviour
             Material m = parts[i] != null ? parts[i].sharedMaterial : null;
             colors[i] = m != null && m.HasProperty(ColorId) ? m.GetColor(ColorId) : Color.white;
         }
-        block = new MaterialPropertyBlock();
     }
 
     private void OnEnable()
     {
-        gone = glass != null && glass.IsBroken;
-        age = gone ? 0f : SettleSeconds;
-        Show(!gone);
+        if (glass != null)
+        {
+            glass.Dress(this);
+        }
     }
 
     private void OnDisable()
     {
-        Settle();
+        if (glass != null)
+        {
+            glass.Undress(this);
+        }
     }
 
     private void LateUpdate()
     {
         if (glass == null) return;
         bool broken = glass.IsBroken;
-        if (broken)
+        if (gone != broken)
         {
-            if (!gone)
-            {
-                gone = true;
-                age = 0f;
-                Show(false);
-            }
-            return;
-        }
-        if (gone)
-        {
-            gone = false;
+            gone = broken;
             age = 0f;
-            Show(true);
+            if (broken)
+            {
+                // The ones printed onto the shards go at once (the shards carry them now).
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    Renderer r = parts[i];
+                    if (r != null && glass.Printed(r))
+                    {
+                        r.enabled = false;
+                    }
+                }
+            }
+            else
+            {
+                Show(true);
+            }
         }
-        if (age < SettleSeconds)
+        if (age < 0f) return;
+        age += Time.deltaTime;
+        float k = gone ? 1f - age / 0.3f : age / 0.4f;
+        if (k <= 0f)
         {
-            age += Time.deltaTime;
-            if (age >= SettleSeconds) Settle();
-            else Fade(age / SettleSeconds);
+            Show(false);
+            Settle();
+        }
+        else if (k >= 1f)
+        {
+            Settle();
+        }
+        else
+        {
+            Fade(k);
         }
     }
 
@@ -79,29 +99,37 @@ public class GillaGlassDressing : MonoBehaviour
     {
         for (int i = 0; i < parts.Length; i++)
         {
-            if (parts[i] != null) parts[i].enabled = on;
+            if (parts[i] != null)
+            {
+                parts[i].enabled = on;
+            }
         }
-        if (on) Fade(0f);
     }
 
-    // Done fading: drop the blocks so the renderers batch again.
     private void Settle()
     {
-        if (parts == null) return;
+        age = -1f;
         for (int i = 0; i < parts.Length; i++)
         {
-            if (parts[i] != null) parts[i].SetPropertyBlock(null);
+            if (parts[i] != null)
+            {
+                parts[i].SetPropertyBlock(null);
+            }
         }
     }
 
     private void Fade(float k)
     {
+        if (block == null)
+        {
+            block = new MaterialPropertyBlock();
+        }
         for (int i = 0; i < parts.Length; i++)
         {
             Renderer r = parts[i];
             if (r == null) continue;
             Color c = colors[i];
-            c.a *= Mathf.Clamp01(k);
+            c.a *= k;
             block.Clear();
             block.SetColor(ColorId, c);
             r.SetPropertyBlock(block);

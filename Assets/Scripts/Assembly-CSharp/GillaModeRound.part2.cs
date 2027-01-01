@@ -1,14 +1,16 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL / ARM64), not the original source.
 // Who's the monster next: everyone in the room has a weight that grows with every round they've waited
-// since they were last a monster (Growth, per round), a monster of the last round none while there's
-// anyone else; anyone who's waited DueAfter rounds is due, and the due go first, longest waited first.
+// since they were last a monster (Growth, per round); anyone who's waited DueAfter rounds is due, and the
+// due go first, longest waited first. DrawMany draws by those weights off a roll (0..1) and moves the waits
+// on (a monster back to 0, everyone else one more, at most 127); Chances is each player's share of it.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,176 +19,410 @@ using UnityEngine;
 
 public partial class GillaModeRound : NetworkBehaviour
 {
+    // ---- the seeded draw (OPEN SOURCE: moved here from the removed GillaRoundCheck, same results) ----
+
+    private static NetworkRunner roomNameOf;
+    private static string roomNameWas = "";
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ForgetRoomName()
+    {
+        roomNameOf = null;
+        roomNameWas = "";
+    }
+
+    // A repeatable random roll (0..1) seeded by room, round and what's drawn (FNV-1a hash, splitmix64).
+    public static Func<double> SeededRoll(string room, int round, string what)
+    {
+        string key = string.Concat(new string[] { room, "|", round.ToString(System.Globalization.CultureInfo.InvariantCulture), "|", what });
+        ulong s = 0xCBF29CE484222325UL;
+        for (int i = 0; i < key.Length; i++)
+        {
+            s ^= key[i];
+            s *= 0x100000001B3UL;
+        }
+        return () =>
+        {
+            s += 0x9E3779B97F4A7C15UL;
+            ulong z = s;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return ((z >> 11) ^ (z >> 42)) * (1.0 / 9007199254740992.0);
+        };
+    }
+
+    // The same roll as floats.
+    public static Func<float> AsFloats(Func<double> roll)
+    {
+        return () => (float)roll();
+    }
+
+    // A whole number 0..count-1 off the roll.
+    public static int SeededIndex(int count, Func<double> roll)
+    {
+        if (count < 2) return 0;
+        int v = (int)(roll() * count);
+        if (v < 0) return 0;
+        return v < count - 1 ? v : count - 1;
+    }
+
+    // The room's name off a runner (the last one read when it's the same runner and the session's gone).
+    public static string RoomName(NetworkRunner runner)
+    {
+        try
+        {
+            if (runner != null)
+            {
+                SessionInfo info = runner.SessionInfo;
+                if (info != null && info.IsValid && !string.IsNullOrEmpty(info.Name))
+                {
+                    roomNameOf = runner;
+                    roomNameWas = info.Name;
+                    return roomNameWas;
+                }
+            }
+            if (roomNameOf == runner) return roomNameWas;
+            return "";
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    // The players once each, in player-number order.
+    public static List<PlayerRef> InOrder(IEnumerable<PlayerRef> players)
+    {
+        return players.Distinct().OrderBy(p => p.PlayerId).ToList();
+    }
+
+    // The seeded draw of monsters, and the turns after it.
+    private static ValueTuple<List<PlayerRef>, Dictionary<PlayerRef, byte>> SeededDraw(IEnumerable<PlayerRef> everyone, IEnumerable<KeyValuePair<PlayerRef, byte>> turns, int monsters, Func<double> roll)
+    {
+        Dictionary<PlayerRef, int> waited = new Dictionary<PlayerRef, int>();
+        HashSet<PlayerRef> due = new HashSet<PlayerRef>();
+        foreach (KeyValuePair<PlayerRef, byte> kv in turns)
+        {
+            waited[kv.Key] = kv.Value & 0x7F;
+            if ((kv.Value & 0x80) != 0) due.Add(kv.Key);
+        }
+        List<PlayerRef> picked = DrawMany(InOrder(everyone), waited, due, roll, monsters);
+        Dictionary<PlayerRef, byte> after = new Dictionary<PlayerRef, byte>();
+        foreach (KeyValuePair<PlayerRef, int> kv in waited)
+        {
+            after[kv.Key] = (byte)((due.Contains(kv.Key) ? 0x80 : 0) | Mathf.Max(0, Mathf.Min(kv.Value, 127)));
+        }
+        return (picked, after);
+    }
+
     // Rounds p has waited (waited holds them; anyone missing has waited one).
     public static int Waited(IDictionary<PlayerRef, int> waited, PlayerRef p)
     {
         int w;
-        if (waited != null && waited.TryGetValue(p, out w)) return w;
-        return NewcomerWait;
+        if (waited.TryGetValue(p, out w))
+        {
+            return w;
+        }
+        return 1;
     }
 
-    // How much likelier each round waited makes you: more when few of the room are apes each round.
-    public static double Growth(int players, int monsters)
+    // How much a player's weight grows a round.
+    public static double Growth(int players, int monsters = 1)
     {
-        int apes = Mathf.Max(players - Mathf.Max(monsters, 1), 1);
-        return 1.0 + 2.0 * Mathf.Max(monsters, 1) / apes;
+        return 1.0 + 2.0 * Math.Max(monsters, 1) / Math.Max(players, 1);
     }
 
-    // A player's weight, having waited rounds (none: a monster last round).
-    public static double Weight(int rounds, int players, int monsters)
+    // A player's weight after waiting rounds (none for a monster of the last round).
+    public static double Weight(int rounds, int players, int monsters = 1)
     {
-        if (rounds <= 0) return 0.0;
-        return Math.Pow(Growth(players, monsters), Math.Min(rounds - 1, 40));
+        if (rounds < 1)
+        {
+            return 0.0;
+        }
+        return Math.Pow(Growth(players, monsters), Math.Min(rounds, 127) - 1);
     }
 
-    // After this many rounds' wait you're due: twice your fair share's wait.
-    public static int DueAfter(int players, int monsters)
+    // After how many rounds of waiting a player's due.
+    public static int DueAfter(int players, int monsters = 1)
     {
-        int k = Mathf.Max(monsters, 1);
-        return Mathf.Max(2, Mathf.CeilToInt(2f * Mathf.Max(players, 1) / k));
+        return (int)Math.Ceiling((double)(Math.Max(players, 1) * 1.25f / Math.Max(monsters, 1)));
     }
 
-    // Each player's chance to be one of the monsters.
-    public static Dictionary<PlayerRef, double> Chances(IList<PlayerRef> everyone, Func<PlayerRef, int> waitedOf, Func<PlayerRef, bool> dueOf, int monsters)
+    // Each player's chance (0..1) of being one of the next monsters.
+    public static Dictionary<PlayerRef, float> Chances(IEnumerable<PlayerRef> everyone, Func<PlayerRef, int> waitedOf, Func<PlayerRef, bool> dueOf, int monsters = 1)
     {
-        Dictionary<PlayerRef, double> chance = new Dictionary<PlayerRef, double>();
-        if (everyone == null || everyone.Count == 0) return chance;
+        Dictionary<PlayerRef, float> result = new Dictionary<PlayerRef, float>();
         List<PlayerRef> all = everyone.Distinct().ToList();
-        int k = Mathf.Clamp(monsters, 1, all.Count);
-        List<PlayerRef> due = all.Where(p => dueOf(p)).OrderByDescending(p => waitedOf(p)).ToList();
-        int slots = k;
-        if (due.Count > 0)
+        if (all.Count == 0)
         {
-            // the due go first; a tie for the last places shares them
-            int take = Mathf.Min(due.Count, k);
-            int edge = waitedOf(due[take - 1]);
-            List<PlayerRef> sure = due.Where(p => waitedOf(p) > edge).ToList();
-            List<PlayerRef> tied = due.Where(p => waitedOf(p) == edge).ToList();
-            foreach (PlayerRef p in sure) chance[p] = 1.0;
-            int left = take - sure.Count;
-            foreach (PlayerRef p in tied) chance[p] = (double)left / tied.Count;
-            slots = k - take;
+            return result;
         }
-        List<PlayerRef> rest = all.Where(p => !chance.ContainsKey(p)).ToList();
-        if (slots <= 0)
+        int n = all.Count;
+        int k = monsters < 1 ? 1 : Math.Min(monsters, n);
+        int[] waits = all.Select(waitedOf).ToArray();
+        bool[] dues = all.Select(dueOf).ToArray();
+        double[] weights = waits.Select(w => Weight(w, n, k)).ToArray();
+        double[] share = new double[n];
+        bool[] taken = new bool[n];
+        Picks(waits, dues, weights, taken, 1.0, k, share);
+        for (int i = 0; i < n; i++)
         {
-            foreach (PlayerRef p in rest) chance[p] = 0.0;
-            return chance;
+            result[all[i]] = (float)share[i];
         }
-        double sum = rest.Sum(p => Weight(waitedOf(p), all.Count, k));
-        if (sum <= 0.0)
-        {
-            foreach (PlayerRef p in rest) chance[p] = rest.Count > 0 ? Math.Min(1.0, (double)slots / rest.Count) : 0.0;
-            return chance;
-        }
-        foreach (PlayerRef p in rest)
-        {
-            chance[p] = Math.Min(1.0, slots * Weight(waitedOf(p), all.Count, k) / sum);
-        }
-        return chance;
+        return result;
     }
 
-    // monsters players, drawn: the due first (longest waited first, ties by roll), then by weight.
-    // roll(n) is a random whole number from 0 to n-1.
-    public static List<PlayerRef> DrawMany(IList<PlayerRef> everyone, Func<PlayerRef, int> waited, Func<PlayerRef, bool> due, Func<int, int> roll, int monsters)
+    // Spreads reach over who can be drawn next (the longest-waited due first), then on down for each further pick.
+    private static void Picks(int[] waits, bool[] dues, double[] weights, bool[] taken, double reach, int picks, double[] share)
+    {
+        int left = 0;
+        int most = Longest(waits, dues, taken, ref left);
+        if (left == 0)
+        {
+            return;
+        }
+        double total = 0.0;
+        for (int i = 0; i < waits.Length; i++)
+        {
+            if (!taken[i]) total += Pull(waits, dues, weights, most, i);
+        }
+        double even = reach / left;
+        for (int i = 0; i < waits.Length; i++)
+        {
+            if (taken[i]) continue;
+            double p = total > 0.0 ? Pull(waits, dues, weights, most, i) * reach / total : even;
+            if (p <= 0.0) continue;
+            share[i] += p;
+            if (picks < 2) continue;
+            taken[i] = true;
+            Picks(waits, dues, weights, taken, p, picks - 1, share);
+            taken[i] = false;
+        }
+    }
+
+    // The longest wait among the due still to draw (-1: none due); left: how many are still to draw.
+    private static int Longest(int[] waits, bool[] dues, bool[] taken, ref int left)
+    {
+        left = 0;
+        int most = -1;
+        for (int i = 0; i < waits.Length; i++)
+        {
+            if (taken[i]) continue;
+            left++;
+            if (dues[i]) most = Math.Max(most, waits[i]);
+        }
+        return most;
+    }
+
+    // How hard player i pulls on the next draw: with someone due, only the longest-waited due; else the weight.
+    private static double Pull(int[] waits, bool[] dues, double[] weights, int most, int i)
+    {
+        if (most >= 0)
+        {
+            return dues[i] && waits[i] == most ? 1.0 : 0.0;
+        }
+        return weights[i];
+    }
+
+    // Draws monsters players off the roll; waited and due are moved on for the next round.
+    public static List<PlayerRef> DrawMany(List<PlayerRef> everyone, Dictionary<PlayerRef, int> waited, HashSet<PlayerRef> due, Func<double> roll, int monsters)
     {
         List<PlayerRef> picked = new List<PlayerRef>();
-        if (everyone == null || everyone.Count == 0) return picked;
-        List<PlayerRef> left = everyone.Distinct().ToList();
-        int k = Mathf.Clamp(monsters, 1, left.Count);
-        int n = left.Count;
-        // the due
-        List<PlayerRef> dueOnes = left.Where(p => due(p)).ToList();
-        while (picked.Count < k && dueOnes.Count > 0)
+        List<PlayerRef> all = everyone.Distinct().ToList();
+        if (all.Count == 0)
         {
-            int most = dueOnes.Max(p => waited(p));
-            List<PlayerRef> longest = dueOnes.Where(p => waited(p) == most).ToList();
-            PlayerRef p0 = longest[Mathf.Clamp(roll(longest.Count), 0, longest.Count - 1)];
-            picked.Add(p0);
-            dueOnes.Remove(p0);
-            left.Remove(p0);
+            return picked;
         }
-        // by weight
-        while (picked.Count < k && left.Count > 0)
+        int n = all.Count;
+        int k = monsters < 1 ? 1 : Math.Min(monsters, n);
+        int[] waits = all.Select(p => Waited(waited, p)).ToArray();
+        bool[] dues = all.Select(due.Contains).ToArray();
+        double[] weights = waits.Select(w => Weight(w, n, k)).ToArray();
+        bool[] taken = new bool[n];
+        for (int draw = 0; draw < k; draw++)
         {
-            double[] w = left.Select(p => Weight(waited(p), n, k)).ToArray();
-            double sum = w.Sum();
-            int at;
-            if (sum <= 0.0)
+            int left = 0;
+            int most = Longest(waits, dues, taken, ref left);
+            if (left == 0)
             {
-                at = Mathf.Clamp(roll(left.Count), 0, left.Count - 1);
+                break;
+            }
+            double total = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                if (!taken[i]) total += Pull(waits, dues, weights, most, i);
+            }
+            int pick = -1;
+            if (total > 0.0)
+            {
+                double r = roll() * total;
+                double cum = 0.0;
+                for (int i = 0; i < n; i++)
+                {
+                    if (taken[i]) continue;
+                    double pull = Pull(waits, dues, weights, most, i);
+                    if (pull <= 0.0) continue;
+                    pick = i;
+                    cum += pull;
+                    if (r < cum) break;
+                }
             }
             else
             {
-                double r = Mathf.Clamp(roll(1000000), 0, 999999) / 1000000.0 * sum;
-                at = left.Count - 1;
-                for (int i = 0; i < w.Length; i++)
+                int at = (int)(roll() * left);
+                if (at > left - 1) at = left - 1;
+                if (at < 0) at = 0;
+                for (int i = 0; i < n; i++)
                 {
-                    r -= w[i];
-                    if (r < 0.0)
+                    if (taken[i]) continue;
+                    if (at == 0)
                     {
-                        at = i;
+                        pick = i;
                         break;
                     }
+                    at--;
                 }
             }
-            picked.Add(left[at]);
-            left.RemoveAt(at);
+            if (pick < 0)
+            {
+                break;
+            }
+            taken[pick] = true;
+            picked.Add(all[pick]);
+        }
+        int dueAt = DueAfter(n, k);
+        Dictionary<PlayerRef, int> next = all.ToDictionary(p => p, p => picked.Contains(p) ? 0 : Math.Min(Waited(waited, p) + 1, 127));
+        List<PlayerRef> nowDue = all.Where(p => !picked.Contains(p) && (due.Contains(p) || next[p] >= dueAt)).ToList();
+        waited.Clear();
+        foreach (KeyValuePair<PlayerRef, int> kv in next)
+        {
+            waited[kv.Key] = kv.Value;
+        }
+        due.Clear();
+        foreach (PlayerRef p in nowDue)
+        {
+            due.Add(p);
         }
         return picked;
     }
 
-    public static PlayerRef Draw(IList<PlayerRef> everyone, Func<PlayerRef, int> waited, Func<PlayerRef, bool> due, Func<int, int> roll)
+    // One monster.
+    public static PlayerRef Draw(List<PlayerRef> everyone, Dictionary<PlayerRef, int> waited, HashSet<PlayerRef> due, Func<double> roll)
     {
-        List<PlayerRef> one = DrawMany(everyone, waited, due, roll, 1);
-        return one.Count > 0 ? one[0] : default(PlayerRef);
+        List<PlayerRef> picked = DrawMany(everyone, waited, due, roll, 1);
+        if (picked.Count > 0)
+        {
+            return picked[0];
+        }
+        return PlayerRef.None;
     }
 
+    // Rounds p has waited, off Turns.
     private int WaitedOf(PlayerRef p)
     {
-        byte w;
-        if (Live && Turns.TryGet(p, out w)) return w;
-        return NewcomerWait;
+        byte b;
+        if (Turns.TryGet(p, out b))
+        {
+            return b & 0x7F;
+        }
+        return 1;
     }
 
     private bool DueOf(PlayerRef p)
     {
-        if (Runner == null) return false;
-        return WaitedOf(p) >= DueAfter(InRoomCount, MonstersNext);
+        byte b;
+        return Turns.TryGet(p, out b) && (b & 0x80) != 0;
     }
 
-    // Your chance to be a monster next round (0..1).
+    // p's chance (0..1) of being a monster next hunt (the panel's picks: 1 or 0).
     public float MonsterChance(PlayerRef p)
     {
-        if (Runner == null || !Live)
+        if (Runner == null)
         {
             return 0f;
         }
-        List<PlayerRef> here = Runner.ActivePlayers.ToList();
-        if (!here.Contains(p)) return 0f;
-        // the server panel's picks go first: a pick's sure, and nobody else is once they fill the round
-        int picked = PanelPicked;
-        if (picked > 0)
+        if (PanelPicked >= 1)
         {
-            if (PanelPicks(p)) return 1f;
-            if (picked >= MonstersNext) return 0f;
+            return PanelPicks(p) ? 1f : 0f;
         }
-        Dictionary<PlayerRef, double> chance = Chances(here, WaitedOf, DueOf, MonstersNext);
-        double c;
-        return chance.TryGetValue(p, out c) ? (float)c : 0f;
+        List<PlayerRef> here = Runner.ActivePlayers.ToList();
+        Func<PlayerRef, int> waitedOf = WaitedOf;
+        Func<PlayerRef, bool> dueOf = DueOf;
+        byte mode = NextMode;
+        Dictionary<PlayerRef, float> chances = Chances(here, waitedOf, dueOf, MonstersFor(mode, here.Count));
+        float chance;
+        return chances.TryGetValue(p, out chance) ? chance : 0f;
     }
 
-    // It's someone else's turn next: p can't be picked, others are due.
+    // Whether this room has the players for SHAPESHIFTER.
+    public bool MimicOpen
+    {
+        get
+        {
+            if (Runner != null)
+            {
+                return ModeAllowed(Mimic, Runner.ActivePlayers.Count());
+            }
+            return false;
+        }
+    }
+
+    // Whether this room has the players for 2 MONSTERS.
+    public bool TwoMonstersOpen
+    {
+        get
+        {
+            if (Runner != null)
+            {
+                return ModeAllowed(TwoMonsters, Runner.ActivePlayers.Count());
+            }
+            return false;
+        }
+    }
+
+    // How many monsters the next hunt has (the panel's picks if any).
+    public int MonstersNext
+    {
+        get
+        {
+            if (Runner == null)
+            {
+                return 1;
+            }
+            if (PanelPicked > 0)
+            {
+                return PanelPicked;
+            }
+            byte mode = NextMode;
+            return MonstersFor(mode, Runner.ActivePlayers.Count());
+        }
+    }
+
+    // Whether someone else is due ahead of p (so p can't be a monster next).
     public bool OthersTurn(PlayerRef p)
     {
-        if (Runner == null || !Live) return false;
-        List<PlayerRef> here = Runner.ActivePlayers.ToList();
-        return OthersTurnOf(here, p, WaitedOf, DueOf, MonsterChance(p));
+        if (Runner == null || PanelPicked != 0 || !Runner.ActivePlayers.Contains(p))
+        {
+            return false;
+        }
+        IEnumerable<PlayerRef> here = Runner.ActivePlayers;
+        Func<PlayerRef, int> waitedOf = WaitedOf;
+        Func<PlayerRef, bool> dueOf = DueOf;
+        float chance = MonsterChance(p);
+        return OthersTurnOf(here, p, waitedOf, dueOf, chance);
     }
 
-    public static bool OthersTurnOf(IList<PlayerRef> here, PlayerRef p, Func<PlayerRef, int> waitedOf, Func<PlayerRef, bool> dueOf, float chance)
+    // p's waited a round or more and someone else is due; and p isn't due, or p's chance is none.
+    public static bool OthersTurnOf(IEnumerable<PlayerRef> here, PlayerRef p, Func<PlayerRef, int> waitedOf, Func<PlayerRef, bool> dueOf, float chance)
     {
-        if (chance > 0f || here == null) return false;
-        return here.Any(q => q != p && dueOf(q));
+        if (waitedOf(p) < 1)
+        {
+            return false;
+        }
+        if (!here.Any(q => q != p && dueOf(q)))
+        {
+            return false;
+        }
+        return !dueOf(p) || chance <= 0f;
     }
 }

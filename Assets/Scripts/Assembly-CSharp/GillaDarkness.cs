@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt for the restored project from the shipped build's decompiled code (Cpp2IL ISIL).
+// The splash game's dark rounds (made by GillaSplashLobby): a sphere round your eyes that darkens the
+// world to Level (flickering in, easing back out), with your headlamp put on for you while Lamp is set.
 using UnityEngine;
 using UnityEngine.Rendering;
 

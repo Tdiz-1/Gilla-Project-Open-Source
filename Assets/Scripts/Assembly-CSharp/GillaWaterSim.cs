@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source); the newer build's cave added.
+// Rebuilt from the decompiled build (round 3).
 // Splash waves: a 256 x 256 height field of 1/8 m cells round the camera (Hidden/Gilla/WaterSim), stepped
 // 72 times a second while there's water near you to ring: a splash pool's (GillaSplashPool, its foam map
 // holding its edges still), or with Cave set, that cave's water (GillaCaveWater.WaveArea: the box of
@@ -75,20 +76,19 @@ public class GillaWaterSim : MonoBehaviour
 
     private void OnDisable()
     {
-        Stop();
+        if (running == this)
+        {
+            Stop();
+        }
     }
 
-    // This one's not running (any more): its drops dropped and the water shaders told none runs.
+    // None runs (any more): its drops dropped and the water shaders told none runs.
     private void Stop()
     {
-        placed = false;
-        if (running != this)
-        {
-            return;
-        }
         running = null;
         pending.Clear();
         Shader.SetGlobalVector(WaveRect, Vector4.zero);
+        placed = false;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -100,7 +100,6 @@ public class GillaWaterSim : MonoBehaviour
 
     private void OnDestroy()
     {
-        Stop();
         if (front != null)
         {
             front.Release();
@@ -115,38 +114,69 @@ public class GillaWaterSim : MonoBehaviour
         }
     }
 
+    // The float format the waves are kept in (RGHalf, else ARGBHalf); false: neither renders here.
+    private static bool Kind(out RenderTextureFormat format)
+    {
+        format = RenderTextureFormat.RGHalf;
+        if (!SystemInfo.SupportsRenderTextureFormat(format))
+        {
+            format = RenderTextureFormat.ARGBHalf;
+        }
+        return SystemInfo.SupportsRenderTextureFormat(format);
+    }
+
+    // Loading (GillaWarmUp): the first sim's shader run once on two tiny targets, so the first splash
+    // doesn't hitch compiling it.
+    public static void WarmUp()
+    {
+        if (!Kind(out RenderTextureFormat format))
+        {
+            return;
+        }
+        GillaWaterSim sim = null;
+        foreach (GillaWaterSim w in Object.FindObjectsByType<GillaWaterSim>(FindObjectsSortMode.InstanceID))
+        {
+            if (w != null && w.simShader != null)
+            {
+                sim = w;
+                break;
+            }
+        }
+        if (sim == null)
+        {
+            return;
+        }
+        RenderTexture prev = RenderTexture.active;
+        RenderTexture a = RenderTexture.GetTemporary(4, 4, 0, format, RenderTextureReadWrite.Linear);
+        RenderTexture b = RenderTexture.GetTemporary(4, 4, 0, format, RenderTextureReadWrite.Linear);
+        Material m = new Material(sim.simShader);
+        Graphics.Blit(a, b, m);
+        RenderTexture.active = prev;
+        RenderTexture.ReleaseTemporary(a);
+        RenderTexture.ReleaseTemporary(b);
+        Destroy(m);
+    }
+
     private bool Ready()
     {
         if (front != null)
         {
             return true;
         }
-        if (broken)
+        if (broken || simShader == null)
         {
             return false;
         }
-        Shader shader = simShader != null ? simShader : Shader.Find("Hidden/Gilla/WaterSim");
-        if (shader == null)
+        if (!Kind(out RenderTextureFormat format))
         {
             broken = true;
-            Debug.LogWarning("[GillaWaterSim] no sim shader: the water stays still");
+            Debug.LogWarning("[GillaWaterSim] no float render textures here: the water stays still");
             return false;
         }
-        RenderTextureFormat format = RenderTextureFormat.RGHalf;
-        if (!SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGHalf))
-        {
-            format = RenderTextureFormat.ARGBHalf;
-        }
-        if (SystemInfo.SupportsRenderTextureFormat(format))
-        {
-            front = Make("GillaWavesA", format);
-            back = Make("GillaWavesB", format);
-            mat = new Material(shader);
-            return true;
-        }
-        broken = true;
-        Debug.LogWarning("[GillaWaterSim] no float render textures here: the water stays still");
-        return false;
+        front = Make("GillaWavesA", format);
+        back = Make("GillaWavesB", format);
+        mat = new Material(simShader);
+        return true;
     }
 
     private void LateUpdate()
@@ -156,11 +186,9 @@ public class GillaWaterSim : MonoBehaviour
         Vector4 solidRect = Vector4.zero;
         if (cam != null)
         {
-            Vector3 eye = cam.transform.position;
             if (cave != null)
             {
-                Vector4 rect;
-                if (cave.isActiveAndEnabled && cave.WaveArea(eye, out rect))
+                if (cave.WaveArea(cam.transform.position, out Vector4 rect))
                 {
                     solid = GillaCaveWater.OpenWater;
                     solidRect = rect;
@@ -168,7 +196,7 @@ public class GillaWaterSim : MonoBehaviour
             }
             else
             {
-                GillaSplashPool pool = GillaSplashPool.Near(eye, 16f);
+                GillaSplashPool pool = GillaSplashPool.Near(cam.transform.position, 16f);
                 if (pool != null && pool.FoamMap != null)
                 {
                     solid = pool.FoamMap;
@@ -176,35 +204,47 @@ public class GillaWaterSim : MonoBehaviour
                 }
             }
         }
-        // Nothing here to ring, another one's running, or it can't run here.
-        if (solid == null || (running != null && running != this) || !Ready())
+        // Nothing here to ring, or it can't run here.
+        if (solid == null || !Ready())
         {
-            Stop();
+            if (running == this)
+            {
+                Stop();
+            }
             return;
         }
-        running = this;
+        // Another one's running.
+        if (running != null && running != this)
+        {
+            return;
+        }
+        if (running != this)
+        {
+            running = this;
+            pending.Clear();
+            placed = false;
+        }
         Vector3 pos = cam.transform.position;
-        int cx = Mathf.RoundToInt(pos.x * 8f);
-        int cz = Mathf.RoundToInt(pos.z * 8f);
-        RenderTexture prev = RenderTexture.active;
+        int x = Mathf.RoundToInt(pos.x * 8f) - 128;
+        int z = Mathf.RoundToInt(pos.z * 8f) - 128;
         if (!placed)
         {
-            // (Re)started: still water where it starts, not the last water's waves.
-            cornerX = cx - 128;
-            cornerZ = cz - 128;
+            cornerX = x;
+            cornerZ = z;
             placed = true;
-            Clear(front);
-            Clear(back);
         }
         budget = Mathf.Min(budget + Time.deltaTime, StepEvery * 2f);
+        RenderTexture prev = RenderTexture.active;
         while (budget >= StepEvery)
         {
             budget -= StepEvery;
-            Step(solid, solidRect, cx - 128, cz - 128);
+            Step(solid, solidRect, x, z);
         }
         RenderTexture.active = prev;
         Shader.SetGlobalTexture(WaveTex, front);
-        Shader.SetGlobalVector(WaveRect, new Vector4(cornerX, cornerZ, 0f, 0f));
+        // (corner x, corner z in metres, 1 / the area's size in metres (1/32), 1 while one runs), as the
+        // build sets it and the water shaders (Gilla/CaveWater, Gilla/DotWater) read it.
+        Shader.SetGlobalVector(WaveRect, new Vector4(cornerX * Cell, cornerZ * Cell, 1f / (Size * Cell), 1f));
     }
 
     private void Step(Texture solid, Vector4 solidRect, int x, int z)
@@ -212,7 +252,7 @@ public class GillaWaterSim : MonoBehaviour
         mat.SetVector(Shift, new Vector4((x - cornerX) / 256f, (z - cornerZ) / 256f, 0f, 0f));
         cornerX = x;
         cornerZ = z;
-        mat.SetVector(SimRect, new Vector4(x / 8f, z / 8f, 32f, 0f));
+        mat.SetVector(SimRect, new Vector4(x * Cell, z * Cell, Size * Cell, 0f));
         mat.SetTexture(SolidTex, solid);
         mat.SetVector(SolidRect, solidRect);
         mat.SetFloat(C, spread);
@@ -232,13 +272,7 @@ public class GillaWaterSim : MonoBehaviour
         back = t;
     }
 
-    private static void Clear(RenderTexture rt)
-    {
-        if (rt == null) return;
-        RenderTexture.active = rt;
-        GL.Clear(false, true, new Color(0f, 0f, 0f, 0f));
-    }
-
+    // A still 256 x 256 wave target (Ready's local Make in the build).
     internal static RenderTexture Make(string name, RenderTextureFormat format)
     {
         RenderTexture rt = new RenderTexture(256, 256, 0, format, RenderTextureReadWrite.Linear);
@@ -250,7 +284,7 @@ public class GillaWaterSim : MonoBehaviour
         rt.Create();
         RenderTexture prev = RenderTexture.active;
         RenderTexture.active = rt;
-        GL.Clear(false, true, new Color(0f, 0f, 0f, 0f));
+        GL.Clear(false, true, Color.clear);
         RenderTexture.active = prev;
         return rt;
     }

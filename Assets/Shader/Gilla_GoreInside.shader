@@ -1,283 +1,179 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// What's inside a body, seen through a hole (GillaWounds, GillaGoreAssets): bones and meat drawn
+// with a photo projected from the mesh's shape, kept pale, bloodied toward a break; back faces
+// (a bone's hollow inside) are marrow. Lit as the inside of a hole, as Gilla/GoreCrater is.
+// A drill's carve takes it away. Rebuilt from the shipped build.
+//
+// Mesh channels (GillaWounds):
+//   uv0  x   = > 0.5: a speckled piece (the photo broken up finely, its blood in patches)
+//          y = how bloody it is here (toward a break)
+//   uv1  xyz = the middle of the hole's mouth (object), w = its radius (object)
+//   uv2  x   = depth down the hole (0 the mouth, 1 the bottom), y = 0..1 toward the break's edge
+//   uv3  xyz = the way into the hole (object)
+
 Shader "Gilla/GoreInside" {
 	Properties {
-		[MainTexture] _BaseMap ("Photo (tiling, projected from the mesh's shape)", 2D) = "white" {}
+		[MainTexture] _BaseMap ("Photo", 2D) = "white" {}
 		_Tile ("Photo Repeats (per unit of the body)", Float) = 9
 		_Pale ("How Light the Photo Is Kept", Float) = 0.7
 		_Soak ("How Bloody It Is Away From a Break", Float) = 0.28
 		_Bump ("How Much the Photo Stands Out", Float) = 0.008
 		_Wet ("How Wet", Range(0, 1)) = 0.15
-		_Marrow ("Inside", Vector) = (0.13,0.025,0.02,1)
+		_Marrow ("Inside", Color) = (0.13,0.025,0.02,1)
 		[NoScaleOffset] _WoundNoise ("What Breaks the Blood Up", 2D) = "gray" {}
 		_DownThere ("Light From All Round at the Bottom", Range(0, 1)) = 0.3
 		_Bounce ("Light Bouncing Round Inside", Range(0, 2)) = 0.85
 		_Open ("Out in the Open, Not Down a Hole (GillaRip: lit as any surface is)", Range(0, 1)) = 0
+		_CarveOn ("A Drill's Carving: Gone Where It's Carved (GillaWounds.CarveUniforms)", Float) = 0
+		[HideInInspector] _CarveField ("Drill Carve: How Far From Where the Drill's Been (GillaWounds.Carve)", 3D) = "white" {}
+		_CarveMin ("Drill Carve: The Box's Corner, Its Cubes' Size", Vector) = (0,0,0,0)
+		_CarveSize ("Drill Carve: One Over the Box's Size, the Drill's Radius", Vector) = (0,0,0,0)
 	}
-
 	SubShader {
-		Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
+		Tags { "RenderType"="Opaque" "Queue"="Geometry+1" "RenderPipeline"="UniversalPipeline" }
 
-		HLSLINCLUDE
-		#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-		CBUFFER_START(UnityPerMaterial)
-			float4 _BaseMap_ST;
-			float _Tile;
-			half _Pale;
-			half _Soak;
-			float _Bump;
-			half _Wet;
-			half4 _Marrow;
-			half _DownThere;
-			half _Bounce;
-			half _Open;
-		CBUFFER_END
-		TEXTURE2D(_BaseMap);
-		TEXTURE2D(_WoundNoise);
-		#include "GillaCore.hlsl"
-
-		#define INSIDE_STEP 0.02   // finite-difference step of the photo bump, in photo repeats
-
-		half3 InsideWeights(half3 nOS)
-		{
-			half3 n2 = nOS * nOS;
-			half3 w = n2 * n2;
-			return w / max(w.x + w.y + w.z, 1e-4h);
-		}
-
-		half3 InsideSample(float2 uv)
-		{
-			// Projected coordinates run far outside 0..1: always repeat.
-			return SAMPLE_TEXTURE2D(_BaseMap, sampler_gilla_trilinear_repeat, uv).rgb;
-		}
-
-		// Bone / organ photo projected along the three object axes (p = position * _Tile), with the
-		// photo's tiling/offset applied on each plane.
-		half3 InsidePhoto(float3 p, half3 w)
-		{
-			return InsideSample(TRANSFORM_TEX(p.zy, _BaseMap)) * w.x
-			     + InsideSample(TRANSFORM_TEX(p.xz, _BaseMap)) * w.y
-			     + InsideSample(TRANSFORM_TEX(p.xy, _BaseMap)) * w.z;
-		}
-
-		// Same photo plus the object-space gradient of its brightness (finite differences one
-		// INSIDE_STEP along each axis). Each plane only needs the two steps that move it, so this is
-		// 9 samples instead of 12, and every brightness uses the same (average) weighting.
-		half3 InsidePhotoGrad(float3 p, half3 w, out float3 grad)
-		{
-			float2 uvX = TRANSFORM_TEX(p.zy, _BaseMap);
-			float2 uvY = TRANSFORM_TEX(p.xz, _BaseMap);
-			float2 uvZ = TRANSFORM_TEX(p.xy, _BaseMap);
-			float2 du = INSIDE_STEP * _BaseMap_ST.xy;
-			half3 cX = InsideSample(uvX);
-			half3 cY = InsideSample(uvY);
-			half3 cZ = InsideSample(uvZ);
-			const half3 third = half3(0.333h, 0.333h, 0.333h);
-			half hX = dot(cX, third), hY = dot(cY, third), hZ = dot(cZ, third);
-			// plane X (zy): moves with z (u) and y (v); plane Y (xz): x (u), z (v); plane Z (xy): x (u), y (v)
-			half hXz = dot(InsideSample(uvX + float2(du.x, 0)), third);
-			half hXy = dot(InsideSample(uvX + float2(0, du.y)), third);
-			half hYx = dot(InsideSample(uvY + float2(du.x, 0)), third);
-			half hYz = dot(InsideSample(uvY + float2(0, du.y)), third);
-			half hZx = dot(InsideSample(uvZ + float2(du.x, 0)), third);
-			half hZy = dot(InsideSample(uvZ + float2(0, du.y)), third);
-			grad = float3((hYx - hY) * w.y + (hZx - hZ) * w.z,
-			              (hXy - hX) * w.x + (hZy - hZ) * w.z,
-			              (hXz - hX) * w.x + (hYz - hY) * w.y) / INSIDE_STEP;
-			return cX * w.x + cY * w.y + cZ * w.z;
-		}
-
-		// Blood breakup noise, projected the same way (a single planar projection used to streak).
-		half InsideNoise(float3 positionOS, half3 w)
-		{
-			float3 p = positionOS * (_Tile * 0.15);
-			return SAMPLE_TEXTURE2D(_WoundNoise, sampler_gilla_trilinear_repeat, p.zy).r * w.x
-			     + SAMPLE_TEXTURE2D(_WoundNoise, sampler_gilla_trilinear_repeat, p.xz).r * w.y
-			     + SAMPLE_TEXTURE2D(_WoundNoise, sampler_gilla_trilinear_repeat, p.xy).r * w.z;
-		}
-
-		half3 InsideAlbedo(half3 photo, half noise, out half blood)
-		{
-			half lum = dot(photo, half3(0.299h, 0.587h, 0.114h));
-			blood = saturate(_Soak + (noise - 0.5h) * 1.5h);
-			// the photo as dark red meat, a little of its own colour kept (_Pale): it was the photo's salmon pink
-			half3 tissue = lerp(GillaRawMeat(photo), photo * _Pale, 0.15h);
-			half3 albedo = lerp(tissue, _Marrow.rgb * (0.6h + lum), blood);
-			return lerp(albedo, albedo * 0.6h, _Wet * blood);
-		}
-
-		half3 InsideLight(Light l, half3 n, half3 v, half3 albedo, half specPow)
-		{
-			half3 radiance = l.color * (l.distanceAttenuation * l.shadowAttenuation);
-			half ndl = saturate(dot(n, l.direction));
-			half3 h = SafeNormalize(float3(l.direction) + float3(v));
-			return radiance * ndl * (albedo + pow(saturate(dot(n, h)), specPow) * _Wet * 2.0h);
-		}
-		ENDHLSL
-
+		// The build has only this pass: no shadow, depth or Meta pass.
 		Pass {
-			Name "UniversalForward"
+			Name "ForwardLit"
 			Tags { "LightMode"="UniversalForward" }
-			Cull Back ZWrite On ZTest LEqual
+			Cull Off
+			ZWrite On
+			ZTest LEqual
 
 			HLSLPROGRAM
 			#pragma vertex vert
 			#pragma fragment frag
-			#pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-			#pragma multi_compile _ _ADDITIONAL_LIGHTS
-			#pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-			#pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-			#pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-			#pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-			#pragma multi_compile _ LIGHTMAP_ON
-			#pragma multi_compile _ DIRLIGHTMAP_COMBINED
-			#pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
-			#pragma multi_compile _ SHADOWS_SHADOWMASK
+			#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
 			#pragma multi_compile_fog
 			#pragma multi_compile_instancing
+
+			#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+			CBUFFER_START(UnityPerMaterial)
+				float4 _BaseMap_ST;     // unused, kept for the build's layout
+				float _Tile;
+				float _Bump;
+				float _Pale;
+				float _Soak;
+				half _Wet;
+				half _DownThere;
+				half _Bounce;
+				half _Open;
+				half4 _Marrow;
+				half _CarveOn;
+				float4 _CarveMin;
+				float4 _CarveSize;
+			CBUFFER_END
+			TEXTURE2D(_BaseMap);    SAMPLER(sampler_BaseMap);
+			TEXTURE2D(_WoundNoise); SAMPLER(sampler_WoundNoise);
+			TEXTURE3D(_CarveField); SAMPLER(sampler_CarveField);
+			#include "GillaGoreWall.hlsl"
 
 			struct Attributes {
 				float4 positionOS : POSITION;
 				float3 normalOS : NORMAL;
-				float2 lightmapUV : TEXCOORD1;
+				float2 kind : TEXCOORD0;
+				float4 mouth : TEXCOORD1;
+				float2 depthBreak : TEXCOORD2;
+				float3 wayIn : TEXCOORD3;
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 			};
 			struct Varyings {
 				float4 positionCS : SV_POSITION;
-				float3 positionWS : TEXCOORD0;
-				half3 normalWS : TEXCOORD1;
-				float4 positionOSFog : TEXCOORD2;   // xyz = object position (projection), w = fog
-				half3 normalOS : TEXCOORD3;
-				GILLA_GI_VARYINGS(4)
+				float2 kind : TEXCOORD0;
+				float3 positionWS : TEXCOORD1;
+				float3 normalWS : TEXCOORD2;
+				float fogFactor : TEXCOORD3;
+				float4 mouth : TEXCOORD4;       // world: xyz middle, w radius
+				float3 wayIn : TEXCOORD5;
+				float2 depthBreak : TEXCOORD6;
+				float3 positionOS : TEXCOORD7;
+				float3 normalOS : TEXCOORD8;
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 				UNITY_VERTEX_OUTPUT_STEREO
 			};
 
-			Varyings vert(Attributes v) {
+			Varyings vert(Attributes i) {
 				Varyings o = (Varyings)0;
-				UNITY_SETUP_INSTANCE_ID(v);
-				UNITY_TRANSFER_INSTANCE_ID(v, o);
+				UNITY_SETUP_INSTANCE_ID(i);
+				UNITY_TRANSFER_INSTANCE_ID(i, o);
 				UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-				VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+				VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
 				o.positionCS = p.positionCS;
+				o.fogFactor = ComputeFogFactor(p.positionCS.z);
+				o.kind = i.kind;
 				o.positionWS = p.positionWS;
-				o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-				o.positionOSFog = float4(v.positionOS.xyz, ComputeFogFactor(p.positionCS.z));
-				o.normalOS = v.normalOS;
-				GILLA_TRANSFER_GI(v.lightmapUV, o.normalWS, o)
+				o.normalWS = TransformObjectToWorldNormal(i.normalOS);
+				o.mouth = float4(TransformObjectToWorld(i.mouth.xyz), i.mouth.w * length(GetObjectToWorldMatrix()[0].xyz));
+				o.wayIn = TransformObjectToWorldDir(i.wayIn);
+				o.depthBreak = i.depthBreak;
+				o.positionOS = i.positionOS.xyz;
+				o.normalOS = i.normalOS;
 				return o;
 			}
 
-			half4 frag(Varyings i) : SV_Target {
+			half4 frag(Varyings i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target {
 				UNITY_SETUP_INSTANCE_ID(i);
 				UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
 
-				float3 nOS = normalize(float3(i.normalOS));
-				half3 w = InsideWeights(half3(nOS));
-				float3 grad;
-				half3 photo = InsidePhotoGrad(i.positionOSFog.xyz * _Tile, w, grad);
+				// a drill's carve: gone within 0.2 radii of where the drill's been
+				float3 uvw;
+				if (_CarveOn > 0.5h && _CarveSize.w > 0.0 && GoreInCarveBox(i.positionOS, uvw))
+					clip(GoreCarveDistance(GoreCarveRaw(uvw)) - 0.2);
 
-				// Bump from the photo's brightness gradient (tangential part only).
-				grad -= nOS * dot(grad, nOS);
-				float3 nBumpOS = normalize(nOS - grad * (_Bump * _Tile));
-				half3 nGeo = normalize(i.normalWS);
-				half3 N = normalize(TransformObjectToWorldNormal(nBumpOS, false));
-				N = dot(N, nGeo) < 0.0h ? nGeo : N;
+				// ---- the photo, projected along the object axes (a mip softer than usual)
+				float3 w = GoreProjWeights(i.normalOS);
+				float3 p = i.positionOS * _Tile;
+				half3 photo = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, p.yz, 1.0).rgb * w.x
+				            + SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, p.xz, 1.0).rgb * w.y
+				            + SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, p.xy, 1.0).rgb * w.z;
+				float height = dot(photo, half3(0.3h, 0.59h, 0.11h)) * _Bump;
+				half3 pale = photo * _Pale;
+				bool speckled = i.kind.x > 0.5;
+				if (speckled)
+					pale *= GorePatches(GoreNoise(i.positionOS, w, 70.0, 0.0), 0.22h) * 0.55h + 0.45h;
 
-				half blood;
-				half3 albedo = InsideAlbedo(photo, InsideNoise(i.positionOSFog.xyz, w), blood);
+				// ---- blood: toward the break and where the mesh says, patchy away from it
+				half patches = GorePatches(GoreNoise(i.positionOS, w, 9.0, 2.0), 0.24h);
+				half towardBreak = smoothstep(0.78h, 1.0h, half(i.depthBreak.y));
+				half cover = speckled ? patches * 0.35h + 0.4h
+				                      : max(patches * 0.36h + half(_Soak), max(towardBreak, half(i.kind.y)));
+				half blood = max(GoreBloodAmount(GoreNoise(i.positionOS, w, 5.1, 2.0), cover), 0.15h);
+				half spec = (1.0h - blood * 0.8075h) * _Wet;   // thin blood is the wettest
+
+				float3 nGeo = normalize(i.normalWS);
+				half3 albedo;
+				if (!IS_FRONT_VFACE(face, true, false)) {
+					// a back face: the hollow inside, marrow, mottled
+					half mottle = (GoreNoise(i.positionOS, w, 37.0, 0.0) - 0.5h) * 0.7h + 0.5h;
+					albedo = _Marrow.rgb * (mottle * 0.9h + 0.6h);
+					nGeo = -nGeo;
+				} else {
+					half3 bloodCol = GoreBloodColour(GoreNoise(i.positionOS, w, 20.0, 1.0), cover);
+					albedo = lerp(pale, bloodCol, blood * 0.95h);
+				}
 
 				half3 V = GetWorldSpaceNormalizeViewDir(i.positionWS);
-				half hole = 1.0h - _Open;
-				half specPow = exp2(lerp(0.2h, 0.9h, _Wet) * 10.0h + 1.0h);
-				half directScale = lerp(0.25h, 1.0h, _Open);
+				GoreWall s;
+				s.positionWS = i.positionWS;
+				s.normalWS = GoreBumpNormal(i.positionWS, nGeo, height, V);
+				s.geoNormalWS = nGeo;
+				s.viewDirWS = V;
+				s.albedo = albedo;
+				s.spec = spec;
+				s.wayIn = normalize(i.wayIn);
+				s.mouth = i.mouth;
+				s.depth = saturate(half(i.depthBreak.x));
+				half3 col = GoreWallLighting(s);
 
-			#if defined(LIGHTMAP_ON)
-				GillaGI gi = GillaSurfaceGI(i.lightmapUV, i.positionWS, N, i.positionCS);
-			#else
-				// Probe SH: L2 per vertex, the linear band re-evaluated for the bumped normal.
-				float3 dn = float3(N) - float3(nGeo);
-				half3 shPixel = max(half3(0, 0, 0), i.vertexSH + half3(dot(unity_SHAr.xyz, dn), dot(unity_SHAg.xyz, dn), dot(unity_SHAb.xyz, dn)));
-				GillaGI gi = GillaSurfaceGI(shPixel, i.positionWS, N, i.positionCS);
-			#endif
-				half3 sh = gi.bakedGI * gi.ambientOcclusion;
-
-				half3 col = InsideLight(gi.mainLight, N, V, albedo, specPow) * (directScale * gi.directOcclusion);
-				GILLA_ADDITIONAL_LIGHTS_BEGIN(i.positionWS, i.positionCS, gi.shadowMask)
-					col += InsideLight(light, N, V, albedo, specPow);
-				GILLA_ADDITIONAL_LIGHTS_END
-
-				half ambScale = lerp(_DownThere, 1.0h, _Open);
-				col += albedo * sh * ambScale;
-				// light bouncing round the inside of the cavity, tinted by marrow
-				half3 bounce = albedo * _Marrow.rgb * (4.0h * _Bounce * hole) * (sh + gi.mainLight.color * (0.25h * gi.mainLight.distanceAttenuation));
-				col += bounce * 0.5h;
-
-				// wet rim sheen
-				half f = 1.0h - saturate(dot(N, V));
-				f *= f;
-				col += (f * f * _Wet * 0.5h) * sh;
-
-				col = MixFog(col, i.positionOSFog.w);
+				col = MixFog(col, i.fogFactor);
 				return half4(col, 1);
-			}
-			ENDHLSL
-		}
-
-		Pass {
-			Name "ShadowCaster"
-			Tags { "LightMode"="ShadowCaster" }
-			ZWrite On ZTest LEqual ColorMask 0 Cull Back
-			HLSLPROGRAM
-			#pragma vertex GillaShadowVert
-			#pragma fragment GillaShadowFrag
-			#pragma multi_compile_instancing
-			#pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-			ENDHLSL
-		}
-
-		Pass {
-			Name "DepthOnly"
-			Tags { "LightMode"="DepthOnly" }
-			ZWrite On ColorMask R Cull Back
-			HLSLPROGRAM
-			#pragma vertex GillaDepthVert
-			#pragma fragment GillaDepthFrag
-			#pragma multi_compile_instancing
-			ENDHLSL
-		}
-
-		Pass {
-			Name "DepthNormals"
-			Tags { "LightMode"="DepthNormals" }
-			ZWrite On Cull Back
-			HLSLPROGRAM
-			#pragma vertex GillaDepthNormalsVert
-			#pragma fragment GillaDepthNormalsFrag
-			#pragma multi_compile_instancing
-			#pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-			ENDHLSL
-		}
-
-		Pass {
-			Name "Meta"
-			Tags { "LightMode"="Meta" }
-			Cull Off
-			HLSLPROGRAM
-			#pragma vertex GillaMetaVert
-			#pragma fragment frag
-			#pragma shader_feature EDITOR_VISUALIZATION
-			#include "GillaMeta.hlsl"
-			half4 frag(GillaMetaVaryings i) : SV_Target {
-				half3 w = InsideWeights(normalize(half3(i.normalOS)));
-				half blood;
-				half3 albedo = InsideAlbedo(InsidePhoto(i.positionOS * _Tile, w), InsideNoise(i.positionOS, w), blood);
-				return GillaMetaOutput(i, albedo, 0);
 			}
 			ENDHLSL
 		}

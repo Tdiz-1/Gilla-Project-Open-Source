@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3): ModMenu's showing and hiding (Update, LateUpdate), where the board sits
+// (Place3D, beside another board RowOffset), its animation (Animate, Step) and the hands and buttons it reads.
+// The PC-desk hooks (DeskOpen / DeskPlaced / PlaceDesk / DeskPointer, ModMenu.Desk.cs) are the project's, for GorillaSim.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -47,7 +50,6 @@ public partial class ModMenu : MonoBehaviour
                 r.arrow.gameObject.SetActive(r.item.on == null && r.item.value == null && !Simple);
                 r.value.gameObject.SetActive(r.item.value != null && !Simple);
                 r.pressT = 0f;
-                r.hoverT = 0f;
             }
         }
         for (int i = 0; i < dots.Count; i++)
@@ -58,45 +60,35 @@ public partial class ModMenu : MonoBehaviour
 
     private void Update()
     {
-        if (root == null)
-        {
-            return;
-        }
-        if (leaving)
+        if (root == null || leaving)
         {
             return;
         }
         if (extra && host == null)
         {
-            leaving = true;
-            if (!extra)
+            Leave();
+            return;
+        }
+        if (!extra)
+        {
+            // A change of game (lobby kind): everything the menu switched on goes off.
+            NetworkBootstrap net = NetworkBootstrap.Instance;
+            if (net != null)
             {
-                AllOff();
-                NormalSize();
-            }
-            else
-            {
-                Hide();
-                if (kind == Kind.Punch)
+                // RECOVERY: the build reads NetworkBootstrap.FrameStage (not in the project); Going is the same
+                // (the queued room's kind, else the current one).
+                NetworkBootstrap.Lobby now = net.Going;
+                if (game.HasValue && game.Value != now)
                 {
-                    MonsterPlayer.MenuPunches = false;
-                }
-                else if (!OwnersSide && host != null)
-                {
-                    if (kind == Kind.OP)
-                    {
-                        host.OpModsOff();
-                    }
-                    else if (kind == Kind.Size)
+                    AllOff();
+                    if (!extra)
                     {
                         NormalSize();
                     }
                 }
+                game = now;
             }
-            Destroy(this);
-            return;
         }
-        bool offPath = false;
         if (OwnersSide)
         {
             if (wasOff)
@@ -106,12 +98,12 @@ public partial class ModMenu : MonoBehaviour
         }
         else
         {
-            bool off = ModMenuAccess.OffHere(kind);
+            bool off = ModMenuAccess.PoolSpot(kind);
             if (wasOff == off)
             {
                 if (off)
                 {
-                    offPath = true;
+                    return;
                 }
             }
             else
@@ -119,29 +111,21 @@ public partial class ModMenu : MonoBehaviour
                 wasOff = off;
                 if (off)
                 {
-                    if (!extra)
-                    {
-                        AllOff();
-                    }
-                    else
+                    if (extra)
                     {
                         Hide();
                     }
-                    offPath = true;
+                    else
+                    {
+                        AllOff();
+                        if (!extra)
+                        {
+                            NormalSize();
+                        }
+                    }
+                    return;
                 }
             }
-        }
-        if (offPath)
-        {
-            if (extra)
-            {
-                return;
-            }
-            if (MonsterPlayer.Local != null && !Mathf.Approximately(MonsterPlayer.ApeSize, 1f))
-            {
-                MonsterPlayer.Local.SetApeSize(1f, false);
-            }
-            return;
         }
         bool want = stand != null ? Near() : MenuButton();
         if (want)
@@ -152,19 +136,16 @@ public partial class ModMenu : MonoBehaviour
                 closing = false;
                 root.gameObject.SetActive(true);
                 anim = 0f;
-                if (kind == Kind.Moderator)
+                if (kind == Kind.Moderator && !modSending)
                 {
-                    ModOpened();
+                    modFrom = 0;
+                    ModGo((ModStep)0);
                 }
                 ShowPage();
                 Place3D();
                 lastTouched = Touching();
             }
             anim = Mathf.MoveTowards(anim, 1f, Time.unscaledDeltaTime / 0.18f);
-            if (kind == Kind.Moderator)
-            {
-                ModTick();
-            }
             Presses();
             if (swapping)
             {
@@ -186,80 +167,17 @@ public partial class ModMenu : MonoBehaviour
                 root.gameObject.SetActive(false);
             }
         }
+        // RECOVERY: unsure — the build's ModTick may only run while the board is held up.
+        if (kind == Kind.Moderator)
+        {
+            ModTick();
+        }
         if (extra)
         {
             return;
         }
         HideToy(shown && stand == null);
-        float dt = Time.deltaTime;
-        if (MonsterBrain.Frozen)
-        {
-            FreezeAnimators();
-        }
-        ApplyGravity();
-        if (body == null)
-        {
-            return;
-        }
-        MonsterPlayer local = MonsterPlayer.Local;
-        bool busy = KillCam.Local != null && KillCam.Local.Busy;
-        bool free;
-        if (MonsterPlayer.IsMonster && (kind == Kind.Owner || OwnersSide))
-        {
-            free = Free;
-            if (!busy && !free)
-            {
-                free = !body.isKinematic;
-                busy = false;
-            }
-        }
-        else
-        {
-            free = Free;
-            busy = true;
-        }
-        Transform head = Head();
-        Vector3 fwd = head.forward * flySpeed * (fastFly ? 2.5f : 1f);
-        bool flyBtn = (fly || fastFly || noclip) && FlyButton();
-        if (!busy && local != null && local.OnLegs)
-        {
-            SetFloating(false);
-            if (!flyBtn)
-            {
-                if (!noclip && !hover)
-                {
-                    return;
-                }
-                fwd = Vector3.zero;
-            }
-            const System.Reflection.BindingFlags bf = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-            typeof(MonsterPlayer).GetField("floatBy", bf)?.SetValue(local, fwd); /* ? */
-            typeof(MonsterPlayer).GetField("floatThrough", bf)?.SetValue(local, noclip); /* ? */
-            typeof(MonsterPlayer).GetField("floatFrame", bf)?.SetValue(local, Time.frameCount); /* ? */
-            return;
-        }
-        if (free && flyBtn)
-        {
-            SetFloating(true);
-            body.linearVelocity = fwd;
-            return;
-        }
-        bool hold = (noclip || hover) && free;
-        SetFloating(hold);
-        if (hold)
-        {
-            body.linearVelocity = Vector3.MoveTowards(body.linearVelocity, Vector3.zero, dt * 25f);
-            return;
-        }
-        if (gravityNow != 3 || !free)
-        {
-            return;
-        }
-        if (Physics.Raycast(Head().position, Vector3.up /* ? */, 40f, gt.locomotionEnabledLayers.value, QueryTriggerInteraction.Ignore))
-        {
-            return;
-        }
-        body.linearVelocity = Vector3.MoveTowards(body.linearVelocity, Vector3.up /* ? */, dt * 25f);
+        Mods(Time.deltaTime);
     }
 
     private void HideToy(bool hide)
@@ -332,31 +250,7 @@ public partial class ModMenu : MonoBehaviour
         {
             UpdateTracers();
         }
-        if (!platforms)
-        {
-            return;
-        }
-        if (gt == null)
-        {
-            return;
-        }
-        bool leftDown = Grip(XRNode.LeftHand) > 0.6f && !gt.leftHandDisabled;
-        Hold(ref platL, leftDown, LeftHand());
-        bool rightDown = Grip(XRNode.RightHand) > 0.6f && !gt.rightHandDisabled;
-        Vector3 rightPos = RightHand();
-        if (!rightDown)
-        {
-            if (platR != null)
-            {
-                Destroy(platR.gameObject);
-            }
-            platR = null;
-            return;
-        }
-        if (platR == null)
-        {
-            platR = Slab("ModMenu Platform", rightPos - Vector3.up * 0.06f, new Vector3(platformSize, 0.02f, platformSize)).transform;
-        }
+        Platforms();
     }
 
     private bool Near()
@@ -519,9 +413,9 @@ public partial class ModMenu : MonoBehaviour
                 Vector3 fingers = palm.rotation * CosmeticToy.FingersInHand;
                 Vector3 palmPos = palm.position;
                 Quaternion look = Quaternion.LookRotation(-right, up);
-                pos = palmPos + right * (rig * (outM + HeldOut - 0.05f))
+                pos = palmPos + right * (rig * (outM + 0.055f - 0.05f))
                     + up * (rig * (upM - 0.03f) + scale * H * 0.25f)
-                    + fingers * (rig * HeldAlong);
+                    + fingers * (rig * 0.055f);
                 rot = look * turn;
                 break;
             }
@@ -567,8 +461,8 @@ public partial class ModMenu : MonoBehaviour
 
     private float RowOffset(float rig)
     {
-        int mine = RowSpot((int)kind);
-        int hostSpot = RowSpot((int)host.kind);
+        int mine = RowSpot(kind);
+        int hostSpot = RowSpot(host.kind);
         float off = rig * 0.015f + (host.WidthM() + WidthM()) * 0.5f;
         host.GetComponents(rowBoards);
         foreach (ModMenu b in rowBoards)
@@ -581,7 +475,7 @@ public partial class ModMenu : MonoBehaviour
             {
                 continue;
             }
-            int s = RowSpot((int)b.kind);
+            int s = RowSpot(b.kind);
             if (hostSpot < mine)
             {
                 if (s <= hostSpot || mine <= s)
@@ -603,15 +497,18 @@ public partial class ModMenu : MonoBehaviour
         return off;
     }
 
-    private static int RowSpot(int k)
+    // Where a kind of board sits in the row beside the hand (left to right).
+    private static int RowSpot(Kind k)
     {
         switch (k)
         {
-            case 0: return 1;
-            case 1: return 0;
-            case 2: return 2;
-            case 3: return 2;
-            case 4: return 2; /* ? */
+            case Kind.Owner: return 1;
+            case Kind.Size: return 0;
+            case Kind.OP: return 2;
+            case Kind.SizeAndOP: return 2;
+            case Kind.Punch: return 3;
+            case Kind.Moderator: return 4;
+            case Kind.Teleport: return 5;
             default: return 2;
         }
     }
@@ -630,7 +527,7 @@ public partial class ModMenu : MonoBehaviour
     private void Animate()
     {
         float dt = Time.unscaledDeltaTime;
-        if (extra && host != null && toastUntil < host.toastUntil)
+        if (extra && host != null && host.toastUntil > toastUntil)
         {
             toast = host.toast;
             toastUntil = host.toastUntil;
@@ -638,54 +535,80 @@ public partial class ModMenu : MonoBehaviour
         int dir = slideDir;
         slide = Mathf.MoveTowards(slide, 0f, dt / 0.16f);
         Color op = OpColourNow();
-        float pulse = Mathf.Sin(Time.timeSinceLevelLoad * 2f * Mathf.PI / 1.6f);
+        float t = Time.timeSinceLevelLoad;
+        float pulse = Mathf.Sin((t + t) * Mathf.PI / 1.6f);
         if (titleRim != null)
         {
-            titleRim.effectColor = new Color(op.r, op.g, op.b, 1f);
+            titleRim.effectColor = op;
         }
         if (frameDots != null)
         {
-            frameDots.color = new Color(op.r, op.g, op.b, 1f);
+            frameDots.color = teleLook ? TeleGreen : op;
         }
         if (wash != null)
         {
             wash.color = new Color(op.r, op.g, op.b, (pulse * 0.5f + 0.5f) * 0.07f + 0.03f);
         }
+        float slideX = slide * (slide * dir) * 120f;
         float knobStep = dt / 0.12f;
         foreach (Row r in rows)
         {
-            if (r.item == null)
+            if (r == null || r.item == null)
             {
                 continue;
             }
             float target = (r.item.on != null && r.item.on()) ? 1f : 0f;
             r.knobT = Mathf.MoveTowards(r.knobT, target, knobStep);
-            float k = r.knobT * r.knobT * (3f - 2f * r.knobT);
+            float k = r.knobT * r.knobT * (3f - (r.knobT + r.knobT));
             float c = Mathf.Clamp01(k);
             r.knob.rectTransform.anchoredPosition = new Vector2(c * 42f - 21f, 0f);
             r.track.color = Color.Lerp(SimpleOff, SimpleOn, c);
             r.knob.color = Color.Lerp(KnobOff, Color.white, c);
+            // A locked row (a teleport place above your level): its lock and note shown, its colours dimmed.
+            bool locked = r.item.locked != null && r.item.locked();
+            if (r.lockIcon != null)
+            {
+                for (int i = 0; i < r.lockIcon.Length; i++)
+                {
+                    if (r.lockIcon[i] != null)
+                    {
+                        r.lockIcon[i].enabled = locked;
+                    }
+                }
+            }
+            if (r.lockNote != null)
+            {
+                r.lockNote.enabled = locked;
+            }
+            // RECOVERY: unsure — an unlocked row's words are taken as white (the colour they're made with).
+            r.label.color = locked ? TeleLockedWords : Color.white;
+            Color rowCol = locked ? TeleLockedRow : Color.Lerp(r.offCol, r.onCol, c);
             if (r.box != null)
             {
                 for (int i = 0; i < r.box.Length; i++)
                 {
-                    Color from;
-                    Color to;
-                    if (!opLook)
+                    Color line;
+                    if (locked)
                     {
-                        from = SimpleBox;
-                        to = SimpleBoxOn;
+                        line = TeleLockedBox;
+                    }
+                    else if (teleLook)
+                    {
+                        line = TeleBox;
+                    }
+                    else if (opLook)
+                    {
+                        line = Color.Lerp(Color.Lerp(SimpleBox, op, 0.85f), Color.white, c);
                     }
                     else
                     {
-                        from = Color.Lerp(SimpleBox, new Color(op.r, op.g, op.b, 1f), 0.85f);
-                        to = Color.white;
+                        line = Color.Lerp(SimpleBox, SimpleBoxOn, c);
                     }
-                    r.box[i].color = Color.Lerp(from, to, c);
+                    r.box[i].color = line;
                 }
             }
-            Step(r, Color.Lerp(r.offCol, r.onCol, c), dt);
-            r.rt.anchoredPosition = new Vector2(r.basePos.x + slide * slide * dir * 120f, r.basePos.y + 0f);
+            Step(r, rowCol, dt);
+            r.rt.anchoredPosition = new Vector2(r.basePos.x + slideX, r.basePos.y);
             r.glow.rectTransform.anchoredPosition = r.rt.anchoredPosition;
             r.glow.color = new Color(Accent.r, Accent.g, Accent.b, r.pressT * 0.35f);
             if (r.item.value != null)
@@ -712,42 +635,47 @@ public partial class ModMenu : MonoBehaviour
             footText.color = new Color(AccentHot.r, AccentHot.g, AccentHot.b, Mathf.Clamp01(left / 0.4f));
             return;
         }
-        string foot;
-        if (kind == Kind.Moderator)
+        if (stand != null)
         {
-            foot = ModFoot();
+            footText.text = "POKE A ROW - TRY IT HERE";
+            footText.color = TextDim;
+            return;
         }
-        else if (kind == Kind.Teleport && stand == null)
+        string foot = "";
+        switch (kind)
         {
-            foot = TeleFoot;
-        }
-        else if (stand != null)
-        {
-            foot = "POKE A ROW  ·  TRY IT HERE";
-        }
-        else if (kind != Kind.Owner)
-        {
-            if (kind == Kind.Punch)
+            case Kind.Owner:
             {
-                foot = "make a fist with the grip, and swing";
+                float sdt = Mathf.Max(0.001f, Time.smoothDeltaTime);
+                foot = "HOLD Y - POKE A ROW - " + Mathf.RoundToInt(1f / sdt).ToString() + " FPS";
+                break;
             }
-            else if (!opLook)
-            {
-                foot = "hold Y, poke a size";
-            }
-            else
-            {
-                foot = "right trigger to fly, a grip for a platform";
-            }
-        }
-        else
-        {
-            float sdt = Mathf.Max(0.001f, Time.smoothDeltaTime);
-            int fps = Mathf.RoundToInt(1f / sdt);
-            foot = "HOLD Y  ·  POKE A ROW  ·  " + fps.ToString() + " FPS";
+            case Kind.Punch:
+                if (MonsterPlayer.FistsOffInSpawn)
+                {
+                    foot = "NO PUNCHING IN SPAWN - GO PAST THE GLASS";
+                }
+                else if (MonsterPlayer.FistsOffInShop)
+                {
+                    foot = "NO PUNCHING IN THE SHOP - STEP OUT OF IT";
+                }
+                else
+                {
+                    foot = "MAKE A FIST WITH THE GRIP AND SWING";
+                }
+                break;
+            case Kind.Moderator:
+                foot = ModFoot();
+                break;
+            case Kind.Teleport:
+                foot = "POKE A PLACE TO GO THERE";
+                break;
+            default:
+                foot = opLook ? "RIGHT TRIGGER TO FLY - GRIP FOR A PLATFORM" : "HOLD Y - POKE A SIZE";
+                break;
         }
         footText.text = foot;
-        footText.color = kind == Kind.Teleport ? TeleDim : TextDim;
+        footText.color = TextDim;
     }
 
     private static void Step(Hit h, Color baseCol, float dt)
@@ -774,5 +702,17 @@ public partial class ModMenu : MonoBehaviour
         Quaternion aim = hand.rotation * AimFromGrip;
         Vector3 dir = aim * Vector3.forward;
         return pos + dir * fingerLength * RigScale;
+    }
+
+    // What a fingertip can press: prev, next, the swap key, then every row that has an item (<Pressable>d__281).
+    private IEnumerable<Hit> Pressable()
+    {
+        if (prev != null) yield return prev;
+        if (next != null) yield return next;
+        if (swapKey != null) yield return swapKey;
+        foreach (Row r in rows)
+        {
+            if (r.item != null) yield return r;
+        }
     }
 }

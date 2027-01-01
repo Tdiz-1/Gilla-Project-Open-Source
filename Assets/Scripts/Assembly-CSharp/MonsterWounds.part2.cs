@@ -1,13 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
-// NOTE: GillaWounds.World, NearestSkin, Later and the (string, Vector3) OnBody overload must be made
-// internal/public in GillaWounds; those CS0122/CS7036 errors cannot be fixed from this file.
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL), not the original source.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -108,7 +107,7 @@ public partial class MonsterWounds : MonoBehaviour
         dir = (dir + UnityEngine.Random.insideUnitSphere * 0.8f).normalized;
         GoreSection section = limb.section;
         float reach = limb.radius * perUnit;
-        Vector3 onBody = wounds.OnBody(limb.bone, p + dir * reach) /* ? */;
+        Vector3 onBody = wounds.OnBody(limb.bone, p + dir * reach);
         point = wounds.NearestSkin(section, onBody);
         return 0f < total;
     }
@@ -147,7 +146,7 @@ public partial class MonsterWounds : MonoBehaviour
         Take(said, !Quiet);
     }
 
-    private void Take(Vector4 said, bool loud)
+    public void Take(Vector4 said, bool loud)
     {
         Begin();
         if (!ready)
@@ -303,7 +302,13 @@ public partial class MonsterWounds : MonoBehaviour
             ArmComesOff(a, false);
             return;
         }
-        GillaWounds.Later(() => ArmComesOff(a, true) /* ? */);
+        GillaWounds.Later(() =>
+        {
+            if (this != null)
+            {
+                ArmComesOff(a, true);
+            }
+        });
     }
 
     private void ArmComesOff(MonsterGore.Arm a, bool loud)
@@ -346,7 +351,7 @@ public partial class MonsterWounds : MonoBehaviour
         t.position = p;
         Blood.Spray(t, dir, mat, bleedSeconds, gushDroplets, bleedPulses, 1f);
         Destroy(t.gameObject, bleedSeconds + 2f);
-        GillaSplatter.Around(p, 0.9f, x /* ? */);
+        GillaSplatter.Around(p, 0.9f, null);
         if (thrown == null)
         {
             return;
@@ -478,7 +483,7 @@ public partial class MonsterWounds : MonoBehaviour
         {
             return;
         }
-        GillaWounds.Later(Died_b__105_0 /* ? */);
+        GillaWounds.Later(DiedLater);
     }
 
     public float StepLoud()
@@ -522,22 +527,15 @@ public partial class MonsterWounds : MonoBehaviour
         {
             return;
         }
-        if (Wreck <= 0f && thrash <= 0f)
-        {
-            if (brain.SnareLeft <= 0f)
-            {
-                return;
-            }
-        }
-        if (brain.animator == null)
+        if (Wreck <= 0f && thrash <= 0f && brain.SnareLeft <= 0f)
         {
             return;
         }
-        if (!brain.animator.isActiveAndEnabled)
+        if (brain.animator == null || !brain.animator.isActiveAndEnabled)
         {
             return;
         }
-
+        // nothing moves while it's weeping still, or frozen (not dead, its animator stopped)
         float dt = 0f;
         if (!brain.weeping || 0f < brain.AnimPace)
         {
@@ -546,184 +544,6 @@ public partial class MonsterWounds : MonoBehaviour
                 dt = Time.deltaTime;
             }
         }
-        clock += dt;
-
-        bool snared = brain.SnareLeft > 0f;
-        thrash = Mathf.MoveTowards(thrash, snared ? 1f : 0f, (snared ? 9f : 3f) * dt);
-
-        float y = transform.position.y;
-        if (brain.Dead || 1f < brain.ClimbPitch)
-        {
-            Arms(dt, y);
-            return;
-        }
-        KillCam cam = KillCam.Local;
-        if (cam != null && cam.Busy && cam.Killer == brain)
-        {
-            Arms(dt, y);
-            return;
-        }
-
-        Vector3 fwd = transform.forward;
-        Vector3 across = Across();
-        float move = Mathf.Clamp01(brain.AnimSpeed * 1.5f);
-
-        for (int i = 0; i < 2; i++)
-        {
-            Keep(legs[i]);
-            if (!hangs[i])
-            {
-                Keep(arms[i]);
-            }
-        }
-
-        float roll;
-        float pitch;
-        float drop;
-        float push;
-        if (!gore.legs)
-        {
-            Chain c = arms[Side < 0f ? 1 : 0];
-            float st = c == null ? 1f : Stance(c, y, dt);
-            float l = lurch;
-            if (0f < dt)
-            {
-                l = Mathf.MoveTowards(lurch, st, dt * 9f);
-            }
-            lurch = l;
-            float w = Mathf.Clamp01(armWeight / 0.28f);
-            float inv = 1f - l;
-            roll = Side * (move * inv * 0.32f + l * -0.14f);
-            drop = inv * height * 0.07f * move * w;
-            push = (l - 0.5f) * height * 0.1f * move * w;
-            pitch = Wreck * 0.16f + 0.06f + w * move * inv * 0.12f;
-        }
-        else
-        {
-            float side = Side;
-            Chain c = legs[0f <= side ? 1 : 0];
-            float st;
-            if (c == null)
-            {
-                st = 0.5f;
-            }
-            else
-            {
-                st = Stance(c, y, dt);
-                side = Side;
-            }
-            float wreck = Wreck;
-            drop = height * (wreck * 0.012f + move * st * limp * 0.05f);
-            roll = side * (wreck * 0.1f + 0.04f) + move * st * side * -0.22f * limp;
-            push = 0f;
-            pitch = wreck * 0.16f + 0.04f;
-        }
-
-        float n1 = Mathf.PerlinNoise(clock * 0.9f, seed);
-        float n2 = Mathf.PerlinNoise(seed, clock * 0.7f);
-        float c0 = clock;
-        roll += (n1 - 0.5f) * 0.38f * Wreck;
-        pitch += Wreck * (n2 - 0.5f) * 0.28f;
-        float shake = thrash * (Mathf.Sin(c0 * 3.1f) * 0.28f + 0.72f);
-        float sx;
-        float sy;
-        if (shake <= 0f)
-        {
-            sx = 0f;
-            sy = 0f;
-        }
-        else
-        {
-            float s0 = Mathf.Sin(c0 * 7.3f + 1.7f + seed);
-            float s1 = Mathf.Sin(c0 * 14.7f + 0f + seed);
-            float s2 = Mathf.Sin(c0 * 12.1f + 2.89f + seed);
-            float s3 = Mathf.Sin(c0 * 9.1f + 0f + seed);
-            sx = s1 * 0.4f + s3 * 0.6f;
-            sy = s0 * 0.6f + s2 * 0.4f;
-            float s4 = Mathf.Sin(c0 * 11.3f + 3.1f + seed);
-            float s5 = Mathf.Sin(c0 * 17.9f + 5.27f + seed);
-            pitch += shake * sy * 0.4f;
-            roll += shake * sx * 0.55f;
-            drop += shake * height * 0.035f * ((s4 * 0.6f + s5 * 0.4f) * 0.5f + 0.5f);
-        }
-
-        bool none = legs[0] == null && legs[1] == null && arms[0] == null && arms[1] == null;
-
-        Vector3 tilt = fwd * pitch + across * roll;
-        if (pelvis != null)
-        {
-            pelvis.position = pelvis.position + fwd * push + drop * Vector3.down;
-            Tilt(pelvis, tilt * (0 < spiderCount ? 0.1f : 0.35f));
-        }
-        Tilt(spine, tilt * 0.35f);
-        Tilt(chest, tilt * 0.3f);
-
-        if (!none)
-        {
-            for (int i = 0; i < 2; i++)
-            {
-                Chain leg = legs[i];
-                if (leg != null)
-                {
-                    Vector3 target;
-                    if (i != trappedSide || thrash <= 0f)
-                    {
-                        target = leg.at;
-                        float k;
-                        if (i == (0f <= Side ? 1 : 0) && 0f < (k = Mathf.Abs(Side) * limp))
-                        {
-                            Stance(leg, y, 0f);
-                            Vector3 off = Vector3.ProjectOnPlane(target - leg.hip, Vector3.up);
-                            float k01 = Mathf.Clamp01(k);
-                            float lowY = y + leg.low;
-                            float above = Mathf.Max(target.y - lowY, 0f);
-                            float scale = k01 * -0.39999998f + 1f;
-                            target.x = leg.hip.x + off.x * scale;
-                            target.z = off.z * scale + leg.hip.z;
-                            target.y = lowY + above * (k01 * -0.7f + 1f);
-                        }
-                    }
-                    else
-                    {
-                        if (!trapHeld)
-                        {
-                            trapHeld = true;
-                            trapAt = leg.at;
-                        }
-                        target = trapAt;
-                    }
-                    Solve(leg, target, 1f);
-                    leg.end.rotation = leg.turn;
-                }
-
-                Chain arm = arms[i];
-                if (arm != null)
-                {
-                    if (!hangs[i])
-                    {
-                        float w = Stance(arm, y, dt);
-                        if (0f < w)
-                        {
-                            Solve(arm, arm.at, w);
-                            Transform end = arm.end;
-                            end.rotation = Quaternion.Slerp(end.rotation, arm.turn, w);
-                        }
-                    }
-                }
-            }
-        }
-
-        Arms(dt, y);
-        if (head != null)
-        {
-            float h = Mathf.Clamp01(headHits * 0.25f + Wreck * 0.4f);
-            float a1 = sx * 0.5f * shake + (n2 - 0.5f) * 0.5f * h;
-            float a2 = sy * 0.4f * shake + h * 0.12f;
-            Tilt(head, across * a1 + fwd * a2);
-        }
-        if (0f < shake)
-        {
-            Flail(fwd, across, shake);
-        }
+        Show(dt);
     }
 }

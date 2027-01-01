@@ -1,779 +1,481 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled build (IL2CPP ISIL of the shipped Gilla build), not the original source.
+// MonsterPlayer, part: walking, hands, ape punches, rooms told (#345-#364). Methods are in the build's order (#n = the method's place in the build's list).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
+using Fusion;
 
 public partial class MonsterPlayer
 {
-    private Vector3 RealHand(bool right)
+    // #345
+    private void WalkOn(float dt)
     {
-        if (right)
+        // Once the worn body has stood a moment, its eyes say how tall it really stands.
+        wornFor += dt;
+        if (!fitted && wornFor > 0.4f && worn != null && worn.StandsInIdle && worn.EyeHeightNow > ApeSize * 0.3f)
         {
-            Vector3 pos = rightTarget.position;
-            Quaternion rot = rightTarget.rotation;
-            return pos + rot * locomotion.rightHandOffset;
-        }
-        else
-        {
-            Vector3 pos = leftTarget.position;
-            Quaternion rot = leftTarget.rotation;
-            return pos + rot * locomotion.leftHandOffset;
-        }
-    }
-
-    private float ReallyApart
-    {
-        get
-        {
-            Vector3 l = RealHand(false);
-            Vector3 r = RealHand(true);
-            return (l - r).magnitude;
-        }
-    }
-
-    private bool PulledApart(float drawnFrom, float reallyFrom)
-    {
-        return pullApart * transform.localScale.x <= Pulled(drawnFrom, reallyFrom);
-    }
-
-    private void Grabbing(float reach)
-    {
-        SlabInHand();
-        if (HasSecond)
-        {
-            if (Smashing())
+            fitted = true;
+            float eyes = worn.EyeHeightNow / ApeSize;
+            if (Mathf.Abs(eyes - entry.eyeHeight) > 0.04f)
             {
-                return;
-            }
-            Bodies(reach, false);
-            InThisHand();
-            AsSecond(new Action(InThisHand));
-            if (held == null && heldDummy == null)
-            {
-                NetworkApe a = held;
-                held = second;
-                second = a;
-                GillaDummy dm = heldDummy;
-                heldDummy = secondDummy;
-                secondDummy = dm;
-                bool r = heldRight;
-                float since = heldSince;
-                heldRight = secondRight;
-                secondRight = r;
-                heldSince = secondSince;
-                secondSince = since;
-            }
-            return;
-        }
-
-        if (heldDummy != null)
-        {
-            GrabbingDummy(reach);
-            return;
-        }
-
-        if (held != null && held.Object != null && held.Object.Runner && held.Object.Runner.Exists(held.Object) /* ? */)
-        {
-            bool grip = heldRight ? gripR : gripL;
-            bool release = false;
-            Vector3 throwV = Vector3.zero;
-            if (!grip)
-            {
-                Bodies(reach, false);
-                throwV = heldRight ? throwR : throwL;
-                release = true;
-            }
-            else if (Time.time - heldSince > neverHeldAfter && !held.Busy)
-            {
-                throwV = Vector3.zero;
-                release = true;
-            }
-
-            if (release)
-            {
-                if (heldDummy != null)
-                {
-                    DropDummy(throwV);
-                }
-                if (held != null && held.Object != null && held.Object.Runner && held.Object.Runner.Exists(held.Object) /* ? */)
-                {
-                    throwV = Vector3.ClampMagnitude(throwV, hardestThrow);
-                    held.RPC_Release(held.head.position, throwV);
-                    if (held.Drawn /* ? */ != null)
-                    {
-                        held.Drawn /* ? */.LetGo(held.head.position, throwV);
-                    }
-                    punchIn = Mathf.Max(punchIn, punchAfterThrow);
-                }
-                held = null;
-                ripping = false;
-                return;
-            }
-
-            if (!ripping)
-            {
-                if (held.Busy && Slamming())
-                {
-                    return;
-                }
-                if (!ripping && Punching())
-                {
-                    return;
-                }
-            }
-
-            bool otherGrip = heldRight ? gripL : gripR;
-            bool otherWas = heldRight ? wasGripL : wasGripR;
-            Transform otherHand = heldRight ? leftFollower : rightFollower;
-            Transform holdHand = heldRight ? rightFollower : leftFollower;
-
-            if (!otherGrip || otherWas)
-            {
-                Bodies(reach, !ripping);
-                if (!otherGrip)
-                {
-                    ripping = false;
-                    return;
-                }
-            }
-            else
-            {
-                bool bodiesArg;
-                bool takeSecond = false;
-                if (bodyOf[heldRight ? 0 : 1] < 0)
-                {
-                    float partDist;
-                    bool near = Part(held, otherHand.position, reach, out ripPart, out partDist);
-                    float d = (otherHand.position - (held.head.position + held.MiddleFromEyes)).magnitude;
-                    if (reach <= d || held.Punches /* ? */ < punchesBeforeRip)
-                    {
-                        ripWhole = false;
-                        if (!near)
-                        {
-                            takeSecond = true;
-                        }
-                    }
-                    else
-                    {
-                        ripWhole = !near || d < partDist * 1.5f;
-                    }
-                    if (!takeSecond)
-                    {
-                        ripping = true;
-                        ripStart = (otherHand.position - holdHand.position).magnitude;
-                        ripStartReal = ReallyApart;
-                        Buzz(heldRight ? XRNode.LeftHand : XRNode.RightHand, ripWhole ? 0.8f : 0.4f, ripWhole ? 0.15f : 0.08f);
-                    }
-                }
-                else
-                {
-                    takeSecond = true;
-                }
-
-                if (takeSecond)
-                {
-                    if (TakeSecond(!heldRight, reach))
-                    {
-                        return;
-                    }
-                    bodiesArg = !ripping;
-                }
-                else
-                {
-                    bodiesArg = false;
-                }
-                Bodies(reach, bodiesArg);
-            }
-
-            if (!ripping)
-            {
-                return;
-            }
-            if (!PulledApart(ripStart, ripStartReal))
-            {
-                return;
-            }
-            if (ripWhole)
-            {
-                RipHeld();
-                return;
-            }
-            held.RPC_Tear((byte)ripPart);
-            int owner = held.Owner.PlayerId /* ? */;
-            awaitPart = GillaCorpse.Part(ripPart);
-            awaitBody = owner;
-            awaitRight = !heldRight;
-            awaitUntil = Time.time + 1f;
-            Buzz(XRNode.LeftHand, 1f, 0.3f);
-            Buzz(XRNode.RightHand, 1f, 0.3f);
-            ripping = false;
-            if (ripPart != ApePart.Head)
-            {
-                return;
-            }
-            HeldDied();
-            return;
-        }
-
-        held = null;
-        ripping = false;
-        if (gripL && !wasGripL)
-        {
-            closedL = Time.time;
-        }
-        if (gripR && !wasGripR)
-        {
-            closedR = Time.time;
-        }
-        if (gripL && Time.time - closedL <= graspFor)
-        {
-            if (bodyOf[0] < 0 && !SlabIn(false))
-            {
-                PickUp(false, reach);
-            }
-        }
-        if (gripR && Time.time - closedR <= graspFor)
-        {
-            if (bodyOf[1] < 0 && !SlabIn(true))
-            {
-                if (held == null && heldDummy == null)
-                {
-                    PickUp(true, reach);
-                }
-                else
-                {
-                    TakeSecond(true, reach);
-                }
-            }
-        }
-        if (held == null && heldDummy == null)
-        {
-            TakeSlabs(reach);
-        }
-        Bodies(reach, held == null && heldDummy == null);
-        if (held == null && heldDummy == null)
-        {
-            FreePunching();
-        }
-    }
-
-    private void GrabbingDummy(float reach)
-    {
-        GillaDummy d = heldDummy;
-        if (d == null || !d.HeldBy(You, heldRight))
-        {
-            heldDummy = null;
-            ripping = false;
-            return;
-        }
-
-        bool grip = heldRight ? gripR : gripL;
-        if (!grip)
-        {
-            Bodies(reach, false);
-            DropDummy(heldRight ? throwR : throwL);
-            return;
-        }
-
-        if (!ripping)
-        {
-            if (SlammingDummy(d))
-            {
-                return;
-            }
-            if (!ripping && PunchingDummy(d))
-            {
-                return;
+                standEyes = eyes;
+                Size(eyes);
+                Lift(eyes);
             }
         }
 
-        bool otherGrip = heldRight ? gripL : gripR;
-        bool otherWas = heldRight ? wasGripL : wasGripR;
-        Transform otherHand = heldRight ? leftFollower : rightFollower;
-        Transform holdHand = heldRight ? rightFollower : leftFollower;
-
-        if (!otherGrip || otherWas)
+        // Standing up taller in the room for a while: that's your height now.
+        float headY = head.localPosition.y;
+        if (headY > standHeadY + 0.03f)
         {
-            Bodies(reach, !ripping);
-            if (!otherGrip)
+            tallerFor += dt;
+            if (tallerFor >= 0.75f)
             {
-                ripping = false;
-                return;
+                tallerFor = 0f;
+                standHeadY = headY;
+                if (!eyeLevel && headY > standHeight)
+                    standHeight = headY;
+                Size(standEyes);
+                Lift(standEyes);
             }
         }
         else
         {
-            bool bodiesArg;
-            bool takeSecond = false;
-            if (bodyOf[heldRight ? 0 : 1] < 0)
-            {
-                float partDist;
-                bool near = d.PartNear(otherHand.position, reach, out ripPart, out partDist);
-                float dist = (otherHand.position - d.Middle).magnitude;
-                if (reach <= dist || d.Hits /* ? */ < punchesBeforeRip)
-                {
-                    ripWhole = false;
-                    if (!near)
-                    {
-                        takeSecond = true;
-                    }
-                }
-                else
-                {
-                    ripWhole = !near || dist < partDist * 1.5f /* ? */;
-                }
-                if (!takeSecond)
-                {
-                    ripping = true;
-                    ripStart = (otherHand.position - holdHand.position).magnitude;
-                    ripStartReal = ReallyApart;
-                    Buzz(heldRight ? XRNode.LeftHand : XRNode.RightHand, ripWhole ? 0.8f : 0.4f, ripWhole ? 0.15f : 0.08f);
-                }
-            }
-            else
-            {
-                takeSecond = true;
-            }
-
-            if (takeSecond)
-            {
-                if (TakeSecond(!heldRight, reach))
-                {
-                    return;
-                }
-                bodiesArg = !ripping;
-            }
-            else
-            {
-                bodiesArg = false;
-            }
-            Bodies(reach, bodiesArg);
+            tallerFor = 0f;
         }
 
-        if (ripping && PulledApart(ripStart, ripStartReal))
+        if (GillaSticks.Clicked(XRNode.LeftHand) && Time.time - crouchClickAt >= 0.25f && !wallIn && !handIn)
         {
-            if (!ripWhole)
+            crouchClickAt = Time.time;
+            crouchOn = !crouchOn;
+            Buzz(XRNode.LeftHand, 0.3f, 0.05f);
+        }
+
+        Vector2 jumpStick = TestRightStick.HasValue ? TestRightStick.Value : GillaSticks.Read(XRNode.RightHand, 0f, false);
+        bool flicked = jumpStick.y > 0.7f && jumpStick.y > Mathf.Abs(jumpStick.x) * 1.5f;
+        bool clicked = GillaSticks.Clicked(XRNode.RightHand);
+        bool jump;
+        if (flicked && jumpArmed)
+        {
+            jumpArmed = false;
+            jump = true;
+        }
+        else
+        {
+            if (jumpStick.y < 0.4f)
+                jumpArmed = true;
+            jump = clicked;
+        }
+        if (jump)
+        {
+            if (crouchOn)
             {
-                d.Tear(ripPart);
-                Buzz(XRNode.LeftHand, 1f, 0.3f);
-                Buzz(XRNode.RightHand, 1f, 0.3f);
-                ripping = false;
-                if (!d.Alive)
+                if (Headroom())
                 {
-                    DummyDied(d);
+                    crouchOn = false;
+                    Buzz(XRNode.LeftHand, 0.3f, 0.05f);
                 }
             }
-            else
+            else if (crouchK <= 0.01f)
             {
-                RipDummy(d);
+                jumpAskedAt = Time.time;
             }
         }
+
+        if (!wallIn && !handIn)
+            Crouch(crouchOn, dt);
+
+        Vector2 stick = Time.time < snaredTill ? Vector2.zero : Stick(XRNode.LeftHand);
+        Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+        Vector3 right = Vector3.ProjectOnPlane(head.right, Vector3.up).normalized;
+        float push = Mathf.Min(stick.magnitude, 1f);
+        float run = entry.runSpeed;
+        float dz = GillaSticks.Deadzone;
+        float t = Mathf.InverseLerp(dz, Mathf.Max(GillaSticks.Deadzone + 0.15f, 0.85f), push);
+        float crouched = Mathf.Clamp01(crouchK);
+        Vector3 want;
+        if (push > 0.01f)
+        {
+            float speed = run * ApeSize * faster * t * Mathf.Lerp(1f, 0.95f, crouched);
+            want = (fwd * stick.y + right * stick.x).normalized * speed;
+        }
+        else
+        {
+            want = Vector3.zero;
+        }
+        planar = Vector3.MoveTowards(planar, want, 20f * dt);
+
+        int since = Time.frameCount - floatFrame;
+        if (since < 2)
+            vy = 0f;
+        else
+            vy = walker.isGrounded ? -1f : vy + dt * -9.8f;
+        if (walker.isGrounded)
+            groundedAt = Time.time;
+
+        if (since >= 2 && Time.time - jumpAskedAt < 0.15f && Time.time - groundedAt < 0.12f && Time.time >= jumpReadyAt && Time.time >= snaredTill)
+        {
+            vy = Mathf.Sqrt(19.6f * JumpOfEyes * standEyes * ApeSize);
+            groundedAt = -10f;
+            jumpAskedAt = -10f;
+            jumpReadyAt = Time.time + 0.35f;
+        }
+
+        FollowHead();
+        PlaceFeet();
+        ClimbOn(dt);
+
+        Vector3 floated = since < 2 ? floatBy : Vector3.zero;
+        Vector3 move = (planar + Vector3.up * vy + floated) * dt;
+        bool through = since <= 1 && floatThrough;
+        if (through)
+        {
+            transform.position = transform.position + move;
+        }
+        else
+        {
+            CollisionFlags flags = walker.Move(move);
+            if ((flags & CollisionFlags.Above) != 0 && vy > 0f)
+                vy = 0f;
+        }
+        if (body != null)
+            body.position = transform.position;
+
+        Walking(through ? planar : walker.velocity, dt);
+
+        leftFollower.position = Reach(false, leftTarget.position + leftTarget.rotation * locomotion.leftHandOffset);
+        rightFollower.position = Reach(true, rightTarget.position + rightTarget.rotation * locomotion.rightHandOffset);
     }
 
-    private void ShowPull()
-    {
-        float scale = pullApart * transform.localScale.x;
-        bool done = false;
-        if (ripping && (held != null || heldDummy != null))
-        {
-            Dismemberment tearing = held != null ? held.tearing : heldDummy.tearing;
-            Transform holding = Holding(!heldRight);
-            Transform otherHand = heldRight ? leftFollower : rightFollower;
-            Transform holdHand = heldRight ? rightFollower : leftFollower;
-            if (ripWhole)
-            {
-                GillaPull.MineMiddle(tearing, holding, otherHand, holdHand, scale);
-            }
-            else
-            {
-                GillaPull.Mine(tearing, null, ripPart, holding, otherHand, holdHand, scale);
-            }
-            done = true;
-        }
-        if (!done)
-        {
-            if (ripBody < 0)
-            {
-                return;
-            }
-            GillaCorpse body = GillaCorpse.Find(ripBody);
-            Transform holding = Holding(ripBodyRight);
-            Transform a = ripBodyRight ? rightFollower : leftFollower;
-            Transform b = ripBodyRight ? leftFollower : rightFollower;
-            if (ripBodyPart == 0)
-            {
-                // pulling a body apart at its middle (its spine stretches, as an ape's)
-                GillaPull.MineMiddle(body, holding, a, b, scale);
-            }
-            else
-            {
-                GillaPull.Mine(null, body, (ApePart)(ripBodyPart - 1), holding, a, b, scale);
-            }
-        }
+    // #346
+    public float WalkingAt => walkingAt;
 
-        float strain = GillaPull.MineStrain;
-        if (strain < 0.05f)
+    // #347
+    private void Walking(Vector3 moved, float dt)
+    {
+        if (Time.time < snaredTill)
         {
+            StandStill();
             return;
         }
-        strain = strain * strain * 0.5f;
-        Buzz(XRNode.LeftHand, strain, 0.05f);
-        InputDevice device = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-        if (device.isValid)
-        {
-            device.SendHapticImpulse(0, strain, 0.05f);
-        }
+
+        // How fast you walk about the room yourself, in the rig's space, smoothed.
+        Vector3 room = head.localPosition;
+        Vector3 step = transform.TransformVector(new Vector3(room.x - roomWas.x, 0f, room.z - roomWas.z));
+        roomWas = room;
+        Vector3 roomNow = Vector3.ProjectOnPlane(step / dt, Vector3.up);
+        roomVel = Vector3.Lerp(roomVel, roomNow, 1f - Mathf.Exp(-8f * dt));
+
+        Vector3 flat = Vector3.ProjectOnPlane(moved, Vector3.up);
+        Vector3 walked = flat + (roomVel.magnitude > ApeSize * 0.5f ? roomVel : Vector3.zero);
+        float at = walked.magnitude;
+        walkingAt = at < ApeSize * 0.1f ? 0f : at;
+        if (worn != null)
+            worn.movingAt = walkingAt;
     }
 
-    private bool SlamHit(Vector3 middle, Vector3 eyes, out RaycastHit hit, out Vector3 swing)
+    // #348
+    private void StandStill()
     {
-        hit = default(RaycastHit);
-        Vector3 real = heldRight ? realVelR : realVelL;
-        Vector3 vel = heldRight ? velR : velL;
-        swing = real.sqrMagnitude <= vel.sqrMagnitude ? vel : real;
-        float least = slamSwing;
-        float speed = swing.magnitude;
-        least *= transform.localScale.x;
-        if (speed < least)
+        if (walker == null) return;
+        walkingAt = 0f;
+        roomVel = Vector3.zero;
+        if (head != null)
+            roomWas = head.localPosition;
+        if (worn != null)
+            worn.movingAt = 0f;
+    }
+
+    // #349
+    private void Hands(float dt)
+    {
+        gripL = TestGrips >= 0 ? (TestGrips & 1) != 0 : Grip(XRNode.LeftHand);
+        bool r = TestGrips >= 0 ? ((TestGrips >> 1) & 1) != 0 : Grip(XRNode.RightHand);
+        gripR = !wallIn && r;
+        if (handIn)
+            gripL = false;
+
+        GillaItem inL = GillaHands.Holding(0);
+        GillaItem inR = GillaHands.Holding(1);
+        if ((inL != null && !inL.Bound) || (gripL && !wasGripL && GillaHands.Reaches(0)))
         {
-            return false;
+            gripL = false;
+            armLostAt[0] = Time.time;
         }
-        if (transform.localScale.x * SlamFastest < speed)
+        if ((inR != null && !inR.Bound) || (gripR && !wasGripR && GillaHands.Reaches(1)))
         {
-            return false;
+            gripR = false;
+            armLostAt[1] = Time.time;
         }
-        if (Time.time - heldSince < 0.2f)
+
+        SkewerGrips(dt);
+        HookGrips();
+        FollowHands(dt);
+        SkewerChops(dt);
+        AugerDrills(dt);
+        HookShot();
+        HookPull();
+
+        float reach = grabRadius * Mathf.Max(transform.localScale.x, 0.4f);
+        if (entry.grabs)
         {
-            return false;
+            Grabbing(reach);
+            SkewerPoints(dt);
+            ShowPull();
+            AwaitTorn();
+            AwaitBody();
+            TellAtRest(false);
         }
-        float hr = heldReach;
-        float size = ApeSize;
+        else
+        {
+            Killing(reach, dt);
+        }
+
+        if (Brutes)
+            Squeezing(dt);
+        else if (squeezeIn[0] || squeezeIn[1])
+            StopSqueezes();
+
+        if (Bites)
+        {
+            Biting();
+        }
+        else if (biteHeld || bitten != null || bittenDummy != null)
+        {
+            biteHeld = false;
+            bitten = null;
+            bittenDummy = null;
+        }
+
+        wasGripL = gripL;
+        wasGripR = gripR;
+    }
+
+    // #350
+    private void FollowHands(float dt)
+    {
+        Vector3 l = leftFollower.position;
+        Vector3 r = rightFollower.position;
+        Vector3 realL = RealHand(false);
+        Vector3 realR = RealHand(true);
+
+        // How far the rig turned since last frame: a snap turn carries what was into the new facing.
+        // RECOVERY: unsure — the order of the product is read from an inlined multiply; the rig only turns about up, where either order is the same.
+        Quaternion turn = transform.rotation * Quaternion.Inverse(turnWas);
+        turnWas = transform.rotation;
+        justSnapped = Quaternion.Angle(turn, Quaternion.identity) > 30f;
+        if (justSnapped)
+        {
+            lastL = Was(lastL);
+            lastR = Was(lastR);
+            lastRealL = Was(lastRealL);
+            lastRealR = Was(lastRealR);
+        }
+
+        velL = (l - lastL) / dt;
+        velR = (r - lastR) / dt;
+        realVelL = (realL - lastRealL) / dt;
+        realVelR = (realR - lastRealR) / dt;
+        lastRealL = realL;
+        lastRealR = realR;
+        float k = 1f - Mathf.Exp(-25f * dt);
+        throwL = Vector3.Lerp(throwL, velL, k);
+        throwR = Vector3.Lerp(throwR, velR, k);
+
+        ArmSwing(0, realL, dt);
+        ArmSwing(1, realR, dt);
+        DrawnSwing(0, l, dt);
+        DrawnSwing(1, r, dt);
+        if (Brutes)
+            HardSwings(dt);
+
+        lastL = l;
+        lastR = r;
+        punchIn -= dt;
+
+        Vector3 Was(Vector3 p) => head.position + turn * (p - head.position);
+    }
+
+    // #351
+    private void DrawnSwing(int i, Vector3 at, float dt)
+    {
+        Vector3 local = transform.InverseTransformPoint(at);
+        drawnNow[i] = transform.TransformVector(local - drawnWas[i]) / dt;
+        drawnWas[i] = local;
+    }
+
+    // #352
+    private Vector3 HookCarried => justSnapped ? Vector3.zero : hook.Carried;
+
+    // #353
+    private void ApePunches()
+    {
         float dt = Time.deltaTime;
-        Vector3[] from = new Vector3[3];
-        Transform hand = heldRight ? rightFollower : leftFollower;
-        from[0] = hand.position;
-        from[1] = middle;
-        from[2] = eyes;
-        Vector3 dir = swing / speed;
-        float off = Mathf.Max(hr * size - 0.08f, 0f);
-        for (int i = 0; i < from.Length; i++)
-        {
-            Vector3 origin = from[i] - dir * 0.1f;
-            if (Physics.SphereCast(origin, 0.08f, dir, out hit, speed * dt * 1.5f + off + 0.1f, Floor, QueryTriggerInteraction.Ignore)
-                && least <= Vector3.Dot(-hit.normal, swing))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private bool Slamming()
-    {
-        Vector3 middle = Holding(heldRight).position;
-        Vector3 eyes = held.head.position;
-        RaycastHit hit;
-        Vector3 swing;
-        bool slammed = SlamHit(middle, eyes, out hit, out swing);
-        if (slammed)
-        {
-            held.RPC_Slam(hit.point, hit.normal, Vector3.up * 0.8f - swing * 0.2f);
-            Buzz(XRNode.LeftHand, 1f, 0.3f);
-            Buzz(XRNode.RightHand, 1f, 0.3f);
-            HeldDied();
-        }
-        return slammed;
-    }
-
-    private bool SlammingDummy(GillaDummy d)
-    {
-        Vector3 middle = Holding(heldRight).position;
-        Transform eyesAt = d.head != null ? d.head : Holding(heldRight);
-        Vector3 eyes = eyesAt.position;
-        RaycastHit hit;
-        Vector3 swing;
-        bool slammed = SlamHit(middle, eyes, out hit, out swing);
-        if (slammed)
-        {
-            if (d.tearing != null && d.tearing.bloodMaterial != null)
-            {
-                Blood.Burst(hit.point + hit.normal * 0.05f, hit.normal, d.tearing.bloodMaterial, 0.8f);
-            }
-            d.Blasted(Vector3.up * 0.8f - swing * 0.2f, 0, false);
-            Buzz(XRNode.LeftHand, 1f, 0.3f);
-            Buzz(XRNode.RightHand, 1f, 0.3f);
-            DummyDied(d);
-        }
-        return slammed;
-    }
-
-    private bool Punching()
-    {
-        GoreSection section = GoreSection.Head;
-        Vector3 point = Vector3.zero;
-        float size = transform.localScale.x;
-        bool right = heldRight;
-        if (!Fist(!right))
-        {
-            swung = Vector3.zero;
-            return false;
-        }
-        Vector3 v = right ? velL - velR : velR - velL;
-        Vector3 rv = right ? realVelL - realVelR : realVelR - realVelL;
-        Vector3 rel = v.sqrMagnitude < rv.sqrMagnitude ? rv : v;
-        Vector3 swing = Swung(rel, Time.deltaTime);
-        if (punchIn <= 0f && size * punchSwing <= swing.magnitude)
-        {
-            if (held.tearing == null)
-            {
-                return false;
-            }
-            Transform fistHand = right ? leftFollower : rightFollower;
-            Transform holdHand = right ? rightFollower : leftFollower;
-            Vector3 off;
-            if (worn != null)
-            {
-                off = worn.FistFromHand(!right);
-            }
-            else
-            {
-                off = Vector3.zero;
-            }
-            GillaWounds wounds = GillaWounds.On(held.tearing);
-            Vector3 at = holdHand.position + RealHand(!right) - RealHand(right) + off;
-            if (!wounds.Hit(at, size * punchReach, swing, out section, out point))
-            {
-                if (!wounds.Hit(fistHand.position + off, size * punchReach, swing, out section, out point))
-                {
-                    return false;
-                }
-            }
-            punchIn = punchEvery;
-            swung = Vector3.zero;
-            held.RPC_Punch((byte)section, point);
-            Buzz(right ? XRNode.LeftHand : XRNode.RightHand, 1f, 0.2f);
-            Buzz(right ? XRNode.RightHand : XRNode.LeftHand, 0.5f, 0.1f);
-            int punches = held.Punches /* ? */;
-            KillCam cam = KillCam.Local;
-            int toKill = cam != null ? cam.punchesToKill : 3;
-            if (punches < toKill)
-            {
-                return false;
-            }
-            HeldDied();
-            return true;
-        }
-        return false;
-    }
-
-    private void FreePunching()
-    {
-        GoreSection section = GoreSection.Head;
-        Vector3 point = Vector3.zero;
-        float size = transform.localScale.x;
+        bool busy = KillCam.Local != null && KillCam.Local.Busy;
+        dt = Mathf.Max(dt, 0.0001f);
+        int gap = Time.frameCount - fistsFrame;
+        fistsFrame = Time.frameCount;
         for (int i = 0; i < 2; i++)
         {
-            bool right = i == 1;
-            Vector3 swing = armSwung[i];
-            // Crush's fist smashes whoever it lands on (CrushHammer): no punch with it as well (the punch landed
-            // first, a knock-down: a ragdoll on every other headset before they burst, or a third punch's death)
-            if (Fist(right) && !SlabIn(right) && punchIn <= 0f && ripBody < 0 && bodyOf[i] < 0 && !CrushHammer.SmashesWith(worn, right))
-            {
-                if (size * freePunchSwing <= swing.magnitude)
-                {
-                    if (punchSwingLasts + punchSwingLasts <= Time.time - armLostAt[i])
-                    {
-                        Vector3 off;
-                        if (worn != null)
-                        {
-                            off = worn.FistFromHand(right);
-                        }
-                        else
-                        {
-                            off = Vector3.zero;
-                        }
-                        Vector3 real = RealHand(right);
-                        Transform hand = right ? rightFollower : leftFollower;
-                        Vector3 drawn = hand.position + off;
-                        NetworkApe who = Punchable(real + off, drawn, size * punchReach, swing, out section, out point);
-                        float lasts;
-                        if (who == null)
-                        {
-                            if (!PunchDoor(RealHand(right) + off, swing, size))
-                            {
-                                continue;
-                            }
-                            punchIn = punchEvery;
-                            armSwung[i] = Vector3.zero;
-                            lasts = 0.25f;
-                        }
-                        else
-                        {
-                            armSwung[i] = Vector3.zero;
-                            if (MenuShoves)
-                            {
-                                MenuShove(who, Shove(who, swing, size));
-                            }
-                            else
-                            {
-                                punchIn = punchEvery;
-                                Vector3 going = Shove(who, swing, size);
-                                who.RPC_PunchDown((byte)section, point, going);
-                            }
-                            lasts = 0.2f;
-                        }
-                        Buzz(right ? XRNode.RightHand : XRNode.LeftHand, 1f, lasts);
-                    }
-                }
-            }
-        }
-    }
-
-    public bool MenuShove(NetworkApe who, Vector3 going)
-    {
-        if (who == null || 0f < punchIn)
-        {
-            return false;
-        }
-        // no shoving in the shop (either of you in it: NetworkApe.ShoveInShop refuses it)
-        if (FistsOffInShop && ((head != null && InShop(head.position)) || (who.head != null && InShop(who.head.position))))
-        {
-            return false;
-        }
-        punchIn = MenuShoveEvery;
-        who.RPC_Shove(going);
-        return true;
-    }
-
-    public float PunchReadyIn
-    {
-        get { return punchIn; }
-    }
-
-    private bool Fist(bool right)
-    {
-        if (!TestAnyHandPunches)
-        {
-            if (right)
-            {
-                if (!gripR)
-                {
-                    return false;
-                }
-                return wasGripR;
-            }
-            if (!gripL)
-            {
-                return false;
-            }
-            return wasGripL;
-        }
-        return true;
-    }
-
-    private void ArmSwing(int i, Vector3 real, float dt)
-    {
-        if (TestGrips < 0)
-        {
-            if (!Tracked(i == 1 ? XRNode.RightHand : XRNode.LeftHand))
-            {
+            if (gap > 1 || HandTaken(i))
                 armLostAt[i] = Time.time;
-            }
         }
-        Vector3 local = transform.InverseTransformPoint(real);
-        Vector3 moved = transform.TransformVector(local - armWas[i]);
-        armWas[i] = local;
-        Vector3 v = moved / dt;
-        if (Time.time - armSwungAt[i] <= punchSwingLasts)
+
+        if (busy)
         {
-            if (v.sqrMagnitude < armSwung[i].sqrMagnitude)
-            {
-                return;
-            }
+            gripL = false;
+            gripR = false;
         }
-        armSwung[i] = v;
-        armSwungAt[i] = Time.time;
+        else
+        {
+            gripL = !HandTaken(0) && (TestGrips >= 0 ? (TestGrips & 1) != 0 : Grip(XRNode.LeftHand));
+            gripR = !HandTaken(1) && (TestGrips >= 0 ? ((TestGrips >> 1) & 1) != 0 : Grip(XRNode.RightHand));
+        }
+
+        FollowHands(dt);
+        GillaRip.MakeOneMore();
+        Grabbing(grabRadius * Mathf.Max(transform.localScale.x, 0.4f));
+        ShowPull();
+        AwaitTorn();
+        AwaitBody();
+        TellAtRest(false);
+        wasGripL = gripL;
+        wasGripR = gripR;
     }
 
-    public float ArmSwungLately
+    // #354
+    private void ApeHands(bool fists, bool carries)
     {
-        get
+        float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+        if (!fists && !carries)
         {
-            float a = armSwung[0].magnitude;
-            float b = armSwung[1].magnitude;
-            return Mathf.Max(a, b);
+            punchIn -= dt;
+            return;
         }
+
+        bool busy = KillCam.Local != null && KillCam.Local.Busy;
+        int gap = Time.frameCount - fistsFrame;
+        fistsFrame = Time.frameCount;
+        for (int i = 0; i < 2; i++)
+        {
+            if (gap > 1 || HandTaken(i))
+                armLostAt[i] = Time.time;
+        }
+
+        if (busy)
+        {
+            gripL = false;
+            gripR = false;
+        }
+        else
+        {
+            gripL = !HandTaken(0) && (TestGrips >= 0 ? (TestGrips & 1) != 0 : Grip(XRNode.LeftHand));
+            gripR = !HandTaken(1) && (TestGrips >= 0 ? ((TestGrips >> 1) & 1) != 0 : Grip(XRNode.RightHand));
+        }
+        if (gripL && !wasGripL && GillaHands.Reaches(0))
+            gripL = false;
+        if (gripR && !wasGripR && GillaHands.Reaches(1))
+            gripR = false;
+
+        FollowHands(dt);
+        if (carries)
+        {
+            ApeDummy(grabRadius * Mathf.Max(transform.localScale.x, 0.4f));
+            Bodies(grabRadius * Mathf.Max(transform.localScale.x, 0.4f), true, false);
+            TellAtRest(true);
+        }
+        if (fists)
+            FreePunching();
+        wasGripL = gripL;
+        wasGripR = gripR;
     }
 
-    public static bool LandsOn(NetworkApe a)
+    // #355
+    private static bool Carries => NetworkBootstrap.Instance == null || NetworkBootstrap.Instance.Kind != NetworkBootstrap.Lobby.Splash;
+
+    // #356
+    public static bool Carrying(int hand)
     {
-        if (a != null)
-        {
-            if (!MenuShoves)
-            {
-                return true;
-            }
-            if (!a.SaysNoToPunches)
-            {
-                return !a.DownHere;
-            }
-        }
+        if (Local == null) return false;
+        if (Local.bodyOf[hand] >= 0) return true;
+        if (Local.pieceIn[hand] != null) return true;
+        if (Local.heldDummy != null && Local.heldRight == (hand == 1)) return true;
+        if (Local.secondDummy != null) return Local.secondRight == (hand == 1);
         return false;
     }
 
-    private NetworkApe Punchable(Vector3 real, Vector3 drawn, float reach, Vector3 swing, out GoreSection section, out Vector3 point)
+    // #357
+    private void ApeDummy(float reach)
     {
-        section = GoreSection.Torso;
-        point = Vector3.zero;
-        GoreSection sec;
-        Vector3 pt;
-        KillCam cam = KillCam.Local;
-        int toKill = cam != null ? cam.punchesToKill : 3;
-        Vector3 scale = transform.localScale;
-        Vector3 from = head.position;
-        bool walled = Walled(from, real);
-        float near = scale.x * PunchNear;
-        NetworkApe best = null;
-        float bestD = float.MaxValue;
-        foreach (NetworkApe a in NetworkApe.All)
+        if (heldDummy != null)
+            ApeKeepsDummy();
+        if (secondDummy != null)
+            AsSecond(ApeKeepsDummy);
+        if (heldDummy == null && secondDummy != null)
+            Swap();
+
+        if (gripL && !wasGripL)
+            closedL = Time.time;
+        if (gripR && !wasGripR)
+            closedR = Time.time;
+
+        for (int h = 0; h < 2; h++)
         {
-            if (!CanTouch(a))
-            {
-                continue;
-            }
-            if ((a.Busy && !a.DownHere) || toKill <= a.Punches /* ? */)
-            {
-                continue;
-            }
-            if (a.tearing == null)
-            {
-                continue;
-            }
-            if (!LandsOn(a))
-            {
-                continue;
-            }
-            float d = (a.head.position - drawn).sqrMagnitude;
-            if (bestD <= d || near * near < d)
-            {
-                continue;
-            }
-            GillaWounds wounds = GillaWounds.On(a.tearing);
-            if ((!walled && wounds.Hit(real, reach, swing, out sec, out pt)) || wounds.Hit(drawn, reach, swing, out sec, out pt))
-            {
-                section = sec;
-                point = pt;
-                best = a;
-                bestD = d;
-            }
+            if (secondDummy != null) break;
+            bool right = h == 1;
+            if (heldDummy != null && heldRight == right) continue;
+            if (!(right ? gripR : gripL)) continue;
+            if (Time.time - (right ? closedR : closedL) > graspFor) continue;
+            if (bodyOf[h] >= 0) continue;
+            if (pieceIn[h] != null) continue;
+            HandPoints(right, touching);
+            if (heldDummy == null)
+                TakeDummy(right, touching, reach);
+            else
+                AsSecond(() => TakeDummy(right, touching, reach));
         }
-        return best;
+    }
+
+    // #358
+    private void ApeKeepsDummy()
+    {
+        if (!heldDummy.HeldBy(You, heldRight))
+        {
+            heldDummy = null;
+            return;
+        }
+        if (heldRight ? gripR : gripL) return;
+        DropDummy(heldRight ? throwR : throwL);
+    }
+
+    // #359
+    private void SaySpawnRoom(bool off)
+    {
+        if (off && !spawnRoomTold && Time.unscaledTime - SpawnRoomToldAt > 10f)
+        {
+            GillaToast.Show(2, "NO PUNCHING IN SPAWN", "GO PAST THE GLASS TO PUNCH", true);
+            SpawnRoomToldAt = Time.unscaledTime;
+        }
+        spawnRoomTold = off;
+    }
+
+    // #362
+    private void SayShop(bool off)
+    {
+        if (off && !shopTold && Time.unscaledTime - ShopToldAt > 10f)
+        {
+            GillaToast.Show(2, "NO PUNCHING IN THE SHOP", "STEP OUT OF THE SHOP TO PUNCH", true);
+            ShopToldAt = Time.unscaledTime;
+        }
+        shopTold = off;
     }
 }

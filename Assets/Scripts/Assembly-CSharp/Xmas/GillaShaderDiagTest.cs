@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -58,7 +59,7 @@ public class GillaShaderDiagTest : MonoBehaviour
         Log("platform " + EditorUserBuildSettings.activeBuildTarget + ", graphics " + SystemInfo.graphicsDeviceType + ", colour space " + QualitySettings.activeColorSpace
             + ", quality " + QualitySettings.names[QualitySettings.GetQualityLevel()] + ", pipeline " + (QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline.name : "default")
             + ", lightmaps " + LightmapSettings.lightmaps.Length + " mode " + LightmapSettings.lightmapsMode + ", shadowmask mode " + QualitySettings.shadowmaskMode
-            + ", snow amount " + Shader.GetGlobalFloat("_GillaSnowAmount") + " walls " + Shader.GetGlobalFloat("_GillaSnowWalls") + " colour " + Shader.GetGlobalColor("_GillaSnowColour")
+            + ", snow amount " + Shader.GetGlobalFloat("_GillaSnowTexAmount") + " walls " + Shader.GetGlobalFloat("_GillaSnowTexWalls") + " colour " + Shader.GetGlobalColor("_GillaSnowTexColor")
             + ", update lighting: " + GillaUpdateLighting.LastReport);
         var lm = new StringBuilder();
         LightmapData[] maps = LightmapSettings.lightmaps;
@@ -235,10 +236,10 @@ public class GillaShaderDiagTest : MonoBehaviour
 
     private static void Off_Snow(List<System.Action> undo)
     {
-        float a = Shader.GetGlobalFloat("_GillaSnowAmount"), w = Shader.GetGlobalFloat("_GillaSnowWalls");
-        Shader.SetGlobalFloat("_GillaSnowAmount", 0f);
-        Shader.SetGlobalFloat("_GillaSnowWalls", 0f);
-        undo.Add(() => { Shader.SetGlobalFloat("_GillaSnowAmount", a); Shader.SetGlobalFloat("_GillaSnowWalls", w); });
+        float a = Shader.GetGlobalFloat("_GillaSnowTexAmount"), w = Shader.GetGlobalFloat("_GillaSnowTexWalls");
+        Shader.SetGlobalFloat("_GillaSnowTexAmount", 0f);
+        Shader.SetGlobalFloat("_GillaSnowTexWalls", 0f);
+        undo.Add(() => { Shader.SetGlobalFloat("_GillaSnowTexAmount", a); Shader.SetGlobalFloat("_GillaSnowTexWalls", w); });
     }
 
     private static void Off_Lightmaps(List<System.Action> undo)

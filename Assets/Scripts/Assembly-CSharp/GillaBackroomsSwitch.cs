@@ -1,11 +1,18 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt for the restored project from the shipped build's decompiled code (Cpp2IL ISIL).
+// The backrooms under the base (as GillaCaveSwitch is the base cave's): what's down there is only on
+// while you're down there (below, but not in a notBelow box), in the locked room, or in front of its door
+// while it's open, and goes off (a few parts a frame) a little after you've gone. While it's on only
+// for a monster player down there (ForMonster), what it draws is hidden from you (forceRenderingOff).
+// SameSide / OnYourSide: whether two points are both down there or both not (sound and monsters use it).
+using System.Collections.Generic;
 using UnityEngine;
 
 public class GillaBackroomsSwitch : MonoBehaviour
@@ -25,16 +32,23 @@ public class GillaBackroomsSwitch : MonoBehaviour
 	public int perFrame = 40;
 	[Tooltip("Seconds after you've gone before they go off.")]
 	public float offAfter = 3f;
+	// Something keeps it on (the freecam, a test).
 	public static bool Held;
+	// A monster this copy runs is down there with someone to go after (MonsterBrain): kept on for it.
 	public static bool ForMonster;
 	private int on;
+	// When it was last wanted (by you, Held, or ForMonster), and last wanted by you or Held.
 	private float wantedAt = float.NegativeInfinity;
+	private float seenAt = float.NegativeInfinity;
+	private bool hidden;
+	private Renderer[] drawn;
+	private readonly List<Renderer> hid = new List<Renderer>();
 
 	public static GillaBackroomsSwitch Instance { get; private set; }
 
 	public bool AllOn
 	{
-		get { return parts.Length <= on; }
+		get { return on >= parts.Length; }
 	}
 
 	public bool AllOff
@@ -44,150 +58,129 @@ public class GillaBackroomsSwitch : MonoBehaviour
 
 	private void Awake()
 	{
-
 		Instance = this;
 		on = parts.Length;
 	}
 
 	private void OnDestroy()
 	{
-		if (Instance == this)
-		{
-			Instance = null;
-		}
+		if (Instance == this) Instance = null;
 	}
 
 	private void Start()
 	{
 		if (Wanted(Eyes()))
 		{
-			wantedAt = Time.time;
+			wantedAt = seenAt = Time.time;
 			return;
 		}
 		All(false);
 	}
 
+	// Both in below's box, or both not.
 	public static bool SameSide(Vector3 a, Vector3 b)
 	{
-		if (Instance == null)
-		{
-			return true;
-		}
-		bool inA = Instance.Down(a);
-		bool inB = Instance.Down(b);
-		return inA == inB;
+		if (Instance == null) return true;
+		return Instance.below.Contains(a) == Instance.below.Contains(b);
 	}
 
+	// Near your eyes (3 m), or on the same side as them.
 	public static bool OnYourSide(Vector3 at)
 	{
-		if (Instance == null)
-		{
-			return true;
-		}
+		if (Instance == null) return true;
 		Vector3 eyes = Eyes();
-		if ((at - eyes).sqrMagnitude >= 9f)
-		{
-			bool inAt = Instance.Down(at);
-			bool inEyes = Instance.Down(eyes);
-			return inAt == inEyes;
-		}
-		return true;
+		if ((at - eyes).sqrMagnitude < 9f) return true;
+		return Instance.below.Contains(at) == Instance.below.Contains(eyes);
 	}
 
 	public bool Wanted(Vector3 at)
 	{
-		if (Down(at) || room.Contains(at))
-		{
-			return true;
-		}
-		if (door != null && door.IsOpen)
-		{
-			return store.Contains(at);
-		}
+		if (below.Contains(at) && !Elsewhere(at)) return true;
+		if (room.Contains(at)) return true;
+		if (door != null && door.IsOpen) return store.Contains(at);
 		return false;
 	}
 
 	// In one of the notBelow boxes: inside below's box, but not the backrooms (the base's cave).
 	private bool Elsewhere(Vector3 at)
 	{
-		if (notBelow == null)
-		{
-			return false;
-		}
 		for (int i = 0; i < notBelow.Length; i++)
 		{
-			if (notBelow[i].Contains(at))
-			{
-				return true;
-			}
+			if (notBelow[i].Contains(at)) return true;
 		}
 		return false;
 	}
 
-	// Down there: in below's box and not elsewhere.
-	private bool Down(Vector3 at)
-	{
-		return below.Contains(at) && !Elsewhere(at);
-	}
-
+	// Something's about to be seen at this point (a teleport, a respawn): switch it all on now.
 	public static void Prepare(Vector3 at)
 	{
-		if (Instance == null)
-		{
-			return;
-		}
-		if (!Instance.Wanted(at))
-		{
-			return;
-		}
-		Instance.wantedAt = Time.time;
+		if (Instance == null || !Instance.Wanted(at)) return;
+		Instance.wantedAt = Instance.seenAt = Time.time;
 		Instance.All(true);
+		Instance.Hide(false);
 	}
 
 	private void LateUpdate()
 	{
-		if (Held || ForMonster || Wanted(Eyes()))
+		if (Held || Wanted(Eyes()))
+		{
+			seenAt = Time.time;
+			wantedAt = Time.time;
+		}
+		else if (ForMonster)
 		{
 			wantedAt = Time.time;
 		}
-		if (offAfter <= Time.time - wantedAt)
+		if (Time.time - wantedAt < offAfter)
 		{
-			if (on > 0 && perFrame > 0)
+			// on for the monster only: hidden from you
+			Hide(Time.time - seenAt >= offAfter);
+			if (on >= parts.Length || perFrame < 1) return;
+			for (int n = 0; n < perFrame && on < parts.Length; n++)
 			{
-				int i = 0;
-				do
-				{
-					if (on < 1)
-					{
-						return;
-					}
-					on--;
-					if (parts[on] != null)
-					{
-						parts[on].SetActive(false);
-					}
-					i++;
-				} while (i < perFrame);
+				if (parts[on] != null) parts[on].SetActive(true);
+				on++;
 			}
+			return;
 		}
-		else
+		if (on < 1 || perFrame < 1) return;
+		for (int n = 0; n < perFrame && on > 0; n++)
 		{
-			if (on < parts.Length && perFrame > 0)
+			on--;
+			if (parts[on] != null) parts[on].SetActive(false);
+		}
+	}
+
+	private void Hide(bool hide)
+	{
+		if (hidden == hide) return;
+		hidden = hide;
+		if (!hide)
+		{
+			foreach (Renderer r in hid)
 			{
-				int i = 0;
-				do
-				{
-					if (parts.Length <= on)
-					{
-						return;
-					}
-					if (parts[on] != null)
-					{
-						parts[on].SetActive(true);
-					}
-					i++;
-					on++;
-				} while (i < perFrame);
+				if (r != null) r.forceRenderingOff = false;
+			}
+			hid.Clear();
+			return;
+		}
+		if (drawn == null)
+		{
+			List<Renderer> all = new List<Renderer>();
+			for (int i = 0; i < parts.Length; i++)
+			{
+				if (parts[i] != null) all.AddRange(parts[i].GetComponentsInChildren<Renderer>(true));
+			}
+			drawn = all.ToArray();
+		}
+		hid.Clear();
+		for (int i = 0; i < drawn.Length; i++)
+		{
+			Renderer r = drawn[i];
+			if (r != null && !r.forceRenderingOff)
+			{
+				r.forceRenderingOff = true;
+				hid.Add(r);
 			}
 		}
 	}
@@ -197,10 +190,7 @@ public class GillaBackroomsSwitch : MonoBehaviour
 		for (int i = 0; i < parts.Length; i++)
 		{
 			GameObject part = parts[i];
-			if (part != null && part.activeSelf != state)
-			{
-				part.SetActive(state);
-			}
+			if (part != null && part.activeSelf != state) part.SetActive(state);
 		}
 		on = state ? parts.Length : 0;
 	}
@@ -208,10 +198,7 @@ public class GillaBackroomsSwitch : MonoBehaviour
 	private static Vector3 Eyes()
 	{
 		Camera cam = Camera.main;
-		if (cam != null)
-		{
-			return cam.transform.position;
-		}
+		if (cam != null) return cam.transform.position;
 		return Vector3.positiveInfinity;
 	}
 }

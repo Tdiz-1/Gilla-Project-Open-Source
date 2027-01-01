@@ -1,16 +1,17 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt for the restored project from the shipped build's decompiled code (Cpp2IL ISIL).
 // The base's cave under the dig site (as GillaBackroomsSwitch is the backrooms'): what's down there (its
-// shell, props, lamps, ore) is only on while you're down there, in the dig site, or in front of its
-// door while it's open, and goes off (a few parts a frame) a little after you've gone. Where it's off
-// it isn't solid here: Unsolid says so for things lying there, and TakesOver whether this copy should
-// take over something down there from a player who can't see it.
+// shell, props, lamps, ore) is only drawn while you're down there, in the dig site, or in front of its
+// door while it's open, and goes off (a few parts a frame) a little after you've gone. A part with solid
+// colliders (and no ore, light or sound in it) isn't switched off, only its renderers are, so the cave
+// stays solid everywhere (Solid is always true; Unsolid and TakesOver always false).
 // It also keeps the cave's ore on the network: the room's master client makes it (GillaOreField.Keep),
 // wherever they are.
 using Fusion;
@@ -38,19 +39,20 @@ public class GillaCaveSwitch : MonoBehaviour
 
     // Something keeps it on (the freecam, a test).
     public static bool Held;
-    // A monster living down there that this copy runs has someone down there to go after: kept on here
-    // for it (as GillaBackroomsSwitch.ForMonster), else it would stand on nothing.
-    public static bool ForMonster;
     private int on;
     private float wantedAt = float.NegativeInfinity;
+    // Fully on and just past offAfter: it starts going off next frame.
     private bool leaving;
-    private bool[] solid;
+    // Per part: solid (only its renderers are switched), its renderers and which of them were drawn.
+    private bool[] solid = new bool[0];
+    private Renderer[][] drawn = new Renderer[0][];
+    private bool[][] drawnOn = new bool[0][];
 
     public static GillaCaveSwitch Instance { get; private set; }
 
     public bool AllOn
     {
-        get { return parts.Length <= on; }
+        get { return on >= parts.Length; }
     }
 
     public bool AllOff
@@ -58,50 +60,22 @@ public class GillaCaveSwitch : MonoBehaviour
         get { return on < 1; }
     }
 
-    // Everything solid down there is on here.
+    // Solid parts are never switched off (only their renderers), so it's always solid here.
     public bool Solid
     {
-        get
-        {
-            if (solid == null) return AllOn;
-            for (int i = on; i < parts.Length; i++)
-            {
-                if (solid[i]) return false;
-            }
-            return true;
-        }
+        get { return true; }
     }
 
     public bool IsSolid(int i)
     {
-        return solid != null && i >= 0 && i < solid.Length && solid[i];
+        return i >= 0 && i < solid.Length && solid[i];
     }
 
     private void Awake()
     {
         Instance = this;
-        if (parts == null) parts = new GameObject[0];
         on = parts.Length;
-        Learn();
-    }
-
-    private void Learn()
-    {
-        solid = new bool[parts.Length];
-        for (int i = 0; i < parts.Length; i++)
-        {
-            GameObject p = parts[i];
-            if (p == null) continue;
-            Collider[] cs = p.GetComponentsInChildren<Collider>(true);
-            for (int c = 0; c < cs.Length; c++)
-            {
-                if (cs[c] != null && !cs[c].isTrigger)
-                {
-                    solid[i] = true;
-                    break;
-                }
-            }
-        }
+        Sort();
     }
 
     private void OnDestroy()
@@ -119,24 +93,49 @@ public class GillaCaveSwitch : MonoBehaviour
         All(false);
     }
 
-    // Puts the parts nearest the way in (the door) first, so it switches on from there out.
+    // Sorts the parts into solid ones (colliders that aren't triggers, and no ore, light or sound in them:
+    // only their renderers go off, remembering which were drawn) and the rest (switched off whole).
     public void Sort()
     {
-        if (parts == null || parts.Length < 2) return;
-        Vector3 from = door != null ? door.transform.position : room.center;
-        System.Array.Sort(parts, (a, b) =>
+        solid = new bool[parts.Length];
+        drawn = new Renderer[parts.Length][];
+        drawnOn = new bool[parts.Length][];
+        for (int i = 0; i < parts.Length; i++)
         {
-            float da = a != null ? (a.transform.position - from).sqrMagnitude : float.MaxValue;
-            float db = b != null ? (b.transform.position - from).sqrMagnitude : float.MaxValue;
-            return da.CompareTo(db);
-        });
-        Learn();
+            GameObject part = parts[i];
+            if (part == null) continue;
+            if (part.GetComponentInChildren<GillaOre>(true) != null) continue;
+            if (part.GetComponentInChildren<Light>(true) != null) continue;
+            if (part.GetComponentInChildren<AudioSource>(true) != null) continue;
+            Collider[] colliders = part.GetComponentsInChildren<Collider>(true);
+            bool hard = false;
+            for (int c = 0; c < colliders.Length; c++)
+            {
+                if (!colliders[c].isTrigger)
+                {
+                    hard = true;
+                    break;
+                }
+            }
+            if (!hard) continue;
+            solid[i] = true;
+            drawn[i] = part.GetComponentsInChildren<Renderer>(true);
+            drawnOn[i] = new bool[drawn[i].Length];
+            for (int r = 0; r < drawn[i].Length; r++)
+            {
+                drawnOn[i][r] = drawn[i][r] != null && drawn[i][r].enabled;
+            }
+        }
     }
 
     public bool Wanted(Vector3 at)
     {
-        if (Inside(at) || room.Contains(at)) return true;
-        if (door != null && door.IsOpen) return front.Contains(at);
+        if (below.Contains(at) || room.Contains(at)) return true;
+        if (door != null && door.IsOpen && front.Contains(at)) return true;
+        for (int i = 0; i < belowToo.Length; i++)
+        {
+            if (belowToo[i].Contains(at)) return true;
+        }
         return false;
     }
 
@@ -144,87 +143,88 @@ public class GillaCaveSwitch : MonoBehaviour
     public bool Inside(Vector3 p)
     {
         if (below.Contains(p)) return true;
-        if (belowToo != null)
+        for (int i = 0; i < belowToo.Length; i++)
         {
-            for (int i = 0; i < belowToo.Length; i++)
-            {
-                if (belowToo[i].Contains(p)) return true;
-            }
+            if (belowToo[i].Contains(p)) return true;
         }
         return false;
     }
 
-    // Down there, where it's off here (nothing to lie on).
+    // Down there, where it's off here (nothing to lie on): never, as it stays solid.
     public static bool Unsolid(Vector3 p)
     {
         GillaCaveSwitch s = Instance;
-        if (s == null) return false;
-        return s.Inside(p) && !s.Solid;
+        return s != null && !s.Solid;
     }
 
-    // Whether this copy should take over something down there that the mover has: it's solid here and the
-    // mover isn't anywhere it'd be on for them.
+    // Whether this copy should take over something down there from a player who can't see it: the build
+    // never does (the cave stays solid for everyone).
     public static bool TakesOver(Vector3 p, PlayerRef mover)
     {
-        GillaCaveSwitch s = Instance;
-        if (s == null || !s.Inside(p) || !s.Solid) return false;
-        if (mover.IsNone) return true;
-        NetworkApe ape = NetworkApe.Find(mover);
-        if (ape == null || ape.head == null) return false;
-        return !s.Wanted(ape.head.position);
+        return false;
     }
 
     // Something's about to be seen at this point (a teleport, a respawn): switch it all on now.
     public static void Prepare(Vector3 at)
     {
-        GillaCaveSwitch s = Instance;
-        if (s == null || !s.Wanted(at)) return;
-        s.wantedAt = Time.time;
-        s.All(true);
+        if (Instance == null || !Instance.Wanted(at)) return;
+        Instance.wantedAt = Time.time;
+        Instance.All(true);
     }
 
     private void LateUpdate()
     {
         GillaOreField.Keep(oreField);
-        if (Held || ForMonster || Wanted(Eyes()))
+        if (Held || Wanted(Eyes())) wantedAt = Time.time;
+        if (Time.time - wantedAt < offAfter)
         {
-            wantedAt = Time.time;
             leaving = false;
-        }
-        else
-        {
-            leaving = true;
-        }
-        if (perFrame < 1) return;
-        if (leaving && offAfter <= Time.time - wantedAt)
-        {
-            for (int i = 0; i < perFrame && on > 0; i++)
-            {
-                on--;
-                Switch(on, false);
-            }
-        }
-        else if (!leaving || Time.time - wantedAt < offAfter)
-        {
-            for (int i = 0; i < perFrame && on < parts.Length; i++)
+            if (on >= parts.Length || perFrame < 1) return;
+            for (int n = 0; n < perFrame && on < parts.Length; n++)
             {
                 Switch(on, true);
                 on++;
             }
+            return;
+        }
+        if (on < 1) return;
+        if (on >= parts.Length && !leaving)
+        {
+            leaving = true;
+            return;
+        }
+        if (perFrame < 1) return;
+        for (int n = 0; n < perFrame && on > 0; n++)
+        {
+            on--;
+            Switch(on, false);
         }
     }
 
     private void All(bool state)
     {
         for (int i = 0; i < parts.Length; i++) Switch(i, state);
+        leaving = false;
         on = state ? parts.Length : 0;
     }
 
     private void Switch(int i, bool state)
     {
-        if (i < 0 || i >= parts.Length) return;
         GameObject part = parts[i];
-        if (part != null && part.activeSelf != state) part.SetActive(state);
+        if (part == null) return;
+        if (solid.Length != parts.Length) Sort();
+        if (!solid[i])
+        {
+            if (part.activeSelf != state) part.SetActive(state);
+            return;
+        }
+        // solid: stays on (its colliders with it), only what it draws goes
+        if (!part.activeSelf) part.SetActive(true);
+        Renderer[] rs = drawn[i];
+        for (int r = 0; r < rs.Length; r++)
+        {
+            if (rs[r] != null) rs[r].enabled = state && drawnOn[i][r];
+        }
     }
 
     private static Vector3 Eyes()

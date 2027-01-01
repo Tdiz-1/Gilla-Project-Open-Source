@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, ISIL).
 using UnityEngine;
 
 public class GillaFireGlow : MonoBehaviour
@@ -21,7 +22,10 @@ public class GillaFireGlow : MonoBehaviour
 	private void Start()
 	{
 		block = new MaterialPropertyBlock();
-		baseIntensity = lamp != null ? lamp.intensity : 1f;
+		if (lamp != null)
+		{
+			baseIntensity = lamp.intensity;
+		}
 	}
 
 	private void Update()

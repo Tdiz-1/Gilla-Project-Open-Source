@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of the shipped Gilla build), not the original source.
+// A yanked soul (SoulScythe.Yank): a baked copy of the body in the scythe's ghost look that drifts out
+// toward the reaper, hangs and shakes, then snaps back and fades.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -51,7 +54,7 @@ public class SoulGhost : MonoBehaviour
 		{
 			Mesh mesh = new Mesh();
 			mesh.name = "Soul_" + smr.name;
-			smr.BakeMesh(mesh, false); // world size: the part sits at scale 1 (as the bodies' own bakes)
+			smr.BakeMesh(mesh, true);
 			ghost.meshes.Add(mesh);
 
 			GameObject part = new GameObject(smr.name);
@@ -71,7 +74,7 @@ public class SoulGhost : MonoBehaviour
 			ghost.parts.Add(renderer);
 		}
 
-		if (scythe.yanks != null)
+		if (scythe != null && scythe.yanks != null)
 		{
 			Sfx.Play(scythe.yanks, center, 0.8f, 0.92f, 1.08f);
 		}

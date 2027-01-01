@@ -1,22 +1,25 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// SlideOrb: an orb you grab (grip, near it) and drag along a straight track to its end: the shop
-// stands' slide-to-buy orb, made a thing of its own. It ticks as it goes, snaps at the end, and
-// springs back home when you let go; whoever made it is told (Dropped) and answers with Pop() (it
-// went through: a burst) or Reject() (it didn't: a shake). While Locked it can't be taken.
-// On the desktop (no headset) the left mouse button drags it.
+// SlideOrb (rebuilt from the decompiled build): an orb you grab (grip, near it) and drag along a straight
+// track (from -> to, in its parent's space) to its end: the shop stands' and the ATM's slide-to-buy orb. It
+// ticks as it goes, magnets and snaps near the end, swells while held and springs back home when let go.
+// Let go while snapped at the end: Dropped(hand) is called, and whoever made it answers with Pop() (it went
+// through: a burst) or Reject() (it didn't: a shake). While Locked it can't be taken. On the desktop (no
+// headset) the left mouse button drags it. A thin ring shows round it while it's free at home.
+// When it's settled, no hand is near and it's out of sight, it skips its update.
 //
-// Make one with SlideOrb.On(orb, trackFrame, from, to, grabSound, tickSound): from and to are in
-// trackFrame's space; the orb is moved in its parent's.
+// Make one with SlideOrb.On(orb, trackFrame, from, to, grabSound, tickSound).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.XR;
 
 public class SlideOrb : MonoBehaviour
@@ -24,41 +27,38 @@ public class SlideOrb : MonoBehaviour
     public Transform frame;
     public Vector3 from;
     public Vector3 to;
-    [Tooltip("How near a hand has to be to take it (m).")]
     public float reach = 0.1f;
-    [Tooltip("How far it leans off its track toward the hand that holds it (m).")]
-    public float lean = 0.02f;
+    public float lean;
     public AudioClip grabSound;
     public AudioClip tickSound;
-    // Let go: how far along it was (0 to 1). Answer with Pop() or Reject().
-    [NonSerialized] public Action<SlideOrb, float> Dropped;
-    [NonSerialized] public bool Locked;
+    // Let go while snapped at the end: told the hand that had it. Answer with Pop() or Reject().
+    public Action<int> Dropped;
+    public bool Locked;
 
     private static readonly List<SlideOrb> all = new List<SlideOrb>();
     private static readonly bool[] gripWas = new bool[2];
     private static int gripFrame = -1;
     private static readonly bool[] gripNow = new bool[2];
     private static readonly bool[] gripDown = new bool[2];
-    private static readonly int[] nearestFrame = new int[] { -1, -1 };
-    private static readonly SlideOrb[] nearestOrb = new SlideOrb[2];
-    private const float EndAt = 0.92f;
+    // Its scale at rest (taken in OnEnable).
     private Vector3 rest;
     private int hand = -1;
     private float x;
     private float v;
-    private float swell;
+    private float swell = 1f;
     private float swellV;
     private Vector3 off;
     private Vector3 offV;
     private float ticked;
     private float shake;
     private float popT = -1f;
-    private float appear = 1f;
+    private float appear;
     private float appearV;
     private bool snapped;
     private Transform ring;
-    private float ringShow;
-    private Vector3 restScale = Vector3.one;
+    private Renderer look;
+    private Renderer ringLook;
+    private float ringShow = 1f;
 
     public float Along
     {
@@ -71,36 +71,37 @@ public class SlideOrb : MonoBehaviour
         get { return hand; }
     }
 
+    // Held and snapped at the end.
     public bool AtEnd
     {
-        get { return x >= EndAt; }
+        get { return hand >= 0 && snapped; }
     }
 
     public static SlideOrb On(Transform orb, Transform frame, Vector3 from, Vector3 to, AudioClip grab, AudioClip tick)
     {
-        if (orb == null)
-        {
-            return null;
-        }
         SlideOrb s = orb.GetComponent<SlideOrb>();
         if (s == null)
         {
             s = orb.gameObject.AddComponent<SlideOrb>();
         }
-        s.frame = frame != null ? frame : orb.parent;
+        s.frame = frame;
         s.from = from;
         s.to = to;
         s.grabSound = grab;
         s.tickSound = tick;
-        s.restScale = orb.localScale;
-        s.Place();
         return s;
     }
 
     private void OnEnable()
     {
         all.Add(this);
-        restScale = transform.localScale;
+        rest = transform.localScale;
+        MakeRing();
+        look = GetComponent<Renderer>();
+        if (ring != null)
+        {
+            ringLook = ring.GetComponent<Renderer>();
+        }
     }
 
     private void OnDisable()
@@ -110,256 +111,241 @@ public class SlideOrb : MonoBehaviour
         {
             hand = -1;
         }
-        if (ring != null)
-        {
-            ring.gameObject.SetActive(false);
-        }
-    }
-
-    private Vector3 TrackPoint(float t)
-    {
-        Vector3 p = Vector3.Lerp(from, to, Mathf.Clamp01(t));
-        Vector3 world = frame != null ? frame.TransformPoint(p) : p;
-        Transform parent = transform.parent;
-        return parent != null ? parent.InverseTransformPoint(world) : world;
-    }
-
-    private void Place()
-    {
-        rest = TrackPoint(0f);
-        transform.localPosition = rest;
     }
 
     private void Update()
     {
-        ReadGrips();
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        ReadGrips();
         GorillaLocomotion.Player gt = GorillaLocomotion.Player.Instance;
-        bool mouse = !XRSettings.isDeviceActive && Mouse.current != null && Camera.main != null && !GillaFreecam.On;
+        // Nothing to do: at rest, no hand near and not seen.
+        if (Settled() && !NearAHand(gt) && !InSight())
+        {
+            return;
+        }
+        bool mouse = !XRSettings.isDeviceActive && Mouse.current != null && Camera.main != null;
         if (hand < 0 && !Locked && popT < 0f)
         {
-            for (int h = 0; h < 2 && hand < 0; h++)
+            for (int h = 0; h < 2; h++)
             {
-                if (gripDown[h] && gt != null && Nearest(HandOf(gt, h), h) == this)
+                if (gt == null)
+                {
+                    break;
+                }
+                Transform t = h == 0 ? gt.leftHandFollower : gt.rightHandFollower;
+                if (!gripDown[h] || t == null || GillaOneArm.Resting(h))
+                {
+                    continue;
+                }
+                if (Nearest(t.position, h) == this)
                 {
                     Grab(h);
+                    break;
                 }
             }
-            if (hand < 0 && mouse && Mouse.current.leftButton.wasPressedThisFrame)
+            if (hand < 0 && mouse && Mouse.current.leftButton.wasPressedThisFrame && TryGetComponent(out Collider col))
             {
-                Collider col = GetComponent<Collider>();
                 Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
-                if (col != null && col.Raycast(ray, out RaycastHit hit, 6f))
+                if (col.Raycast(ray, out RaycastHit hit, 6f))
                 {
                     Grab(2);
                 }
             }
         }
+
+        // Where it wants to be along the track, how it leans, and how stiff its spring is.
+        float goal = 0f;
+        Vector3 leanTo = Vector3.zero;
+        float w = 11f;
+        float z = 0.42f;
         if (hand >= 0)
         {
             bool held = hand == 2 ? mouse && Mouse.current.leftButton.isPressed : gripNow[hand];
-            if (Locked || !held)
+            Vector3 local = frame.InverseTransformPoint(HandAt(gt, mouse));
+            Vector3 dir = to - from;
+            float want = Mathf.Clamp(Vector3.Dot(local - from, dir) / Vector3.Dot(dir, dir), -0.05f, 1.05f);
+            if (want > 0.9f && !snapped)
+            {
+                Snap(true);
+            }
+            else if (want < 0.8f && snapped)
+            {
+                Snap(false);
+            }
+            // Pulled the rest of the way near the end; held at it once snapped.
+            goal = snapped ? 1f : Mathf.Lerp(want, 1f, Smooth(0.78f, 0.9f, want));
+            Vector3 side = Vector3.ClampMagnitude((local - Vector3.Lerp(from, to, want)) * 0.35f, lean);
+            // RECOVERY: unsure — the build drops the x part of the lean (only y and z are kept).
+            leanTo = new Vector3(0f, side.y, side.z);
+            if (!held)
             {
                 Release();
             }
-            else
+            if (hand >= 0)
             {
-                Vector3 at = HandAt(gt, hand == 2);
-                Vector3 local = frame != null ? frame.InverseTransformPoint(at) : at;
-                Vector3 dir = to - from;
-                float t = dir.sqrMagnitude > 1e-8f ? Vector3.Dot(local - from, dir) / dir.sqrMagnitude : 0f;
-                float want = Mathf.Clamp01(t);
-                v = (want - x) / Mathf.Max(dt, 1e-4f);
-                x = want;
-                // Off its track toward the hand, a little.
-                Vector3 onTrack = Vector3.Lerp(from, to, x);
-                Vector3 away = local - onTrack;
-                away -= dir.sqrMagnitude > 1e-8f ? Vector3.Project(away, dir) : Vector3.zero;
-                Vector3 leanTo = Vector3.ClampMagnitude(away, lean / Mathf.Max(LossyScale(), 1e-4f));
-                Spring3(ref off, ref offV, leanTo, 30f, 0.8f, dt);
-                Ticks();
-                Snap(x >= EndAt);
+                w = snapped ? 26f : 20f;
+                z = 0.8f;
             }
+        }
+        Spring(ref x, ref v, goal, w, z, dt);
+        if (hand >= 0)
+        {
+            if (Mathf.Abs(x - ticked) >= 0.1f)
+            {
+                ticked = Mathf.Round(Mathf.Clamp01(x) * 10f) / 10f;
+                if (tickSound != null)
+                {
+                    Sfx.Play(new AudioClip[] { tickSound }, transform.position, 0.55f, 0.75f + ticked * 0.7f, 0.76f + ticked * 0.7f);
+                }
+                Buzz(0.12f + ticked * 0.3f, 0.02f);
+            }
+            if (Mathf.Abs(v) > 0.2f)
+            {
+                Buzz(Mathf.Min(Mathf.Abs(v) * 0.05f + 0.08f, 0.25f), dt);
+            }
+        }
+        else if (x < -0.06f)
+        {
+            // Home again: a small bounce off the start.
+            x = -0.06f;
+            v = Mathf.Abs(v) * 0.4f;
+        }
+        Spring3(ref off, ref offV, hand >= 0 ? leanTo : Vector3.zero, 16f, 0.55f, dt);
+        Spring(ref swell, ref swellV, hand >= 0 ? (snapped ? 1.38f : 1.25f) : 1f, 14f, 0.45f, dt);
+        if (popT < 0f)
+        {
+            Spring(ref appear, ref appearV, 1f, 11f, 0.58f, dt);
         }
         else
         {
-            // Home again, springing.
-            Spring(ref x, ref v, 0f, 14f, 0.75f, dt);
-            if (x < 0f)
-            {
-                x = 0f;
-                v = Mathf.Abs(v) * 0.2f;
-            }
-            Spring3(ref off, ref offV, Vector3.zero, 20f, 0.7f, dt);
-            ticked = Mathf.Min(ticked, x);
-            snapped = false;
+            Popping(dt);
         }
-        Popping(dt);
+        if (shake > 0f)
+        {
+            shake = Mathf.Max(shake - dt, 0f);
+        }
+        float pulse = 1f;
+        if (hand >= 0)
+        {
+            pulse = 1f + Mathf.Sin(Time.time * 2.4f) * 0.05f;
+        }
+        // Stretched along its track by its speed, thinner across.
+        float stretch = 1f + Mathf.Min(Mathf.Abs(v) * 0.12f, 0.35f);
+        float size = pulse * swell * Mathf.Max(appear, 0f);
+        float across = Mathf.Sqrt(stretch);
+        transform.localScale = new Vector3(rest.x * size * stretch, rest.y * size / across, rest.z * size / across);
         Vector3 shakeBy = Vector3.zero;
         if (shake > 0f)
         {
-            shake -= dt;
-            float s = Mathf.Max(shake, 0f) / 0.4f;
-            Vector3 dir = to - from;
-            shakeBy = (dir.sqrMagnitude > 1e-8f ? dir.normalized : Vector3.right) * Mathf.Sin(Time.time * 70f) * 0.012f * s / Mathf.Max(LossyScale(), 1e-4f);
+            shakeBy = Vector3.right * (shake * Mathf.Sin(shake * 55f) * 0.04f);
         }
-        Vector3 p = Vector3.Lerp(from, to, Mathf.Clamp01(x)) + off + shakeBy;
-        Vector3 world = frame != null ? frame.TransformPoint(p) : p;
-        // Only written when it moved: an orb at rest (most of them, most of the time) would otherwise move
-        // its transform, and its collider with it, every frame for nothing.
-        Transform self = transform;
-        if ((self.position - world).sqrMagnitude > 1e-12f)
-        {
-            self.position = world;
-        }
-        Spring(ref swell, ref swellV, hand >= 0 ? 1f : 0f, 22f, 0.55f, dt);
-        Vector3 scale = restScale * (appear * (1f + 0.18f * swell));
-        if ((self.localScale - scale).sqrMagnitude > 1e-14f)
-        {
-            self.localScale = scale;
-        }
+        transform.localPosition = shakeBy + (off + Vector3.LerpUnclamped(from, to, x));
         ShowRing(dt);
     }
 
-    private float LossyScale()
-    {
-        return frame != null ? Mathf.Abs(frame.lossyScale.x) : 1f;
-    }
-
-    private void Ticks()
-    {
-        if (Mathf.Abs(x - ticked) < 0.1f)
-        {
-            return;
-        }
-        ticked = Mathf.Round(x * 10f) / 10f;
-        if (tickSound != null)
-        {
-            float pitch = 0.75f + ticked * 0.7f;
-            Sfx.Play(new[] { tickSound }, transform.position, 0.6f, pitch, pitch + 0.01f);
-        }
-        Buzz(0.15f + ticked * 0.3f, 0.02f);
-    }
-
-    // It went through: a burst, then home.
+    // It went through: a burst (it's home at once, and grows back in).
     public void Pop()
     {
         popT = 0f;
+        x = 0f;
+        v = 0f;
         Buzz(0.7f, 0.12f);
     }
 
-    // It didn't: a shake.
+    // It didn't: a shake, and a push back.
     public void Reject()
     {
-        shake = 0.4f;
-        Buzz(0.5f, 0.2f);
+        shake = 0.45f;
+        v = -2f;
+        Buzz(0.5f, 0.08f);
     }
 
     private void Grab(int h)
     {
         hand = h;
+        ticked = 0f;
         snapped = false;
+        swellV += 6f;
         if (grabSound != null)
         {
-            Sfx.Play(new[] { grabSound }, transform.position, 0.6f, 1f, 1.05f);
+            Sfx.Play(new AudioClip[] { grabSound }, transform.position, 0.6f, 1f, 1.05f);
         }
         Buzz(0.4f, 0.05f);
     }
 
     private void Release()
     {
-        int was = hand;
-        float at = x;
-        Buzz(0.2f, 0.03f);
+        bool was = snapped;
+        int h = hand;
         hand = -1;
         snapped = false;
-        if (Dropped != null)
+        if (was && Dropped != null)
         {
-            try
-            {
-                Dropped(this, at);
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-            }
+            Dropped(h);
         }
-        _ = was;
     }
 
     private void Snap(bool on)
     {
-        if (on == snapped)
+        snapped = on;
+        if (!on)
         {
             return;
         }
-        snapped = on;
-        if (on)
+        Buzz(0.65f, 0.06f);
+        if (tickSound != null)
         {
-            Buzz(0.6f, 0.06f);
-            if (tickSound != null)
-            {
-                Sfx.Play(new[] { tickSound }, transform.position, 0.8f, 1.6f, 1.62f);
-            }
+            Sfx.Play(new AudioClip[] { tickSound }, transform.position, 0.8f, 1.55f, 1.6f);
         }
     }
 
-    // A pop: it shrinks away from the end, then grows back in at home.
+    // A pop: it grows, shrinks away, stays gone a moment, then grows back in (appear springs to 1).
     private void Popping(float dt)
     {
-        if (popT < 0f)
-        {
-            Spring(ref appear, ref appearV, 1f, 18f, 0.7f, dt);
-            return;
-        }
         popT += dt;
-        if (popT < 0.18f)
+        if (popT < 0.12f)
         {
-            appear = 1f + Smooth(0f, 0.6f, popT / 0.18f);
+            appear = 1f + Mathf.Clamp01(popT / 0.12f) * 0.7f;
         }
-        else if (popT < 0.32f)
+        else if (popT < 0.24f)
         {
-            appear = Mathf.Lerp(1.6f, 0f, Smooth(0f, 1f, (popT - 0.18f) / 0.14f));
+            appear = 1.7f - Mathf.Clamp01((popT - 0.12f) / 0.12f) * 1.7f;
+        }
+        else if (popT < 0.7f)
+        {
+            appear = 0f;
         }
         else
         {
-            appear = 0f;
             appearV = 0f;
-            x = 0f;
-            v = 0f;
-            off = Vector3.zero;
             popT = -1f;
+            appear = 0f;
         }
     }
 
     private Vector3 HandAt(GorillaLocomotion.Player gt, bool mouse)
     {
-        if (mouse)
+        if (hand == 2 && mouse)
         {
             Camera cam = Camera.main;
-            if (cam != null && Mouse.current != null)
+            Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+            Plane plane = new Plane(-frame.forward, frame.position);
+            if (plane.Raycast(ray, out float enter))
             {
-                Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
-                Vector3 normal = frame != null ? -frame.forward : Vector3.forward;
-                Plane plane = new Plane(normal, transform.position);
-                if (plane.Raycast(ray, out float enter) && enter > 0f)
-                {
-                    return ray.GetPoint(enter);
-                }
+                return ray.GetPoint(enter);
             }
             return transform.position;
         }
-        return HandOf(gt, hand);
-    }
-
-    private static Vector3 HandOf(GorillaLocomotion.Player gt, int h)
-    {
-        if (gt == null)
+        Transform t = null;
+        if (gt != null)
         {
-            return new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            t = hand == 0 ? gt.leftHandFollower : gt.rightHandFollower;
         }
-        Transform t = h == 0 ? gt.leftHandFollower : gt.rightHandFollower;
-        return t != null ? t.position : new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+        if (t != null)
+        {
+            return t.position;
+        }
+        return transform.position;
     }
 
     private void Buzz(float amplitude, float seconds)
@@ -369,69 +355,35 @@ public class SlideOrb : MonoBehaviour
             return;
         }
         UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(hand == 0 ? XRNode.LeftHand : XRNode.RightHand);
-        if (device.isValid)
-        {
-            device.SendHapticImpulse(0, Mathf.Clamp01(amplitude), seconds);
-        }
+        device.SendHapticImpulse(0u, amplitude, seconds);
     }
 
-    // The orb a hand would take: worked out once per hand per frame for all the orbs (every orb working it out
-    // again, each time checking every orb against every orb, made a grip near a shop of dozens of orbs slow),
-    // and again only when a grab since then has taken that orb or that hand.
+    // The free orb nearest this hand within its reach; none if this hand already has one.
     private static SlideOrb Nearest(Vector3 at, int h)
     {
-        SlideOrb cached = nearestOrb[h];
-        if (nearestFrame[h] == Time.frameCount && (cached == null || cached.Free) && !Taken(h))
-        {
-            return cached;
-        }
-        nearestFrame[h] = Time.frameCount;
-        nearestOrb[h] = null;
-        if (Taken(h))
-        {
-            return null;
-        }
         SlideOrb best = null;
         float bestD = float.MaxValue;
-        for (int i = 0; i < all.Count; i++)
+        foreach (SlideOrb o in all)
         {
-            SlideOrb s = all[i];
-            if (s == null || !s.Free)
+            if (o.hand == h)
+            {
+                return null;
+            }
+            if (o.hand >= 0 || o.Locked || o.popT >= 0f)
             {
                 continue;
             }
-            float d = (s.transform.position - at).sqrMagnitude;
-            float r = s.reach;
-            if (d <= r * r && d < bestD)
+            float d = Vector3.Distance(o.transform.position, at);
+            if (d <= o.reach && d < bestD)
             {
                 bestD = d;
-                best = s;
+                best = o;
             }
         }
-        nearestOrb[h] = best;
         return best;
     }
 
-    // Whether it could be taken now.
-    private bool Free
-    {
-        get { return !Locked && hand < 0 && popT < 0f; }
-    }
-
-    // Whether this hand already has an orb.
-    private static bool Taken(int h)
-    {
-        for (int i = 0; i < all.Count; i++)
-        {
-            SlideOrb o = all[i];
-            if (o != null && o.hand == h)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
+    // Both grips, read once a frame for all the orbs.
     private static void ReadGrips()
     {
         if (gripFrame == Time.frameCount)
@@ -441,110 +393,149 @@ public class SlideOrb : MonoBehaviour
         gripFrame = Time.frameCount;
         for (int h = 0; h < 2; h++)
         {
-            UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(h == 0 ? XRNode.LeftHand : XRNode.RightHand);
-            bool now = false;
-            if (device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.grip, out float g))
-            {
-                now = g > (gripWas[h] ? 0.45f : 0.6f);
-            }
-            gripDown[h] = now && !gripWas[h];
-            gripNow[h] = now;
-            gripWas[h] = now;
+            gripNow[h] = GillaSticks.Grip(h == 0 ? XRNode.LeftHand : XRNode.RightHand) > 0.6f;
+            gripDown[h] = gripNow[h] && !gripWas[h];
+            gripWas[h] = gripNow[h];
         }
     }
 
     private static void Spring(ref float p, ref float vel, float target, float w, float z, float dt)
     {
-        vel += (w * w * (target - p) - 2f * z * w * vel) * dt;
+        vel += (-2f * z * w * vel - w * w * (p - target)) * dt;
         p += vel * dt;
     }
 
     private static void Spring3(ref Vector3 p, ref Vector3 vel, Vector3 target, float w, float z, float dt)
     {
-        vel += (w * w * (target - p) - 2f * z * w * vel) * dt;
+        vel += (-2f * z * w * vel - w * w * (p - target)) * dt;
         p += vel * dt;
     }
 
     private static float Smooth(float a, float b, float t)
     {
-        t = Mathf.Clamp01(t);
-        return Mathf.Lerp(a, b, t * t * (3f - 2f * t));
+        t = Mathf.Clamp01((t - a) / (b - a));
+        return t * t * (3f - 2f * t);
     }
 
-    // A thin ring round it while a hand's near enough to take it.
+    // A dashed ring (ten short double-sided arcs) beside the orb, in its parent, with the orb's material.
     private void MakeRing()
     {
-        GameObject go = new GameObject("SlideOrbRing");
-        go.layer = gameObject.layer;
-        go.transform.SetParent(transform, false);
-        LineRenderer line = go.AddComponent<LineRenderer>();
-        line.useWorldSpace = false;
-        line.loop = true;
-        const int n = 32;
-        line.positionCount = n;
-        for (int i = 0; i < n; i++)
+        if (ring != null)
         {
-            float a = i * Mathf.PI * 2f / n;
-            line.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.75f);
+            return;
         }
-        line.widthMultiplier = 0.003f;
-        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        line.receiveShadows = false;
-        Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
-        if (sh != null)
+        GameObject go = new GameObject("GrabRing");
+        go.transform.SetParent(transform.parent, false);
+        Mesh mesh = new Mesh();
+        mesh.name = "SlideOrbRing";
+        List<Vector3> verts = new List<Vector3>();
+        List<int> tris = new List<int>();
+        for (int s = 0; s < 10; s++)
         {
-            Material m = new Material(sh);
-            m.color = new Color(1f, 1f, 1f, 0.8f);
-            line.sharedMaterial = m;
+            float a0 = (s + 0.15f) / 10f * Mathf.PI * 2f;
+            float a1 = (s + 0.65f) / 10f * Mathf.PI * 2f;
+            int start = verts.Count;
+            for (int k = 0; k < 5; k++)
+            {
+                float a = Mathf.Lerp(a0, a1, k / 4f);
+                float c = Mathf.Cos(a);
+                float sn = Mathf.Sin(a);
+                verts.Add(new Vector3(c * 0.92f, sn * 0.92f, 0f));
+                verts.Add(new Vector3(c * 1.08f, sn * 1.08f, 0f));
+            }
+            for (int j = 0; j < 8; j += 2)
+            {
+                int b = start + j;
+                tris.AddRange(new int[] { b, b + 1, b + 3, b, b + 3, b + 2 });
+                tris.AddRange(new int[] { b, b + 3, b + 1, b, b + 2, b + 3 });
+            }
         }
+        mesh.SetVertices(verts);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateBounds();
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer r = go.AddComponent<MeshRenderer>();
+        Renderer mine = GetComponent<Renderer>();
+        r.sharedMaterial = mine != null ? mine.sharedMaterial : null;
+        r.shadowCastingMode = ShadowCastingMode.Off;
         ring = go.transform;
     }
 
+    // The ring shows while it's free and at home, turning slowly and breathing.
     private void ShowRing(float dt)
     {
-        GorillaLocomotion.Player gt = GorillaLocomotion.Player.Instance;
-        bool near = false;
-        if (hand < 0 && !Locked && gt != null)
-        {
-            for (int h = 0; h < 2; h++)
-            {
-                float d = (HandOf(gt, h) - transform.position).sqrMagnitude;
-                float r = reach * 1.6f;
-                near |= d <= r * r;
-            }
-        }
-        ringShow = Mathf.MoveTowards(ringShow, near ? 1f : 0f, dt * 6f);
-        if (ringShow <= 0f)
-        {
-            if (ring != null)
-            {
-                ring.gameObject.SetActive(false);
-            }
-            return;
-        }
         if (ring == null)
         {
-            MakeRing();
+            return;
         }
-        ring.gameObject.SetActive(true);
-        Camera cam = Camera.main;
-        if (cam != null)
+        float want = hand < 0 && popT < 0f && !Locked && x < 0.05f ? 1f : 0f;
+        ringShow = Mathf.MoveTowards(ringShow, want, dt * 4f);
+        ring.gameObject.SetActive(ringShow > 0.01f);
+        if (ringShow <= 0.01f)
         {
-            ring.rotation = Quaternion.LookRotation(ring.position - cam.transform.position);
+            return;
         }
-        ring.localScale = Vector3.one * (0.9f + 0.1f * ringShow);
+        ring.localPosition = transform.localPosition;
+        ring.localRotation = Quaternion.Euler(0f, 0f, Time.time * -60f);
+        float big = Mathf.Max(rest.x, rest.y);
+        float breathe = Mathf.Sin(Time.time * 2.4f + 1f);
+        ring.localScale = Vector3.one * (ringShow * (big * (breathe * 0.06f + 0.75f)));
+    }
+
+    // At rest: nobody has it, nothing moving, and its ring where it should be.
+    private bool Settled()
+    {
+        if (hand >= 0 || popT >= 0f || shake > 0f)
+        {
+            return false;
+        }
+        if (Mathf.Abs(x) > 0.0001f || Mathf.Abs(v) > 0.001f)
+        {
+            return false;
+        }
+        if (Mathf.Abs(swell - 1f) > 0.001f || Mathf.Abs(swellV) > 0.01f)
+        {
+            return false;
+        }
+        if (Mathf.Abs(appear - 1f) > 0.001f || Mathf.Abs(appearV) > 0.01f)
+        {
+            return false;
+        }
+        if (off.sqrMagnitude > 1e-8f || offV.sqrMagnitude > 1e-6f)
+        {
+            return false;
+        }
+        return ringShow == (x < 0.05f && !Locked ? 1f : 0f);
+    }
+
+    // A hand within 1.5 m.
+    private bool NearAHand(GorillaLocomotion.Player gt)
+    {
+        if (gt == null)
+        {
+            return false;
+        }
+        Vector3 p = transform.position;
+        if (gt.leftHandFollower != null && (gt.leftHandFollower.position - p).sqrMagnitude < 2.25f)
+        {
+            return true;
+        }
+        return gt.rightHandFollower != null && (gt.rightHandFollower.position - p).sqrMagnitude < 2.25f;
+    }
+
+    private bool InSight()
+    {
+        if (look == null || look.isVisible)
+        {
+            return true;
+        }
+        return ringLook != null && ringLook.isVisible;
     }
 
     private void OnDestroy()
     {
-        all.Remove(this);
         if (ring != null)
         {
-            LineRenderer line = ring.GetComponent<LineRenderer>();
-            if (line != null && line.sharedMaterial != null)
-            {
-                Destroy(line.sharedMaterial);
-            }
             Destroy(ring.gameObject);
         }
     }

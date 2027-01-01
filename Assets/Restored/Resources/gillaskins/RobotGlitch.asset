@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: RobotGlitch
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 9240d8c5985545846ae58fa21894bfef, type: 3}
-  emission: {fileID: 2800000, guid: 30c2f3ada9eb3ea4a9dd453fcb4908f2, type: 3}
+  albedo: {fileID: 2800000, guid: f1b793056283d064d91e578464f2f452, type: 3}
+  emission: {fileID: 2800000, guid: 0a11dccb95ea682478af818429002eff, type: 3}
   emissionColor: {r: 2.6, g: 2.6, b: 2.6, a: 1}
   parts: {fileID: 0}
-

@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// BlackHoleField (rebuilt from the decompiled build): the open pocket black hole. It grows in, pulls the
+// loose things round it (items nobody holds, and torn pieces, which it shakes loose) into a spin for a
+// couple of seconds, then bursts them outward and shuts. OpenNow is how many are open.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -19,6 +22,7 @@ public class BlackHoleField : MonoBehaviour
     private float t;
     private bool mine;
     private bool burst;
+    private bool counted;
     private PocketBlackHole look;
     private Transform horizon;
     private Transform disc;
@@ -29,10 +33,24 @@ public class BlackHoleField : MonoBehaviour
     private readonly List<Rigidbody> caught = new List<Rigidbody>();
     private readonly HashSet<Rigidbody> gravityOff = new HashSet<Rigidbody>();
 
+    // How many are open right now.
+    public static int OpenNow { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Forget()
+    {
+        OpenNow = 0;
+    }
+
     public void Begin(PocketBlackHole p, bool yours)
     {
         look = p;
         mine = yours;
+        if (!counted)
+        {
+            counted = true;
+            OpenNow++;
+        }
         horizon = transform.Find("Horizon");
         disc = transform.Find("Disc");
         Transform swirlT = transform.Find("Swirl");
@@ -56,6 +74,7 @@ public class BlackHoleField : MonoBehaviour
         }
         hum = gameObject.AddComponent<AudioSource>();
         hum.clip = p.hum;
+        GillaAudioVolume.Route(hum, GillaAudioVolume.Kind.Sfx);
         hum.loop = true;
         hum.spatialBlend = 1f;
         hum.minDistance = 1.5f;
@@ -70,7 +89,6 @@ public class BlackHoleField : MonoBehaviour
     {
         float dt = Time.deltaTime;
         t += dt;
-        Gather(dt);
         float s;
         if (t < Grow)
         {
@@ -120,66 +138,54 @@ public class BlackHoleField : MonoBehaviour
         }
     }
 
-    // Torn pieces round it, looked for in the whole scene 5 times a second (it was every fixed step):
-    // a piece torn off meanwhile is caught on the next look.
-    private const float FindPiecesEvery = 0.2f;
-    private TornPiece[] pieces = new TornPiece[0];
-    private float findPiecesAt;
-
-    // The pull, every frame, as the physics steps every frame (MovementFeel: Physics.simulationMode = Update).
-    // It ran in FixedUpdate, 50 times a second, so some frames' steps had it and some didn't (a jitter,
-    // and a pull whose strength went with the headset's refresh rate); it blends by the frame's time instead,
-    // as fast per second as before.
-    private void Gather(float dt)
+    // The pull, each physics step.
+    private void FixedUpdate()
     {
-        if (t < 0.15f || burst || dt <= 0f)
+        if (t < 0.15f || burst)
         {
             return;
         }
         Vector3 center = transform.position;
         caught.Clear();
+        // Items nobody holds, not swallowed or gone.
         foreach (GillaItem item in GillaItem.All)
         {
-            if (item == null) continue;
-            if (item.Mine && item.isActiveAndEnabled /* ? */)
+            if (item == null || !item.Mine || item.Hand >= 0 || item.Swallowed || item.Gone)
             {
-                if ((item.transform.position - center).sqrMagnitude < Radius * Radius)
-                {
-                    Rigidbody body = item.GetComponent<Rigidbody>() /* ? */;
-                    if (body != null)
-                    {
-                        caught.Add(body);
-                    }
-                }
+                continue;
+            }
+            if ((item.transform.position - center).sqrMagnitude < Radius * Radius)
+            {
+                caught.Add(item.Body);
             }
         }
-        if (Time.time >= findPiecesAt)
-        {
-            findPiecesAt = Time.time + FindPiecesEvery;
-            pieces = UnityEngine.Object.FindObjectsByType<TornPiece>(FindObjectsSortMode.None);
-        }
+        // Torn pieces; a pinned one (kinematic) on a corpse is shaken loose first.
+        TornPiece[] pieces = UnityEngine.Object.FindObjectsByType<TornPiece>(FindObjectsSortMode.None);
         for (int i = 0; i < pieces.Length; i++)
         {
             TornPiece piece = pieces[i];
-            if (piece == null || !piece.gameObject.activeInHierarchy) continue;   // gone (or put away) since the look
             Rigidbody rb = piece.GetComponent<Rigidbody>();
-            if (rb == null) continue;
-            if ((rb.position - center).sqrMagnitude < Radius * Radius)
+            if (rb == null)
             {
-                if (rb.isKinematic && piece.TryGetComponent<GillaCorpse>(out GillaCorpse corpse))
-                {
-                    corpse.SendMessage("Loosen", SendMessageOptions.DontRequireReceiver) /* ? */;
-                }
-                caught.Add(rb);
+                continue;
             }
+            if ((rb.position - center).sqrMagnitude >= Radius * Radius)
+            {
+                continue;
+            }
+            if (rb.isKinematic && piece.TryGetComponent(out GillaCorpse corpse))
+            {
+                corpse.Loosen();
+            }
+            caught.Add(rb);
         }
-        float k = Mathf.Clamp01(1f - Mathf.Exp(dt * -5f));
-        // The spin's 5% a fixed step (50 a second), as a share of this frame.
-        float stir = Mathf.Clamp01(1f - Mathf.Pow(0.95f, dt * 50f));
+        float k = Mathf.Clamp01(1f - Mathf.Exp(Time.fixedDeltaTime * -5f));
         foreach (Rigidbody rb in caught)
         {
-            if (rb == null) continue;
-            if (rb.isKinematic) continue;
+            if (rb == null || rb.isKinematic)
+            {
+                continue;
+            }
             if (rb.useGravity)
             {
                 rb.useGravity = false;
@@ -187,27 +193,28 @@ public class BlackHoleField : MonoBehaviour
             }
             Vector3 toCenter = center - rb.position;
             float dist = toCenter.magnitude;
-            Vector3 dir = toCenter / dist;
+            Vector3 dir = toCenter / Mathf.Max(dist, 0.001f);
             Vector3 tangent = Vector3.Cross(Vector3.up, dir).normalized;
+            // In fast from afar; inside 0.6 m it's held at 0.45 m from the middle.
             float inward;
             float closeness;
-            if (dist <= 0.6f)
+            if (dist > 0.6f)
             {
-                inward = (dist - 0.45f) * 6f;
-                closeness = 1f - dist / Radius;
+                closeness = dist / -5f + 1f;
+                inward = Mathf.Clamp01(closeness) * 6f + 3f;
             }
             else
             {
-                closeness = 1f - dist / Radius;
-                inward = Mathf.Clamp01(closeness) * 6f + 3f;
+                inward = (dist - 0.45f) * 6f;
+                closeness = dist / -5f + 1f;
             }
             float spin = Mathf.Clamp01(closeness) * 4f + 2f;
             float dy = center.y - rb.position.y;
-            Vector3 target = dir * inward + tangent * spin + Vector3.up * dy + Vector3.up * dy;
+            Vector3 target = dir * inward + tangent * spin + Vector3.up * dy * 2f;
             Vector3 v = rb.linearVelocity;
             rb.linearVelocity = v + (target - v) * k;
             Vector3 av = rb.angularVelocity;
-            rb.angularVelocity = av + (UnityEngine.Random.insideUnitSphere * 8f - av) * stir;
+            rb.angularVelocity = av + (UnityEngine.Random.insideUnitSphere * 8f - av) * 0.05f;
             rb.WakeUp();
         }
     }
@@ -238,6 +245,11 @@ public class BlackHoleField : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (counted)
+        {
+            counted = false;
+            OpenNow = Mathf.Max(OpenNow - 1, 0);
+        }
         foreach (Rigidbody rb in gravityOff)
         {
             if (rb != null)

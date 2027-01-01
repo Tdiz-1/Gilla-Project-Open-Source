@@ -1,400 +1,854 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (ISIL).
+// This file: the body's hit shapes (Shape, Shapes), skin lookups (NearestSkin, SkinPoints, SkinTriangles, Vertices,
+// Normals), placing a wound (Add, Land, Draw, Uniforms, TellWound), adding over several frames (AddSoon, AddNow,
+// AddTimed, OnItsWay), and an arm torn off / a stump capped (ArmTorn, Stump).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-public partial class GillaWounds : MonoBehaviour
+public partial class GillaWounds
 {
-    private Transform BendsWith(GoreSection section, Vector3 at, float reach, out Transform bone, out Matrix4x4 bind, out Matrix4x4 otherBind, out List<(Vector3 at, float share)> places)
-    {
-        bone = null;
-        bind = default;
-        otherBind = default;
-        places = null;
-        var says = new Dictionary<Transform, float>();
-        var found = new List<(Vector3, BoneWeight, Transform[])>();
+	// ---- shapes ---------------------------------------------------------------------------------------------
 
-        foreach (var (skin, mesh, mats) in whole)
-        {
-            if (TornSkin(skin))
-                continue;
-            Vector3[] verts = Vertices(mesh);
-            if (!boneWeights.TryGetValue(mesh, out BoneWeight[] weights))
-            {
-                weights = mesh.boneWeights;
-                boneWeights[mesh] = weights;
-            }
-            if (weights.Length != verts.Length)
-                continue;
-            Transform[] by = skin.bones;
-            int[] pts = SkinPoints(mesh, mats);
-            for (int k = 0; k < pts.Length; k++)
-            {
-                int i = pts[k];
-                if ((verts[i] - at).sqrMagnitude > reach * reach)
-                    continue;
-                if (fitted != null && fitted.sectionOf[i] != (byte)section)
-                    continue;
-                BoneWeight w = weights[i];
-                found.Add((verts[i], w, by));
-                Say(w.weight0, w.boneIndex0, says, by);
-                Say(w.weight1, w.boneIndex1, says, by);
-                Say(w.weight2, w.boneIndex2, says, by);
-                Say(w.weight3, w.boneIndex3, says, by);
-            }
-        }
+	// The body part nearest to a world point: a capsule each for the head, the middle and each arm's upper arm and
+	// forearm (as far as they're still on). False when there's no ape skeleton here.
+	private bool Shape(Vector3 at, float reach, out GoreSection section, out string on, out Vector3 surface, out Vector3 normal, out float best, List<(GoreSection section, string bone)> all = null)
+	{
+		Find();
+		section = GoreSection.Torso;
+		on = null;
+		surface = at;
+		normal = Vector3.up;
+		best = reach;
+		if (!bones.ContainsKey("head") || !bones.ContainsKey("spine") || !bones.ContainsKey("upperarm_L") || !bones.ContainsKey("upperarm_R"))
+		{
+			return false;
+		}
+		float size = bones["spine"].bone.lossyScale.x;
+		float nearestD = reach;
+		GoreSection nearestSection = section;
+		string nearestBone = null;
+		Vector3 nearestWay = normal;
+		Vector3 nearestAt = at;
 
-        float total = 0f;
-        Transform best = null;
-        Transform other = null;
-        float bestW = 0f;
-        float otherW = 0f;
-        foreach (var kv in says)
-        {
-            total += kv.Value;
-            if (kv.Value > bestW)
-            {
-                other = best;
-                otherW = bestW;
-                best = kv.Key;
-                bestW = kv.Value;
-            }
-            else if (kv.Value > otherW)
-            {
-                other = kv.Key;
-                otherW = kv.Value;
-            }
-        }
+		// <Shape>g__Try: how far the point is outside one capsule; nearer than reach, it's listed in all; nearest so
+		// far, it's the answer.
+		void Try(GoreSection s, string bone, Vector3 a, Vector3 b, float radius)
+		{
+			Vector3 near;
+			float d = ToSegment(at, a, b, out near) - size * radius;
+			if (all != null && d < reach)
+			{
+				all.Add((s, bone));
+			}
+			if (d >= nearestD)
+			{
+				return;
+			}
+			nearestD = d;
+			nearestSection = s;
+			nearestBone = bone;
+			Vector3 off = at - near;
+			Vector3 way = off.sqrMagnitude > 1e-10f ? off.normalized : Vector3.up;
+			nearestWay = way;
+			nearestAt = near + way * (size * radius);
+		}
 
-        if (best != null)
-        {
-            if (bones.TryGetValue(best.name, out var entry))
-            {
-                bone = entry.bone;
-                bind = entry.bind;
-            }
-        }
+		if (!Off(ApePart.Head))
+		{
+			Try(GoreSection.Head, "head", World("head", new Vector3(0f, -0.04f, 0.345f)), World("head", new Vector3(0f, -0.02f, 0.37f)), 0.082f);
+		}
+		Try(GoreSection.Torso, "spine", World("spine", new Vector3(0f, 0.004f, 0.075f)), World("spine", new Vector3(0f, 0.004f, 0.205f)), 0.078f);
+		(ApePart part, GoreSection section, string side)[] arms = new (ApePart, GoreSection, string)[2]
+		{
+			(ApePart.ArmL, GoreSection.ArmL, "_L"),
+			(ApePart.ArmR, GoreSection.ArmR, "_R")
+		};
+		for (int i = 0; i < arms.Length; i++)
+		{
+			(ApePart part, GoreSection sec, string side) = arms[i];
+			if (Off(part))
+			{
+				continue;
+			}
+			if (!bones.ContainsKey("lowerarm" + side) || !bones.ContainsKey("hand" + side) || !bones.ContainsKey("upperarm" + side))
+			{
+				continue;
+			}
+			Transform upper = bones["upperarm" + side].bone;
+			Transform lower = bones["lowerarm" + side].bone;
+			Transform hand = bones["hand" + side].bone;
+			Try(sec, "upperarm" + side, upper.position, lower.position, 0.04f);
+			Try(sec, "lowerarm" + side, lower.position, hand.position, 0.034f);
+		}
+		section = nearestSection;
+		on = nearestBone;
+		surface = nearestAt;
+		normal = nearestWay;
+		best = nearestD;
+		return on != null;
+	}
 
-        if (other == null || otherW < total * 0.04f)
-            return null;
-        if (!bones.TryGetValue(other.name, out var entry2))
-            return null;
-        otherBind = entry2.bind;
-        places = new List<(Vector3 at, float share)>(128);
-        int step = found.Count / 128;
-        if (step < 2) step = 1;
-        for (int i = 0; i < found.Count; i += step)
-        {
-            var (pos, w, by) = found[i];
-            float a = Of(other, w, by);
-            float b = Of(best, w, by);
-            if (0f < a + b)
-                places.Add((pos, a / (a + b)));
-        }
-        return other;
+	// Every capsule the body is hit on (world): the head (unless it's off), the middle, and each arm's upper arm,
+	// forearm and hand, as far as they're left (AddLimb cuts a sawn stump short).
+	public void Shapes(List<(GoreSection section, Vector3 a, Vector3 b, float radius)> into)
+	{
+		if (into == null)
+		{
+			return;
+		}
+		into.Clear();
+		Find();
+		if (!bones.ContainsKey("head") || !bones.ContainsKey("spine") || !bones.ContainsKey("upperarm_L") || !bones.ContainsKey("upperarm_R"))
+		{
+			return;
+		}
+		float size = bones["spine"].bone.lossyScale.x;
+		if (!Off(ApePart.Head) && !SawnOff(ApePart.Head))
+		{
+			into.Add((GoreSection.Head, World("head", new Vector3(0f, -0.04f, 0.345f)), World("head", new Vector3(0f, -0.02f, 0.37f)), size * 0.082f));
+		}
+		into.Add((GoreSection.Torso, World("spine", new Vector3(0f, 0.004f, 0.075f)), World("spine", new Vector3(0f, 0.004f, 0.205f)), size * 0.078f));
+		(ApePart part, GoreSection section, string side)[] arms = new (ApePart, GoreSection, string)[2]
+		{
+			(ApePart.ArmL, GoreSection.ArmL, "_L"),
+			(ApePart.ArmR, GoreSection.ArmR, "_R")
+		};
+		float upperR = size * 0.04f;
+		float lowerR = size * 0.034f;
+		float handR = size * 0.03f;
+		for (int i = 0; i < arms.Length; i++)
+		{
+			(ApePart part, GoreSection sec, string side) = arms[i];
+			Dismemberment.Part p = null;
+			if (copy != null)
+			{
+				p = copy.Find(part);
+			}
+			// A sawn stump still counts (as far as it's left): on a copy, while its sawn piece is still shown; with
+			// no copy, while the part isn't off.
+			bool stumpLeft = false;
+			if (Stump(part))
+			{
+				if (copy != null)
+				{
+					stumpLeft = p != null && p.sawn && p.renderer != null && p.renderer.enabled;
+				}
+				else
+				{
+					stumpLeft = !Off(part);
+				}
+			}
+			if (!stumpLeft && (Off(part) || SawnOff(part)))
+			{
+				continue;
+			}
+			if (!bones.ContainsKey("lowerarm" + side) || !bones.ContainsKey("hand" + side))
+			{
+				continue;
+			}
+			Transform upper = bones["upperarm" + side].bone;
+			Transform lower = bones["lowerarm" + side].bone;
+			Transform hand = bones["hand" + side].bone;
+			AddLimb(into, part, sec, "upperarm" + side, upper.position, lower.position, upperR);
+			AddLimb(into, part, sec, "lowerarm" + side, lower.position, hand.position, lowerR);
+			AddLimb(into, part, sec, "hand" + side, hand.position, HandTip(side), handR);
+		}
+	}
 
-        static void Say(float weight, int index, Dictionary<Transform, float> says, Transform[] by)
-        {
-            if (weight <= 0f || by == null || index < 0 || index >= by.Length || by[index] == null) return; /* ? */
-            says.TryGetValue(by[index], out float had);
-            says[by[index]] = had + weight;
-        }
+	// The skin name ending of a section's part (a table for Head/Torso/ArmL; ArmR for everything else).
+	private static string PartName(GoreSection section)
+	{
+		switch (section)
+		{
+			case GoreSection.Head: return "Head";
+			case GoreSection.Torso: return "Torso";
+			case GoreSection.ArmL: return "ArmL";
+			default: return "ArmR";
+		}
+	}
 
-        static float Of(Transform t, BoneWeight w, Transform[] by)
-        {
-            float sum = 0f; /* ? */
-            if (w.boneIndex0 < by.Length && by[w.boneIndex0] == t) sum += w.weight0;
-            if (w.boneIndex1 < by.Length && by[w.boneIndex1] == t) sum += w.weight1;
-            if (w.boneIndex2 < by.Length && by[w.boneIndex2] == t) sum += w.weight2;
-            if (w.boneIndex3 < by.Length && by[w.boneIndex3] == t) sum += w.weight3;
-            return sum;
-        }
-    }
+	// The skin point (bind pose, body space) nearest to a point on a section: a fitted monster's own section's
+	// points, and any skin whose name ends in the part's name.
+	public Vector3 NearestSkin(GoreSection section, Vector3 point)
+	{
+		string name = PartName(section);
+		Vector3 result = point;
+		float nearest = float.MaxValue;
+		if (fitted != null)
+		{
+			Vector3[] verts = Vertices(fittedMesh);
+			byte[] sectionOf = fitted.sectionOf;
+			int[] points = SkinPoints(fittedMesh, null);
+			for (int i = 0; i < points.Length; i++)
+			{
+				int v = points[i];
+				if (sectionOf[v] != (byte)section)
+				{
+					continue;
+				}
+				float d = (verts[v] - point).sqrMagnitude;
+				if (d < nearest)
+				{
+					nearest = d;
+					result = verts[v];
+				}
+			}
+		}
+		for (int s = 0; s < skins.Length; s++)
+		{
+			SkinnedMeshRenderer skin = skins[s];
+			if (skin == null || skin.sharedMesh == null || !skin.name.EndsWith(name))
+			{
+				continue;
+			}
+			Vector3[] verts = Vertices(skin.sharedMesh);
+			int[] points = SkinPoints(skin.sharedMesh, skin.sharedMaterials);
+			for (int i = 0; i < points.Length; i++)
+			{
+				Vector3 p = verts[points[i]];
+				float d = (p - point).sqrMagnitude;
+				if (d < nearest)
+				{
+					nearest = d;
+					result = p;
+				}
+			}
+		}
+		return result;
+	}
 
-    private static List<Vector2> Bends(List<(Vector3 at, float share)> places, List<Vector3> verts)
-    {
-        var result = new List<Vector2>(verts.Count);
-        foreach (Vector3 v in verts)
-        {
-            float sum = 0f;
-            float total = 0f;
-            foreach (var p in places)
-            {
-                float d = (p.at - v).sqrMagnitude + 1e-07f;
-                float w = 1f / (d * d);
-                total += w;
-                sum += p.share * w;
-            }
-            float share = sum / total;
-            if (total <= 0f) share = 0f;
-            result.Add(new Vector2(share, 0f));
-        }
-        return result;
-    }
+	// ---- mesh caches ----------------------------------------------------------------------------------------
 
-    private void KnockOutEyes(GoreSection section, int wound)
-    {
-        if (section != GoreSection.Head)
-            return;
-        string[] names = new string[] { "eye_L", "eye_R" };
-        for (int i = 0; i < names.Length; i++)
-        {
-            if (!bones.TryGetValue(names[i], out var entry))
-                continue;
-            if (entry.bone == null)
-                continue;
-            bool already = false;
-            foreach (var e in eyesOut)
-                already |= e.eye == entry.bone;
-            if (already)
-                continue;
-            Vector3 p = entry.bind.inverse.MultiplyPoint3x4(Vector3.zero);
-            if (OutOf(p, wound) <= 1.25f)
-            {
-                ApeFace face = entry.bone.GetComponentInParent<ApeFace>();
-                Vector3 scale;
-                if (face != null)
-                    scale = face.Unswelled(entry.bone);
-                else
-                    scale = entry.bone.localScale;
-                eyesOut.Add((entry.bone, scale));
-                entry.bone.localScale = Vector3.zero;
-            }
-        }
-    }
+	// The points of a mesh's skin: those of every sub-mesh that isn't eye, flesh or bone (cached per mesh). An
+	// unreadable mesh has none.
+	private static int[] SkinPoints(Mesh m, Material[] mats)
+	{
+		int[] found;
+		if (skinPoints.TryGetValue(m, out found))
+		{
+			return found;
+		}
+		if (!m.isReadable)
+		{
+			skinPoints[m] = Array.Empty<int>();
+			return Array.Empty<int>();
+		}
+		HashSet<int> set = new HashSet<int>();
+		for (int i = 0; i < m.subMeshCount; i++)
+		{
+			if (i >= mats.Length)
+			{
+				break;
+			}
+			string matName = mats[i] != null ? mats[i].name : "";
+			if (matName.Contains("Eye") || matName.Contains("Flesh") || matName.Contains("Bone"))
+			{
+				continue;
+			}
+			int[] tris = m.GetTriangles(i);
+			for (int t = 0; t < tris.Length; t++)
+			{
+				set.Add(tris[t]);
+			}
+		}
+		found = new int[set.Count];
+		set.CopyTo(found);
+		skinPoints[m] = found;
+		return found;
+	}
 
-    private void Open()
-    {
-        if (hurt)
-            return;
-        hurt = true;
-        GillaGoreAssets a = Assets;
-        for (int s = 0; s < skins.Length; s++)
-        {
-            SkinnedMeshRenderer skin = skins[s];
-            Material[] mats = skin.sharedMaterials;
-            whole.Add((skin, skin.sharedMesh, mats));
-            Material[] now = new Material[mats.Length];
-            for (int i = 0; i < mats.Length; i++)
-            {
-                now[i] = mats[i];
-                if (a == null) continue;
-                if (a.wound == null) continue;
-                if (mats[i] == null) continue;
-                // a skin drawn by its own shader (void, scales, smoke, glowing eyes) keeps it: the wound
-                // shader only knows UV fur, and would turn it plain white
-                if (fitted == null && OwnLook(mats[i])) continue;
-                if (!wounded.TryGetValue(mats[i], out Material copy))
-                {
-                    Material key = mats[i];
-                    if (fitted != null)
-                        copy = MonsterCopy(mats[i]);
-                    else
-                        copy = WoundedCopy(mats[i]);
-                    wounded[key] = copy;
-                    skinMats.Add(copy);
-                }
-                now[i] = copy;
-            }
-            skin.sharedMaterials = now;
-            Bounds bounds = skin.localBounds;
-            skin.sharedMesh = Carrying(skin.sharedMesh);
-            if (fitted != null)
-                skin.localBounds = bounds;
-        }
-    }
+	// The triangles of a mesh's skin (as SkinPoints picks its sub-meshes), cached per mesh.
+	private static int[] SkinTriangles(Mesh m, Material[] mats)
+	{
+		int[] found;
+		if (skinTriangles.TryGetValue(m, out found))
+		{
+			return found;
+		}
+		if (!m.isReadable)
+		{
+			skinTriangles[m] = Array.Empty<int>();
+			return Array.Empty<int>();
+		}
+		List<int> list = new List<int>();
+		for (int i = 0; i < m.subMeshCount; i++)
+		{
+			if (i >= mats.Length)
+			{
+				break;
+			}
+			string matName = mats[i] != null ? mats[i].name : "";
+			if (matName.Contains("Eye") || matName.Contains("Flesh") || matName.Contains("Bone"))
+			{
+				continue;
+			}
+			list.AddRange(m.GetTriangles(i));
+		}
+		found = list.ToArray();
+		skinTriangles[m] = found;
+		return found;
+	}
 
-    private Material MonsterCopy(Material from)
-    {
-        Material m = new Material(fitted.wound);
-        m.name = from.name + "_Wounded";
-        m.mainTexture = from.mainTexture;
-        m.mainTextureScale = from.mainTextureScale;
-        m.mainTextureOffset = from.mainTextureOffset;
-        if (from.HasProperty("_BaseColor"))
-            m.SetColor("_BaseColor", from.GetColor("_BaseColor"));
-        if (from.HasProperty("_Smoothness"))
-            m.SetFloat("_Smoothness", from.GetFloat("_Smoothness"));
-        if (from.HasProperty("_Metallic"))
-            m.SetFloat("_Metallic", from.GetFloat("_Metallic"));
-        m.SetFloat("_SmoothFromAlpha", from.IsKeywordEnabled("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A") ? 1f : 0f);
-        if (from.IsKeywordEnabled("_NORMALMAP") && from.HasProperty("_BumpMap") && from.GetTexture("_BumpMap") != null)
-        {
-            m.SetTexture("_BumpMap", from.GetTexture("_BumpMap"));
-            m.SetFloat("_BumpScale", from.GetFloat("_BumpScale"));
-            m.SetFloat("_UseBump", 1f);
-        }
-        if (from.IsKeywordEnabled("_EMISSION") && from.HasProperty("_EmissionColor"))
-        {
-            if (from.GetTexture("_EmissionMap") != null)
-                m.SetTexture("_EmissionMap", from.GetTexture("_EmissionMap"));
-            m.SetColor("_EmissionColor", from.GetColor("_EmissionColor"));
-        }
-        for (int i = 0; i < armOff.Length; i++)
-        {
-            if (armOff[i])
-                m.SetFloat(i == 2 ? OffLId : OffRId, 1f);
-        }
-        return m;
-    }
+	private static Vector3[] Vertices(Mesh m)
+	{
+		Vector3[] v;
+		if (vertices.TryGetValue(m, out v))
+		{
+			return v;
+		}
+		if (!m.isReadable)
+		{
+			return Array.Empty<Vector3>();
+		}
+		v = m.vertices;
+		vertices[m] = v;
+		return v;
+	}
 
-    private Material Unwounded(Material m)
-    {
-        foreach (var kv in wounded)
-        {
-            if (kv.Value == m)
-                return kv.Key;
-        }
-        return m;
-    }
+	private static Vector3[] Normals(Mesh m)
+	{
+		Vector3[] v;
+		if (normals.TryGetValue(m, out v))
+		{
+			return v;
+		}
+		if (!m.isReadable)
+		{
+			return Array.Empty<Vector3>();
+		}
+		v = m.normals;
+		normals[m] = v;
+		return v;
+	}
 
-    // Whether a material draws its own look in its shader (the skins: Gilla/SkinVoid, SkinScales,
-    // SkinSmoke, and Gilla/GlowUnlit eyes) rather than from a UV fur texture the wound shader can carry.
-    internal static bool OwnLook(Material m)
-    {
-        if (m == null || m.shader == null) return false;
-        string n = m.shader.name;
-        return n.StartsWith("Gilla/Skin", StringComparison.Ordinal) || n == "Gilla/GlowUnlit";
-    }
+	// A wound's usual radius and depth (times its radius) per section.
+	private static float RadiusOf(GoreSection s)
+	{
+		if (s > GoreSection.Torso)
+		{
+			return 0.024f;
+		}
+		return s == GoreSection.Head ? 0.032f : 0.035f;
+	}
 
-    private static Material WoundedCopy(Material from)
-    {
-        Material m = new Material(Assets.wound);
-        m.name = from.name + "_Wounded";
-        m.mainTexture = from.mainTexture;
-        if (from.HasProperty("_BaseColor"))
-            m.SetColor("_BaseColor", from.GetColor("_BaseColor"));
-        if (from.HasProperty("_Smoothness"))
-            m.SetFloat("_Smoothness", from.GetFloat("_Smoothness"));
-        m.SetFloat("_EdgeWidth", from.HasProperty("_EdgeWidth") ? from.GetFloat("_EdgeWidth") : 0.001f);
-        if (from.HasProperty("_OutlineColor"))
-            m.SetColor("_OutlineColor", from.GetColor("_OutlineColor"));
-        if (from.HasProperty("_RimSide"))
-            m.SetVector("_RimSide", from.GetVector("_RimSide"));
-        if (from.HasProperty("_RimReach"))
-            m.SetFloat("_RimReach", from.GetFloat("_RimReach"));
-        return m;
-    }
+	private static float LengthOf(GoreSection s)
+	{
+		if (s > GoreSection.Torso)
+		{
+			return 1.6f;
+		}
+		return s == GoreSection.Head ? 2f : 2.2f;
+	}
 
-    private static Mesh Carrying(Mesh m)
-    {
-        if (carrying.TryGetValue(m, out Mesh made))
-            return made;
-        made = UnityEngine.Object.Instantiate<Mesh>(m);
-        made.name = m.name;
-        made.SetUVs(3, Vertices(m));
-        made.SetUVs(2, Normals(m));
-        carrying[m] = made;
-        return made;
-    }
+	// ---- placing a wound ------------------------------------------------------------------------------------
 
-    private void ShowInside(GoreSection section)
-    {
-        GillaGoreAssets a = Assets;
-        if (a == null)
-            return;
-        if (a.pieces == null)
-            return;
-        if (showing[(int)section])
-            return;
-        showing[(int)section] = true;
-        Component layerFrom = this;
-        if (skins.Length != 0)
-            layerFrom = skins[0];
-        int layer = layerFrom.gameObject.layer;
-        bool armGone = fitted != null ? armOff[(int)section] : false;
-        GillaGoreAssets.Piece[] list = a.pieces;
-        if (fitted != null)
-            list = fitted.pieces;
-        for (int i = 0; i < list.Length; i++)
-        {
-            GillaGoreAssets.Piece p = list[i];
-            if (p.section != section) continue;
-            if (p.mesh == null) continue;
-            if (!bones.TryGetValue(p.bone, out var entry)) continue;
-            if (armGone && p.bone.StartsWith("lowerarm")) continue;
-            bool isBone = p.material == a.bone;
-            GameObject go = new GameObject("GoreBone_" + p.mesh.name);
-            go.layer = layer;
-            if (isBone)
-            {
-                if (boneMat == null)
-                {
-                    Material mat = new Material(a.bone);
-                    mat.name = a.bone.name + "_Here";
-                    boneMat = mat;
-                }
-            }
-            else
-            {
-                if (gutMat == null)
-                {
-                    Material mat = new Material(p.material);
-                    mat.name = p.material.name + "_Here";
-                    gutMat = mat;
-                }
-            }
-            go.transform.SetParent(entry.bone, false);
-            go.transform.SetLocalPositionAndRotation(new Vector3(entry.bind.m03, entry.bind.m13, entry.bind.m23), entry.bind.rotation);
-            go.transform.localScale = entry.bind.lossyScale;
-            MeshFilter filter = go.AddComponent<MeshFilter>();
-            filter.sharedMesh = p.mesh;
-            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = isBone ? boneMat : gutMat;
-            renderer.enabled = false;
-            Broken b = new Broken();
-            b.filter = filter;
-            b.whole = p.mesh;
-            b.section = section;
-            b.gone = p.gone;
-            b.thick = isBone ? 0.0045f : 0f;
-            b.cut = armGone ? cuts[(int)section] : Vector4.zero;
-            breakable.Add(b);
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            pieces.Add((go, section));
-        }
-    }
+	public void Add(GoreSection section, Vector3 point, float radius = -1f)
+	{
+		Add(section, point, radius, Vector3.zero, -1f);
+	}
 
-    private void BreakBones(int wound)
-    {
-        Vector4 w = wounds[wound];
-        float axisW = axes[wound].w;
-        int index = breakable.Count;
-        if (index - 1 < 0)
-            return;
-        float r = w.w * 1.5f * Mathf.Max(axisW, 1.4f);
-        do
-        {
-            index--;
-            Broken b = breakable[index];
-            if (b.filter == null)
-            {
-                breakable.RemoveAt(index);
-                continue;
-            }
-            Bounds box = ShapeOf(b.whole).bounds;
-            box.Expand(r + r);
-            if (b.left != null)
-            {
-                Vector4 at = wounds[wound];
-                if (!box.Contains(new Vector3(at.x, at.y, at.z)))
-                    continue;
-            }
-            Break(b);
-        } while (0 < index);
-    }
+	// A wound at once: placed (Land), the bones under it broken, its crater walled, and drawn on the skin.
+	private void Add(GoreSection section, Vector3 point, float radius, Vector3 inward, float reach)
+	{
+		using (AddMark.Auto())
+		{
+			Had(section, point);
+			int wound = Land(section, point, ref radius, inward, reach);
+			if (wound < 0)
+			{
+				return;
+			}
+			foreach (Soon s in soons)
+			{
+				if (s.at == wound)
+				{
+					s.gone = true;
+				}
+			}
+			using (BonesMark.Auto())
+			{
+				ShowInside(section);
+				BreakBones(wound);
+			}
+			if (radius > 0.001f)
+			{
+				using (CraterMark.Auto())
+				{
+					Wall(wound, section);
+				}
+			}
+			Draw(wound, wounds[wound], axes[wound], sides[wound]);
+			Uniforms();
+			KnockOutEyes(section, wound);
+		}
+	}
 
-    private void Break(Broken b)
-    {
-        BoneShape s = ShapeOf(b.whole);
-        BoneOut o = BreakMath(s, wounds, axes, sides, count, b.gone, b.thick, b.cut);
-        BreakPut(b, o);
-    }
+	// Where a wound goes: its slot (a near one grows instead), its middle a little in from the point, its radius and
+	// depth (random per point, fitted to the limb or body), and a random side. -1 when the part's gone.
+	// inwardGiven: the way in, if the caller knows it (else the skin's); reach: how deep it may go at most.
+	private int Land(GoreSection section, Vector3 point, ref float radius, Vector3 inwardGiven = default(Vector3), float reach = -1f)
+	{
+		using (LandMark.Auto())
+		{
+			Find();
+			if (section == GoreSection.Head && Headless)
+			{
+				return -1;
+			}
+			if (Gone(section))
+			{
+				return -1;
+			}
+			Open();
+			int rx = (int)Math.Round(point.x * 9000f);
+			int ry = (int)Math.Round(point.y * 9000f);
+			int rz = (int)Math.Round(point.z * 9000f);
+			System.Random rng = new System.Random(rx * 397 + ry * 619 + rz * 1021);
+			// <Land>g__R
+			float R()
+			{
+				return (float)rng.NextDouble();
+			}
+			if (radius <= 0f)
+			{
+				radius = RadiusOf(section) * (Mathf.Clamp01(R()) * 0.4200001f + 0.78f);
+			}
+			float length = LengthOf(section) * (Mathf.Clamp01(R()) * 0.35f + 0.8f);
+			Vector3 inward = inwardGiven.sqrMagnitude > 0.5f ? inwardGiven.normalized : Inward(section, point);
+			if (radius > 0.001f && fitted != null)
+			{
+				FitToLimb(section, point, ref radius, ref length);
+			}
+			else if (radius > 0.001f && section > GoreSection.Torso)
+			{
+				FitToBody(point, inward, ref radius, ref length);
+			}
+			if (reach > 0f && radius > 0.001f)
+			{
+				// RECOVERY: unsure — the multiplier sits in an outlined code piece the dump doesn't show; 1.12 is the
+				// one the same depth math uses everywhere else here (FitToLimb, the merge below)
+				length = Mathf.Max(Mathf.Min(length, reach / (radius * 1.12f)), 0.6f);
+			}
+			Vector3 at = point + inward * (radius * length * 0.12f);
+			for (int i = 0; i < count; i++)
+			{
+				if (sides[i].w < 0f)
+				{
+					continue;
+				}
+				Vector4 w = wounds[i];
+				if (Vector3.Distance(new Vector3(w.x, w.y, w.z), at) < w.w * 0.7f)
+				{
+					// near enough an earlier one: that one grows
+					float grown = Mathf.Min(w.w * 1.25f, radius * 1.8f);
+					wounds[i].w = grown;
+					if (reach > 0f)
+					{
+						float deep = Mathf.Max(w.w * axes[i].w * 1.12f, reach);
+						axes[i].w = Mathf.Max(Mathf.Min(axes[i].w, deep / (grown * 1.12f)), 0.6f);
+					}
+					return i;
+				}
+			}
+			int slot;
+			if (fitted != null)
+			{
+				slot = FreeSlot();
+				if (slot < 0)
+				{
+					// no slot free: the nearest one grows
+					int nearest = 0;
+					for (int i = 1; i < count; i++)
+					{
+						Vector3 a = new Vector3(wounds[i].x, wounds[i].y, wounds[i].z) - at;
+						Vector3 b = new Vector3(wounds[nearest].x, wounds[nearest].y, wounds[nearest].z) - at;
+						if (a.sqrMagnitude < b.sqrMagnitude)
+						{
+							nearest = i;
+						}
+					}
+					wounds[nearest].w = Mathf.Min(wounds[nearest].w * 1.2f, radius + radius);
+					return nearest;
+				}
+				landedOn[slot] = section;
+				stumps[slot] = false;
+			}
+			else
+			{
+				if (count < 6)
+				{
+					slot = count;
+					count++;
+				}
+				else
+				{
+					slot = next;
+				}
+				next = (next + 1) % 6;
+			}
+			wounds[slot] = new Vector4(at.x, at.y, at.z, radius);
+			axes[slot] = new Vector4(inward.x, inward.y, inward.z, length);
+			float d1 = R();
+			float d2 = R();
+			float d3 = R();
+			Vector3 side = Vector3.Cross(inward, new Vector3(d1 - 0.5f, d2 - 0.5f, d3 - 0.5f)).normalized;
+			float turn = R() * 3.1415927f;
+			sides[slot] = new Vector4(side.x, side.y, side.z, turn + turn);
+			return slot;
+		}
+	}
+
+	private void Draw(int at, Vector4 wound, Vector4 axis, Vector4 side)
+	{
+		drawnOn[at] = true;
+		drawn[at] = wound;
+		drawnAxes[at] = axis;
+		drawnSides[at] = side;
+	}
+
+	// Every skin material gets the wounds drawn so far.
+	private void Uniforms()
+	{
+		foreach (Material m in skinMats)
+		{
+			for (int i = 0; i < 6; i++)
+			{
+				TellWound(m, i, drawnOn[i], drawn[i], drawnAxes[i], drawnSides[i]);
+			}
+		}
+	}
+
+	// One wound slot on a material: its middle and radius, its way in and depth, its side, and its three spots
+	// (off: zero, straight in, no side).
+	private static void TellWound(Material m, int i, bool on, Vector4 wound, Vector4 axis, Vector4 side)
+	{
+		m.SetVector(WoundIds[i], on ? wound : Vector4.zero);
+		m.SetVector(AxisIds[i], on ? axis : new Vector4(0f, 0f, 1f, 1f));
+		m.SetVector(SideIds[i], on ? side : new Vector4(1f, 0f, 0f, 0f));
+		for (int j = 0; j < 3; j++)
+		{
+			m.SetVector(SpotIds[i * 3 + j], on ? Spot(wound, axis, side, j) : Vector4.zero);
+		}
+	}
+
+	// ---- over several frames --------------------------------------------------------------------------------
+
+	public void AddSoon(GoreSection section, Vector3 point, bool burst = false)
+	{
+		AddSoon(section, point, -1f, burst);
+	}
+
+	// A wound that may wait: with no kill cam it's added at once (and bursts); otherwise it's added now while this
+	// frame's budget lasts and nothing waits before it, else it waits its turn.
+	public void AddSoon(GoreSection section, Vector3 point, float radius, bool burst)
+	{
+		Had(section, point);
+		if (KillCam.Local == null)
+		{
+			Add(section, point, radius);
+			if (burst)
+			{
+				Burst(section, point);
+			}
+			return;
+		}
+		if (!AddedEnough && (waiting.Count < 1 || adding))
+		{
+			AddNow(section, point, radius, burst);
+			return;
+		}
+		waiting.Enqueue((this, section, point, radius, burst));
+		if (!busy.Contains(this))
+		{
+			busy.Add(this);
+		}
+	}
+
+	// Adds one now, timing it against this frame's budget.
+	private void AddNow(GoreSection section, Vector3 point, float radius, bool burst)
+	{
+		if (addFrame != Time.frameCount)
+		{
+			addFrame = Time.frameCount;
+			addFor.Restart();
+		}
+		else
+		{
+			addFor.Start();
+		}
+		AddTimed(section, point, radius, burst);
+		addFor.Stop();
+	}
+
+	// Places it now; the rest (crater, drawing) comes over the next frames.
+	private void AddTimed(GoreSection section, Vector3 point, float radius, bool burst)
+	{
+		using (AddMark.Auto())
+		{
+			float r = radius;
+			int at = Land(section, point, ref r, Vector3.zero, -1f);
+			if (at < 0)
+			{
+				return;
+			}
+			foreach (Soon s in soons)
+			{
+				if (s.at == at)
+				{
+					s.gone = true;
+				}
+			}
+			Soon soon = new Soon();
+			soon.at = at;
+			soon.section = section;
+			soon.burst = burst;
+			soon.point = point;
+			OnItsWay(soon, r);
+		}
+	}
+
+	// A placed wound on its way: its insides shown and marked now, its crater made on a worker thread.
+	private void OnItsWay(Soon s, float radius)
+	{
+		int at = s.at;
+		serials++;
+		s.serial = serials;
+		s.wound = wounds[at];
+		s.axis = axes[at];
+		s.side = sides[at];
+		using (MarkMark.Auto())
+		{
+			ShowInside(s.section);
+			Mark(at);
+		}
+		if (radius > 0.001f)
+		{
+			using (PrepMark.Auto())
+			{
+				s.crater = Prep(at, s.section);
+			}
+			CraterIn c = s.crater;
+			if (c != null)
+			{
+				s.made = GillaThreads.Run(() => Crater(c));
+			}
+		}
+		soons.Add(s);
+		if (!busy.Contains(this))
+		{
+			busy.Add(this);
+		}
+	}
+
+	// A fitted body's free wound slot (a spent one, or the next new one); -1 when all six are in use.
+	private int FreeSlot()
+	{
+		int n = count;
+		for (int i = 0; i < n; i++)
+		{
+			if (wounds[i].w <= 0f)
+			{
+				return i;
+			}
+		}
+		if (n > 5)
+		{
+			return -1;
+		}
+		count = n + 1;
+		return n;
+	}
+
+	// On a fitted monster: no wider than three quarters of its limb, no deeper than across it.
+	private void FitToLimb(GoreSection section, Vector3 point, ref float radius, ref float length)
+	{
+		MonsterGore.Limb limb = LimbNear(section, point);
+		if (limb == null)
+		{
+			return;
+		}
+		radius = Mathf.Max(Mathf.Min(radius, limb.radius * 0.75f), 0.006f);
+		float most = (limb.radius + limb.radius) * 0.65f / (radius * 1.12f);
+		length = Mathf.Max(Mathf.Min(length, most), 0.6f);
+	}
+
+	private MonsterGore.Limb LimbNear(GoreSection section, Vector3 point)
+	{
+		MonsterGore.Limb[] limbs = fitted.limbs;
+		MonsterGore.Limb best = null;
+		float bestD = float.MaxValue;
+		for (int i = 0; i < limbs.Length; i++)
+		{
+			MonsterGore.Limb limb = limbs[i];
+			if (limb.section != section)
+			{
+				continue;
+			}
+			Vector3 near;
+			float d = ToSegment(point, limb.from, limb.to, out near);
+			if (d < bestD)
+			{
+				bestD = d;
+				best = limb;
+			}
+		}
+		return best;
+	}
+
+	// ---- parts off ------------------------------------------------------------------------------------------
+
+	// An arm's come off at a cut (body space; way points out to the piece): wounds past the cut go with it, broken
+	// bones in the upper arm are cut there, the rest of its bones and blood go with the piece.
+	public void ArmTorn(GoreSection section, Vector3 cut, Vector3 way, GameObject piece)
+	{
+		Find();
+		Open();
+		armOff[(int)section] = true;
+		cuts[(int)section] = new Vector4(way.x, way.y, way.z, Vector3.Dot(cut, way));
+		string side = section == GoreSection.ArmL ? "_L" : "_R";
+		(Transform bone, Matrix4x4 bind) upper;
+		bones.TryGetValue("upperarm" + side, out upper);
+		for (int i = 0; i < count; i++)
+		{
+			Vector4 w = wounds[i];
+			if (w.w <= 0f || landedOn[i] != section)
+			{
+				continue;
+			}
+			Vector3 at = new Vector3(w.x, w.y, w.z);
+			if (Vector3.Dot(at - cut, way) <= -(w.w * axes[i].w))
+			{
+				continue;
+			}
+			wounds[i].w = 0f;
+			drawnOn[i] = false;
+			GameObject wall = walls[i];
+			walls[i] = null;
+			if (wall == null)
+			{
+				continue;
+			}
+			GillaWoundBend bend;
+			if (wall.TryGetComponent<GillaWoundBend>(out bend) && bend.other != null)
+			{
+				bend.other = null;
+				bend.Bend();
+			}
+			pieces.RemoveAll(x => x.go == wall);
+			Off(wall, piece);
+		}
+		for (int i = breakable.Count - 1; i >= 0; i--)
+		{
+			Broken b = breakable[i];
+			if (b.filter == null || b.section != section)
+			{
+				continue;
+			}
+			if (upper.bone != null && b.filter.transform.parent == upper.bone)
+			{
+				b.cut = new Vector4(way.x, way.y, way.z, Vector3.Dot(cut, way));
+				if (KillCam.Local == null)
+				{
+					if (b.left != null)
+					{
+						Break(b);
+					}
+				}
+				else if (b.left != null)
+				{
+					toBreak.Add(b);
+				}
+				continue;
+			}
+			GameObject go = b.filter.gameObject;
+			pieces.RemoveAll(x => x.go == go);
+			breakable.RemoveAt(i);
+			Off(go, piece);
+		}
+		(Transform bone, Matrix4x4 bind) lower;
+		if (bones.TryGetValue("lowerarm" + side, out lower) && lower.bone != null)
+		{
+			Transform[] all = lower.bone.GetComponentsInChildren<Transform>(true);
+			for (int i = 0; i < all.Length; i++)
+			{
+				if (all[i].name == "WoundBlood")
+				{
+					Off(all[i].gameObject, piece);
+				}
+			}
+		}
+		if (toBreak.Count > 0 && !busy.Contains(this))
+		{
+			busy.Add(this);
+		}
+		Uniforms();
+		foreach (Material m in skinMats)
+		{
+			m.SetFloat(section == GoreSection.ArmL ? OffLId : OffRId, 1f);
+		}
+	}
+
+	// The cap of a cut part: a wound slot at the cut, as wide as the cut and a little in (body space).
+	public void Stump(GoreSection section, Vector3 cut, Vector3 inward, float radius)
+	{
+		Find();
+		Open();
+		int wound = FreeSlot();
+		if (wound < 0)
+		{
+			wound = next;
+			next = (next + 1) % 6;
+		}
+		int rx = (int)Math.Round(cut.x * 9000f);
+		int ry = (int)Math.Round(cut.y * 9000f);
+		int rz = (int)Math.Round(cut.z * 9000f);
+		System.Random rng = new System.Random(rx * 397 + ry * 619 + rz * 1021);
+		// <Stump>g__R
+		float R()
+		{
+			return (float)rng.NextDouble();
+		}
+		landedOn[wound] = section;
+		stumps[wound] = true;
+		Vector3 at = cut + inward * (radius * 1.25f * 0.12f);
+		wounds[wound] = new Vector4(at.x, at.y, at.z, radius);
+		axes[wound] = new Vector4(inward.x, inward.y, inward.z, 1.25f);
+		float d1 = R();
+		float d2 = R();
+		float d3 = R();
+		Vector3 side = Vector3.Cross(inward, new Vector3(d1 - 0.5f, d2 - 0.5f, d3 - 0.5f)).normalized;
+		float turn = R() * 3.1415927f;
+		sides[wound] = new Vector4(side.x, side.y, side.z, turn + turn);
+		foreach (Soon s in soons)
+		{
+			if (s.at == wound)
+			{
+				s.gone = true;
+			}
+		}
+		if (KillCam.Local == null)
+		{
+			ShowInside(section);
+			BreakBones(wound);
+			Wall(wound, section);
+			Draw(wound, wounds[wound], axes[wound], sides[wound]);
+			Uniforms();
+			return;
+		}
+		Soon soon = new Soon();
+		soon.at = wound;
+		soon.section = section;
+		soon.point = cut;
+		soon.stump = true;
+		OnItsWay(soon, radius);
+	}
 }

@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build.
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class CosmeticSkin : MonoBehaviour
@@ -28,7 +31,24 @@ public class CosmeticSkin : MonoBehaviour
 	[Tooltip("Worn with the suit over the torso piece, bent with it on its bones (its weights the suit's own where it lies): the VIP's jacket front, its first part in Suit Material (the lapels), its second in Suit Cloth (the shirt, its collar, the buttons, the pocket square). Not on your first-person body (your eyes are inside the suit's neck), nor on a body left behind.")]
 	public Mesh suitTrim;
 	public Material suitCloth;
+	public Mesh suitHead;
+	public Vector3 hatRise;
+	[Tooltip("Cosmetics (their names) this one hides while it's worn.")]
+	public string[] hides = new string[0];
+
+	// Each renderer's answer, so names aren't searched every frame (in play only; cleared past 2048).
+	[NonSerialized]
+	private readonly Dictionary<Renderer, bool> covered = new Dictionary<Renderer, bool>();
 	public static readonly int FurColor = Shader.PropertyToID("_FurColor");
+
+	public bool Hides(string cosmetic)
+	{
+		if (hides == null || string.IsNullOrEmpty(cosmetic))
+		{
+			return false;
+		}
+		return Array.IndexOf(hides, cosmetic) >= 0;
+	}
 
 	public bool Covers(Renderer r)
 	{
@@ -36,17 +56,35 @@ public class CosmeticSkin : MonoBehaviour
 		{
 			return true;
 		}
+		if (r == null)
+		{
+			return false;
+		}
+		bool playing = Application.isPlaying;
+		bool known;
+		if (playing && covered.TryGetValue(r, out known))
+		{
+			return known;
+		}
+		string name = r.name;
+		bool result = false;
 		for (int i = 0; i < pieces.Length; i++)
 		{
-			string value = pieces[i];
-			if (!string.IsNullOrEmpty(value))
+			string piece = pieces[i];
+			if (!string.IsNullOrEmpty(piece) && name.Contains(piece))
 			{
-				if (r.name.Contains(value))
-				{
-					return true;
-				}
+				result = true;
+				break;
 			}
 		}
-		return false;
+		if (playing)
+		{
+			if (covered.Count > 2048)
+			{
+				covered.Clear();
+			}
+			covered[r] = result;
+		}
+		return result;
 	}
 }

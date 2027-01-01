@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -41,7 +42,11 @@ public static class GillaOcclusionBake
     private const string MainPath = "Assets/Scenes/Main.unity";
     private const float BackfaceThreshold = 100f;   // never take a spot for "inside" over the backs of walls
     private const int ProbeLayer = 31;               // the helper colliders for finding what's overhead (gone again before the bake)
-    private const int Rounds = 4;
+    private const int Rounds = 6;
+    // A place still wrong after everything overhead is left out: from this round, every mesh in it is left out as
+    // an occluder (it can still be hidden); and from the next, every mesh in it is never culled by occlusion at all.
+    private const int WholeFrom = 4;
+    private const int VisibleFrom = 5;
     private const float Linked = 40f;                // standing spots this close that see each other are in the same room
     private const float Gap = 0.15f;                 // a ball this wide doesn't get through a gap the bake takes for closed
     private static readonly Vector3[] Spread = { Vector3.zero, new Vector3(0.3f, 0f, 0f), new Vector3(-0.3f, 0f, 0f), new Vector3(0f, 0f, 0.3f), new Vector3(0f, 0f, -0.3f) };
@@ -81,6 +86,7 @@ public static class GillaOcclusionBake
             return -1;
         }
         List<string> lidIds = new List<string>();
+        visibleIds.Clear();
         HashSet<string> opened = new HashSet<string>();
         int wrong = -1;
         for (int round = 0; round < Rounds; round++)
@@ -102,14 +108,20 @@ public static class GillaOcclusionBake
                 if (GillaOcclusionVerify.LastByPlace.TryGetValue(places.places[p].name, out n) && n > 0) which.Add(p);
             }
             if (which.Count == 0) break;
-            int before = lidIds.Count;
-            foreach (Renderer r in Lids(places, which, round, round + 1 >= allFrom))
+            int before = lidIds.Count + visibleIds.Count;
+            HashSet<Renderer> leave = round + 1 >= WholeFrom ? InPlaces(places, which) : Lids(places, which, round, round + 1 >= allFrom);
+            foreach (Renderer r in leave)
             {
                 string id = GlobalObjectId.GetGlobalObjectIdSlow(r).ToString();
                 if (!lidIds.Contains(id)) lidIds.Add(id);
+                if (round + 1 >= VisibleFrom) visibleIds.Add(id);
             }
-            foreach (int p in which) opened.Add(places.places[p].name);
-            if (lidIds.Count == before)
+            foreach (int p in which)
+            {
+                opened.Add(places.places[p].name);
+                if (round + 1 >= WholeFrom) Debug.Log("[OccBake] " + places.places[p].name + " still wrong: every mesh in it " + (round + 1 >= VisibleFrom ? "never culled" : "left out as an occluder"));
+            }
+            if (lidIds.Count + visibleIds.Count == before)
             {
                 Debug.Log("[OccBake] nothing more overhead to leave out: stopping");
                 break;
@@ -125,6 +137,7 @@ public static class GillaOcclusionBake
         EditorSceneManager.OpenScene(MainPath, OpenSceneMode.Single);   // check what was saved
         wrong = GillaOcclusionVerify.Check();
         EditorSceneManager.OpenScene(MainPath, OpenSceneMode.Single);   // drop the check's id colours unsaved
+        if (wrong > 0) Debug.LogError("[OccBake] STILL WRONG after saving: " + wrong + " wrongly culled (see [OccCheck] above)");
         Debug.Log("[OccBake] KEEP DONE: saved Main; " + wrong + " wrongly culled; opened " + (opened.Count > 0 ? string.Join(", ", opened) : "nothing") + " (smallest occluder " + smallestOccluder + ", hole " + smallestHole + ")");
         return wrong;
     }
@@ -141,6 +154,14 @@ public static class GillaOcclusionBake
             if (!GlobalObjectId.TryParse(s, out id)) continue;
             Renderer r = GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id) as Renderer;
             if (r != null) lids.Add(r);
+        }
+        visible.Clear();
+        foreach (string s in visibleIds)
+        {
+            GlobalObjectId id;
+            if (!GlobalObjectId.TryParse(s, out id)) continue;
+            Renderer r = GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id) as Renderer;
+            if (r != null) visible.Add(r);
         }
         int occluders, occludees;
         SetFlags(lids, out occluders, out occludees);
@@ -187,7 +208,7 @@ public static class GillaOcclusionBake
             GameObject go = r.gameObject;
             StaticEditorFlags was = GameObjectUtility.GetStaticEditorFlags(go);
             StaticEditorFlags f = was & ~Both;
-            if (Still(r))
+            if (Still(r) && !visible.Contains(r))
             {
                 f |= StaticEditorFlags.OccludeeStatic;
                 occludees++;
@@ -206,6 +227,28 @@ public static class GillaOcclusionBake
             if (!Moves(go)) f |= Both;
             GameObjectUtility.SetStaticEditorFlags(go, f);
         }
+    }
+
+    // Meshes of these places that are never culled by occlusion (the last step for a place nothing else fixes).
+    private static readonly HashSet<string> visibleIds = new HashSet<string>();
+    private static readonly HashSet<Renderer> visible = new HashSet<Renderer>();
+
+    // Every still mesh inside (or over) these places' areas.
+    private static HashSet<Renderer> InPlaces(GillaPlaces places, List<int> which)
+    {
+        HashSet<Renderer> found = new HashSet<Renderer>();
+        foreach (Renderer r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (!Still(r)) continue;
+            Bounds b = r.bounds;
+            foreach (int p in which)
+            {
+                Bounds a = places.places[p].area;
+                a.Expand(2f);
+                if (b.max.x >= a.min.x && b.min.x <= a.max.x && b.max.z >= a.min.z && b.min.z <= a.max.z && b.max.y >= a.min.y) { found.Add(r); break; }
+            }
+        }
+        return found;
     }
 
     private static bool Still(Renderer r)

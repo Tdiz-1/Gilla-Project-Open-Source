@@ -1,11 +1,16 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL of the newest build), not the original source.
+// The pickaxe: swung, its spike and its chisel go into players, dummies, bodies and monsters (and stay in,
+// slid and levered by the hand till they tear out); drawn slowly along someone's skin it scratches a line
+// of blood on them (Scrapes / Scratch); off anything else it clangs (sparks) or knocks. The Pickaxe
+// monster's own pick (fierce, MonsterPick) holds, pries and bursts them (GillaPickaxe.Fierce.cs).
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -115,8 +120,6 @@ public partial class GillaPickaxe : NetworkBehaviour
     public float monsterHeadHarm = 160f;
     [Tooltip("The Pickaxe monster's own pick (MonsterPick makes it so): in an ape (or a dummy) Fierce Kills At of the way it can go in, it kills them, wherever it is.")]
     public bool fierce;
-    // On the Pickaxe monster's pick (Gilla_Item_MonsterPick): what keeps it in the monster's hand.
-    private MonsterPick monsterPick;
     [Tooltip("How far in, of the way it can go (through a limb or the body, or to the skull), a fierce pick kills.")]
     [Range(0f, 1f)]
     public float fierceKillsAt = 0.45f;
@@ -150,6 +153,9 @@ public partial class GillaPickaxe : NetworkBehaviour
     private const float ScratchStep = 0.025f;
     private const float ScratchJump = 0.25f;
     private const float ScratchWidth = 0.0055f;
+    // How close the tip has to be to skin to draw on it: to start a line, and (a bit further) to keep one
+    // going (the build's two-float table at 0x119E898, read by Scrapes as scraping ? [0] : [1]).
+    private static readonly float[] ScratchReaches = { 0.025f, ScratchReach };
     private static readonly int TipId = Shader.PropertyToID("_Tip");
     private static readonly int EdgeId = Shader.PropertyToID("_Edge");
     private static readonly int DryId = Shader.PropertyToID("_Dry");
@@ -169,10 +175,12 @@ public partial class GillaPickaxe : NetworkBehaviour
     private float slidWas;
     private float slideAt;
     private float hiddenSince = -1f;
+    // the depth's been gone (its holder's Depth at nothing) since (-1: it hasn't)
+    private float depthGoneSince = -1f;
     private bool harmed;
     private bool through;
-    // who holds it (its state authority), with a moment's grace for a hand-over: only they may say what it did
-    private readonly GillaNetGuard.Holder holder = new GillaNetGuard.Holder();
+    // how hard it went in this time (0 to 1)
+    private float hardIn;
     private NetworkApe ape;
     private Dismemberment copy;
     private GillaDummy dummy;
@@ -184,6 +192,11 @@ public partial class GillaPickaxe : NetworkBehaviour
     private readonly float[] swungAt = new float[2];
     private readonly float[] wetTo = new float[2];
     private float againAt;
+    // how long after a knock, and after it's come out, before it can land again (s)
+    // RECOVERY: unsure — the build sets these in its constructor (packed stores the decompile lost): the old
+    // project's 0.3 (knock) and 0.4 (out) are kept.
+    private float knockAgain = 0.3f;
+    private float outAgain = 0.4f;
     private float clangAt;
     private float comeFor;
     private Vector3 comeFrom;
@@ -196,10 +209,16 @@ public partial class GillaPickaxe : NetworkBehaviour
     private Vector3 edgeOnMesh;
     private float perMesh = 1f;
     private MaterialPropertyBlock props;
+    // where the end that's in was last frame, and how fast it's going (smoothed): the hand's swing
+    private Vector3 handWas;
+    private Vector3 handGoing;
     private static GillaGoreAssets gore;
     private static ParticleSystem sparks;
     private static ParticleSystem flash;
     private static readonly List<Collider> found = new List<Collider>();
+    // where each ape's head was, when, and how fast it was going (HeadGoing), and those to forget
+    private static readonly Dictionary<NetworkApe, (Vector3 at, float when, Vector3 going)> heads = new Dictionary<NetworkApe, (Vector3 at, float when, Vector3 going)>();
+    private static readonly List<NetworkApe> gone = new List<NetworkApe>();
     private readonly bool[] scraping = new bool[2];
     private readonly Skin[] scrapedFrom = new GillaPickaxe.Skin[2];
 
@@ -212,19 +231,35 @@ public partial class GillaPickaxe : NetworkBehaviour
     [Networked]
     private NetworkBool Pulling { get; set; }
 
+    // The gore's sounds and looks (Resources/GillaGore).
+    private static GillaGoreAssets Gore
+    {
+        get
+        {
+            if (gore == null)
+            {
+                gore = Resources.Load<GillaGoreAssets>("GillaGore");
+            }
+            return gore;
+        }
+    }
+
+    // It's in something.
+    public bool StuckIn
+    {
+        get { return into != Into.Nothing; }
+    }
+
     private bool Live
     {
         get
         {
-            if (Object == null)
+            NetworkObject o = Object;
+            if (o == null)
             {
                 return false;
             }
-            if (!Object.Runner)
-            {
-                return false;
-            }
-            return Object.Runner.Exists(Object) /* ? */;
+            return o.Runner;
         }
     }
 
@@ -232,22 +267,8 @@ public partial class GillaPickaxe : NetworkBehaviour
     {
         get
         {
-            GillaGoreAssets g;
-            if (gore != null)
-            {
-                g = gore;
-            }
-            else
-            {
-                g = Resources.Load<GillaGoreAssets>("GillaGore");
-                gore = g;
-            }
-            Material m = null;
-            if (g != null)
-            {
-                m = gore.spray;
-            }
-            return m;
+            GillaGoreAssets g = Gore;
+            return g != null ? g.spray : null;
         }
     }
 
@@ -259,33 +280,20 @@ public partial class GillaPickaxe : NetworkBehaviour
         }
     }
 
-    private static bool Scratch_b__155_0(NetworkApe x, int id)
-    {
-        return x != null && x.Object != null && x.Object.InputAuthority.PlayerId == id /* ? */;
-    }
-
-    private static bool Hold_b__160_0(NetworkApe a, int id)
-    {
-        return a != null && a.Object != null && a.Object.InputAuthority.PlayerId == id /* ? */;
-    }
-
-    private static void Bled_b__174_0(Vector3 hole, Dismemberment keepOff)
-    {
-        GillaSplatter.Around(hole, 0.3f, keepOff);
-    }
-
     private Vector3 Tip(int e)
     {
         return e != 0 ? edgeTip : spikeTip;
     }
 
+    private Vector3 Base(int e)
+    {
+        return e != 0 ? edgeBase : spikeBase;
+    }
+
     private Vector3 Along(int e)
     {
-        if (e == 0)
-        {
-            return (spikeTip - spikeBase).normalized;
-        }
-        return (edgeTip - edgeBase).normalized;
+        Vector3 d = e != 0 ? edgeTip - edgeBase : spikeTip - spikeBase;
+        return d.normalized;
     }
 
     private float Blade(int e)
@@ -299,14 +307,15 @@ public partial class GillaPickaxe : NetworkBehaviour
 
     private void Awake()
     {
-
         if (item == null)
         {
             item = GetComponent<GillaItem>();
         }
+        // RECOVERY: unsure — the build writes 257 to the item at +47 (two flags set true at once); one is
+        // taken as ForMonsters (the old project's), the other is a GillaItem flag the project lacks.
         item.ForMonsters = true;
         item.Knocked = new Action<Vector3, Vector3, float, Collider>(HeldKnock);
-        monsterPick = GetComponent<MonsterPick>();
+        item.KnockLoudness = loudness;
         Rigidbody body = GetComponent<Rigidbody>();
         body.centerOfMass = balance;
         if (wet != null)
@@ -336,65 +345,53 @@ public partial class GillaPickaxe : NetworkBehaviour
     private void LateUpdate()
     {
         float dt = Time.deltaTime;
-        if (!(0f < dt))
+        if (dt <= 0f || item == null)
         {
             return;
         }
-        if (Live)
+        // bound to something (worn, a monster's hand): drawn where it is
+        if (item.Bound && item.Follow != null)
         {
-            holder.Watch(Object);
+            transform.SetPositionAndRotation(item.Follow.position, item.Follow.rotation);
         }
-        if (item == null)
-        {
-            return;
-        }
-        TrackHand(dt);
         int hand = item.Hand;
         if (hand != heldWas)
         {
-            heldWas = hand;
             againAt = Mathf.Max(againAt, Time.time + 0.2f);
+            heldWas = hand;
         }
-        if (into == Into.Nothing)
+        // how fast the end that's in (or was last) goes: the hand's swing, smoothed
+        Vector3 tip = transform.TransformPoint(Tip(end));
+        Vector3 v = (tip - handWas) / dt;
+        handGoing = handGoing + (v - handGoing) * 0.5f;
+        if (handGoing.sqrMagnitude > MostSpeed * MostSpeed)
         {
-            if (0f < comeFor && item.Hand > -1)
+            handGoing = Vector3.zero;
+        }
+        handWas = tip;
+        if (into != Into.Nothing)
+        {
+            InIt(dt);
+        }
+        else
+        {
+            if (0f < comeFor && item.Hand >= 0)
             {
                 CameFrom(dt);
             }
             Swings(dt);
         }
-        else
+        Wets();
+        if (item.Mine && item.Hand >= 0)
         {
-            InIt(dt);
+            GillaHands.InHand(item.Hand, item);
+            PinsHand();
         }
-        if (wet == null || wetAt < 0f || (!wetChanged && Time.time - wetSaid < 0.5f))
-        {
-            return;
-        }
-        wetChanged = false;
-        wetSaid = Time.time;
-        if (props == null)
-        {
-            props = new MaterialPropertyBlock();
-            GillaStains.LayNoise();
-        }
-        wet.enabled = true;
-        props.SetVector(TipId, new Vector4(tipOnMesh.x, tipOnMesh.y, tipOnMesh.z, wetTo[0] * perMesh));
-        props.SetVector(EdgeId, new Vector4(edgeOnMesh.x, edgeOnMesh.y, edgeOnMesh.z, wetTo[1] * perMesh));
-        props.SetFloat(DryId, Mathf.Clamp01((Time.time - wetAt) / 45f));
-        wet.SetPropertyBlock(props);
     }
 
     private void Swings(float dt)
     {
-        bool notMine = true;
-        if (item.Mine)
-        {
-            if (!item.Gone)
-            {
-                notMine = item.Swallowed;
-            }
-        }
+        bool notMine = item == null || !item.Mine || item.Gone;
         for (int e = 0; e < 2; e++)
         {
             Vector3 from = was[e];
@@ -402,12 +399,12 @@ public partial class GillaPickaxe : NetworkBehaviour
             was[e] = to;
             Vector3 v = (to - from) / dt;
             float sq = v.sqrMagnitude;
-            if (1600f < sq)
+            if (MostSpeed * MostSpeed < sq)
             {
                 swung[e] = Vector3.zero;
                 continue;
             }
-            if (Time.time - swungAt[e] > 0.09f || swung[e].sqrMagnitude <= sq)
+            if (Time.time - swungAt[e] > SwingLasts || swung[e].sqrMagnitude < sq)
             {
                 swung[e] = v;
                 swungAt[e] = Time.time;
@@ -416,38 +413,44 @@ public partial class GillaPickaxe : NetworkBehaviour
             if (notMine || Time.time < againAt)
             {
                 scraping[e] = false;
+                continue;
+            }
+            // thrown: off a wall it clangs
+            if (item.Hand < 0 && Clangs(from, to, speed))
+            {
+                continue;
+            }
+            if (Mathf.Min(stabSpeed, knockSpeed) <= speed)
+            {
+                if (Looks(e, from, to, swung[e], speed))
+                {
+                    return;
+                }
+            }
+            if (item.Hand >= 0)
+            {
+                // pushed slowly onto them, point first: it goes in
+                if (ComesOnto(e, to, swung[e]))
+                {
+                    return;
+                }
+                // or it's drawn along their skin
+                Scrapes(e, to);
             }
             else
             {
-                if (item.Hand > -1 || !Clangs(from, to, speed))
-                {
-                    if (Mathf.Min(stabSpeed, knockSpeed) <= speed)
-                    {
-                        if (Looks(e, from, to, swung[e], speed))
-                        {
-                            return;
-                        }
-                    }
-                    if (item.Hand < 0)
-                    {
-                        scraping[e] = false;
-                    }
-                    else
-                    {
-                        Scrapes(e, to);
-                    }
-                }
+                scraping[e] = false;
             }
         }
     }
 
     private void HeldKnock(Vector3 at, Vector3 faces, float speed, Collider on)
     {
-        GillaGlass glass = null;
-        if (!item.Mine || into != Into.Nothing)
+        if (item == null || !item.Mine || into != Into.Nothing)
         {
             return;
         }
+        // as hard as the end that hit was going
         for (int e = 0; e < 2; e++)
         {
             Vector3 tip = transform.TransformPoint(Tip(e));
@@ -460,139 +463,95 @@ public partial class GillaPickaxe : NetworkBehaviour
                 }
             }
         }
+        // an ore struck hard enough
         if (on != null && glassSpeed <= speed)
         {
-            if (on.TryGetComponent<GillaGlass>(out glass))
+            GillaOre ore = on.GetComponentInParent<GillaOre>();
+            if (ore != null && ore.Shown != GillaOre.Kind.None)
             {
-                FieldInfo brokenField = typeof(GillaGlass).GetField("broken", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) /* ? */;
-                bool isBroken = brokenField != null && (bool)brokenField.GetValue(glass);
-                if (!isBroken)
-                {
-                    glass.Struck(at, -(faces * speed) * 0.6f);
-                    Buzz(0.8f, 0.12f);
-                    return;
-                }
+                bool took = ore.Struck(at, faces, miningDamage);
+                // RECOVERY: unsure — the build picks the buzz's length (0.2 or 0.1 s, at 0.7) on a branch the
+                // decompile lost; taken as a longer buzz when the strike took.
+                Buzz(0.7f, took ? 0.2f : 0.1f);
+                return;
             }
         }
-        if (on != null && Ore(on, at, faces, speed))
+        // a pane of glass struck hard enough breaks
+        if (on != null && glassSpeed <= speed)
         {
-            Buzz(0.8f, 0.12f);
-        }
-        if (knockSpeed <= speed)
-        {
-            if (clangAt <= Time.time)
+            GillaGlass glass;
+            if (on.TryGetComponent<GillaGlass>(out glass) && !GlassBroken(glass))
             {
-                clangAt = Time.time + 0.2f;
-                byte stuff;
-                if (on != null)
-                {
-                    stuff = StuffOf(on);
-                }
-                else
-                {
-                    stuff = Stone;
-                }
-                float hard = 0f;
-                if (knockSpeed != hardSpeed)
-                {
-                    hard = Mathf.Clamp01((speed - knockSpeed) / (hardSpeed - knockSpeed));
-                }
-                if (Live)
-                {
-                    RPC_Clang(at, faces, stuff, hard);
-                }
-                else
-                {
-                    Clang(at, faces, stuff, hard);
-                }
+                glass.Struck(at, -(faces * speed) * 0.6f);
+                Buzz(0.8f, 0.12f);
+                return;
             }
+        }
+        if (speed < knockSpeed)
+        {
+            item.Knock(at, speed);
+            return;
+        }
+        if (Time.time < clangAt)
+        {
+            return;
+        }
+        clangAt = Time.time + 0.2f;
+        byte stuff = on != null ? StuffOf(on) : Stone;
+        float hard = knockSpeed != hardSpeed ? Mathf.Clamp01((speed - knockSpeed) / (hardSpeed - knockSpeed)) : 0f;
+        if (Live)
+        {
+            RPC_Clang(at, faces, stuff, hard);
         }
         else
         {
-            item.Knock(at, speed);
+            Clang(at, faces, stuff, hard);
         }
+    }
+
+    // RECOVERY: kept for the project (GillaGlass.broken is private here; the build reads the field itself).
+    private static FieldInfo glassBroken;
+    private static bool GlassBroken(GillaGlass glass)
+    {
+        if (glassBroken == null)
+        {
+            glassBroken = typeof(GillaGlass).GetField("broken", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        }
+        return glassBroken != null && (bool)glassBroken.GetValue(glass);
     }
 
     private bool Clangs(Vector3 from, Vector3 to, float speed)
     {
-        RaycastHit hit = default(RaycastHit);
-        if (knockSpeed <= speed && clangAt <= Time.time)
+        if (speed < knockSpeed || Time.time < clangAt)
         {
-            if (Physics.Linecast(from, to, out hit, -5893, QueryTriggerInteraction.Ignore))
-            {
-                clangAt = Time.time + 0.2f;
-                byte stuff = StuffOf(hit.collider);
-                float hard = 0f;
-                if (knockSpeed != hardSpeed)
-                {
-                    hard = Mathf.Clamp01((speed - knockSpeed) / (hardSpeed - knockSpeed));
-                }
-                if (Live)
-                {
-                    RPC_Clang(hit.point, hit.normal, stuff, hard);
-                }
-                else
-                {
-                    Clang(hit.point, hit.normal, stuff, hard);
-                }
-                return true;
-            }
+            return false;
         }
-        return false;
-    }
-
-    // An ore it hit (GillaOre, on the collider or above it): struck hard enough (glassSpeed) it takes
-    // miningDamage off it, else it's just knocked. GillaOre's Struck / Knocked are reached by name so this
-    // keeps working whichever way the ore's written.
-    private static System.Reflection.MethodInfo oreStruck;
-    private static System.Reflection.MethodInfo oreKnocked;
-    private static bool oreLooked;
-
-    private bool Ore(Collider on, Vector3 at, Vector3 faces, float speed)
-    {
-        GillaOre ore = on.GetComponentInParent<GillaOre>();
-        if (ore == null) return false;
-        if (!oreLooked)
+        RaycastHit hit;
+        if (!Physics.Linecast(from, to, out hit, -5893, QueryTriggerInteraction.Ignore))
         {
-            oreLooked = true;
-            BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            oreStruck = typeof(GillaOre).GetMethod("Struck", flags, null, new Type[] { typeof(Vector3), typeof(Vector3), typeof(int) }, null);
-            oreKnocked = typeof(GillaOre).GetMethod("Knocked", flags, null, new Type[] { typeof(Vector3), typeof(Vector3) }, null);
+            return false;
         }
-        Vector3 normal = faces.sqrMagnitude > 1e-8f ? -faces.normalized : Vector3.up;
-        try
+        clangAt = Time.time + 0.2f;
+        byte stuff = StuffOf(hit.collider);
+        float hard = knockSpeed != hardSpeed ? Mathf.Clamp01((speed - knockSpeed) / (hardSpeed - knockSpeed)) : 0f;
+        if (Live)
         {
-            if (glassSpeed <= speed)
-            {
-                if (oreStruck != null)
-                {
-                    oreStruck.Invoke(ore, new object[] { at, normal, miningDamage });
-                    return true;
-                }
-            }
-            else if (knockSpeed <= speed && oreKnocked != null)
-            {
-                oreKnocked.Invoke(ore, new object[] { at, normal });
-            }
+            RPC_Clang(hit.point, hit.normal, stuff, hard);
         }
-        catch (Exception ex)
+        else
         {
-            Debug.LogWarning("[GillaPickaxe] ore hit failed: " + (ex.InnerException != null ? ex.InnerException.Message : ex.Message));
+            Clang(hit.point, hit.normal, stuff, hard);
         }
-        return false;
+        return true;
     }
 
     internal static byte StuffOf(Collider c)
     {
         Renderer renderer = c.GetComponentInParent<Renderer>();
         string name = "";
-        if (renderer != null)
+        if (renderer != null && renderer.sharedMaterial != null)
         {
-            name = "";
-            if (renderer.sharedMaterial != null)
-            {
-                name = renderer.sharedMaterial.name.ToLowerInvariant();
-            }
+            name = renderer.sharedMaterial.name.ToLowerInvariant();
         }
         string[] metals = new string[] { "metal", "steel", "iron", "rust", "pipe", "door", "locker", "grate", "vent" };
         for (int i = 0; i < metals.Length; i++)
@@ -613,68 +572,57 @@ public partial class GillaPickaxe : NetworkBehaviour
         return Stone;
     }
 
+    private static bool Fine(Vector3 v)
+    {
+        return float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
+    }
+
+    // A wound on one of the body's sections, at a real point near it.
+    private static bool OnBody(byte section, Vector3 point)
+    {
+        return section <= 5 && Fine(point) && point.sqrMagnitude < 100f;
+    }
+
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Clang(Vector3 at, Vector3 normal, byte stuff, float hard, RpcInfo info = default)
     {
-        if (!FromHolder(info, false) || !ByIt(at)) return;
-        if (!info.IsInvokeLocal && !GillaNetGuard.Spend(info.Source, GillaNetGuard.Kind.Clang, 8f, 10f)) return;
+        if (!Fine(at) || !Fine(normal) || stuff > 2 || float.IsNaN(hard) || float.IsInfinity(hard)) return;
+        float m = normal.magnitude;
+        if (m <= 1e-6f) return;
+        normal = m > 1e-5f ? normal / m : Vector3.zero;
         Clang(at, normal, stuff, Mathf.Clamp01(hard));
-    }
-
-    // Whether what came over the network came from whoever holds it (anything they say it did).
-    // scratch: a scratch, which comes often, from its own budget.
-    private bool FromHolder(RpcInfo info, bool scratch)
-    {
-        if (info.IsInvokeLocal || !Live) return true;
-        PlayerRef from = info.Source;
-        if (!holder.Is(Object, from))
-        {
-            GillaNetGuard.Ignore(this, "pickaxe news from someone not holding it", 3);
-            return false;
-        }
-        if (scratch && !GillaNetGuard.Spend(from, GillaNetGuard.Kind.Scratch, 30f, 40f))
-        {
-            return false;
-        }
-        return true;
-    }
-
-    // Whether a point it's said to have hit is anywhere near it.
-    private bool ByIt(Vector3 at)
-    {
-        if (float.IsNaN(at.x) || float.IsNaN(at.y) || float.IsNaN(at.z)) return false;
-        // generous: a thrown one is well ahead of where it's drawn here
-        return (at - transform.position).sqrMagnitude <= 16f;
     }
 
     private void Clang(Vector3 at, Vector3 normal, byte stuff, float hard)
     {
-        AudioClip[] clips;
-        if (stuff == Metal)
+        if (!item.JustKnocked)
         {
-            clips = metalSounds;
+            AudioClip[] clips;
+            if (stuff == Stone)
+            {
+                clips = stoneSounds;
+            }
+            else if (stuff == Metal)
+            {
+                clips = metalSounds;
+            }
+            else
+            {
+                clips = item.knocks;
+            }
+            Sfx.Play(clips, at, loudness * (Mathf.Clamp01(hard) * 0.6f + 0.4f), 0.93f, 1.08f);
+            item.Hush(0.2f);
         }
-        else if (stuff == Stone)
-        {
-            clips = stoneSounds;
-        }
-        else
-        {
-            clips = item.knocks;
-        }
-        Sfx.Play(clips, at, (Mathf.Clamp01(hard) * 0.6f + 0.4f) * loudness, 0.93f, 1.08f);
-        Buzz(Mathf.Clamp01(hard) * 0.59999996f + 0.3f, 0.08f);
+        Buzz(Mathf.Clamp01(hard) * 0.6f + 0.3f, 0.08f);
         if (stuff == Soft || hard <= 0.15f)
         {
             return;
         }
-        int many = stuff != Metal ? 14 : 30;
-        Sparks(at, normal, many, hard);
+        Sparks(at, normal, stuff != Metal ? 14 : 30, hard);
     }
 
     internal static void Sparks(Vector3 at, Vector3 normal, int many, float hard)
     {
-        ParticleSystem.EmitParams p = default(ParticleSystem.EmitParams);
         if (sparks == null)
         {
             MakeSparks();
@@ -683,35 +631,30 @@ public partial class GillaPickaxe : NetworkBehaviour
         {
             return;
         }
-        p = default(ParticleSystem.EmitParams);
+        ParticleSystem.EmitParams p = default(ParticleSystem.EmitParams);
         p.position = at + normal * 0.012f;
         p.velocity = Vector3.zero;
         p.startLifetime = 0.08f;
         p.startSize = Mathf.Clamp01(hard) * 0.045f + 0.045f;
         flash.Emit(p, 1);
-        if (0 < many)
+        if (many < 1)
         {
-            float pace = 0.75f;
-            if (0f <= hard)
+            return;
+        }
+        float pace = Mathf.Clamp01(hard) * 0.5f + 0.75f;
+        for (; many > 0; many--)
+        {
+            Vector3 d = normal * 0.8f + UnityEngine.Random.insideUnitSphere;
+            float dot = Vector3.Dot(normal, d);
+            if (dot < 0.1f)
             {
-                pace = Mathf.Min(hard, 1f) * 0.5f + 0.75f;
+                d += normal * (0.1f - dot);
             }
-            do
-            {
-                Vector3 d = normal * 0.8f + UnityEngine.Random.insideUnitSphere;
-                float dot = Vector3.Dot(normal, d);
-                if (dot < 0.1f)
-                {
-                    float more = 0.1f - dot;
-                    d = d + normal * more + normal * more;
-                }
-                p.position = at + normal * 0.006f;
-                p.velocity = d.normalized * (UnityEngine.Random.Range(2.2f, 6.5f) * pace);
-                p.startLifetime = UnityEngine.Random.Range(0.12f, 0.42f);
-                p.startSize = UnityEngine.Random.Range(0.0035f, 0.007f);
-                sparks.Emit(p, 1);
-                many--;
-            } while (many != 0);
+            p.position = at + normal * 0.006f;
+            p.velocity = d.normalized * (UnityEngine.Random.Range(2.2f, 6.5f) * pace);
+            p.startLifetime = UnityEngine.Random.Range(0.12f, 0.42f);
+            p.startSize = UnityEngine.Random.Range(0.0035f, 0.007f);
+            sparks.Emit(p, 1);
         }
     }
 }

@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -151,14 +152,6 @@ public class GillaUpdateBoard : MonoBehaviour
 			if (lines[lines.Count - 1].Item1.Length != 0) break;
 			lines.RemoveAt(lines.Count - 1);
 		}
-		// a page starts with something to read, never a blank line (the gap between sections that falls on a page's top)
-		for (int i = 18; i < lines.Count; i += 18)
-		{
-			while (i < lines.Count && lines[i].Item1.Length == 0)
-			{
-				lines.RemoveAt(i);
-			}
-		}
 		int pages = Pages;
 		int clamped = page;
 		if (pages - 1 <= page) clamped = pages - 1;
@@ -173,7 +166,7 @@ public class GillaUpdateBoard : MonoBehaviour
 			Texture2D t = new Texture2D(320, 240, TextureFormat.RGBA32, true);
 			t.filterMode = FilterMode.Point;
 			t.wrapMode = TextureWrapMode.Clamp;
-			t.hideFlags = HideFlags.HideAndDontSave;
+			t.hideFlags = HideFlags.DontSave;
 			t.name = "GillaUpdates";
 			tex = t;
 			px = new Color32[76800];
@@ -188,7 +181,7 @@ public class GillaUpdateBoard : MonoBehaviour
 		{
 			text = textFont != null ? new ScreenFont(textFont.text) : null;
 		}
-		Line(title, 12, 7, "What's New", new ScreenFont.Style { scale = 2, slant = 0f, colours = GillaBoardLook.White }, false);
+		Line(title, 12, 7, "WHAT'S NEW", new ScreenFont.Style { scale = 2, slant = 0f, colours = GillaBoardLook.White }, false);
 		Line(text, 12, 25, heading, new ScreenFont.Style { scale = 1, slant = 0f, colours = GillaBoardLook.Dim }, false);
 		GillaBoardLook.Rule(px, 320, 240, 10, 309, 36);
 		int y = 42;

@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source); updated to the newer build's
+// Rebuilt from the decompiled IL2CPP build (cpp2il ISIL); earlier updated to the newer build's
 // catalog (Rot and Crush; Paragon and the Hoagie were taken out, not being in the original game; and every entry's forearmRoll and handScale, now in the asset).
 using System;
 using UnityEngine;
@@ -23,9 +24,9 @@ public class MonsterCatalog : ScriptableObject
         [Tooltip("Its eyes' height standing, at the size it's played (m): a monster player's view is put here.")]
         public float eyeHeight = 1.6f;
         [Tooltip("How far it reaches from its shoulder, at the size it's played (m).")]
-        public float reach = 1f;
-        public float walkSpeed = 1f;
-        public float runSpeed = 4f;
+        public float reach;
+        public float walkSpeed;
+        public float runSpeed;
         [Tooltip("Played by a player: moves on the thumbstick (it has legs) - else it crawls on its arms, the ape's way, at its size.")]
         public bool legs;
         [Tooltip("Played by a player: picks players up (and tears them apart) - else it kills with a touch.")]
@@ -50,15 +51,22 @@ public class MonsterCatalog : ScriptableObject
         public bool forearmRoll;
         [Tooltip("Its hands' size played, against the rest of it (Rot: 0.852); 1 as they're modelled.")]
         public float handScale = 1f;
+        // How far the fingers and thumb curl when played (left, right); 0 means Poser's usual 80 / 50.
+        public float fingerCurlL;
+        public float thumbCurlL;
+        public float fingerCurlR;
+        public float thumbCurlR;
 
         // Whether its forearm carries all of the hand's roll when played: set so (forearmRoll), or a true
         // hinge elbow (hingeArms: the Robot, the Pickaxe), which can't twist, so its forearm has to.
+        // RECOVERY: kept for project callers (not in build)
         public bool RollsForearm
         {
             get { return forearmRoll || hingeArms; }
         }
 
         // Its hands' size, sane (handScale; 1 when it's unset or nonsense).
+        // RECOVERY: kept for project callers (not in build)
         public float HandScale
         {
             get { return handScale > 0.05f && !float.IsNaN(handScale) ? Mathf.Clamp(handScale, 0.25f, 4f) : 1f; }
@@ -72,12 +80,13 @@ public class MonsterCatalog : ScriptableObject
     {
         if (loaded == null)
         {
-            loaded = Resources.Load<MonsterCatalog>("MonsterCatalog");
+            loaded = GillaContent.ScaleFogGroup<MonsterCatalog>("MonsterCatalog");
         }
         return loaded;
     }
 
     // A monster's number (its index + 1, as MonsterPlayer.Current) by its catalog name; 0 if there's none.
+    // RECOVERY: kept for project callers (not in build; the build's is MonsterChoice.NumberOf)
     public static int NumberOf(string name)
     {
         MonsterCatalog catalog = Get();
@@ -96,29 +105,13 @@ public class MonsterCatalog : ScriptableObject
         return 0;
     }
 
-    // A monster by its catalog name, or null.
-    public static Entry Named(string name)
-    {
-        return Of(NumberOf(name));
-    }
-
     public static Entry Of(int monster)
     {
         MonsterCatalog catalog = Get();
-        bool ok = catalog != null;
-        Entry entry = null;
-        if (0 < monster && ok)
+        if (monster < 1 || catalog == null || catalog.monsters == null || catalog.monsters.Length < monster)
         {
-            Entry[] arr = catalog.monsters;
-            if (arr.Length < monster)
-            {
-                entry = null;
-            }
-            else
-            {
-                entry = arr[monster - 1];
-            }
+            return null;
         }
-        return entry;
+        return catalog.monsters[monster - 1];
     }
 }

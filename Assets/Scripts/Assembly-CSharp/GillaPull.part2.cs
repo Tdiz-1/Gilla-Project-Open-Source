@@ -1,25 +1,51 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
-using System;
-using System.Collections.Generic;
-using System.Reflection;
+// Rebuilt from the decompiled IL2CPP build (GillaPull, ISIL + ARM64), not the original source:
+// each frame's pull (Step: strain and blend, the spring back once torn) and the posing of what's pulled.
 using UnityEngine;
 
 public partial class GillaPull : MonoBehaviour
 {
+    // Before the animation runs: what was posed last frame goes back where it was.
+    private void Update()
+    {
+        foreach (Pull p in pulls)
+        {
+            foreach (Limb l in p.limbs)
+            {
+                if (l.shoulder != null)
+                {
+                    l.shoulder.localPosition = l.shoulderAt;
+                }
+                if (l.head != null)
+                {
+                    l.head.localPosition = l.headAt;
+                }
+                if (l.away != null)
+                {
+                    l.away.localPosition = l.awayAt;
+                }
+                if (l.spine != null)
+                {
+                    Unstretch(l);
+                }
+            }
+        }
+    }
+
     private static void Unstretch(Limb l)
     {
         if (l.spine != null)
         {
             l.spine.localScale = l.spineAt;
         }
-        foreach (var (bone, scale) in l.onSpine)
+        foreach ((Transform bone, Vector3 scale) in l.onSpine)
         {
             if (bone != null)
             {
@@ -36,6 +62,7 @@ public partial class GillaPull : MonoBehaviour
 
     public static void Tick(float dt)
     {
+        headsMoved.Clear();
         for (int i = pulls.Count - 1; i >= 0; i--)
         {
             Pull p = pulls[i];
@@ -62,15 +89,12 @@ public partial class GillaPull : MonoBehaviour
     {
         if (p.snapped)
         {
+            // torn: a stiff spring back to rest
             float v = p.v + (p.x * -900f + p.v * -18f) * dt;
             float x = p.x + v * dt;
             p.x = x;
             p.v = v;
-            if (Mathf.Abs(x) <= 0.01f)
-            {
-                return Mathf.Abs(v) > 0.2f;
-            }
-            return true;
+            return Mathf.Abs(x) > 0.01f || Mathf.Abs(v) > 0.2f;
         }
 
         if (p.pulling == null || p.holding == null || p.grip == null)
@@ -89,6 +113,7 @@ public partial class GillaPull : MonoBehaviour
             }
             else if (mine != p || p.said < Time.frameCount)
             {
+                // yours, and MonsterPlayer didn't say it this frame
                 p.live = false;
             }
         }
@@ -124,12 +149,9 @@ public partial class GillaPull : MonoBehaviour
         if (l.spine != null)
         {
             PoseMiddle(p, l);
-            if (l.body != null)
-            {
-                PoseAway(p, l);
-            }
             return;
         }
+        // the thing held is drawn along a little (a body only while it's in a hand)
         if (l.drawn != null && (l.body == null || l.body.InAHand))
         {
             l.drawn.position = l.drawn.position + p.way * (l.reach * 0.12f * p.x);
@@ -141,6 +163,11 @@ public partial class GillaPull : MonoBehaviour
             {
                 l.shoulder.position = l.shoulder.position + p.way * (l.reach * 0.08f * p.x);
             }
+            return;
+        }
+        if (l.away != null)
+        {
+            PoseAway(p, l);
             return;
         }
         if (l.head != null)
@@ -163,7 +190,20 @@ public partial class GillaPull : MonoBehaviour
         }
         Vector3 at = l.head.position;
         Vector3 to = p.grip.position + l.offset;
-        l.head.position = at + (to - at) * Mathf.Clamp01(p.blend);
+        Vector3 now = at + (to - at) * Mathf.Clamp01(p.blend);
+        l.head.position = now;
+        // how far it went this frame, for the face (GillaPullFace keeps its eyes and cosmetics on it)
+        headsMoved.TryGetValue(l.head, out Vector3 moved);
+        headsMoved[l.head] = moved + (now - at);
+        if (!l.head.TryGetComponent<GillaPullFace>(out _))
+        {
+            l.head.gameObject.AddComponent<GillaPullFace>();
+        }
+    }
+
+    public static bool HeadMoved(Transform head, out Vector3 moved)
+    {
+        return headsMoved.TryGetValue(head, out moved);
     }
 
     private static void PoseMiddle(Pull p, Limb l)
@@ -175,12 +215,16 @@ public partial class GillaPull : MonoBehaviour
         s[l.across] = factor * s[l.across];
         l.spine.localScale = s;
 
+        // what's on the spine is scaled back along the same way (in its own axes)
         Vector3 axis = Vector3.zero;
         axis[l.across] = 1f;
         float f = factor - 1f;
-        foreach (var (bone, scale) in l.onSpine)
+        foreach ((Transform bone, Vector3 _) in l.onSpine)
         {
-            if (bone == null) continue;
+            if (bone == null)
+            {
+                continue;
+            }
             Vector3 local = Quaternion.Inverse(bone.localRotation) * axis;
             Vector3 ls = bone.localScale;
             bone.localScale = new Vector3(
@@ -189,7 +233,7 @@ public partial class GillaPull : MonoBehaviour
                 ls.z / (local.z * f * local.z + 1f));
         }
 
-        if (l.drawn != null)
+        if (l.drawn != null && (l.body == null || l.body.InAHand))
         {
             l.drawn.position = l.drawn.position + stretch * 0.5f * p.way;
         }
@@ -276,10 +320,11 @@ public partial class GillaPull : MonoBehaviour
         if (l.spine != null)
         {
             Unstretch(l);
-            if (l.away != null)
-            {
-                l.away.localPosition = l.awayAt;
-            }
+            return;
+        }
+        if (l.away != null)
+        {
+            l.away.localPosition = l.awayAt;
             return;
         }
         if (l.shoulder != null)
@@ -294,32 +339,27 @@ public partial class GillaPull : MonoBehaviour
                 l.head.localRotation = l.headTurn;
             }
         }
-        if (l.up == null || l.lo == null || l.end == null)
-        {
-            if (l.body == null)
-            {
-                return;
-            }
-        }
-        else
+        if (l.up != null && l.lo != null && l.end != null)
         {
             l.end.localScale = l.endRest;
             l.lo.localPosition = l.loAt;
             l.end.localPosition = l.endAt;
-            if (l.body == null)
+            if (l.body != null)
             {
-                return;
-            }
-            l.up.localScale = l.upHad;
-            l.lo.localScale = l.loHad;
-            if (!l.off)
-            {
-                l.up.localRotation = l.upTurn;
-                l.lo.localRotation = l.loTurn;
-                l.end.localRotation = l.endTurn;
+                l.up.localScale = l.upHad;
+                l.lo.localScale = l.loHad;
+                if (!l.off)
+                {
+                    l.up.localRotation = l.upTurn;
+                    l.lo.localRotation = l.loTurn;
+                    l.end.localRotation = l.endTurn;
+                }
             }
         }
-        typeof(GillaCorpse).GetMethod("LimbStill", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(int), typeof(bool) }, null)?.Invoke(l.body, new object[] { l.part, false }); /* ? */
+        if (l.body != null)
+        {
+            LimbStillOf(l.body, l.part, false);
+        }
     }
 
     private static void Finish(Pull p)

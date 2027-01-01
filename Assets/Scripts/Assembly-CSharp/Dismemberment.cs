@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -6,9 +7,7 @@
 // attribution and acknowledge the original work.
 
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
-// Updated to the shipped build's layout: Part.sawn / Part.sawPlane (saw cuts), pieceOwner, Shatter
-// (a part blown apart rather than torn off), Sawn / Saw (a part cut off by a saw: the piece and the
-// cut plane), StumpNow, Off and Flesh.
+// Rebuilt from the decompiled build (round 3): every method body follows the build's code.
 using System;
 using System.Collections.Generic;
 using Unity.Profiling;
@@ -74,7 +73,9 @@ public partial class Dismemberment : MonoBehaviour
     [HideInInspector]
     public int pieceOwner = -1;
 
-    private readonly HashSet<ApePart> sawnAgain = new HashSet<ApePart>();
+    // How many times each part (by ApePart) has been sawn again after it was sawn off.
+    [NonSerialized]
+    private int[] sawnAgain = new int[3];
     private readonly List<GameObject> pieces = new List<GameObject>();
     private static readonly ProfilerMarker TearMark = new ProfilerMarker("Gilla.Tear");
     private static readonly ProfilerMarker TearPieceMark = new ProfilerMarker("Gilla.Tear.Piece");
@@ -86,6 +87,8 @@ public partial class Dismemberment : MonoBehaviour
     private List<SkinnedMeshRenderer> capped;
     private Material capFlesh;
     private static Material anyFlesh;
+    // This copy's own caps material for each capped skin (made once, from the flesh material).
+    private readonly Dictionary<SkinnedMeshRenderer, Material> capsByJoint = new Dictionary<SkinnedMeshRenderer, Material>();
 
     public event Action<ApePart, GameObject> PartTorn;
     public event Action PartsReset;
@@ -103,7 +106,7 @@ public partial class Dismemberment : MonoBehaviour
             {
                 for (int i = 0; i < parts.Length; i++)
                 {
-                    if (parts[i] != null && parts[i].torn) n++;
+                    if (parts[i].torn) n++;
                 }
             }
             return n;
@@ -115,6 +118,30 @@ public partial class Dismemberment : MonoBehaviour
         SetCaps();
     }
 
+    private void OnDestroy()
+    {
+        foreach (Material m in capsByJoint.Values)
+        {
+            if (m != null && GillaWounds.IsCaps(m))
+                Destroy(m);
+        }
+        capsByJoint.Clear();
+    }
+
+    // The part's bit in the caps' open mask.
+    public static int CapBit(ApePart id)
+    {
+        switch (id)
+        {
+            case ApePart.Head: return 1;
+            case ApePart.ArmL: return 2;
+            case ApePart.ArmR: return 4;
+            default: return 0;
+        }
+    }
+
+    // The body's skins (the ones not belonging to a part) get the flesh caps as their last material while
+    // anything is torn off (not sawn), the caps open where it was; without, they draw without it.
     public void SetCaps()
     {
         if (capped == null)
@@ -126,9 +153,8 @@ public partial class Dismemberment : MonoBehaviour
                 SkinnedMeshRenderer s = skins[i];
                 if (s.sharedMesh == null) continue;
                 Material[] mats = s.sharedMaterials;
-                Material last = null;
-                if (mats.Length != 0 && s.sharedMesh.subMeshCount == mats.Length)
-                    last = mats[mats.Length - 1];
+                if (mats.Length == 0 || s.sharedMesh.subMeshCount != mats.Length) continue;
+                Material last = mats[mats.Length - 1];
                 if (last == null) continue;
                 if (last.name.Contains("Flesh"))
                 {
@@ -140,9 +166,12 @@ public partial class Dismemberment : MonoBehaviour
         }
         if (parts == null) return;
 
-        bool anyTorn = false;
+        int open = 0;
         for (int i = 0; i < parts.Length; i++)
-            anyTorn = parts[i].torn || anyTorn;
+        {
+            if (parts[i].torn && !parts[i].sawn)
+                open |= CapBit(parts[i].id);
+        }
 
         foreach (SkinnedMeshRenderer s in capped)
         {
@@ -152,17 +181,39 @@ public partial class Dismemberment : MonoBehaviour
             bool owned = Array.Exists(parts, p => p.renderer == skin);
             int count = skin.sharedMesh.subMeshCount;
             Material[] mats = skin.sharedMaterials;
-            int lastIndex = count - 1;
-            bool cap = anyTorn && !owned;
-            if (cap == (mats.Length <= lastIndex))
+            bool cap = open != 0 && !owned;
+            Material caps = null;
+            if (cap)
             {
-                Material[] arr = new Material[cap ? count : lastIndex];
+                caps = CapsFor(skin);
+                GillaWounds.CapsOpen(caps, open);
+            }
+            int last = count - 1;
+            bool missing = last >= mats.Length;
+            if ((cap && missing) || (!cap && !missing) || (cap && !missing && mats[last] != caps))
+            {
+                Material[] arr = new Material[cap ? count : last];
                 Array.Copy(mats, arr, Mathf.Min(mats.Length, arr.Length));
                 if (cap)
-                    arr[lastIndex] = capFlesh;
+                {
+                    if (GillaWounds.IsCaps(caps))
+                        skin.sharedMesh = GillaWounds.SaysWhere(skin.sharedMesh);
+                    arr[last] = caps;
+                    if (TryGetComponent(out GillaWounds w))
+                        w.TakeCaps(caps);
+                }
                 skin.sharedMaterials = arr;
             }
         }
+    }
+
+    private Material CapsFor(SkinnedMeshRenderer skin)
+    {
+        if (capsByJoint.TryGetValue(skin, out Material m) && m != null)
+            return m;
+        m = GillaWounds.CapCopy(capFlesh, skin);
+        capsByJoint[skin] = m;
+        return m;
     }
 
     public static Material[] WithCaps(SkinnedMeshRenderer skin)
@@ -189,19 +240,6 @@ public partial class Dismemberment : MonoBehaviour
         return p != null && p.torn;
     }
 
-    // Whether the part came off to a saw (not torn or blown off).
-    public bool IsSawn(ApePart id)
-    {
-        Part p = Find(id);
-        return p != null && p.torn && p.sawn;
-    }
-
-    // Whether the part, already sawn off, has been sawn again (its stump cut shorter).
-    public bool SawnAgain(ApePart id)
-    {
-        return sawnAgain.Contains(id);
-    }
-
     public void Tear(ApePart id, Vector3 impulse)
     {
         Tear(id, impulse, 7f, false, Vector3.zero, 0);
@@ -213,209 +251,166 @@ public partial class Dismemberment : MonoBehaviour
         Tear(id, impulse, spin, false, Vector3.zero, 0);
     }
 
-    // Blown apart (a blast, a burst): the part doesn't come off whole, it goes into gore from `from`,
-    // pushed by `push`. seed keeps every copy's chunks the same.
+    // Blown apart: the part doesn't come off whole, it goes to bits from `from`, pushed by `push`.
+    // seed keeps every copy's bits the same.
     public void Shatter(ApePart id, Vector3 from, Vector3 push, int seed)
     {
-        Tear(id, push, 12f, true, from, seed);
+        Tear(id, push, 7f, true, from, seed);
     }
 
     private void Tear(ApePart id, Vector3 impulse, float spin, bool burst, Vector3 from, int seed)
     {
         TearMark.Begin();
-        try
-        {
-            Part p = Find(id);
-            if (p == null || p.torn) return;
-            p.torn = true;
-            p.burst = burst;
-            bool tearing = !burst && GillaPull.Tearing(this, id);
-            GameObject piece = null;
-            TearPieceMark.Begin();
-            if (p.renderer != null)
-            {
-                if (spawnPieces && p.renderer.enabled && !burst)
-                    piece = SpawnPiece(p, impulse, spin);
-                p.renderer.enabled = false;
-            }
-            TearPieceMark.End();
-            if (p.stump != null)
-                p.stump.SetActive(true);
-            TearCapsMark.Begin();
-            SetCaps();
-            TearCapsMark.End();
-            if (spawnPieces && p.joint != null)
-            {
-                TearSoundMark.Begin();
-                Sfx.Play(tearSounds, p.joint.position, tearVolume, 0.9f, 1.08f);
-                if (tearing)
-                    GillaPull.WetSnap(p.joint.position);
-                TearSoundMark.End();
-                TearBloodMark.Begin();
-                if (bloodMaterial != null)
-                {
-                    Blood.Burst(p.joint.position, SprayDir(p), bloodMaterial, p.id != ApePart.Head ? 0.6f : 1f);
-                    Blood.Spray(p.joint, SprayDir(p), bloodMaterial, bleedSeconds, gushDroplets, bleedPulses, 1f);
-                }
-                if (burst)
-                    Burst(p, from, impulse, seed);
-                TearBloodMark.End();
-                TearStainsMark.Begin();
-                GillaSplatter.Around(p.joint.position, (p.id == ApePart.Head ? 1.2f : 0.9f) * (burst ? 1.4f : 1f), this);
-                // blood round the stump on this body, and the piece drips from where it came off
-                GillaSplatter.Stump(this, p.joint.position, 0.08f);
-                TornPiece bleeds = piece != null ? piece.GetComponent<TornPiece>() : null;
-                if (bleeds != null)
-                    bleeds.BleedsFrom(p.joint.position);
-                TearStainsMark.End();
-                if (piece != null)
-                {
-                    TearStrandsMark.Begin();
-                    Vector3 scale = transform.lossyScale;
-                    Vector3 outWay = p.jointOut != null ? p.jointOut.position - p.joint.position : Vector3.zero;
-                    bool head = p.id == ApePart.Head;
-                    GillaStrands.Between(p.joint, piece.transform, p.joint.position, outWay, Vector3.zero, 0f,
-                        scale.y * (head ? 0.065f : 0.05f), head ? 18 : 15, 0f);
-                    TearStrandsMark.End();
-                }
-            }
-            PartTorn?.Invoke(id, piece);
-        }
-        finally
+        Part p = Find(id);
+        if (p == null || p.torn)
         {
             TearMark.End();
-        }
-    }
-
-    // A saw has cut the part off: piece is what came off (made by the saw from the part's mesh, or null
-    // to have one thrown here when this copy throws pieces), at the cut's middle, outWay pointing from
-    // the body out along the part (the cut's normal, to the piece). A part that's already off is sawn
-    // again: the stump's cut shorter, the new piece taken.
-    public void Sawn(ApePart id, GameObject piece, Vector3 at, Vector3 outWay)
-    {
-        Part p = Find(id);
-        if (p == null) return;
-        Vector3 n = outWay.sqrMagnitude > 1e-8f ? outWay.normalized : SprayDir(p);
-        if (p.torn)
-        {
-            if (!p.sawn) return;
-            sawnAgain.Add(id);
-            SetSawPlane(p, at, n);
-            if (piece != null && !pieces.Contains(piece))
-                pieces.Add(piece);
-            if (piece != null)
-                MirrorSurface.Loose(piece);
-            if (spawnPieces && bloodMaterial != null)
-                Blood.Burst(at, n, bloodMaterial, 0.5f);
-            PartTorn?.Invoke(id, piece);
             return;
         }
         p.torn = true;
-        p.sawn = true;
-        p.burst = false;
-        SetSawPlane(p, at, n);
+        if (!burst)
+            GillaSquish.Pause(this, null);
+        bool tearing = GillaPull.Tearing(this, id);
+        if (id == ApePart.Head && !burst)
+            GillaSqueeze.Done(this, true);
+        GameObject piece = null;
         if (p.renderer != null)
         {
-            if (piece == null && spawnPieces && p.renderer.enabled)
-                piece = SpawnPiece(p, n * 1.5f, 3f);
+            if (spawnPieces && p.renderer.enabled)
+            {
+                TearPieceMark.Begin();
+                if (burst)
+                    Burst(p, from, impulse, seed);
+                else
+                    piece = SpawnPiece(p, impulse, spin);
+                TearPieceMark.End();
+            }
             p.renderer.enabled = false;
         }
-        if (piece != null && !pieces.Contains(piece))
-            pieces.Add(piece);
-        if (piece != null)
-            MirrorSurface.Loose(piece);
+        p.burst = burst;
         if (p.stump != null)
-            p.stump.SetActive(true);
+            p.stump.SetActive(!burst);
+        TearCapsMark.Begin();
         SetCaps();
-        if (spawnPieces)
+        TearCapsMark.End();
+        if (spawnPieces && p.joint != null)
         {
-            Sfx.Play(tearSounds, at, tearVolume * 0.8f, 0.95f, 1.12f);
+            bool head = id == ApePart.Head;
+            TearSoundMark.Begin();
+            Sfx.Play(tearSounds, p.joint.position, tearVolume, 0.9f, 1.08f);
+            if (tearing)
+                GillaPull.WetSnap(p.joint.position);
+            TearSoundMark.End();
+            TearBloodMark.Begin();
             if (bloodMaterial != null)
             {
-                Blood.Burst(at, n, bloodMaterial, p.id != ApePart.Head ? 0.6f : 1f);
-                Transform spurt = p.sawnOn != null ? p.sawnOn : p.joint;
-                if (spurt != null)
-                    Blood.Spray(spurt, n, bloodMaterial, bleedSeconds, gushDroplets, bleedPulses, 1f);
+                Blood.Burst(p.joint.position, SprayDir(p), bloodMaterial, !head ? 0.6f : 1f);
+                Blood.Spray(p.joint, SprayDir(p), bloodMaterial, bleedSeconds, gushDroplets, bleedPulses, 1f);
             }
-            GillaSplatter.Around(at, p.id == ApePart.Head ? 1.2f : 0.9f, this);
+            TearBloodMark.End();
+            TearStainsMark.Begin();
+            GillaSplatter.Around(p.joint.position, head ? 1.2f : 0.9f, this);
+            GillaSplatter.Stump(this, p.joint.position, head ? 0.1f : 0.075f);
+            TearStainsMark.End();
+            if (piece != null)
+            {
+                TearStrandsMark.Begin();
+                Vector3 scale = transform.lossyScale;
+                Vector3 outWay = p.jointOut != null ? p.jointOut.position - p.joint.position : Vector3.zero;
+                // RECOVERY: unsure — the build passes "along" from a small Vector3 helper it inlines; zero used.
+                GillaStrands.Between(p.joint, piece.transform, p.joint.position, outWay, Vector3.zero,
+                    scale.y * (head ? 0.065f : 0.05f), 0f, head ? 18 : 15, scale.y);
+                TearStrandsMark.End();
+            }
+        }
+        PartTorn?.Invoke(id, piece);
+        if (id == ApePart.Head && piece != null)
+            KeepOff(GillaLooseHull.Add(piece.transform));
+        TearMark.End();
+    }
+
+    // The hulls never hit this body's own colliders, nor the local player's.
+    private void KeepOff(List<Collider> hulls)
+    {
+        if (hulls == null || hulls.Count == 0) return;
+        Rigidbody rb = GetComponentInParent<Rigidbody>();
+        GorillaLocomotion.Player you = GorillaLocomotion.Player.Instance;
+        for (int i = 0; i < hulls.Count; i++)
+        {
+            Collider h = hulls[i];
+            if (rb != null)
+            {
+                foreach (Collider c in rb.GetComponentsInChildren<Collider>(true))
+                    Physics.IgnoreCollision(h, c);
+            }
+            if (you != null)
+            {
+                foreach (Collider c in you.GetComponentsInChildren<Collider>(true))
+                    Physics.IgnoreCollision(h, c);
+            }
+        }
+    }
+
+    // A saw has cut the part off along the blade's plane: piece is what came off (null: none thrown here),
+    // at the cut's middle (world), outWay from the body out to the piece. A sawn arm sawn again counts it.
+    public void Sawn(ApePart id, GameObject piece, Vector3 at, Vector3 outWay, GillaRip.Along along)
+    {
+        Part p = Find(id);
+        if (p == null) return;
+        if (p.torn)
+        {
+            if (id == ApePart.Head || !p.sawn) return;
+            sawnAgain[(int)id]++;
+        }
+        else if (!p.sawn)
+        {
+            p.torn = true;
+            p.sawn = true;
+        }
+        // RECOVERY: unsure — the build packs the blade's plane here (normal and offset); the exact packing was not read.
+        p.sawPlane = new Vector4(along.n.x, along.n.y, along.n.z, along.off);
+        p.sawnOn = NearestBone(p, at);
+        p.sawnAt = p.sawnOn != null ? p.sawnOn.InverseTransformPoint(at) : Vector3.zero;
+        SetCaps();
+        if (piece != null)
+        {
+            pieces.Add(piece);
+            if (pieceOwner >= 0)
+                GillaSlice.Name(piece, new PieceKey(3, pieceOwner, (byte)((int)id + (sawnAgain[(int)id] << 2)), 1), null);
+        }
+        if (spawnPieces)
+        {
+            Sfx.Play(tearSounds, at, tearVolume, 0.9f, 1.08f);
+            if (bloodMaterial != null)
+            {
+                Vector3 dir = outWay + Vector3.up * 0.5f;
+                dir = dir.magnitude > 1e-5f ? dir.normalized : Vector3.zero;
+                Blood.Burst(at, dir, bloodMaterial, 0.7f);
+                GameObject go = new GameObject("Blood");
+                Transform t = go.transform;
+                t.SetParent(NearestBone(p, at), true);
+                t.position = at;
+                Blood.Spray(t, outWay, bloodMaterial, bleedSeconds, gushDroplets, bleedPulses, 1f);
+                Destroy(go, bleedSeconds + 1.5f);
+                if (piece != null)
+                {
+                    GameObject anchorGo = new GameObject("BloodAnchor");
+                    Transform anchor = anchorGo.transform;
+                    anchor.SetParent(piece.transform, true);
+                    anchor.position = at;
+                    Blood.Spray(anchor, -outWay, bloodMaterial, 2f, 45, 3, 1f);
+                }
+            }
+            GillaSplatter.Around(at, 0.9f, this);
         }
         PartTorn?.Invoke(id, piece);
     }
 
-    // Saws the part off along the plane through `at` with the normal `normal` (either way: it's turned
-    // to point out along the part): the whole part is thrown off as its piece (going `impulse`), and the
-    // cut is kept (sawn, sawPlane) for the stump's and the piece's gore. Returns the piece (null when this
-    // copy doesn't throw pieces, or the part was already off).
-    public GameObject Saw(ApePart id, Vector3 at, Vector3 normal, Vector3 impulse)
-    {
-        Part p = Find(id);
-        if (p == null) return null;
-        Vector3 along = p.joint != null && p.jointOut != null ? p.jointOut.position - p.joint.position : SprayDir(p);
-        Vector3 n = normal.sqrMagnitude > 1e-8f ? normal.normalized : along.normalized;
-        // Out, to the piece: away from the joint (the shoulder or neck stays on the body's side of the cut).
-        // Only when the cut goes through the joint itself is it the upper part's way (a bent arm's upper part
-        // can run along the cut, and turned that way the hand stayed on and the shoulder end came off).
-        float jointSide = p.joint != null ? Vector3.Dot(n, at - p.joint.position) : 0f;
-        if (Mathf.Abs(jointSide) > 0.01f)
-        {
-            if (jointSide < 0f) n = -n;
-        }
-        else if (Vector3.Dot(n, along) < 0f)
-        {
-            n = -n;
-        }
-        // its skin cut along the plane where it can be (Dismemberment.Along: what's left stays on)
-        GameObject cut;
-        if (SawAlongHere(id, at, n, impulse, out cut)) return cut;
-        if (p.torn)
-        {
-            Sawn(id, null, at, n);
-            return null;
-        }
-        GameObject piece = null;
-        if (p.renderer != null && spawnPieces && p.renderer.enabled)
-            piece = SpawnPiece(p, impulse, 3f);
-        Sawn(id, piece, at, n);
-        return piece;
-    }
-
-    // The saw's cut of a sawn part in world space: xyz its normal (out, to the piece), w the plane's
-    // offset (dot(normal, point) for points on it). False when the part wasn't sawn.
-    public bool SawPlaneOf(ApePart id, out Vector4 plane)
-    {
-        plane = Vector4.zero;
-        Part p = Find(id);
-        if (p == null || !p.sawn || p.joint == null) return false;
-        Vector3 n = p.joint.TransformDirection(new Vector3(p.sawPlane.x, p.sawPlane.y, p.sawPlane.z));
-        if (n.sqrMagnitude < 1e-8f) return false;
-        n.Normalize();
-        Vector3 on = p.joint.position + n * p.sawPlane.w * p.joint.lossyScale.y;
-        plane = new Vector4(n.x, n.y, n.z, Vector3.Dot(n, on));
-        return true;
-    }
-
-    private void SetSawPlane(Part p, Vector3 at, Vector3 n)
-    {
-        p.sawnOn = NearestBone(p, at);
-        p.sawnAt = p.sawnOn != null ? p.sawnOn.InverseTransformPoint(at) : at;
-        if (p.joint != null)
-        {
-            Vector3 ln = p.joint.InverseTransformDirection(n).normalized;
-            float s = Mathf.Max(p.joint.lossyScale.y, 1e-5f);
-            float off = Vector3.Dot(n, at - p.joint.position) / s;
-            p.sawPlane = new Vector4(ln.x, ln.y, ln.z, off);
-        }
-        else
-        {
-            p.sawPlane = new Vector4(n.x, n.y, n.z, Vector3.Dot(n, at));
-        }
-    }
-
-    // The part's bone nearest the point (of its skin's bones), else its joint.
+    // The part's bone nearest the point (the joint when it has no closer one).
     private static Transform NearestBone(Part p, Vector3 at)
     {
         Transform best = p.joint;
-        float most = best != null ? (best.position - at).sqrMagnitude : float.MaxValue;
+        float most = best != null ? (best.position - at).sqrMagnitude : float.PositiveInfinity;
         if (p.renderer != null)
         {
             Transform[] bones = p.renderer.bones;
@@ -425,7 +420,6 @@ public partial class Dismemberment : MonoBehaviour
                 {
                     Transform b = bones[i];
                     if (b == null) continue;
-                    if (p.joint != null && b != p.joint && !b.IsChildOf(p.joint)) continue;
                     float d = (b.position - at).sqrMagnitude;
                     if (d < most)
                     {
@@ -434,6 +428,8 @@ public partial class Dismemberment : MonoBehaviour
                     }
                 }
             }
+            if (best == null)
+                best = p.renderer.transform;
         }
         return best;
     }
@@ -454,6 +450,7 @@ public partial class Dismemberment : MonoBehaviour
 
     public void ResetAll()
     {
+        Array.Clear(sawnAgain, 0, sawnAgain.Length);
         if (parts != null)
         {
             for (int i = 0; i < parts.Length; i++)
@@ -479,7 +476,6 @@ public partial class Dismemberment : MonoBehaviour
                 }
             }
         }
-        sawnAgain.Clear();
         foreach (GameObject go in pieces)
         {
             if (go != null)
@@ -505,23 +501,18 @@ public partial class Dismemberment : MonoBehaviour
     // One of the open stumps (pick wraps round them): where it is. False when nothing's off.
     public bool StumpNow(int pick, out Vector3 at)
     {
-        at = transform.position;
-        if (parts == null) return false;
-        int count = 0;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            if (parts[i].torn && parts[i].joint != null) count++;
-        }
-        if (count == 0) return false;
-        int want = ((pick % count) + count) % count;
+        at = Vector3.zero;
+        int n = Off;
+        if (n == 0) return false;
+        int want = ((pick % n) + n) % n;
         for (int i = 0; i < parts.Length; i++)
         {
             Part p = parts[i];
-            if (!p.torn || p.joint == null) continue;
+            if (!p.torn) continue;
             if (want-- != 0) continue;
             if (p.sawn && p.sawnOn != null)
                 at = p.sawnOn.TransformPoint(p.sawnAt);
-            else
+            else if (p.joint != null)
                 at = p.joint.position;
             return true;
         }
@@ -541,124 +532,32 @@ public partial class Dismemberment : MonoBehaviour
         return null;
     }
 
-    // The part goes to bits: chunks of flesh thrown from it (away from `from`, by `push`) and a bigger
-    // spray. Seeded, so every copy throws the same.
+    // The part goes to bits (GillaShatter) from `from`, pushed by `push`; seeded, so every copy throws the same.
+    // Your own head on your own rig is never blown apart here.
     private void Burst(Part p, Vector3 from, Vector3 push, int seed)
     {
-        if (p.joint == null) return;
-        Vector3 middle;
-        if (p.renderer != null)
-            middle = p.renderer.bounds.center;
-        else if (p.jointOut != null)
-            middle = (p.joint.position + p.jointOut.position) * 0.5f;
-        else
-            middle = p.joint.position;
-        Vector3 away = middle - from;
-        if (from == Vector3.zero || away.sqrMagnitude < 1e-6f) away = SprayDir(p);
-        away.Normalize();
-        if (bloodMaterial != null)
-        {
-            Blood.Burst(middle, away, bloodMaterial, p.id == ApePart.Head ? 1.4f : 1f);
-            Blood.Burst(p.joint.position, SprayDir(p), bloodMaterial, 0.8f);
-        }
-        // As the build: the part breaks into shards of itself (GillaShatter), seeded the same on every
-        // copy. Only when it can't (no skin, no flesh to cut its inside with) lumps of flesh instead.
-        if (Shards(p, from, push, seed)) return;
-        Material flesh = fleshMaterial != null ? fleshMaterial : anyFlesh;
-        if (flesh == null) return;
-        System.Random rng = new System.Random(seed ^ ((int)p.id * 7919));
-        float size = Mathf.Max(transform.lossyScale.y, 0.01f);
-        int chunks = p.id == ApePart.Head ? 6 : 4;
-        for (int i = 0; i < chunks; i++)
-        {
-            Vector3 jitter = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f);
-            GameObject chunk = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            chunk.name = "Chunk_" + p.id.ToString();
-            chunk.layer = 2;
-            chunk.transform.position = middle + jitter * 0.12f * size;
-            chunk.transform.rotation = Quaternion.Euler(jitter * 360f);
-            float s = (0.03f + (float)rng.NextDouble() * 0.04f) * size;
-            chunk.transform.localScale = new Vector3(s, s * (0.6f + (float)rng.NextDouble() * 0.6f), s);
-            Renderer r = chunk.GetComponent<Renderer>();
-            if (r != null) r.sharedMaterial = flesh;
-            Collider c = chunk.GetComponent<Collider>();
-            Rigidbody rb = chunk.AddComponent<Rigidbody>();
-            rb.mass = 0.1f;
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.linearVelocity = push + (away + jitter) * (2f + (float)rng.NextDouble() * 3f);
-            rb.angularVelocity = jitter * 20f;
-            TornPiece tp = chunk.AddComponent<TornPiece>();
-            tp.dropSounds = dropSounds;
-            tp.life = Mathf.Min(pieceLifetime, 20f);
-            tp.minSpeed = 1.5f;
-            if (c != null) IgnoreOwnColliders(c, null);
-            pieces.Add(chunk);
-        }
-    }
-
-    // The part's skin to shards (GillaShatter.Part), thrown away from `from` with `push`: not hitting its
-    // own body or you. False when it can't be shattered.
-    private bool Shards(Part p, Vector3 from, Vector3 push, int seed)
-    {
-        SkinnedMeshRenderer skin = p.renderer;
-        if (skin == null || skin.sharedMesh == null || Dismemberment.Flesh == null) return false;
+        bool head = p.id == ApePart.Head;
         List<Collider> notWith = new List<Collider>();
         Rigidbody parentBody = GetComponentInParent<Rigidbody>();
         if (parentBody != null) notWith.AddRange(parentBody.GetComponentsInChildren<Collider>(true));
-        notWith.AddRange(GetComponentsInChildren<Collider>(true));
-        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance;
-        if (player != null) notWith.AddRange(player.GetComponentsInChildren<Collider>(true));
-        // it's baked where it is: drawn for the read (it's hidden already)
-        bool was = skin.enabled;
-        skin.enabled = true;
-        try
-        {
-            GillaShatter.Part(skin, skin.sharedMaterials, from == Vector3.zero ? p.joint.position : from, push,
-                p.id == ApePart.Head ? 14 : 9, 0.012f, seed ^ ((int)p.id * 7919), dropSounds, notWith.ToArray(),
-                bloodMaterial, Vector3.zero, 0f);
-        }
-        catch (Exception e)
-        {
-            Debug.LogException(e);
-            return false;
-        }
-        finally
-        {
-            skin.enabled = was;
-        }
-        return true;
-    }
-
-    private void IgnoreOwnColliders(Collider c, TornArm arm)
-    {
-        Rigidbody parentBody = GetComponentInParent<Rigidbody>();
-        if (parentBody != null)
-        {
-            Collider[] cols = parentBody.GetComponentsInChildren<Collider>(true);
-            for (int i = 0; i < cols.Length; i++)
-            {
-                if (arm != null) arm.Ignore(cols[i]);
-                else if (c != null) Physics.IgnoreCollision(c, cols[i]);
-            }
-        }
-        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance;
-        if (player != null)
-        {
-            Collider[] cols = player.GetComponentsInChildren<Collider>(true);
-            for (int i = 0; i < cols.Length; i++)
-            {
-                if (arm != null) arm.Ignore(cols[i]);
-                else if (c != null) Physics.IgnoreCollision(c, cols[i]);
-            }
-        }
+        GorillaLocomotion.Player you = GorillaLocomotion.Player.Instance;
+        if (head && you != null && transform.IsChildOf(you.transform)) return;
+        if (you != null) notWith.AddRange(you.GetComponentsInChildren<Collider>(true));
+        if (head)
+            GillaSqueeze.AsSeen(this, null);
+        Material[] caps = WithCaps(p.renderer);
+        GillaShatter.Part(p.renderer, caps, from, push, head ? 9 : 5, head ? 0.5f : 0.55f, seed, dropSounds,
+            notWith, bloodMaterial, Vector3.zero, 0f, null, null, null);
+        if (head)
+            GillaSqueeze.PutBack();
     }
 
     private GameObject SpawnPiece(Part p, Vector3 impulse, float spin)
     {
         TornArm arm = null;
-        BoxCollider box = null;
+        List<Collider> hulls = null;
         SkinnedMeshRenderer skin = p.renderer;
-        string pieceName = "Torn_" + p.id.ToString() + (pieceOwner >= 0 ? "_" + pieceOwner : "");
+        string pieceName = "Torn_" + p.id;
         if (p.id != ApePart.Head)
         {
             arm = TornArm.Make(skin, pieceName, p.id == ApePart.ArmL, WithCaps(skin), transform.forward, impulse,
@@ -666,44 +565,59 @@ public partial class Dismemberment : MonoBehaviour
         }
 
         GameObject go;
-        Rigidbody rb;
-        MeshRenderer mr;
+        Rigidbody rb = null;
+        MeshRenderer mr = null;
         if (arm != null)
         {
             go = arm.gameObject;
-            rb = null;
-            mr = null;
         }
         else
         {
-            Mesh mesh = new Mesh();
-            mesh.name = pieceName;
+            Mesh mesh = new Mesh { name = "Torn_" + p.id };
             skin.BakeMesh(mesh, false);
             mesh.RecalculateBounds();
-            go = new GameObject(pieceName);
+            go = new GameObject("Torn_" + p.id);
             go.transform.SetPositionAndRotation(skin.transform.position, skin.transform.rotation);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterials = WithCaps(skin);
-            box = go.AddComponent<BoxCollider>();
-            box.center = mesh.bounds.center;
-            box.size = mesh.bounds.extents * 2f * 0.85f;
             go.layer = 2;
+            hulls = GillaLooseHull.Add(go.transform);
             rb = go.AddComponent<Rigidbody>();
-            rb.mass = p.id != ApePart.Head ? 2f : 3f;
+            rb.mass = p.id == ApePart.Head ? 3f : 2f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;   // (was ContinuousDynamic: cheaper, and the budget's own)
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.angularDamping = 0.5f;
             rb.linearVelocity = impulse;
             rb.angularVelocity = Random.insideUnitSphere * spin;
         }
 
-        IgnoreOwnColliders(box, arm);
+        void Clear(Collider c)
+        {
+            if (arm != null)
+            {
+                arm.Ignore(c);
+            }
+            else if (hulls != null)
+            {
+                for (int i = 0; i < hulls.Count; i++)
+                    Physics.IgnoreCollision(hulls[i], c);
+            }
+        }
+        Rigidbody parentBody = GetComponentInParent<Rigidbody>();
+        if (parentBody != null)
+        {
+            foreach (Collider c in parentBody.GetComponentsInChildren<Collider>(true))
+                Clear(c);
+        }
+        GorillaLocomotion.Player you = GorillaLocomotion.Player.Instance;
+        if (you != null)
+        {
+            foreach (Collider c in you.GetComponentsInChildren<Collider>(true))
+                Clear(c);
+        }
 
-        TornPiece tp;
-        if (arm != null)
-            tp = arm.Piece;
-        else
-            tp = go.AddComponent<TornPiece>();
+        TornPiece tp = arm != null ? arm.Piece : go.AddComponent<TornPiece>();
         tp.dropSounds = dropSounds;
         tp.life = pieceLifetime;
         if (arm != null)
@@ -730,25 +644,30 @@ public partial class Dismemberment : MonoBehaviour
                 Transform anchor = anchorGo.transform;
                 anchor.SetParent(go.transform, false);
                 anchor.position = p.joint.position;
-                Vector3 dir;
-                if (p.jointOut != null)
-                    dir = (p.joint.position - p.jointOut.position).normalized;
-                else
-                    dir = Vector3.down;
+                Vector3 dir = p.jointOut != null ? (p.joint.position - p.jointOut.position).normalized : Vector3.down;
                 Blood.Spray(anchor, dir, bloodMaterial, 2f, 45, 3, 1f);
             }
+            tp.BleedsFrom(p.joint.position);
         }
 
         if (arm != null)
+        {
             arm.OutOfDoors();
+            Part head = Find(ApePart.Head);
+            if (head != null && head.joint != null)
+            {
+                Vector3 h = head.jointOut != null
+                    ? head.joint.position + (head.jointOut.position - head.joint.position) * 0.5f
+                    : head.joint.position;
+                arm.OutOfWalls(h, transform.root);
+            }
+        }
         else
+        {
             GillaDoor.OutOfSlabs(go.transform, mr.bounds, rb);
+        }
 
         pieces.Add(go);
-        MirrorSurface.Loose(go);   // a mirror shows it (and leaves it out where it can't see it)
-        // known to everyone by whose it is and which part (when this copy's owner is known)
-        if (pieceOwner >= 0)
-            GillaSlice.Name(go, new PieceKey(PieceKey.Ape, pieceOwner, (byte)p.id, 0), null);
         return go;
     }
 }

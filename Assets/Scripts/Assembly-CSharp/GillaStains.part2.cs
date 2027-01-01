@@ -1,11 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL), not the original source.
+// What a stain job paints: a scratch along a line (Scratched), a splat where something landed (Landed:
+// blood, yolk and white, snow, water), or blood thrown from a wound landing on what faces it (Thrown), and
+// the drawing of those blots into the sheet (Draw, Rasterise in part3).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -17,10 +21,10 @@ public static partial class GillaStains
         Vector3 mid = (j.point + j.to) * 0.5f;
         Piece p = null;
         float best = float.MaxValue;
-        foreach (Piece piece in j.pieces)
+        foreach (Piece piece in j.landOn ?? j.pieces)
         {
             int[] fur = piece.shape.fur;
-            Vector3[] at = piece.shape.at;
+            Vector3[] at = piece.at;
             for (int i = 0; i < fur.Length; i++)
             {
                 float d2 = (at[fur[i]] - mid).sqrMagnitude;
@@ -70,17 +74,17 @@ public static partial class GillaStains
         Vector3 normal = Vector3.up;
         Piece p = null;
         float best = float.MaxValue;
-        foreach (Piece piece in j.pieces)
+        foreach (Piece piece in j.landOn ?? j.pieces)
         {
             int[] fur = piece.shape.fur;
-            Vector3[] at = piece.shape.at;
+            Vector3[] at = piece.at;
             for (int i = 0; i < fur.Length; i++)
             {
                 int v = fur[i];
                 float d2 = (at[v] - j.point).sqrMagnitude;
                 if (d2 < best)
                 {
-                    normal = piece.shape.faces[v];
+                    normal = piece.faces[v];
                     p = piece;
                     pos = at[v];
                     best = d2;
@@ -94,12 +98,31 @@ public static partial class GillaStains
 
         Vector3 n = normal.normalized;
         float R = j.radius * 1.2f;
+        if ((int)j.stuff == 3)
+        {
+            // water (GillaSplatter.Stuff.Water in the build; this project's enum stops at Snow): a wet patch
+            // and drops round it, in A
+            Lobed(p, pos, n, R * 1.05f, 3, rng);
+            Thrown(p, pos, n, R * 0.9f, rng.Next(4, 9), 3, j.big, rng);
+            return;
+        }
         if (j.stuff == GillaSplatter.Stuff.Snow)
         {
-            // Christmas update: a snowball's hit, a white clump and flecks round it (the egg-white channel,
-            // so it melts away like egg does)
-            Lobed(p, pos, n, R * 1.15f, 2, rng);
-            Thrown(p, pos, n, R * 0.9f, rng.Next(3, 7), 2, j.big, rng);
+            // snow: a white clump, flecks and runs as it melts (channel 4: white and A together)
+            Lobed(p, pos, n, R * 1.15f, 4, rng);
+            Thrown(p, pos, n, R, rng.Next(6, 12), 4, j.big, rng);
+            int melts = rng.Next(2, 5);
+            for (; melts > 0; melts--)
+            {
+                Vector3 sd = Sideways(n, rng);
+                float d = R * ((float)rng.NextDouble() * 0.55f + 0.3f);
+                Vector3 s = pos + sd * d;
+                Vector3 sn;
+                Snap(p, ref s, out sn);
+                float r = Mathf.Max(R * 0.16f, j.big * 0.012f);
+                float len = Mathf.Max(R * 0.45f, j.big * 0.024f);
+                Runs(p, s, sn, r, len, rng.Next(3, 8), 4, rng);
+            }
             return;
         }
         if (j.stuff == GillaSplatter.Stuff.Blood)
@@ -164,8 +187,9 @@ public static partial class GillaStains
 
     private static void Thrown(Job j, System.Random rng)
     {
+        List<Piece> on = j.landOn ?? j.pieces;
         int total = 0;
-        foreach (Piece piece in j.pieces)
+        foreach (Piece piece in on)
         {
             total += piece.shape.tris.Length / 3;
         }
@@ -180,9 +204,9 @@ public static partial class GillaStains
         float best = float.MaxValue;
         float all = 0f;
         int many = 0;
-        for (int pi = 0; pi < j.pieces.Count; pi++)
+        for (int pi = 0; pi < on.Count; pi++)
         {
-            Piece piece = j.pieces[pi];
+            Piece piece = on[pi];
             int[] tris = piece.shape.tris;
             for (int t = 0; t < tris.Length; t += 3)
             {
@@ -275,7 +299,7 @@ public static partial class GillaStains
         int k = Array.BinarySearch(upTo, 0, many, (float)rng.NextDouble() * all);
         if (k < 0) k = ~k;
         if (many - 1 <= k) k = many - 1;
-        p = j.pieces[upToPiece[k]];
+        p = (j.landOn ?? j.pieces)[upToPiece[k]];
         int tri = upToTri[k];
         int[] tris = p.shape.tris;
         float u = (float)rng.NextDouble();

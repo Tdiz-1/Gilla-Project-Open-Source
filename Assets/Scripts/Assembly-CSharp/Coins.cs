@@ -1,438 +1,397 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (ISIL of the shipped, obfuscated Coins).
+//
+// The player's coins, bolts and owned cosmetics as the device keeps them (PlayerPrefs "Gilla.Coins",
+// "Gilla.Bolts", "Gilla.Owned"). The PlayFab account is the truth: GillaCloud's state answer adopts the
+// account's coins / items / bolts here (OrderOrder), and every buy or bolt change is also queued to the
+// server (GillaCloud: "U:" bundle, "B:" cosmetics, "E:" earned bolts, "S:" spent bolts), whose CloudScript
+// charges the PlayFab coins and grants the items.
+//
+// In the build the readable names (Add, Owns, Buy, Balance, Infinite, loaded, balance, owned, Changed ...)
+// are empty there; the real bodies and fields carry obfuscated names. Here the build names carry the bodies
+// and the readable names are thin wrappers onto them (the project's other scripts use the readable names).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 public static class Coins
 {
-    private const string BalanceKey = "Gilla.Coins";
-    private const string OwnedKey = "Gilla.Owned";
-    private const string BoltsKey = "Gilla.Bolts";
-    public const int Starting = 500;
-    // Off: nothing is free. (The build defaulted this on until signed in; the test project never gives infinite coins.)
-    public static bool Infinite = false;
-    private static bool loaded;
-    private static int balance;
+    // Nothing costs anything while on. On until GillaCloud boots (it turns it off).
+    public static bool cornerBloom = true;
+    private static bool heldIcon;          // loaded
+    private static int stripDust;          // coins
     private static int bolts;
-    private static readonly HashSet<string> owned = new HashSet<string>();
+    private static readonly HashSet<string> driftLayer = new HashSet<string>(); // owned names
+    private static Action frameBatch;      // Changed
 
-    public static event Action Changed;
+    public static event Action Changed
+    {
+        add { frameBatch = (Action)Delegate.Combine(frameBatch, value); }
+        remove { frameBatch = (Action)Delegate.Remove(frameBatch, value); }
+    }
 
-    public static int Balance
+    // Whether the account's state has been adopted at least once.
+    public static bool Heard { get; private set; }
+
+    // ---- balances (build: get_LeanCurve / get_InnerCurve / get_ArcSwing / get_PhaseOutline) ----
+
+    public static int LeanCurve
     {
         get
         {
-            Load();
-            if (Infinite)
-            {
-                return int.MaxValue;
-            }
-            return balance;
+            TrimArm();
+            if (cornerBloom) return int.MaxValue;
+            return stripDust;
         }
     }
 
-    public static string Text
+    public static int InnerCurve
     {
         get
         {
-            if (Infinite)
-            {
-                return "INF";
-            }
-            return Balance.ToString("N0");
-        }
-    }
-
-    public static int Bolts
-    {
-        get
-        {
-            Load();
+            TrimArm();
             return bolts;
         }
     }
 
-    public static string BoltsText
+    public static string ArcSwing
     {
-        get { return Bolts.ToString("N0"); }
-    }
-
-    public static void AddBolts(int amount)
-    {
-        Load();
-        bolts = Mathf.Max(bolts + amount, 0);
-        Save();
-        if (0 < amount)
+        get
         {
-            if (GillaEconomy.Active) GillaEconomy.AddCurrency(GillaEconomy.BoltCode, amount);
-            else GillaCloud.Earned(amount);
+            if (cornerBloom) return "INF";
+            return LeanCurve.ToString("N0");
         }
     }
 
-    public static void AddBoltsHere(int amount)
+    public static string PhaseOutline
     {
-        Load();
-        bolts = Mathf.Max(bolts + amount, 0);
-        Save();
+        get { return InnerCurve.ToString("N0"); }
     }
 
-    public static void SpendBolts(int amount, string item)
-    {
-        Load();
-        bolts = Mathf.Max(bolts - amount, 0);
-        Save();
-        if (GillaEconomy.Active) GillaEconomy.SubtractCurrency(GillaEconomy.BoltCode, amount);
-        else GillaCloud.SpentBolts(item);
-    }
+    // ---- load / save (build: TrimArm = Load, StampBand = Save) ----
 
-    public static bool Owns(byte id)
+    private static void TrimArm()
     {
-        Load();
-        CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
-        if (e == null)
-        {
-            return false;
-        }
-        if (owned.Contains(e.name) || OwnerHas(e))
-        {
-            return true;
-        }
-        if (string.IsNullOrEmpty(e.comesWith))
-        {
-            return false;
-        }
-        return owned.Contains(e.comesWith);
-    }
-
-    private static bool OwnerHas(CosmeticCatalog.Entry e)
-    {
-        if (ModMenuAccess.Menu == ModMenu.Kind.Owner)
-        {
-            CosmeticCatalog catalog = CosmeticCatalog.Get();
-            CosmeticCatalog.Bundle[] bundles = catalog.bundles;
-            if (bundles != null)
-            {
-                for (int i = 0; i < bundles.Length; i++)
-                {
-                    string[] items = bundles[i].items;
-                    if (items != null)
-                    {
-                        if (Array.IndexOf(items, e.name) > -1)
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    public static bool OwnsName(string name)
-    {
-        Load();
-        if (string.IsNullOrEmpty(name))
-        {
-            return false;
-        }
-        return owned.Contains(name);
-    }
-
-    public static int PriceOf(CosmeticCatalog.Bundle b)
-    {
-        if (GillaEconomy.Active)
-        {
-            // PlayFab charges the catalog's fixed bundle price (no discount for parts already owned).
-            return OwnsAll(b) ? 0 : GillaEconomy.BundlePrice(b);
-        }
-        List<byte> ids = CosmeticCatalog.IdsOf(b);
-        int remaining = 0;
-        int total = 0;
-        foreach (byte id in ids)
-        {
-            CosmeticCatalog.Entry entry = CosmeticCatalog.Of(id);
-            total += entry.price;
-            if (!Owns(id))
-            {
-                remaining += entry.price;
-            }
-        }
-        if (total < 1)
-        {
-            return 0;
-        }
-        if (remaining < 1)
-        {
-            return 0;
-        }
-        float f = ((float)remaining * (float)b.price) / (float)total;
-        int result = (int)Math.Round((double)f);
-        if (result < 2)
-        {
-            result = 1;
-        }
-        return result;
-    }
-
-    // Whether you own every cosmetic in the bundle (and it has some). The same as checking CosmeticCatalog.IdsOf(b)
-    // one by one, without making a list and a delegate each time: the stands ask this every frame.
-    public static bool OwnsAll(CosmeticCatalog.Bundle b)
-    {
-        if (b == null || b.items == null)
-        {
-            return false;
-        }
-        int count = 0;
-        for (int i = 0; i < b.items.Length; i++)
-        {
-            byte id = CosmeticCatalog.IdOf(b.items[i]);
-            if (id == 0)
-            {
-                continue;
-            }
-            count++;
-            if (!Owns(id))
-            {
-                return false;
-            }
-        }
-        return 0 < count;
-    }
-
-    public static bool Buy(CosmeticCatalog.Bundle b)
-    {
-        // out of its season it isn't sold (whoever has it keeps it)
-        if (b != null && !CosmeticCatalog.SoldNow(b) && !OwnsAll(b)) return false;
-        if (b != null && GillaEconomy.Active)
-        {
-            return BuyBundleOnPlayFab(b);
-        }
-        if (b == null || b.realMoney)
-        {
-            return false;
-        }
-        Load();
-        List<CosmeticCatalog.Entry> list = new List<CosmeticCatalog.Entry>();
-        foreach (byte id in CosmeticCatalog.IdsOf(b))
-        {
-            CosmeticCatalog.Entry item = CosmeticCatalog.Of(id);
-            if (item != null && !owned.Contains(item.name))
-            {
-                list.Add(item);
-            }
-        }
-        if (list.Count != 0)
-        {
-            int price = PriceOf(b);
-            if (Balance < price)
-            {
-                return false;
-            }
-            if (!Infinite)
-            {
-                balance -= price;
-            }
-            foreach (CosmeticCatalog.Entry entry in list)
-            {
-                owned.Add(entry.name);
-            }
-            Save();
-            GillaCloud.BoughtBundle(b.name);
-        }
-        return true;
-    }
-
-    public static void EditorGiven(CosmeticCatalog.Bundle b)
-    {
-        Load();
-        if (b == null)
-        {
-            return;
-        }
-        if (!string.IsNullOrEmpty(b.sku) && owned.Contains(b.sku))
-        {
-            return;
-        }
-        if (OwnsAll(b))
-        {
-            if (string.IsNullOrEmpty(b.tag))
-            {
-                return;
-            }
-            if (owned.Contains(b.tag))
-            {
-                return;
-            }
-        }
-        foreach (byte id in CosmeticCatalog.IdsOf(b))
-        {
-            CosmeticCatalog.Entry entry = CosmeticCatalog.Of(id);
-            if (entry != null && !owned.Contains(entry.name))
-            {
-                owned.Add(entry.name);
-            }
-        }
-        if (!string.IsNullOrEmpty(b.tag))
-        {
-            owned.Add(b.tag);
-        }
-        if (!string.IsNullOrEmpty(b.sku))
-        {
-            owned.Add(b.sku);
-        }
-        balance = b.coins + balance;
-        Save();
-    }
-
-    // PlayFab economy: the whole bundle at its catalog price. Applied here at once, checked by PlayFab.
-    private static bool BuyBundleOnPlayFab(CosmeticCatalog.Bundle b)
-    {
-        Load();
-        if (OwnsAll(b) && (string.IsNullOrEmpty(b.sku) || owned.Contains(b.sku))) return true;
-        int price = GillaEconomy.BundlePrice(b);
-        if (!GillaEconomy.CanBuy || balance < price) return false;
-        balance -= price;
-        foreach (byte id in CosmeticCatalog.IdsOf(b))
-        {
-            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
-            if (e != null) owned.Add(e.name);
-        }
-        owned.Add(b.name);
-        if (!string.IsNullOrEmpty(b.tag)) owned.Add(b.tag);
-        if (!string.IsNullOrEmpty(b.sku)) owned.Add(b.sku);
-        balance += Mathf.Max(b.coins, 0);
-        Save();
-        GillaEconomy.Purchase(GillaEconomy.BundleItem(b), price, GillaEconomy.CoinCode, null);
-        return true;
-    }
-
-    // PlayFab economy: each cosmetic at its own catalog price (PlayFab can't charge a made-up total).
-    private static bool BuyOnPlayFab(IEnumerable<byte> ids)
-    {
-        Load();
-        var items = new List<KeyValuePair<string, int>>();
-        int total = 0;
-        foreach (byte id in ids)
-        {
-            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
-            if (e == null || owned.Contains(e.name) || items.Exists(x => x.Key == e.name)) continue;
-            items.Add(new KeyValuePair<string, int>(e.name, e.price));
-            total += e.price;
-        }
-        if (items.Count == 0) return true;
-        if (!GillaEconomy.CanBuy || balance < total) return false;
-        balance -= total;
-        foreach (var it in items) owned.Add(it.Key);
-        Save();
-        GillaEconomy.PurchaseAll(items, GillaEconomy.CoinCode, null);
-        return true;
-    }
-
-    public static bool Buy(IEnumerable<byte> ids, int price = -1)
-    {
-        if (GillaEconomy.Active)
-        {
-            return BuyOnPlayFab(ids);
-        }
-        Load();
-        List<CosmeticCatalog.Entry> list = new List<CosmeticCatalog.Entry>();
-        int total = 0;
-        foreach (byte id in ids)
-        {
-            CosmeticCatalog.Entry item = CosmeticCatalog.Of(id);
-            if (item != null && !owned.Contains(item.name) && !list.Contains(item))
-            {
-                list.Add(item);
-                total += item.price;
-            }
-        }
-        int count = list.Count;
-        if (price >= 0 && 0 < count)
-        {
-            total = price;
-        }
-        if (count != 0)
-        {
-            if (Balance < total)
-            {
-                return list.Count == 0;
-            }
-            if (!Infinite)
-            {
-                balance -= total;
-            }
-            foreach (CosmeticCatalog.Entry entry in list)
-            {
-                owned.Add(entry.name);
-            }
-            Save();
-            List<string> names = list.ConvertAll(x => x.name);
-            GillaCloud.Bought(names);
-        }
-        return true;
-    }
-
-    public static void Add(int amount)
-    {
-        Load();
-        balance = Mathf.Max(balance + amount, 0);
-        Save();
-        if (GillaEconomy.Active && amount > 0) GillaEconomy.AddCurrency(GillaEconomy.CoinCode, amount);
-    }
-
-    public static void Adopt(int coins, string[] names, int boltCount = -1)
-    {
-        Load();
-        balance = Mathf.Max(coins, 0);
-        if (-1 < boltCount)
-        {
-            bolts = boltCount;
-        }
-        owned.Clear();
-        if (names != null)
-        {
-            owned.UnionWith(names);
-        }
-        Save();
-    }
-
-    private static void Load()
-    {
-        if (loaded)
-        {
-            return;
-        }
-        loaded = true;
-        balance = PlayerPrefs.GetInt(BalanceKey, Starting);
-        bolts = PlayerPrefs.GetInt(BoltsKey, 0);
-        string saved = PlayerPrefs.GetString(OwnedKey, "");
+        if (heldIcon) return;
+        heldIcon = true;
+        stripDust = PlayerPrefs.GetInt("Gilla.Coins", 500);
+        bolts = PlayerPrefs.GetInt("Gilla.Bolts", 0);
+        string saved = PlayerPrefs.GetString("Gilla.Owned", "");
+        if (saved == null) return;
         string[] parts = saved.Split(',');
         for (int i = 0; i < parts.Length; i++)
         {
             string part = parts[i];
-            if (0 < part.Length)
-            {
-                owned.Add(part);
-            }
+            if (part != null && part.Length > 0) driftLayer.Add(part);
         }
     }
 
-    private static void Save()
+    private static void StampBand()
     {
-        PlayerPrefs.SetInt(BalanceKey, balance);
-        PlayerPrefs.SetInt(BoltsKey, bolts);
-        PlayerPrefs.SetString(OwnedKey, string.Join(",", owned));
+        PlayerPrefs.SetInt("Gilla.Coins", stripDust);
+        PlayerPrefs.SetInt("Gilla.Bolts", bolts);
+        PlayerPrefs.SetString("Gilla.Owned", string.Join(",", driftLayer));
         PlayerPrefs.Save();
-        if (Changed != null)
-        {
-            Changed();
-        }
+        if (frameBatch != null) frameBatch();
     }
+
+    // ---- the account's state (build: OrderOrder = Adopt) ----
+
+    public static void OrderOrder(int line, string[] pace, int step = -1)
+    {
+        TrimArm();
+        stripDust = Math.Max(line, 0);
+        if (step >= 0) bolts = step;
+        driftLayer.Clear();
+        if (pace != null) driftLayer.UnionWith(pace);
+        StampBand();
+        Heard = true;
+        Cosmetics.TakeOffUnowned();
+    }
+
+    // ---- coins and bolts ----
+
+    // Coins here only (build: CacheFlareGauge = Add).
+    public static void CacheFlareGauge(int line)
+    {
+        TrimArm();
+        stripDust = Math.Max(stripDust + line, 0);
+        StampBand();
+    }
+
+    // Bolts earned in play (build: PickFinger = AddBolts): kept here and sent to the server ("E:").
+    public static void PickFinger(int size)
+    {
+        TrimArm();
+        bolts = Math.Max(bolts + size, 0);
+        StampBand();
+        if (size >= 1) GillaCloud.TrimSpot(size);
+    }
+
+    // Bolts here only (build: SweepZone = AddBoltsHere), e.g. given back when the server refused a buy.
+    public static void SweepZone(int depth)
+    {
+        TrimArm();
+        bolts = Math.Max(bolts + depth, 0);
+        StampBand();
+    }
+
+    // Bolts spent on an item (build: SettleKnob = SpendBolts): the server takes them too ("S:").
+    public static void SettleKnob(int ring, string step)
+    {
+        TrimArm();
+        bolts = Math.Max(bolts - ring, 0);
+        StampBand();
+        GillaCloud.SeekCubeFog(step);
+    }
+
+    // ---- owning ----
+
+    // build: PruneNode = Owns(byte)
+    public static bool PruneNode(byte offset)
+    {
+        TrimArm();
+        CosmeticCatalog.Entry e = CosmeticCatalog.Of(offset);
+        if (e == null) return false;
+        if (driftLayer.Contains(e.name)) return true;
+        if (PoseDepth(e)) return true;
+        if (string.IsNullOrEmpty(e.comesWith)) return false;
+        return driftLayer.Contains(e.comesWith);
+    }
+
+    // The owner's menu has every bundle's cosmetics (build: PoseDepth = OwnerHas).
+    private static bool PoseDepth(CosmeticCatalog.Entry slot)
+    {
+        ModMenu.Kind? kind = ModMenuAccess.Menu; // build: ModMenuAccess.HintStripe
+        if (!kind.HasValue || kind.Value != ModMenu.Kind.Owner) return false;
+        CosmeticCatalog catalog = CosmeticCatalog.Get();
+        if (catalog == null) return false;
+        CosmeticCatalog.Bundle[] bundles = catalog.bundles;
+        if (bundles == null) return false;
+        for (int i = 0; i < bundles.Length; i++)
+        {
+            CosmeticCatalog.Bundle b = bundles[i];
+            if (b == null) return false;
+            if (b.items == null || slot == null) continue;
+            if (Array.IndexOf(b.items, slot.name) >= 0) return true;
+        }
+        return false;
+    }
+
+    // build: StretchRange = OwnsName
+    public static bool StretchRange(string ratio)
+    {
+        TrimArm();
+        if (string.IsNullOrEmpty(ratio)) return false;
+        return driftLayer.Contains(ratio);
+    }
+
+    // build: TurnCurve = OwnsAll (every cosmetic of the bundle, and it has some)
+    public static bool TurnCurve(CosmeticCatalog.Bundle dot)
+    {
+        if (dot == null || dot.items == null || dot.items.Length < 1) return false;
+        int count = 0;
+        for (int i = 0; i < dot.items.Length; i++)
+        {
+            byte id = CosmeticCatalog.IdOf(dot.items[i]);
+            if (id == 0) continue;
+            count++;
+            if (!PruneNode(id)) return false;
+        }
+        return count > 0;
+    }
+
+    // A name given on this device (build: StampGrip = GiveHere).
+    public static void StampGrip(string gap)
+    {
+        TrimArm();
+        if (string.IsNullOrEmpty(gap)) return;
+        if (driftLayer.Add(gap)) StampBand();
+    }
+
+    // The server says a store bundle is on the account (build: RollDust = GotBundle): its SKU, its tag and its
+    // cosmetics, as far as the server's list has them.
+    public static void RollDust(string sku, string[] serverOwned)
+    {
+        if (serverOwned == null || string.IsNullOrEmpty(sku)) return;
+        CosmeticCatalog.Bundle b = CosmeticCatalog.BundleWithSku(sku);
+        if (b == null) return;
+        if (Array.IndexOf(serverOwned, sku) < 0) return;
+        TrimArm();
+        bool added = driftLayer.Add(sku);
+        if (!string.IsNullOrEmpty(b.tag) && Array.IndexOf(serverOwned, b.tag) >= 0)
+        {
+            added |= driftLayer.Add(b.tag);
+        }
+        if (b.items != null)
+        {
+            for (int i = 0; i < b.items.Length; i++)
+            {
+                string item = b.items[i];
+                if (string.IsNullOrEmpty(item)) continue;
+                if (Array.IndexOf(serverOwned, item) < 0) continue;
+                added |= driftLayer.Add(item);
+            }
+        }
+        if (added) StampBand();
+    }
+
+    // ---- prices ----
+
+    // A bundle's coin price for you (build: PickGap = PriceOf): its price, less the share of what you already own,
+    // at least 1 while anything's left to get.
+    public static int PickGap(CosmeticCatalog.Bundle hint)
+    {
+        int total = 0;
+        int remaining = 0;
+        foreach (byte id in CosmeticCatalog.IdsOf(hint))
+        {
+            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+            if (e == null) continue;
+            total += e.price;
+            if (!PruneNode(id)) remaining += e.price;
+        }
+        if (total < 1) return 0;
+        if (remaining <= 0) return 0;
+        double share = (double)(remaining * hint.price) / total;
+        int price = (int)Math.Round(share);
+        if (price <= 1) price = 1;
+        return price;
+    }
+
+    // Coins back for a bundle's cosmetics that are also sold alone and that you already own: half their price
+    // each, rounded up (build: FadeEcho = HalfBack). Their labels go in "offset" (ownedLabels).
+    public static int FadeEcho(CosmeticCatalog.Bundle arc, List<string> offset = null)
+    {
+        TrimArm();
+        if (arc == null) return 0;
+        int back = 0;
+        foreach (byte id in CosmeticCatalog.IdsOf(arc))
+        {
+            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+            if (e == null) continue;
+            if (Array.IndexOf(SoldAloneToo, e.name) < 0) continue;
+            if (!driftLayer.Contains(e.name)) continue;
+            back += (e.price + 1) / 2;
+            if (offset != null) offset.Add(e.label);
+        }
+        return back;
+    }
+
+    private static string[] SoldAloneToo
+    {
+        get { return CosmeticCatalog.SoldAloneToo; }
+    }
+
+    // ---- buying ----
+
+    // A bundle for coins (build: ShowTotal = Buy(Bundle)): the cosmetics you don't have yet, at PickGap's price.
+    // The server is told ("U:"); its CloudScript charges the PlayFab coins and grants the items.
+    public static bool ShowTotal(CosmeticCatalog.Bundle beat)
+    {
+        if (beat == null || beat.realMoney) return false;
+        TrimArm();
+        List<CosmeticCatalog.Entry> list = new List<CosmeticCatalog.Entry>();
+        foreach (byte id in CosmeticCatalog.IdsOf(beat))
+        {
+            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+            if (e != null && !driftLayer.Contains(e.name)) list.Add(e);
+        }
+        if (list.Count == 0) return true;
+        int price = PickGap(beat);
+        if (price > LeanCurve) return false;
+        if (!cornerBloom) stripDust -= price;
+        foreach (CosmeticCatalog.Entry e in list) driftLayer.Add(e.name);
+        StampBand();
+        GillaCloud.WidenPalmChain(beat.name);
+        return true;
+    }
+
+    // Cosmetics for coins (build: DropGrain = Buy(ids, price)): each at its own price, or all at "depth" when
+    // that's given. The server is told ("B:").
+    public static bool DropGrain(IEnumerable<byte> line, int depth = -1)
+    {
+        TrimArm();
+        List<CosmeticCatalog.Entry> list = new List<CosmeticCatalog.Entry>();
+        int total = 0;
+        if (line != null)
+        {
+            foreach (byte id in line)
+            {
+                CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+                if (e == null || driftLayer.Contains(e.name) || list.Contains(e)) continue;
+                list.Add(e);
+                total += e.price;
+            }
+        }
+        // RECOVERY: unsure — the ISIL is cut short once the list is made; the rest follows the older reconstruction.
+        if (depth >= 0 && list.Count > 0) total = depth;
+        if (list.Count == 0) return true;
+        if (LeanCurve < total) return false;
+        if (!cornerBloom) stripDust -= total;
+        List<string> names = new List<string>(list.Count);
+        foreach (CosmeticCatalog.Entry e in list)
+        {
+            driftLayer.Add(e.name);
+            names.Add(e.name);
+        }
+        StampBand();
+        GillaCloud.GrowCube(names);
+        return true;
+    }
+
+    // A store bundle given (build: PickOrder = EditorGiven): its cosmetics, tag and SKU, its coins, and half back
+    // for the sold-alone cosmetics you already had of it.
+    public static void PickOrder(CosmeticCatalog.Bundle ratio)
+    {
+        TrimArm();
+        if (ratio == null) return;
+        if (!string.IsNullOrEmpty(ratio.sku) && driftLayer.Contains(ratio.sku)) return;
+        if (TurnCurve(ratio))
+        {
+            if (string.IsNullOrEmpty(ratio.tag)) return;
+            if (driftLayer.Contains(ratio.tag)) return;
+        }
+        int back = FadeEcho(ratio, null);
+        foreach (byte id in CosmeticCatalog.IdsOf(ratio))
+        {
+            CosmeticCatalog.Entry e = CosmeticCatalog.Of(id);
+            if (e != null && !driftLayer.Contains(e.name)) driftLayer.Add(e.name);
+        }
+        if (!string.IsNullOrEmpty(ratio.tag)) driftLayer.Add(ratio.tag);
+        if (!string.IsNullOrEmpty(ratio.sku)) driftLayer.Add(ratio.sku);
+        stripDust += back + ratio.coins;
+        StampBand();
+    }
+
+    // ---- readable names ----
+    // Readable name, kept for project callers.
+
+    public static bool Infinite { get { return cornerBloom; } set { cornerBloom = value; } }
+    public static int Balance { get { return LeanCurve; } }
+    public static int Bolts { get { return InnerCurve; } }
+    public static string Text { get { return ArcSwing; } }
+    public static string BoltsText { get { return PhaseOutline; } }
+    public static void Add(int amount) { CacheFlareGauge(amount); }
+    public static void AddBolts(int amount) { PickFinger(amount); }
+    public static void AddBoltsHere(int amount) { SweepZone(amount); }
+    public static void SpendBolts(int amount, string item) { SettleKnob(amount, item); }
+    public static bool Owns(byte id) { return PruneNode(id); }
+    public static bool OwnsName(string name) { return StretchRange(name); }
+    public static bool OwnsAll(CosmeticCatalog.Bundle b) { return TurnCurve(b); }
+    public static int PriceOf(CosmeticCatalog.Bundle b) { return PickGap(b); }
+    public static int HalfBack(CosmeticCatalog.Bundle b, List<string> ownedLabels) { return FadeEcho(b, ownedLabels); }
+    public static bool Buy(CosmeticCatalog.Bundle b) { return ShowTotal(b); }
+    public static bool Buy(IEnumerable<byte> ids, int price = -1) { return DropGrain(ids, price); }
+    public static void EditorGiven(CosmeticCatalog.Bundle b) { PickOrder(b); }
+    public static void GiveHere(string name) { StampGrip(name); }
+    public static void GotBundle(string sku, string[] serverOwned) { RollDust(sku, serverOwned); }
+    public static void Adopt(int coins, string[] names, int boltCount = -1) { OrderOrder(coins, names, boltCount); }
 }

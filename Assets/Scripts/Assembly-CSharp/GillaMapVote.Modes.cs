@@ -1,652 +1,849 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored from the shipped build's metadata (GillaMapVote's members; no method bodies survived).
-// BE THE MONSTER's game modes on the map board, following GillaModeRound's mode API:
-//  - the map vote: the first three panels show the three maps on offer (GillaModeRound.OfferedNow: three
-//    of the four, drawn by the room's roll, the same for everyone; OnPanels / MapOnPanel), the fourth the
-//    MODES board (DrawModesBoard: 1 MONSTER, 2 MONSTERS, SHAPESHIFTER, INFECTION, "PICK AFTER THE MAP"),
-//    only to read: poking it does nothing.
-//  - once the map's picked (GillaModeRound.ModeTime) the panels show the modes; poking one is a vote for
-//    it (PickMode -> RPC_ModeVote). The four panels have a mode each, in this order (EveryMode: 1 MONSTER,
-//    2 MONSTERS, SHAPESHIFTER, INFECTION), a locked one dimmed with how many players it needs (INFECTION 2,
-//    SHAPESHIFTER 3, 2 MONSTERS 4); with three panels, the open modes (PanelModes / ModeOf), a panel with
-//    no mode the modes still locked and how many players they need (DrawModesCard).
-//    The pick closes ModeSeconds after it opens (GillaModeRound.ModeEnds) or once everyone's picked.
-//  - more than one monster (TWO MONSTERS, INFECTION): every hunter goes in as a monster; the first at
-//    the map's monster spawn, the others beside it (MonsterStart).
-//  - INFECTION: an ape that's caught joins the hunt as a monster (Infect).
-//  - MIMIC: the monster starts among the apes, as one of them (EveryoneNumber), and shows itself / hides
-//    again with a button (Mimicking, MimicButtonName).
-//  - the rounds you played (PlayedOne -> RoundsPlayed, GillaCloud.PlayedRound).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL + the ARM), not the original source.
+// GillaMapVote, following the round: into the hunt at its start (the monster's start spots), out of it,
+// the shapeshifter turning, infection, back to the lobby, the sounds.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fusion;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using UnityEngine.XR;
 
-public partial class GillaMapVote
+public partial class GillaMapVote : MonoBehaviour
 {
-    // The mode on each panel, by how many modes are open (2..4); 255: the panel shows the locked modes.
-    private static readonly byte[][] PanelModes = new byte[][]
-    {
-        null,
-        null,
-        new byte[] { GillaModeRound.Classic, GillaModeRound.Infection, 255 },
-        new byte[] { GillaModeRound.Classic, GillaModeRound.Infection, GillaModeRound.Mimic },
-        new byte[] { GillaModeRound.TwoMonsters, GillaModeRound.Infection, GillaModeRound.Mimic },
-    };
-
-    // Four panels or more: a mode on each, in this order, whether it's open or not (the shipped build's:
-    // 1 MONSTER, 2 MONSTERS, SHAPESHIFTER, INFECTION). The MODES board lists them in the same order.
-    private static readonly byte[] EveryMode = new byte[]
-    {
-        GillaModeRound.OneMonster, GillaModeRound.TwoMonsters, GillaModeRound.Mimic, GillaModeRound.Infection,
-    };
-
-    // The MODES board (the fourth panel during the map vote): where its list starts and the room per line,
-    // and its foot.
-    private const int ModesTop = 50;
-    private const int ModesPitch = 29;
-    private const int ModesFoot = 185;
-    public const string ModesFootLine = "PICK AFTER THE MAP";
-
-    // The map on each panel (OnPanels), kept and filled again each pass.
-    private int[] onPanels = new int[0];
-
-    // One figure in a mode panel's picture: a monster (red) or a gilla (white), how big, the room before it.
-    private struct PanelFigure
-    {
-        public readonly bool monster;
-        public readonly int scale;
-        public readonly int gap;
-        public readonly bool redEyes;   // a gilla with a monster's eyes: the shapeshifter
-
-        public PanelFigure(bool monster, int scale, int gap, bool redEyes = false)
-        {
-            this.monster = monster;
-            this.scale = scale;
-            this.gap = gap;
-            this.redEyes = redEyes;
-        }
-    }
-
-    // Who hunts whom, as each mode's panel shows it: the hunters big and first, then the gillas.
-    private static readonly PanelFigure[] OneMonsterLineup = new PanelFigure[]
-    {
-        new PanelFigure(true, 4, 0), new PanelFigure(false, 2, 20), new PanelFigure(false, 2, 16), new PanelFigure(false, 2, 16),
-    };
-    private static readonly PanelFigure[] TwoMonstersLineup = new PanelFigure[]
-    {
-        new PanelFigure(true, 3, 0), new PanelFigure(true, 3, 9), new PanelFigure(false, 2, 16), new PanelFigure(false, 2, 8), new PanelFigure(false, 2, 8),
-    };
-    private static readonly PanelFigure[] InfectionLineup = new PanelFigure[]
-    {
-        new PanelFigure(true, 4, 0), new PanelFigure(true, 2, 18), new PanelFigure(true, 2, 8), new PanelFigure(false, 2, 18),
-    };
-    private static readonly PanelFigure[] MimicLineup = new PanelFigure[]
-    {
-        new PanelFigure(false, 4, 0, true), new PanelFigure(false, 2, 20), new PanelFigure(false, 2, 16), new PanelFigure(false, 2, 16),
-    };
-
-    // The row of a mode panel the figures stand on, and where its two lines of words start.
-    private const int FigureFeet = 110;
-    private const int WordsTop = 120;
-
-    // Around a spot, where a second monster may stand (MonsterStart / Clearest).
-    private static readonly Vector3[] Around = new Vector3[]
-    {
-        new Vector3(1.2f, 0f, 0f), new Vector3(-1.2f, 0f, 0f), new Vector3(0f, 0f, 1.2f), new Vector3(0f, 0f, -1.2f),
-        new Vector3(0.85f, 0f, 0.85f), new Vector3(-0.85f, 0f, 0.85f), new Vector3(0.85f, 0f, -0.85f), new Vector3(-0.85f, 0f, -0.85f),
-    };
-
-    // A gilla for the mode panels (15 x 13: a head with its face, broad shoulders, long arms, short legs):
-    // '#' its colour, '+' its face, 'e' its eyes.
-    private static readonly string[] GillaFigure = new string[]
-    {
-        "    #######    ",
-        "    #######    ",
-        "    #+++++#    ",
-        "    #+e+e+#    ",
-        "    #+++++#    ",
-        "###############",
-        "###############",
-        "##  #######  ##",
-        "##  #######  ##",
-        "##  ##   ##  ##",
-        "##  ##   ##  ##",
-        "##  ##   ##  ##",
-        "##  ##   ##  ##",
-    };
-
-    private static readonly Color32 MonsterRed = new Color32(226, 38, 28, 255);
-    private static readonly Color32 MonsterFace = new Color32(112, 18, 14, 255);
-    private static readonly Color32 MonsterEyes = new Color32(48, 6, 4, 255);
-    private static readonly Color32 GillaWhite = new Color32(232, 232, 228, 255);
-    private static readonly Color32 GillaFace = new Color32(150, 150, 146, 255);
-    private static readonly Color32 GillaEyes = new Color32(52, 52, 52, 255);
-
-    private const float MimicSwitchEvery = 1.5f;   // s between showing yourself and hiding again
-
-    private int paidRound = -1;
-    private GillaModeRound seenIn;
-    private bool infected;
-    private bool mimicWasDown;
-    private float mimicSwitchedAt = -999f;
-    private Transform mimicStart;
-    private bool mimicHiding;
-    private bool modeSettled;
-    private float lastModeEnds;
-    private float modeWindowUntil;
-
-    // The board's line about the mode pick, as last drawn.
-    public string ShownWords { get; private set; }
-
-    // BE THE MONSTER rounds you've played to the end this session.
+    // Rounds you were in to the end (the hunt's report goes to the cloud).
     public static int RoundsPlayed { get; private set; }
 
-    // MIMIC: times you showed yourself, and hid again.
+    // The four ways along the floor (Standing feels for walls with them).
+    private static readonly Vector3[] Around = new Vector3[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
+
+    // The shapeshifter: the button last frame, when it last turned, where it started.
+    private bool mimicWasDown;
+    private float mimicSwitchedAt = -10f;
+    private Transform mimicStart;
+
+    // How often the shapeshifter turned into the monster, and back (this run).
     public static int Mimicked { get; private set; }
+
     public static int MimicHid { get; private set; }
 
-    public static bool InHunt
+    private void Follow(GillaModeRound round)
     {
-        get { return Instance != null && Instance.inHunt; }
-    }
-
-    // What to press to show yourself as the mimic (and to hide again): the shapeshift button the
-    // settings chose (GillaShapeshiftButton: X, or A); on a desktop, M.
-    public static string MimicButtonName
-    {
-        get { return XRSettings.isDeviceActive ? GillaShapeshiftButton.Name : "M"; }
-    }
-
-    // The mode on a panel when count modes are open (-1: none, the panel shows the locked modes).
-    public static int ModeOf(int panel, int count)
-    {
-        if (count < 2 || count >= PanelModes.Length) return -1;
-        byte[] row = PanelModes[count];
-        if (row == null || panel < 0 || panel >= row.Length) return -1;
-        return row[panel] == 255 ? -1 : row[panel];
-    }
-
-    // The mode on this board's panel (-1: none): with a panel for every mode, its own; else as ModeOf.
-    private int PanelMode(int panel, GillaModeRound round)
-    {
-        if (panels != null && panels.Length >= EveryMode.Length)
+        if (round == null)
         {
-            return panel >= 0 && panel < EveryMode.Length ? EveryMode[panel] : -1;
-        }
-        return ModeOf(panel, OpenModes(round));
-    }
-
-    // How many players a mode needs.
-    private static int PlayersFor(int mode)
-    {
-        switch (mode)
-        {
-            case GillaModeRound.Infection: return GillaModeRound.InfectionLeast;
-            case GillaModeRound.Mimic: return GillaModeRound.MimicLeast;
-            case GillaModeRound.TwoMonsters: return GillaModeRound.TwoMonstersLeast;
-        }
-        return 1;
-    }
-
-    public static string ModeLabel(int mode)
-    {
-        switch (mode)
-        {
-            case GillaModeRound.Classic: return "1 MONSTER";
-            case GillaModeRound.Infection: return "INFECTION";
-            case GillaModeRound.Mimic: return "SHAPESHIFTER";
-            case GillaModeRound.TwoMonsters: return "2 MONSTERS";
-        }
-        return "?";
-    }
-
-    // A mode panel's two lines under its picture.
-    private static readonly string[] OneMonsterWords = { "ONE OF YOU HUNTS", "EVERY OTHER GILLA" };
-    private static readonly string[] TwoMonstersWords = { "TWO OF YOU HUNT", "EVERY OTHER GILLA" };
-    private static readonly string[] InfectionWords = { "EVERY GILLA KILLED", "JOINS THE HUNT" };
-    private static readonly string[] MimicWords = { "ONE OF YOU HUNTS", "DISGUISED AS A GILLA" };
-
-    private static string[] ModeWords(int mode)
-    {
-        switch (mode)
-        {
-            case GillaModeRound.Infection: return InfectionWords;
-            case GillaModeRound.Mimic: return MimicWords;
-            case GillaModeRound.TwoMonsters: return TwoMonstersWords;
-        }
-        return OneMonsterWords;
-    }
-
-    private static PanelFigure[] Lineup(int mode)
-    {
-        switch (mode)
-        {
-            case GillaModeRound.Infection: return InfectionLineup;
-            case GillaModeRound.Mimic: return MimicLineup;
-            case GillaModeRound.TwoMonsters: return TwoMonstersLineup;
-        }
-        return OneMonsterLineup;
-    }
-
-    private static int PlayersIn(GillaModeRound round)
-    {
-        if (round == null || round.Runner == null) return 0;
-        return round.Runner.ActivePlayers.Count();
-    }
-
-    // How many modes the room has players enough for.
-    private static int OpenModes(GillaModeRound round)
-    {
-        int players = PlayersIn(round);
-        int n = 0;
-        for (int m = 0; m < GillaModeRound.Modes; m++)
-        {
-            if (GillaModeRound.ModeAllowed(m, players)) n++;
-        }
-        return n;
-    }
-
-    // Whether the panels are showing the modes (a mode can be picked) rather than the maps.
-    // Once the map's picked (GillaModeRound.ModeTime), the panels are the modes, the ones the room hasn't
-    // the players for dimmed with how many they need (a vote for them isn't taken).
-    private bool ShowsModes(GillaModeRound round)
-    {
-        if (round == null || !round.Live || round.Phase != GillaModeRound.Vote) return false;
-        return round.ModeTime;
-    }
-
-    // A vote for the next round's mode.
-    public void PickMode(int mode)
-    {
-        GillaModeRound round = GillaModeRound.Current;
-        NetworkBootstrap boot = NetworkBootstrap.Instance;
-        if (round == null || !round.Live || round.Runner == null || round.Phase != GillaModeRound.Vote || !round.ModeTime) return;
-        if (boot == null || boot.Kind != NetworkBootstrap.Lobby.Monster) return;
-        if (mode < 0 || mode >= GillaModeRound.Modes || !GillaModeRound.ModeAllowed(mode, PlayersIn(round))) return;
-        round.RPC_ModeVote((byte)mode, default(RpcInfo));
-        GillaRoundCheck.SawVote(round, round.Runner.LocalPlayer, (byte)mode, true);
-        drawn = null;
-    }
-
-    // A hunt you were in is over.
-    private void PlayedOne(GillaModeRound round, PlayerRef me)
-    {
-        if (round == null || paidRound == round.Round) return;
-        paidRound = round.Round;
-        RoundsPlayed = RoundsPlayed + 1;
-        GillaCloud.PlayedRound();
-    }
-
-    // Where the monster with this number (0: the first) starts: the map's monster spawn, the others
-    // beside it on open floor. With no monster spawn, after the apes' spawns.
-    public Pose MonsterStart(MapEntry map, int number, int apes)
-    {
-        Pose p;
-        return TryMonsterStart(map, number, apes, out p) ? p : new Pose(lobby != null ? lobby.position : transform.position, Quaternion.identity);
-    }
-
-    private bool TryMonsterStart(MapEntry map, int number, int apes, out Pose pose)
-    {
-        pose = default(Pose);
-        if (map == null) return false;
-        Transform spawn = map.monsterSpawn;
-        if (spawn == null)
-        {
-            if (map.apeSpawns == null || map.apeSpawns.Length == 0) return false;
-            spawn = map.apeSpawns[Mathf.Abs(apes + number) % map.apeSpawns.Length];
-            if (spawn == null) return false;
-            number = 0;
-        }
-        Vector3 facing = Flat(spawn.forward);
-        Vector3 at = spawn.position;
-        if (number > 0)
-        {
-            Vector3 beside = Beside(spawn.position, number * 2);
-            if ((beside - spawn.position).sqrMagnitude < 0.01f)
+            if (inHunt)
             {
-                beside = Clearest(spawn.position);
+                ComeBack();
             }
-            at = beside;
-        }
-        pose = new Pose(at, Quaternion.LookRotation(facing, Vector3.up));
-        return true;
-    }
-
-    // Whether someone can stand at floor, seen from from (nothing between at chest height); offWalls: with
-    // room around them too. at: the floor found there.
-    private static bool Standing(Vector3 floor, Vector3 from, bool offWalls, out Vector3 at)
-    {
-        at = floor;
-        Vector3 chest = floor + Vector3.up * 0.9f;
-        if (Physics.Linecast(from + Vector3.up * 0.9f, chest, -16133, QueryTriggerInteraction.Ignore)) return false;
-        if (Physics.CheckSphere(chest, offWalls ? 0.45f : 0.3f, -16133, QueryTriggerInteraction.Ignore)) return false;
-        Vector3 found = GillaTeleport.FloorUnder(floor + Vector3.up * 1.2f, 3f);
-        if ((found - (floor + Vector3.up * 1.2f)).sqrMagnitude < 1E-10f) return false;
-        if (Mathf.Abs(found.y - from.y) > 1.5f) return false;
-        at = found;
-        return true;
-    }
-
-    // The most open spot around at (Around), or at itself when there's none.
-    private static Vector3 Clearest(Vector3 at)
-    {
-        Vector3 best = at;
-        float most = -1f;
-        for (int pass = 0; pass < 2 && most < 0f; pass++)
-        {
-            bool offWalls = pass == 0;
-            for (int i = 0; i < Around.Length; i++)
-            {
-                Vector3 there;
-                if (!Standing(at + Around[i], at, offWalls, out there)) continue;
-                float room = 3f;
-                RaycastHit hit;
-                Vector3 dir = Flat(Around[i]);
-                if (Physics.Raycast(there + Vector3.up * 0.9f, dir, out hit, 3f, -16133, QueryTriggerInteraction.Ignore)) room = hit.distance;
-                if (room > most)
-                {
-                    most = room;
-                    best = there;
-                }
-            }
-        }
-        return best;
-    }
-
-    private static Vector3 Flat(Vector3 v)
-    {
-        v.y = 0f;
-        if (v.sqrMagnitude < 1E-08f) return Vector3.forward;
-        return v.normalized;
-    }
-
-    // XR: the shapeshift button (GillaShapeshiftButton: X on the left, or A on the right, as the
-    // settings say); on a desktop, M.
-    private static bool MimicButton()
-    {
-        if (XRSettings.isDeviceActive)
-        {
-            return GillaShapeshiftButton.Down();
-        }
-        Keyboard k = Keyboard.current;
-        return k != null && k.mKey.isPressed;
-    }
-
-    // MIMIC: the mimic shows itself (becomes the monster) or hides again (an ape), on the button.
-    private void Mimicking()
-    {
-        GillaModeRound round = GillaModeRound.Current;
-        if (!inHunt || round == null || !round.Live || round.Runner == null || round.Phase != GillaModeRound.Hunt || !round.Disguised(round.Runner.LocalPlayer))
-        {
-            mimicWasDown = false;
             return;
         }
-        bool down = MimicButton();
-        bool pressed = down && !mimicWasDown;
-        mimicWasDown = down;
-        if (!pressed || MonsterPlayer.Local == null) return;
-        if (Time.time - mimicSwitchedAt < MimicSwitchEvery) return;
-        if (KillCam.Local != null && KillCam.Local.Busy) return;
-        mimicSwitchedAt = Time.time;
-        if (MonsterPlayer.IsMonster)
+        PlayerRef me = round.Runner.LocalPlayer;
+        if (round != seenIn)
         {
-            mimicHiding = true;
-            MonsterPlayer.Local.Become(0);
-            MimicHid = MimicHid + 1;
+            seenIn = round;
+            paidRound = -1;
+            seenRound = -1;
+        }
+        if (round.Phase == 1 && round.Round != seenRound)
+        {
+            seenRound = round.Round;
+            if (GillaPickWatch.Rigged(round))
+            {
+                return;
+            }
+            if (round.Players.TryGet(me, out byte role))
+            {
+                bool hunter = role == 3;
+                int number = hunter ? MonsterIndex(round, me) : ApeNumber(round, me);
+                GoIn(round, hunter, number);
+            }
+        }
+        if (round.Phase == 0 && inHunt)
+        {
+            ComeBack();
+        }
+        if (inHunt && round.Phase == 1 && round.Mode == 2 && Hunts(round) && !outOfIt)
+        {
+            Mimicking();
+        }
+        if (inHunt && round.Phase == 1 && Hunts(round) && !infected && round.Mode != 2)
+        {
+            if (MonsterPlayer.IsMonster)
+            {
+                becameMonster = true;
+            }
+            else if (becameMonster && !outOfIt)
+            {
+                // a monster that's stopped being one (it died, or the rig went): out of it
+                outOfIt = true;
+                round.RPC_Out(default(RpcInfo));
+            }
+        }
+        if (seenPhase != round.Phase)
+        {
+            if (seenPhase != 255)
+            {
+                Announce(round);
+            }
+            seenPhase = round.Phase;
+            if (round.Phase == 2 && inHunt && !MonsterPlayer.IsMonster && KillCam.Local != null && !KillCam.Local.Busy)
+            {
+                KillCam.Local.Heal();
+            }
+            if (round.Phase == 2)
+            {
+                PlayedOne(round, me);
+            }
+        }
+        int tick;
+        if (round.Phase == 0 && round.VoteEnds > 0f)
+        {
+            tick = (int)Math.Ceiling(round.VoteEnds - round.Now);
+        }
+        else if (round.Phase == 3)
+        {
+            tick = (int)Math.Ceiling(round.ModeEnds - round.Now);
         }
         else
         {
-            int monster = MonsterNumber();
-            if (monster <= 0) return;
-            mimicHiding = false;
-            MonsterPlayer.Local.Become(monster);
-            becameMonster = true;
-            Mimicked = Mimicked + 1;
+            tick = -1;
         }
-        drawn = null;
+        if (tick != lastTick)
+        {
+            lastTick = tick;
+            if ((uint)(tick - 1) <= 4 && tickSound != null && board != null)
+            {
+                Sfx.Play(new AudioClip[] { tickSound }, board.transform.position, 0.7f, 1f, 1f);
+            }
+        }
     }
 
-    // Your place among everyone in the round (by player number).
-    private static int EveryoneNumber(GillaModeRound round, PlayerRef me)
+    // A round you were in from its hunt to its end: counted, its report to the cloud.
+    private void PlayedOne(GillaModeRound round, PlayerRef me)
     {
-        IEnumerable<KeyValuePair<PlayerRef, byte>> players = round.Players;
-        List<int> ids = players.Select(kv => kv.Key.PlayerId).OrderBy(i => i).ToList();
-        return Mathf.Max(ids.IndexOf(me.PlayerId), 0);
+        if (round.Round == paidRound || round.Round != seenRound || !round.Players.ContainsKey(me))
+        {
+            return;
+        }
+        paidRound = round.Round;
+        RoundsPlayed++;
+        int step = GillaWinStreak.TakeReport(round, round.Round, out string hunt);
+        GillaCloud.RestGrain(step, hunt);
     }
 
-    // Whether you're one of the hunters now.
-    private static bool Hunts(GillaModeRound round)
+    // Number's spot round a spawn (a sunflower spiral), where it's clear and has a floor; else the spawn.
+    public static Vector3 Beside(Vector3 spawn, int number)
     {
-        if (round == null || round.Runner == null) return false;
-        return round.Hunting(round.Runner.LocalPlayer);
+        if (number > 0)
+        {
+            float radius = Mathf.Sqrt(number) * 0.55f;
+            float angle = number * 137.5f * 0.017453292f;
+            Vector3 p = spawn + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+            if (!Physics.Linecast(spawn + Vector3.up * 0.9f, p + Vector3.up * 0.9f, -16133, QueryTriggerInteraction.Ignore))
+            {
+                if (!Physics.CheckSphere(p + Vector3.up * 0.9f, 0.3f, -16133, QueryTriggerInteraction.Ignore))
+                {
+                    Vector3 floor = GillaTeleport.FloorUnder(p + Vector3.up * 1.2f, 3f);
+                    if ((floor - (p + Vector3.up * 1.2f)).sqrMagnitude >= 1E-10f)
+                    {
+                        return floor;
+                    }
+                }
+            }
+        }
+        return spawn;
     }
 
-    // Which monster you are: 0 the first (Monster), then the others by player number.
-    private static int MonsterIndex(GillaModeRound round, PlayerRef me)
+    // Where monster number (1 on: the first is at the map's monster spawn) starts: the spot furthest from the
+    // apes and the monsters already placed, from the map's spare spawns, the doors (either side) and the lights;
+    // none 15 m clear: beside the monster spawn.
+    public Pose MonsterStart(MapEntry map, int number, int apes)
     {
-        if (me == round.Monster) return 0;
-        IEnumerable<KeyValuePair<PlayerRef, byte>> players = round.Players;
-        List<int> ids = players.Where(kv => kv.Value == GillaModeRound.Hunter && kv.Key != round.Monster)
-            .Select(kv => kv.Key.PlayerId).OrderBy(i => i).ToList();
-        return Mathf.Max(ids.IndexOf(me.PlayerId), 0) + 1;
+        Transform spawn = map.monsterSpawn;
+        Pose first = new Pose(spawn.position, Quaternion.LookRotation(Flat(spawn.forward), Vector3.up));
+        if (number <= 0)
+        {
+            return first;
+        }
+        bool together = map.label == "BACKROOMS" && map.apeSpawns.Length > 0 && map.apeSpawns[0] != null;
+        List<Vector3> apeAt = new List<Vector3>();
+        List<ValueTuple<Vector3, Vector3>> spots = new List<ValueTuple<Vector3, Vector3>>();
+        for (int i = 0; i < map.apeSpawns.Length; i++)
+        {
+            Transform s = map.apeSpawns[i];
+            if (s == null)
+            {
+                continue;
+            }
+            // the spawns the apes use (all at the first one, together) count as theirs; the rest are spots
+            if (together ? i == 0 : i < apes)
+            {
+                apeAt.Add(s.position);
+            }
+            else
+            {
+                spots.Add(new ValueTuple<Vector3, Vector3>(s.position, Flat(s.forward)));
+            }
+        }
+        if (map.apeSpawns.Length != 0 && apeAt.Count == 0 && map.apeSpawns[0] != null)
+        {
+            apeAt.Add(map.apeSpawns[0].position);
+        }
+        Transform root = spawn.parent;
+        if (root != null)
+        {
+            foreach (GillaDoor door in GillaDoor.All)
+            {
+                if (door == null || door.panel == null || !door.transform.IsChildOf(root))
+                {
+                    continue;
+                }
+                float[] sides = new float[] { 1f, -1f };
+                for (int k = 0; k < sides.Length; k++)
+                {
+                    Vector3 from = door.Foot + door.Through * (sides[k] * 1.6f) + Vector3.up * 1.2f;
+                    Vector3 floor = GillaTeleport.FloorUnder(from, 3f);
+                    if (Standing(floor, from, false, out Vector3 at))
+                    {
+                        spots.Add(new ValueTuple<Vector3, Vector3>(at, Flat(door.Foot - at)));
+                    }
+                }
+            }
+            Light[] lights = root.GetComponentsInChildren<Light>();
+            int step = Math.Max(1, (int)Math.Ceiling(lights.Length / 96f));
+            for (int i = 0; i < lights.Length; i += step)
+            {
+                Vector3 from = lights[i].transform.position;
+                Vector3 floor = GillaTeleport.FloorUnder(from, 10f);
+                if (Standing(floor, from, true, out Vector3 at))
+                {
+                    spots.Add(new ValueTuple<Vector3, Vector3>(at, Vector3.zero));
+                }
+            }
+        }
+        List<Vector3> placed = new List<Vector3>();
+        placed.Add(spawn.position);
+        Pose pose = first;
+        for (int n = 1; n <= number; n++)
+        {
+            int best = -1;
+            float bestGap = -1f;
+            for (int j = 0; j < spots.Count; j++)
+            {
+                float gap = float.MaxValue;
+                foreach (Vector3 a in apeAt)
+                {
+                    gap = Math.Min(gap, Vector3.Distance(spots[j].Item1, a));
+                }
+                foreach (Vector3 a in placed)
+                {
+                    gap = Math.Min(gap, Vector3.Distance(spots[j].Item1, a));
+                }
+                if (gap > bestGap)
+                {
+                    bestGap = gap;
+                    best = j;
+                }
+            }
+            if (best < 0 || bestGap < 15f)
+            {
+                return new Pose(Beside(spawn.position, n), first.rotation);
+            }
+            Vector3 spot = spots[best].Item1;
+            Vector3 facing = spots[best].Item2;
+            if (facing == Vector3.zero)
+            {
+                facing = Clearest(spot);
+            }
+            pose = new Pose(spot, Quaternion.LookRotation(facing, Vector3.up));
+            placed.Add(spot);
+            spots.RemoveAt(best);
+        }
+        return pose;
     }
 
-    // INFECTION: you were caught, so now you hunt too: a monster, back in the map at the monsters' start.
-    private void Infect(GillaModeRound round)
+    // Whether floor (found under from) is somewhere to stand: a floor, room for a body (offWalls: pushed off
+    // the walls first), and headroom. at: where.
+    private static bool Standing(Vector3 floor, Vector3 from, bool offWalls, out Vector3 at)
     {
-        if (infected) return;
-        KillCam cam = KillCam.Local;
-        if (cam != null && (cam.Busy || cam.IsDying)) return;   // after the catch has played out
-        infected = true;
-        outOfIt = false;
+        at = floor;
+        if (floor == from)
+        {
+            return false;
+        }
+        if (offWalls)
+        {
+            Vector3 push = Vector3.zero;
+            Vector3 chest = floor + Vector3.up * 0.9f;
+            foreach (Vector3 dir in Around)
+            {
+                if (Physics.Raycast(chest, dir, out RaycastHit hit, 1f, -16133, QueryTriggerInteraction.Ignore))
+                {
+                    push -= dir * (1f - hit.distance);
+                }
+            }
+            if (push.sqrMagnitude > 1E-4f)
+            {
+                Vector3 moved = floor + push;
+                if (Physics.Linecast(chest, moved + Vector3.up * 0.9f, -16133, QueryTriggerInteraction.Ignore))
+                {
+                    return false;
+                }
+                Vector3 above = moved + Vector3.up * 1.2f;
+                Vector3 under = GillaTeleport.FloorUnder(above, 2.5f);
+                if (under == above)
+                {
+                    return false;
+                }
+                at = under;
+            }
+            floor = at;
+        }
+        if (Physics.CheckSphere(floor + Vector3.up * 0.9f, 0.3f, -16133, QueryTriggerInteraction.Ignore))
+        {
+            return false;
+        }
+        return !Physics.Raycast(at + Vector3.up * 0.1f, Vector3.up, 2.1f, -16133, QueryTriggerInteraction.Ignore);
+    }
+
+    // The way along the floor from at with the most room (of eight, up to 30 m).
+    private static Vector3 Clearest(Vector3 at)
+    {
+        Vector3 eye = at + Vector3.up * 1.5f;
+        float most = -1f;
+        Vector3 way = Vector3.forward;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 dir = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward;
+            float room = Physics.Raycast(eye, dir, out RaycastHit hit, 30f, -16133, QueryTriggerInteraction.Ignore) ? hit.distance : 30f;
+            if (room > most)
+            {
+                most = room;
+                way = dir;
+            }
+        }
+        return way;
+    }
+
+    // v along the floor, one long (straight up or down: forward).
+    private static Vector3 Flat(Vector3 v)
+    {
+        float sq = v.x * v.x + v.z * v.z;
+        if (sq <= 1E-4f)
+        {
+            return Vector3.forward;
+        }
+        float mag = Mathf.Sqrt(sq);
+        return mag > 1E-5f ? new Vector3(v.x / mag, 0f, v.z / mag) : Vector3.zero;
+    }
+
+    // Into the hunt at its start: to your spawn (the monsters to theirs), the monster rig for a hunter.
+    private void GoIn(GillaModeRound round, bool hunter, int number)
+    {
+        MapEntry map = maps.Length > 0 ? maps[Mathf.Min(round.Map, maps.Length - 1)] : null;
+        int mode = round.Mode;
+        if (mode == 2)
+        {
+            // the shapeshifter starts among the gillas, like one of them
+            number = EveryoneNumber(round, round.Runner.LocalPlayer);
+        }
+        Transform spawn = null;
+        bool exact = true;
+        bool noMap = map == null;
+        if (!noMap)
+        {
+            if ((mode == 2 || (!hunter && map.label == "BACKROOMS")) && map.apeSpawns.Length > 0 && map.apeSpawns[0] != null)
+            {
+                spawn = map.apeSpawns[0];
+                exact = false;
+            }
+            else if (hunter)
+            {
+                spawn = map.monsterSpawn;
+            }
+            else if (map.apeSpawns.Length > 0)
+            {
+                spawn = map.apeSpawns[number % map.apeSpawns.Length];
+            }
+        }
+        if (spawn == null)
+        {
+            Debug.LogWarning("[GillaMapVote] no spawn in map " + round.Map.ToString());
+            return;
+        }
+        if (MonsterPlayer.IsMonster && MonsterPlayer.Local != null)
+        {
+            MonsterPlayer.Local.Become(0);
+        }
+        if (KillCam.Local != null && !KillCam.Local.Busy)
+        {
+            KillCam.Local.Heal();
+        }
+        Vector3 feet;
+        Vector3 facing;
+        if (mode != 2 && hunter && number >= 1)
+        {
+            Pose start = MonsterStart(map, number, round.StartApes);
+            feet = start.position;
+            facing = start.forward;
+        }
+        else
+        {
+            feet = exact ? spawn.position : Beside(spawn.position, number);
+            facing = spawn.forward;
+        }
+        GillaTeleport.To(feet, facing);
+        bool shapeshifter = mode == 2 && hunter;
+        mimicStart = shapeshifter ? spawn : null;
+        inHunt = true;
         becameMonster = false;
-        mimicHiding = false;
-        MapEntry entry = maps.Length != 0 ? maps[Mathf.Min(round.Map, maps.Length - 1)] : null;
-        Pose start;
-        if (entry != null && TryMonsterStart(entry, MonsterIndex(round, round.Runner.LocalPlayer), round.StartApes, out start))
+        outOfIt = false;
+        infected = false;
+        mimicWasDown = mode == 2;
+        mimicSwitchedAt = -10f;
+        if (KillCam.Local != null)
         {
-            GillaTeleport.To(start.position, start.forward);
+            if (shapeshifter)
+            {
+                KillCam.Local.respawnAt = spawn;
+            }
+            else if (!hunter && mode == 1 && map.monsterSpawn != null)
+            {
+                KillCam.Local.respawnAt = map.monsterSpawn;
+            }
+            else
+            {
+                KillCam.Local.respawnAt = lobby;
+            }
         }
-        if (MonsterPlayer.Local != null)
+        if (hunter && mode != 2 && MonsterPlayer.Local != null)
         {
             int monster = MonsterNumber();
-            if (monster > 0)
+            if (monster >= 1)
             {
                 MonsterPlayer.Local.Become(monster);
             }
         }
-        if (cam != null)
+        string what;
+        if (hunter)
         {
-            cam.respawnAt = lobby;
-        }
-        drawn = null;
-        Debug.Log("[GillaMapVote] infected: hunting the apes now");
-    }
-
-    // A figure standing on the row feet (its bottom), its left at x.
-    private static void Figure(Canvas c, string[] rows, int x, int feet, int scale, Color32 colour, Color32 face, Color32 e)
-    {
-        if (c == null || rows == null) return;
-        int y = feet - rows.Length * scale;
-        for (int row = 0; row < rows.Length; row++)
-        {
-            string line = rows[row];
-            for (int col = 0; col < line.Length; col++)
+            if (mode == 2)
             {
-                char ch = line[col];
-                if (ch == ' ') continue;
-                Color32 px = ch == '+' ? face : (ch == 'e' ? e : colour);
-                c.Fill(new RectInt(x + col * scale, y + row * scale, scale, scale), px);
+                what = "mimic, a gilla for now";
+            }
+            else if (round.StartMonsters > 1)
+            {
+                what = "monster " + (number + 1) + " of " + round.StartMonsters.ToString();
+            }
+            else
+            {
+                what = "monster";
             }
         }
-    }
-
-    // The board's words about the mode: the map picked and the modes that can be poked
-    // ("NEXT MAP: BACKROOMS. POKE 1 MONSTER OR INFECTION"), or what's next.
-    private string ModePickWords(GillaModeRound round, string next)
-    {
-        int players = PlayersIn(round);
-        List<string> open = EveryMode.Where(m => GillaModeRound.ModeAllowed(m, players)).Select(m => ModeLabel(m)).ToList();
-        if (ShowsModes(round))
+        else
         {
-            string pick = open.Count > 1
-                ? string.Join(", ", open.Take(open.Count - 1).ToArray()) + " OR " + open[open.Count - 1]
-                : (open.Count == 1 ? open[0] : ModeLabel(GillaModeRound.Classic));
-            string map = maps != null && round.Map < maps.Length && maps[round.Map] != null ? maps[round.Map].label : null;
-            return (string.IsNullOrEmpty(map) ? "" : "NEXT MAP: " + map + ". ") + "POKE " + pick;
+            what = "ape " + (number + 1);
         }
-        return "THE MODE: " + next;
+        Debug.Log("[GillaMapVote] into " + (noMap ? "?" : map.label) + " as the " + what);
     }
 
-    // A panel with no mode on it: the modes still locked, and how many players they need.
-    private void DrawModesCard(Canvas c, int i, GillaModeRound round)
+    // The shapeshifter's button's name (on the board, the HUD).
+    public static string MimicButtonName
     {
-        int players = PlayersIn(round);
-        c.Outline(new RectInt(0, 0, PW, PH), Mid);
-        c.Outline(new RectInt(1, 1, PW - 2, PH - 2), Low);
-        c.Text(title, 10, 6, "MORE MODES", HeadText, 2, false);
-        int y = 40;
-        for (int m = 0; m < GillaModeRound.Modes; m++)
-        {
-            if (GillaModeRound.ModeAllowed(m, players)) continue;
-            int need = PlayersFor(m);
-            c.Text(text, 12, y, ModeLabel(m), WhiteText, 2, false);
-            c.Text(text, 12, y + 18, "NEED " + need + " PLAYERS", DimText, 1, false);
-            y += 40;
-        }
-        c.Text(text, PW / 2, 186, players + " IN THE ROOM", DimText, 2, true);
+        get { return GillaShapeshiftButton.Name; }
     }
 
-    // A panel showing a mode to pick: its name and votes along the top, a picture of who hunts whom (the
-    // hunters big and red, the gillas small and white), two lines on it, and POKE TO VOTE; a mode the room
-    // hasn't the players for is dimmed, with NEED n PLAYERS.
-    private void DrawModePanel(Canvas c, int i, GillaModeRound round, byte myMode)
+    private static bool MimicButton()
     {
-        int mode = PanelMode(i, round);
-        if (mode < 0)
+        return GillaShapeshiftButton.Down();
+    }
+
+    // The shapeshifter: its button turns it into the monster and back (not quicker than half a second apart).
+    private void Mimicking()
+    {
+        if (!MimicButton())
         {
-            DrawModesCard(c, i, round);
+            mimicWasDown = false;
             return;
         }
-        bool open = GillaModeRound.ModeAllowed(mode, PlayersIn(round));
-        bool mine = myMode == mode;
-        bool next = round.NextMode == mode;
-        Color32 Shade(Color32 c32)
+        bool was = mimicWasDown;
+        mimicWasDown = true;
+        if (was)
         {
-            return open ? c32 : Color32.LerpUnclamped(Black, c32, 0.5f);
+            return;
         }
-        Color32 rim = mine ? Picked : (next ? Lit : Mid);
-        c.Outline(new RectInt(0, 0, PW, PH), Shade(rim));
-        c.Outline(new RectInt(1, 1, PW - 2, PH - 2), Shade(mine ? Picked : (next ? Lit : Low)));
-        c.Text(title, 10, 8, ModeLabel(mode), open ? HeadText : DimText, 2, false);
-        int votes = round.ModeVotesFor(mode);
-        string label = votes.ToString() + (votes == 1 ? " VOTE" : " VOTES");
-        int w = text == null ? 40 : text.Measure(label, 1);
-        c.Text(text, 246 - w, 10, label, votes < 1 ? DimText : WhiteText, 1, false);
-        // the picture: who hunts whom, standing on one row, centred
-        PanelFigure[] lineup = Lineup(mode);
-        int figW = GillaFigure[0].Length;
-        int across = 0;
-        for (int k = 0; k < lineup.Length; k++)
+        if (KillCam.Local != null && KillCam.Local.Busy)
         {
-            across += lineup[k].gap + figW * lineup[k].scale;
+            return;
         }
-        int x = (PW - across) / 2;
-        for (int k = 0; k < lineup.Length; k++)
+        if (MonsterPlayer.Local == null)
         {
-            PanelFigure f = lineup[k];
-            x += f.gap;
-            Color32 body = f.monster ? MonsterRed : GillaWhite;
-            Color32 face = f.monster ? MonsterFace : GillaFace;
-            Color32 eyes = f.redEyes ? MonsterRed : (f.monster ? MonsterEyes : GillaEyes);
-            Figure(c, GillaFigure, x, FigureFeet, f.scale, Shade(body), Shade(face), Shade(eyes));
-            x += figW * f.scale;
+            return;
         }
-        string[] words = ModeWords(mode);
-        for (int k = 0; k < words.Length; k++)
+        if (Time.unscaledTime - mimicSwitchedAt < 0.5f)
         {
-            c.Text(text, PW / 2, WordsTop + 14 * k, words[k], open ? WhiteText : DimText, 1, true);
+            return;
         }
-        for (int k = 0; k < votes; k++)
+        if (MonsterPlayer.IsMonster)
         {
-            c.Fill(new RectInt(12 + 10 * k, 166, 7, 7), Lit);
-        }
-        string bottom = !open ? "NEED " + PlayersFor(mode) + " PLAYERS" : (mine ? "YOUR VOTE" : "POKE TO VOTE");
-        c.Text(text, PW / 2, 186, bottom, !open ? DimText : (mine ? PickedText : WhiteText), 2, true);
-    }
-
-    // The map on each panel outside the mode pick (-1: the MODES board): the maps on offer for the hunt
-    // (GillaModeRound.OfferedNow, the same for everyone), then the MODES board on the next panel. The map
-    // that's going to be played (the server panel's while voting, the one picked after) takes the last
-    // map's place when it isn't one of them. No round: the first maps. Filled into onPanels (no garbage).
-    private int[] OnPanels(GillaModeRound round)
-    {
-        int n = Mathf.Max(panels != null ? panels.Length : 0, panelScreens != null ? panelScreens.Length : 0);
-        if (onPanels.Length != n) onPanels = new int[n];
-        bool live = round != null && round.Live && round.Runner != null;
-        int[] offered = live ? round.OfferedNow : null;
-        int count = offered != null ? offered.Length : Mathf.Min(GillaModeRound.OfferCount, GillaModeRound.MapsHere);
-        count = Mathf.Min(count, n);
-        for (int i = 0; i < n; i++)
-        {
-            onPanels[i] = i < count ? (offered != null ? offered[i] : i) : -1;
-        }
-        if (live && count > 0)
-        {
-            int must = round.Phase == GillaModeRound.Vote ? round.PanelMapNow : round.Map;
-            if (must >= 0 && must < GillaModeRound.Maps && Array.IndexOf(onPanels, must, 0, count) < 0)
+            MonsterPlayer.Local.Become(0);
+            if (MonsterPlayer.IsMonster)
             {
-                onPanels[count - 1] = must;
+                return;
             }
+            mimicSwitchedAt = Time.unscaledTime;
+            if (KillCam.Local != null)
+            {
+                KillCam.Local.respawnAt = mimicStart != null ? mimicStart : lobby;
+            }
+            MimicHid++;
+            Debug.Log("[GillaMapVote] the shapeshifter turned back into a gilla");
         }
-        return onPanels;
+        else
+        {
+            int monster = MonsterNumber();
+            if (monster < 1)
+            {
+                return;
+            }
+            MonsterPlayer.Local.Become(monster);
+            if (!MonsterPlayer.IsMonster)
+            {
+                return;
+            }
+            mimicSwitchedAt = Time.unscaledTime;
+            if (KillCam.Local != null)
+            {
+                KillCam.Local.respawnAt = lobby;
+            }
+            Mimicked++;
+            Debug.Log("[GillaMapVote] the mimic turned into the monster");
+        }
     }
 
-    // The map a panel shows now (-1: the MODES board, or the panels show the modes).
-    public int MapOnPanel(int panel)
+    // Me among everyone in the round (by player id).
+    private static int EveryoneNumber(GillaModeRound round, PlayerRef me)
+    {
+        List<int> ids = new List<int>();
+        foreach (KeyValuePair<PlayerRef, byte> kv in round.Players)
+        {
+            ids.Add(kv.Key.PlayerId);
+        }
+        ids.Sort();
+        return Math.Max(ids.IndexOf(me.PlayerId), 0);
+    }
+
+    // In the hunt but out of it (caught, or a monster no more).
+    public static bool OutOfHunt
+    {
+        get { return Instance != null && Instance.inHunt && Instance.outOfIt; }
+    }
+
+    // In the hunt and still in it, in this room's round.
+    public static bool InHunt
+    {
+        get
+        {
+            GillaMapVote me = Instance;
+            if (me == null || !me.isActiveAndEnabled || !me.inHunt || me.outOfIt)
+            {
+                return false;
+            }
+            GillaModeRound round = GillaModeRound.Current;
+            if (round == null || !round.Live || round.Phase != 1)
+            {
+                return false;
+            }
+            NetworkBootstrap boot = NetworkBootstrap.Instance;
+            if (boot == null || boot.Joining || boot.Kind != NetworkBootstrap.Lobby.Monster)
+            {
+                return false;
+            }
+            return boot.Runner != null && boot.Runner.IsRunning && round.Runner == boot.Runner;
+        }
+    }
+
+    // A hunter in the hunt with gillas still to find.
+    public static bool HuntingApes
+    {
+        get
+        {
+            GillaMapVote me = Instance;
+            if (me == null || !me.inHunt)
+            {
+                return false;
+            }
+            GillaModeRound round = GillaModeRound.Current;
+            if (round == null || !round.Live || round.Phase != 1 || !Hunts(round))
+            {
+                return false;
+            }
+            return round.Apes().Item2 > 0;
+        }
+    }
+
+    // Back to the lobby: a gilla again, healed, beside the others.
+    private void ComeBack()
+    {
+        if (MonsterPlayer.IsMonster && MonsterPlayer.Local != null)
+        {
+            MonsterPlayer.Local.Become(0);
+        }
+        KillCam cam = KillCam.Local;
+        if (cam != null && cam.Busy)
+        {
+            return;
+        }
+        inHunt = false;
+        infected = false;
+        if (KillCam.Local != null)
+        {
+            KillCam.Local.Heal();
+            KillCam.Local.respawnAt = null;
+        }
+        if (lobby == null)
+        {
+            return;
+        }
+        float side = -1.6f;
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (boot != null && boot.Runner != null)
+        {
+            side = (boot.Runner.LocalPlayer.PlayerId % 5 - 2) * 0.8f;
+        }
+        GillaTeleport.To(lobby.position + side * lobby.right, lobby.forward);
+    }
+
+    // Caught (dying): out of the hunt, the body left behind; infected in INFECTION.
+    private void OnDying()
     {
         GillaModeRound round = GillaModeRound.Current;
-        if (round != null && !round.Live) round = null;
-        if (round != null && ShowsModes(round)) return -1;
-        int[] on = OnPanels(round);
-        return panel >= 0 && panel < on.Length ? on[panel] : -1;
-    }
-
-    // The MODES board (the panel after the maps on offer, as the shipped build has it): MODES at the top,
-    // the four modes down the middle (a mode the room hasn't the players for dimmed; during the hunt the one
-    // being played lit), and PICK AFTER THE MAP along the foot, on the boards' dark ground in a dotted frame.
-    private void DrawModesBoard(Canvas c, GillaModeRound round)
-    {
-        if (c == null) return;
-        c.Board();
-        c.Text(title, 12, 9, "MODES", HeadText, 2, false);
-        bool live = round != null && round.Live && round.Runner != null;
-        bool playing = live && round.Phase != GillaModeRound.Vote;
-        int players = live ? PlayersIn(round) : 0;
-        for (int k = 0; k < EveryMode.Length; k++)
+        if (Shapeshifter(round) && (MonsterPlayer.IsMonster || KilledByHunter()))
         {
-            int mode = EveryMode[k];
-            Color32[] ink;
-            if (playing) ink = mode == round.Mode ? HeadText : DimText;
-            else ink = !live || GillaModeRound.ModeAllowed(mode, players) ? WhiteText : DimText;
-            c.Text(text, PW / 2, ModesTop + ModesPitch * k, ModeLabel(mode), ink, 2, true);
+            ShapeshifterOut(round);
+            return;
         }
-        c.Text(text, PW / 2, ModesFoot, ModesFootLine, DimText, 2, true);
+        if (!inHunt || outOfIt || infected)
+        {
+            return;
+        }
+        if (round == null || !round.Live || round.Phase != 1)
+        {
+            return;
+        }
+        if (Hunts(round))
+        {
+            return;
+        }
+        NetworkApe ape = NetworkApe.Local;
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (ape != null && boot != null && boot.tearing != null && boot.tearing.copies != null && boot.tearing.copies.Length != 0)
+        {
+            ape.LeaveBody();
+        }
+        if (round.Mode == 1)
+        {
+            infected = true;
+        }
+        else
+        {
+            outOfIt = true;
+        }
+        round.RPC_Out(default(RpcInfo));
     }
 
-    // A chance in words: "45% CHANCE" (never 0 or 100 unless it is).
-    public static string ChanceText(float share)
+    private void OnDied()
     {
-        return Percent(share).ToString() + "% CHANCE";
+        GillaModeRound round = GillaModeRound.Current;
+        if (Shapeshifter(round))
+        {
+            KillCam cam = KillCam.Local;
+            if (cam == null || cam.respawnAt == null || cam.respawnAt == lobby)
+            {
+                ShapeshifterOut(round);
+            }
+        }
+        if (inHunt && outOfIt && round != null && round.Mode == 2 && MonsterPlayer.IsMonster && MonsterPlayer.Local != null)
+        {
+            MonsterPlayer.Local.Become(0);
+        }
+        if (!inHunt || outOfIt)
+        {
+            return;
+        }
+        if (round == null || !round.Live || round.Phase != 1)
+        {
+            return;
+        }
+        if (!infected && Hunts(round))
+        {
+            return;
+        }
+        if (round.Mode == 1)
+        {
+            if (!infected)
+            {
+                infected = true;
+                round.RPC_Out(default(RpcInfo));
+            }
+            Infect(round);
+        }
+        else
+        {
+            outOfIt = true;
+            round.RPC_Out(default(RpcInfo));
+        }
+    }
+
+    // Me the shapeshifter, still in the hunt.
+    private bool Shapeshifter(GillaModeRound round)
+    {
+        return inHunt && !outOfIt && round != null && round.Live && round.Phase == 1 && round.Mode == 2 && Hunts(round);
+    }
+
+    // Whether a hunter got me (held, or hit).
+    private static bool KilledByHunter()
+    {
+        KillCam cam = KillCam.Local;
+        if (cam == null)
+        {
+            return false;
+        }
+        if (cam.HeldBy != null)
+        {
+            return true;
+        }
+        return cam.Hits > 0;
+    }
+
+    private void ShapeshifterOut(GillaModeRound round)
+    {
+        outOfIt = true;
+        if (KillCam.Local != null)
+        {
+            KillCam.Local.respawnAt = lobby;
+        }
+        round.RPC_Out(default(RpcInfo));
+        Debug.Log("[GillaMapVote] the shapeshifter was killed: out of the hunt, a gilla again");
+    }
+
+    // The shapeshifter got out of the map: out of the hunt, back in the lobby. false: not the shapeshifter.
+    public static bool ShapeshifterLeftMap()
+    {
+        GillaMapVote me = Instance;
+        GillaModeRound round = GillaModeRound.Current;
+        if (me == null || !me.Shapeshifter(round))
+        {
+            return false;
+        }
+        me.ShapeshifterOut(round);
+        if (MonsterPlayer.IsMonster && MonsterPlayer.Local != null)
+        {
+            MonsterPlayer.Local.Become(0);
+        }
+        if (KillCam.Local != null)
+        {
+            KillCam.Local.SendHome();
+        }
+        Debug.Log("[GillaMapVote] the shapeshifter got out of the map and was put back: out of the hunt, a gilla again, in the lobby");
+        return true;
+    }
+
+    // INFECTION: caught, so back in the map as a monster (beside the monster spawn).
+    private void Infect(GillaModeRound round)
+    {
+        infected = false;
+        becameMonster = false;
+        MapEntry map = maps.Length > 0 ? maps[Mathf.Min(round.Map, maps.Length - 1)] : null;
+        if (KillCam.Local != null)
+        {
+            KillCam.Local.respawnAt = lobby;
+        }
+        if (map != null && map.monsterSpawn != null)
+        {
+            int n = round.Runner != null ? round.Runner.LocalPlayer.PlayerId % 12 + 1 : 1;
+            GillaTeleport.To(Beside(map.monsterSpawn.position, n), map.monsterSpawn.forward);
+        }
+        int monster = MonsterNumber();
+        if (monster >= 1 && MonsterPlayer.Local != null)
+        {
+            MonsterPlayer.Local.Become(monster);
+        }
+        Debug.Log("[GillaMapVote] infected: back in " + (map == null ? "?" : map.label) + " as the monster");
+    }
+
+    // Whether I'm a hunter in the round.
+    private static bool Hunts(GillaModeRound round)
+    {
+        if (round == null || round.Runner == null)
+        {
+            return false;
+        }
+        return round.Players.TryGet(round.Runner.LocalPlayer, out byte role) && role == 3;
+    }
+
+    // The hunt starting (if you're in it), the gillas winning.
+    private void Announce(GillaModeRound round)
+    {
+        Vector3 at = Camera.main != null ? Camera.main.transform.position : transform.position;
+        if (round.Phase == 1 && startSound != null && inHunt)
+        {
+            Sfx.Play(new AudioClip[] { startSound }, at, 0.9f, 0.95f, 1.05f);
+        }
+        if (round.Phase == 2 && round.Winner != 1 && apesWinSound != null)
+        {
+            if (!inHunt && board != null)
+            {
+                at = board.transform.position;
+            }
+            Sfx.Play(new AudioClip[] { apesWinSound }, at, 0.8f, 1f, 1f);
+        }
+    }
+
+    // Me among the hunters: the first monster 0, the rest from 1 (by player id).
+    private static int MonsterIndex(GillaModeRound round, PlayerRef me)
+    {
+        if (round.Monster == me)
+        {
+            return 0;
+        }
+        List<int> ids = new List<int>();
+        foreach (KeyValuePair<PlayerRef, byte> kv in round.Players)
+        {
+            if (kv.Value == 3 && kv.Key != round.Monster)
+            {
+                ids.Add(kv.Key.PlayerId);
+            }
+        }
+        ids.Sort();
+        int i = ids.IndexOf(me.PlayerId);
+        return i < 0 ? 1 : i + 1;
+    }
+
+    // Me among the gillas (by player id).
+    private static int ApeNumber(GillaModeRound round, PlayerRef me)
+    {
+        List<int> ids = new List<int>();
+        foreach (KeyValuePair<PlayerRef, byte> kv in round.Players)
+        {
+            if (kv.Value != 3)
+            {
+                ids.Add(kv.Key.PlayerId);
+            }
+        }
+        ids.Sort();
+        return Math.Max(ids.IndexOf(me.PlayerId), 0);
+    }
+
+    // The monster I play: my pick, else monsterName.
+    private int MonsterNumber()
+    {
+        return MonsterChoice.NumberOr(monsterName);
     }
 }

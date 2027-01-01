@@ -1,10 +1,19 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled IL2CPP build (round 3), the party part: a public room held for your party on its
+// way in. HoldForParty keeps a room you're the master of out of the public list till your party's all here
+// (or its 45 s wait runs out); AskPlaces has your ape ask the room's master to hold places for the party still
+// coming in (NetworkApe.AskPlaces), and lets go of them when the party's here or its 45 s run out.
+//  - RECOVERY: kept for project callers (not in build): PartyScout, PartyJoin, FollowParty, PartyJoined,
+//    PartyJoinFailed, Back and PartyTick below are the project's; the build takes the party along through a
+//    GillaGroupJoin the project doesn't have.
+//
 // A party's leader at the computer takes the party along (GillaParty has the party and its messages):
 //  - nothing typed (a public room): GillaOnline looks through the lobby's public rooms for one with places
 //    for everyone; there's none (or the list can't be had), a new public room. The members by the
@@ -34,6 +43,109 @@ public partial class NetworkBootstrap
     private string partyMoving;
     private bool partyFollowing;
     private bool partyFinding;
+    // How long a party's room is held for it (HoldForParty, AskPlaces).
+    private const float PartyWait = 45f;
+    // The room kept out of the public list till your party's in it, till when, and when it was last looked at.
+    private string partyHoldRoom = "";
+    private float partyHoldUntil;
+    private float partyHoldAt;
+    // The room your ape asks to hold places in for your party, till when, and when it was last looked at.
+    private string partyPlacesRoom = "";
+    private float partyPlacesUntil;
+    private float partyPlacesAt;
+
+    // In the room held for your party on its way in.
+    public bool HeldForParty
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(partyHoldRoom) || runner == null || !runner.IsRunning) return false;
+            SessionInfo s = runner.SessionInfo;
+            return s != null && s.Name == partyHoldRoom;
+        }
+    }
+
+    // Whether the hold on a room for your party is done: its time's up, you aren't leading, or they're all here.
+    public static bool PartyHoldDone(float now, float until, bool leading, bool allHere)
+    {
+        return now >= until || !leading || allHere;
+    }
+
+    // RECOVERY: unsure — the build starts these holds inside its join (GillaGroupJoin); here the party's move
+    // to a public room starts them (PartyJoined).
+    private void HoldRoomForParty(string room)
+    {
+        if (string.IsNullOrEmpty(room)) return;
+        float now = Time.unscaledTime;
+        partyHoldRoom = room;
+        partyHoldUntil = now + PartyWait;
+        partyPlacesRoom = room;
+        partyPlacesUntil = now + PartyWait;
+    }
+
+    // The build asks GillaParty.AllHere and GillaParty.StillComing (stand-ins switched to the rebuilt GillaParty).
+    private static bool PartyAllHere { get { return GillaParty.AllHere; } }
+
+    private static int PartyStillComing { get { return GillaParty.StillComing; } }
+
+    // Every 0.5 s: the room kept out of the public list for your party is shown again once the hold's done.
+    private void HoldForParty()
+    {
+        if (string.IsNullOrEmpty(partyHoldRoom)) return;
+        float now = Time.unscaledTime;
+        if (now < partyHoldAt) return;
+        partyHoldAt = now + 0.5f;
+        if (runner == null || !runner.IsRunning || Joining) return;
+        SessionInfo s = runner.SessionInfo;
+        if (s == null || !s.IsValid) return;
+        string room = partyHoldRoom;
+        if ((s.Name ?? "") != room)
+        {
+            partyHoldRoom = "";
+            return;
+        }
+        bool leading = GillaParty.Leading;
+        bool allHere = leading && PartyAllHere;
+        if (!PartyHoldDone(now, partyHoldUntil, leading, allHere)) return;
+        partyHoldRoom = "";
+        if (room == closedForGood) return;
+        if (!runner.IsSharedModeMasterClient) return;
+        s.IsVisible = true;
+        string why = allHere ? "your party's all here" : (!leading ? "no party to wait for" : (now >= partyHoldUntil ? string.Format("your party's {0:0} s wait ran out", PartyWait) : ""));
+        Debug.Log("[Network] '" + room + "' is in the public rooms now (" + why + ")");
+    }
+
+    // Every second: your ape asks the room's master to hold places for the party still coming in; once it's
+    // here (or its time's up) the places are let go of.
+    private void AskPlaces()
+    {
+        if (string.IsNullOrEmpty(partyPlacesRoom)) return;
+        float now = Time.unscaledTime;
+        if (now < partyPlacesAt) return;
+        partyPlacesAt = now + 1f;
+        if (Joining) return;
+        if (RoomName != partyPlacesRoom)
+        {
+            partyPlacesRoom = "";
+            return;
+        }
+        NetworkApe ape = NetworkApe.Local;
+        if (ape == null || ape.Object == null || !ape.Object.HasStateAuthority) return;
+        int coming = PartyStillComing;
+        if (coming > 0)
+        {
+            bool waiting = now < partyPlacesUntil;
+            ape.AskPlaces(waiting ? coming : 0);
+            if (waiting) return;
+        }
+        else
+        {
+            ape.AskPlaces(0);
+        }
+        string why = GillaParty.Leading ? (coming >= 1 ? string.Format("your party's {0:0} s ran out", PartyWait) : "your party's all here") : "no party to hold places for";
+        Debug.Log("[Network] '" + partyPlacesRoom + "': " + why + ": its places let go of");
+        partyPlacesRoom = "";
+    }
 
     // The leader's typed join, with the party: true when this took it over.
     private bool PartyJoin(Lobby kind, string code)
@@ -107,6 +219,7 @@ public partial class NetworkBootstrap
         if (partyMoving != null && partyMoving == code)
         {
             partyMoving = null;
+            HoldRoomForParty(RoomName);
         }
         PartyScout s = scout;
         if (s == null || s.code != code) return;
@@ -166,6 +279,9 @@ public partial class NetworkBootstrap
 
     private void PartyTick()
     {
+        // RECOVERY: unsure — the build's Update calls these itself; here they ride along with PartyTick.
+        HoldForParty();
+        AskPlaces();
         if (scout != null && Time.unscaledTime - scout.at > 90f && !Joining)
         {
             scout = null;

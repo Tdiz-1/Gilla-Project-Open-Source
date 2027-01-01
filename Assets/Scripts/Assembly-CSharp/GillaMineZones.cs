@@ -1,20 +1,18 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt from the decompiled IL2CPP build (ISIL), not the original source.
 // The base cave and its deep mines in named zones (the scene's Places object, next to GillaPlaces,
 // GillaCaveSwitch and GillaBackroomsSwitch): each zone some world boxes and the renderers that are its.
-// Only the zone you're in and its neighbours in the list (Near either side: the list runs the way down,
-// upper, warren, rift, drowned, black deep, mother lode) are drawn; the rest aren't. Between the boxes
-// you're in the nearest zone. It hides with Renderer.forceRenderingOff, never enabled or SetActive, so
-// it doesn't fight GillaCaveSwitch (which switches the cave's objects on and off a little after you've
-// gone) or the ores (which show and hide their own views with enabled): a renderer is drawn when all of
-// them say so. Hidden hides every zone (the lift's tunnel, where none of them can be seen); Prepare
-// shows the zone of a point you're about to be at (the lift's arrival, a teleport) at once.
+// Five times a second the camera's zone is looked up; only that zone and its neighbours in the list
+// (near either side) are drawn. Outside every zone everything is drawn. It hides with
+// Renderer.forceRenderingOff, never enabled or SetActive. Hidden hides every zone (the lift's tunnel);
+// Prepare shows the zone of a point you're about to be at (the lift's arrival, a teleport) at once.
 using System;
 using UnityEngine;
 
@@ -39,13 +37,12 @@ public class GillaMineZones : MonoBehaviour
     // Nothing of the zones is drawn (you're where none of them can be seen from: the lift's tunnel).
     public static bool Hidden;
 
-    private const int NoneShown = int.MinValue;
-    private const int AllHidden = -2;
+    // The "zone" you're in while Hidden: far from every real one, so none is drawn.
+    private const int HiddenZone = 0x100000;
     private const float LookEvery = 0.2f;
-    private const float PreparedFor = 1f;
 
-    // The zone that's drawn (with its neighbours), AllHidden, or NoneShown before the first look.
-    private int shown = NoneShown;
+    // The zone last shown (int.MinValue before the first look).
+    private int shown = int.MinValue;
     private float next;
 
     public static GillaMineZones Instance { get; private set; }
@@ -57,152 +54,124 @@ public class GillaMineZones : MonoBehaviour
     {
         get
         {
-            int h = Here;
-            if (zones == null || h < 0 || h >= zones.Length || zones[h] == null) return null;
-            return zones[h].name;
+            if (Here >= 0 && Here < zones.Length)
+            {
+                return zones[Here].name;
+            }
+            return "";
         }
     }
 
     private void OnEnable()
     {
         Instance = this;
-        shown = NoneShown;
-        next = 0f;
+        shown = int.MinValue;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
         Hidden = false;
-        Instance = null;
     }
 
     private void OnDisable()
     {
-        if (Instance == this) Instance = null;
-        // Off: everything drawn again (what's still switched off is GillaCaveSwitch's and the ores').
-        if (zones == null) return;
-        for (int i = 0; i < zones.Length; i++)
+        if (Instance == this)
         {
-            Zone z = zones[i];
-            if (z == null || z.drawn == null) continue;
-            for (int r = 0; r < z.drawn.Length; r++)
-            {
-                Renderer rend = z.drawn[r];
-                if (rend != null && rend.forceRenderingOff) rend.forceRenderingOff = false;
-            }
+            Instance = null;
         }
-        shown = NoneShown;
+        // Off: everything drawn again.
+        Show(-1);
     }
 
     private void LateUpdate()
     {
-        if (zones == null || zones.Length == 0) return;
-        if (Hidden)
+        if (Time.unscaledTime < next)
         {
-            if (shown != AllHidden) Show(AllHidden);
             return;
         }
-        float now = Time.time;
-        // Just out of hiding: look now.
-        if (shown == AllHidden || shown == NoneShown) next = 0f;
-        if (now < next) return;
-        next = now + LookEvery;
-        Vector3 eyes = Eyes();
-        if (float.IsInfinity(eyes.x)) return;
-        Here = ZoneAt(eyes);
-        int want = Here >= 0 ? Here : Nearest(eyes);
-        if (want != shown) Show(want);
+        next = Time.unscaledTime + LookEvery;
+        Camera cam = Camera.main;
+        int here;
+        if (Hidden)
+        {
+            here = HiddenZone;
+        }
+        else if (cam != null)
+        {
+            here = ZoneAt(cam.transform.position);
+        }
+        else
+        {
+            here = -1;
+        }
+        Here = here;
+        if (here != shown)
+        {
+            Show(here);
+        }
     }
 
     // Which zone holds this point (the first whose boxes do), or -1.
     public int ZoneAt(Vector3 world)
     {
-        if (zones == null) return -1;
         for (int i = 0; i < zones.Length; i++)
         {
-            Zone z = zones[i];
-            if (z == null || z.boxes == null) continue;
-            for (int b = 0; b < z.boxes.Length; b++)
+            Bounds[] boxes = zones[i].boxes;
+            for (int b = 0; b < boxes.Length; b++)
             {
-                if (z.boxes[b].Contains(world)) return i;
+                if (boxes[b].Contains(world))
+                {
+                    return i;
+                }
             }
         }
         return -1;
     }
 
-    // Whether zone i is drawn while you're in zone `here`: it, and its neighbours within Near.
+    // Whether zone i is drawn while you're in zone `here`: it and its neighbours within near; everything
+    // when you're in none.
     public bool Drawn(int i, int here)
     {
-        if (here < 0 || zones == null || i < 0 || i >= zones.Length) return false;
-        return Mathf.Abs(i - here) <= Mathf.Max(0, near);
+        if (here < 0)
+        {
+            return true;
+        }
+        return Math.Abs(i - here) <= near;
     }
 
-    // Something's about to be seen from this point (the lift arriving, a teleport): its zone now. The
-    // next look from your eyes waits a moment, so a caller who isn't there yet keeps calling it.
+    // Something's about to be seen from this point (the lift arriving, a teleport): its zone now.
     public static void Prepare(Vector3 at)
     {
         GillaMineZones m = Instance;
-        if (m == null || m.zones == null || m.zones.Length == 0) return;
-        int z = m.ZoneAt(at);
-        int want = z >= 0 ? z : m.Nearest(at);
-        m.Here = z;
-        m.next = Time.time + PreparedFor;
-        if (Hidden) return;
-        if (want != m.shown) m.Show(want);
-    }
-
-    // The zone whose boxes are nearest (between them, or outside them all).
-    private int Nearest(Vector3 world)
-    {
-        int best = -1;
-        float bestD = float.PositiveInfinity;
-        for (int i = 0; i < zones.Length; i++)
+        if (m == null)
         {
-            Zone z = zones[i];
-            if (z == null || z.boxes == null) continue;
-            for (int b = 0; b < z.boxes.Length; b++)
-            {
-                float d = z.boxes[b].SqrDistance(world);
-                if (d < bestD)
-                {
-                    bestD = d;
-                    best = i;
-                }
-            }
+            return;
         }
-        return best;
+        int z = m.ZoneAt(at);
+        if (z == m.shown)
+        {
+            return;
+        }
+        m.Here = z;
+        m.Show(z);
     }
 
-    // Hides the zones not drawn first, then shows the ones drawn, so a renderer two zones share is drawn
-    // when either of them is.
     private void Show(int here)
     {
-        for (int pass = 0; pass < 2; pass++)
+        shown = here;
+        for (int i = 0; i < zones.Length; i++)
         {
-            bool showing = pass == 1;
-            for (int i = 0; i < zones.Length; i++)
+            bool drawn = Drawn(i, here);
+            Renderer[] rends = zones[i].drawn;
+            for (int r = 0; r < rends.Length; r++)
             {
-                Zone z = zones[i];
-                if (z == null || z.drawn == null) continue;
-                bool drawn = here != AllHidden && Drawn(i, here);
-                if (drawn != showing) continue;
-                for (int r = 0; r < z.drawn.Length; r++)
+                Renderer rend = rends[r];
+                if (rend != null && rend.forceRenderingOff == drawn)
                 {
-                    Renderer rend = z.drawn[r];
-                    if (rend != null && rend.forceRenderingOff == drawn) rend.forceRenderingOff = !drawn;
+                    rend.forceRenderingOff = !drawn;
                 }
             }
         }
-        shown = here;
-    }
-
-    private static Vector3 Eyes()
-    {
-        Camera cam = Camera.main;
-        if (cam != null) return cam.transform.position;
-        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance;
-        if (player != null && player.headCollider != null) return player.headCollider.transform.position;
-        return Vector3.positiveInfinity;
     }
 }

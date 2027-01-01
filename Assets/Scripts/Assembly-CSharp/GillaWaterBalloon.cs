@@ -1,21 +1,22 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored from the shipped build's metadata (GillaWaterBalloon's members; no method bodies survived).
+// Rebuilt from the decompiled build (IL2CPP, Cpp2IL ISIL + ARM64).
 // A water balloon (Gilla_Item_WaterBalloon) from SANDBOX's splash bucket (GillaBalloonBucket): one of its
 // colours (the same on everyone's screen, picked from its network id), held and thrown like any item.
-// Thrown or dropped hard against something, or swung or thrown into someone, it bursts once for everyone
-// (RPC_Burst, looked at first as GillaEgg's break is; Burst for whoever joins after): a pop and a splash,
-// its rubber's bits, water flying, a splat up a wall and a puddle on the floor under it. Nobody's hurt or
-// pushed. Left lying untouched for `lasts` seconds it goes from the room.
+// Thrown or dropped hard against something, swung or thrown into someone (an ape, a dummy, a monster), or
+// left lying untouched for `lasts` seconds, it bursts once for everyone (RPC_Burst, looked at first; Burst
+// for whoever joins after): a pop and a splash, water drops (Blood.Water), its rubber's bits, a wet stain
+// on whoever it burst on (GillaSplatter.Stain, Stuff.Water: their Gilla/ApeWounded stain sheet), and a
+// splat up a wall or a puddle on the floor under it (only where the puddle fits). Nobody's hurt or pushed.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 public class GillaWaterBalloon : NetworkBehaviour
 {
@@ -24,8 +25,10 @@ public class GillaWaterBalloon : NetworkBehaviour
     public float breakSpeed = 2.5f;
     [Tooltip("How fast it has to be going to burst on someone (m/s).")]
     public float hitsAt = 1.5f;
-    [Tooltip("How long it lies about untouched before it goes (s).")]
+    [Tooltip("How long it lies about untouched before it bursts (s).")]
     public float lasts = 20f;
+    [Tooltip("How big a wet stain it leaves on whoever it bursts on (m).")]
+    public float stain = 0.2f;
     [Tooltip("What's left: its rubber's bits; water on a floor; a splat up a wall.")]
     public GillaEggMess bits;
     [Tooltip("What's left: its rubber's bits; water on a floor; a splat up a wall.")]
@@ -35,20 +38,9 @@ public class GillaWaterBalloon : NetworkBehaviour
     public AudioClip[] popSounds;
     public AudioClip[] splashSounds;
     [Tooltip("Its rubber: one of these (its bits are the same).")]
-    public Material[] colours;
+    public Material[] colours = new Material[0];
 
     public static readonly List<GillaWaterBalloon> All = new List<GillaWaterBalloon>();
-
-    private const float BodyDown = 0.62f;     // someone's body: this far down from their head (m)...
-    private const float BodyRound = 0.24f;    // ...and this far round
-    private const float MonsterRound = 0.65f;
-    private const float NotYouFor = 0.5f;     // just let go of, it doesn't burst on you
-    private const float BurstReach = 3f;      // burst this near where it is here (m, the network's lag)
-    private const float OnSomeone = 2.5f;     // ...on someone this near it
-    private const int OnSomething = -2;       // burst on a dummy or a monster: someone with no player number
-    private const int Solid = ~0x1704;        // what a puddle lies on: not apes, rigs, mirrors or what's ignored
-    private const float Floorish = 0.6f;      // a surface facing this much up is a floor
-    private const int Drops = 26;             // water flying out of a burst
 
     private bool burst;
     private Vector3 lastAt;
@@ -56,15 +48,7 @@ public class GillaWaterBalloon : NetworkBehaviour
     private float untouchedSince;
     private int wasHand = -1;
     private int colour = -1;
-    private bool leaving;
-    private Renderer[] renderers;
-    private readonly GillaNetGuard.Holder holder = new GillaNetGuard.Holder();
-
-    // One spray for every balloon's water (made the first time one bursts), and a list to paint bits with.
-    private static ParticleSystem spray;
-    private static readonly List<Renderer> painting = new List<Renderer>();
-    private static readonly Color WaterDeep = new Color(0.45f, 0.7f, 0.95f, 1f);
-    private static readonly Color WaterPale = new Color(0.85f, 0.95f, 1f, 1f);
+    private static readonly RaycastHit[] downs = new RaycastHit[16];
 
     [Networked]
     private NetworkBool Burst { get; set; }
@@ -85,10 +69,10 @@ public class GillaWaterBalloon : NetworkBehaviour
         }
     }
 
-    // It's burst (here, or in the room).
+    // It's burst here.
     public bool Popped
     {
-        get { return burst || (Live && Burst); }
+        get { return burst; }
     }
 
     private void Awake()
@@ -97,7 +81,6 @@ public class GillaWaterBalloon : NetworkBehaviour
         {
             item = GetComponent<GillaItem>();
         }
-        renderers = GetComponentsInChildren<Renderer>(true);
         lastAt = transform.position;
         untouchedSince = Time.time;
     }
@@ -115,25 +98,30 @@ public class GillaWaterBalloon : NetworkBehaviour
     private void Start()
     {
         // not in a room (Spawned never came): a colour of its own
-        if (colour < 0 && colours != null && colours.Length > 0)
+        if (Live || colour >= 0)
         {
-            Paint(Random.Range(0, colours.Length));
+            return;
         }
+        if (colours == null || colours.Length < 1)
+        {
+            return;
+        }
+        Paint(Random.Range(0, colours.Length));
     }
 
     public override void Spawned()
     {
         lastAt = transform.position;
         untouchedSince = Time.time;
-        if (colours != null && colours.Length > 0)
+        uint id = Object.Id.Raw;
+        if (colours != null && colours.Length >= 1)
         {
             // the same colour on everyone's screen with nothing sent: it's from the network id
-            Paint((int)(Mix(Object.Id.Raw) % (uint)colours.Length));
+            Paint((int)(Mix(id) % (uint)colours.Length));
         }
         if (Burst)
         {
             // it burst before you came: there's nothing of it to see
-            burst = true;
             Hide();
         }
     }
@@ -154,45 +142,36 @@ public class GillaWaterBalloon : NetworkBehaviour
 
     private void Paint(int which)
     {
-        if (colours == null || which < 0 || which >= colours.Length)
+        colour = which;
+        if (which < 0 || colours == null || which >= colours.Length)
         {
             return;
         }
-        colour = which;
         Material m = colours[which];
         if (m == null)
         {
             return;
         }
-        if (renderers == null)
-        {
-            renderers = GetComponentsInChildren<Renderer>(true);
-        }
+        Renderer[] renderers = GetComponentsInChildren<Renderer>();
         for (int i = 0; i < renderers.Length; i++)
         {
-            if (renderers[i] != null)
-            {
-                renderers[i].sharedMaterial = m;
-            }
+            renderers[i].sharedMaterial = m;
         }
     }
 
     private void Update()
     {
-        if (Live)
+        if (burst || item == null)
         {
-            holder.Watch(Object);
-        }
-        if (burst)
-        {
-            // burst here before it was yours: put out of the room once it is
-            Finish();
             return;
         }
-        if (item == null) return;
         if (item.Hand < 0 && wasHand >= 0)
         {
             letGoAt = Time.time;
+        }
+        if (item.Hand >= 0)
+        {
+            untouchedSince = Time.time;
         }
         wasHand = item.Hand;
         float dt = Time.deltaTime;
@@ -202,88 +181,83 @@ public class GillaWaterBalloon : NetworkBehaviour
         lastAt = b;
         if (!item.Mine || item.Gone || item.Swallowed)
         {
-            // someone else's: how long it's lain about is for them to count (and for you from when it's yours)
-            untouchedSince = Time.time;
-            leaving = false;
             return;
         }
-        if (item.Hand >= 0 || item.Worn || item.InAStash || !item.Still)
+        if (dt <= 0f)
         {
-            untouchedSince = Time.time;
-        }
-        else if (lasts < Time.time - untouchedSince)
-        {
-            Leave();
             return;
         }
-        if (dt <= 0f) return;
+        if (item.Hand < 0 && Time.time - untouchedSince > lasts)
+        {
+            // left lying about too long: it bursts where it is
+            Pop(b, Vector3.up, -1, null);
+            return;
+        }
         float speed = delta.magnitude / dt;
-        if (speed < hitsAt) return;
-        if (40f < speed) return;   // put somewhere, not thrown
+        if (speed < hitsAt || speed > 40f)
+        {
+            return;   // too slow, or put somewhere rather than thrown
+        }
         LooksForSomeone(a, b);
-    }
-
-    // Left lying about too long: out of the room (and off this screen).
-    private void Leave()
-    {
-        if (leaving)
-        {
-            return;
-        }
-        leaving = true;
-        if (item.Net != null && item.Net.Live)
-        {
-            item.Net.RemoveFromRoom();
-            return;
-        }
-        Destroy(gameObject);
     }
 
     private void OnCollisionEnter(Collision hit)
     {
-        if (burst) return;
-        if (item == null) return;
-        if (!item.Mine) return;
-        if (item.Hand >= 0) return;
-        if (hit.contactCount == 0) return;
-        if (breakSpeed <= hit.relativeVelocity.magnitude)
+        if (burst || item == null || !item.Mine || item.Hand >= 0)
         {
-            ContactPoint contact = hit.GetContact(0);
-            Pop(contact.point, contact.normal, -1, null);
+            return;
         }
+        if (hit.contactCount == 0)
+        {
+            return;
+        }
+        untouchedSince = Time.time;
+        if (hit.relativeVelocity.magnitude < breakSpeed)
+        {
+            return;
+        }
+        ContactPoint contact = hit.GetContact(0);
+        Pop(contact.point, contact.normal, -1, null);
     }
 
     // Bursts where it is (the bucket's had too many of yours out: GillaBalloonBucket).
     public void Smash()
     {
-        if (burst) return;
+        if (burst)
+        {
+            return;
+        }
         Pop(transform.position, Vector3.up, -1, null);
     }
 
+    // The way it went this frame (a to b) through someone: an ape (not you while you hold it or just after
+    // you let go), a dummy, or a monster.
     private void LooksForSomeone(Vector3 a, Vector3 b)
     {
         Vector3 at;
         foreach (NetworkApe ape in NetworkApe.All)
         {
-            if (ape == null) continue;
-            if (ape.head == null) continue;
-            if (ape == NetworkApe.Local)
+            if (ape == null || ape.head == null)
             {
-                // not on you while you hold it, nor as you throw it
-                if (item.Hand >= 0 || Time.time - letGoAt < NotYouFor) continue;
+                continue;
             }
-            if (Near(a, b, ape.head.position, BodyDown, BodyRound, out at))
+            if (ape == NetworkApe.Local && (item.Hand >= 0 || Time.time - letGoAt < 0.5f))
             {
-                Pop(at, (at - ape.head.position).normalized, ape.Object.InputAuthority.PlayerId, null);
+                continue;
+            }
+            if (Near(a, b, ape.head.position, 0.62f, 0.24f, out at))
+            {
+                Pop(at, (at - ape.head.position).normalized, ape.owner, null);
                 return;
             }
         }
         foreach (GillaDummy dummy in GillaDummy.All)
         {
-            if (dummy == null) continue;
-            if (!dummy.isActiveAndEnabled) continue;
-            if (dummy.head == null) continue;
-            if (Near(a, b, dummy.head.position, BodyDown, BodyRound, out at))
+            if (dummy == null || !dummy.Alive || dummy.head == null)
+            {
+                continue;
+            }
+            if (Near(a, b, dummy.head.position, 0.62f, 0.24f, out at))
             {
                 Pop(at, (at - dummy.head.position).normalized, -1, dummy);
                 return;
@@ -291,28 +265,35 @@ public class GillaWaterBalloon : NetworkBehaviour
         }
         foreach (MonsterBrain brain in MonsterBrain.All)
         {
-            if (brain == null) continue;
-            if (!brain.isActiveAndEnabled) continue;
-            Vector3 middle = brain.Middle;
-            if (Near(a, b, middle + Vector3.up * 0.3f, 0.6f, MonsterRound, out at))
+            if (brain == null || brain.Dead)
             {
-                Pop(at, (at - middle).normalized, OnSomething, null);
+                continue;
+            }
+            Vector3 middle = brain.Middle;
+            if (Near(a, b, middle + Vector3.up * 0.3f, 0.6f, 0.65f, out at))
+            {
+                Pop(at, (at - middle).normalized, -1, null);
                 return;
             }
         }
     }
 
     // Whether the way it went this frame (a to b) passed through a body: an upright stick from top down
-    // `down`, `round` thick. at: where.
+    // `down`, `round` thick (looked at in thirds). at: where (else b).
     private static bool Near(Vector3 a, Vector3 b, Vector3 top, float down, float round, out Vector3 at)
     {
-        for (int i = 1; i < 4; i++)
+        Vector3 d = b - a;
+        float lowest = top.y - down;
+        float rr = round * round;
+        for (int i = 1; i <= 3; i++)
         {
             float t = Mathf.Clamp01(i / 3f);
-            Vector3 p = Vector3.Lerp(a, b, t);
-            float y = Mathf.Clamp(p.y, top.y - down, top.y);
-            Vector3 d = new Vector3(p.x - top.x, p.y - y, p.z - top.z);
-            if (d.sqrMagnitude < round * round)
+            Vector3 p = a + d * t;
+            float y = Mathf.Clamp(p.y, lowest, top.y);
+            float dx = p.x - top.x;
+            float dy = p.y - y;
+            float dz = p.z - top.z;
+            if (dx * dx + dy * dy + dz * dz < rr)
             {
                 at = p;
                 return true;
@@ -325,10 +306,13 @@ public class GillaWaterBalloon : NetworkBehaviour
     // Bursts there, for everyone (player: the one it burst on, -1 nobody; dummy: the dummy it burst on).
     private void Pop(Vector3 at, Vector3 normal, int player, GillaDummy dummy)
     {
-        if (burst) return;
+        if (burst)
+        {
+            return;
+        }
         if (!Live)
         {
-            BurstHere(at, normal, player == -1 && dummy != null ? OnSomething : player);
+            BurstHere(at, normal, player, dummy);
             return;
         }
         NetworkId id = default;
@@ -339,96 +323,97 @@ public class GillaWaterBalloon : NetworkBehaviour
         RPC_Burst(at, normal, player, id);
     }
 
+    // A burst from another player's screen is looked at first: at a real place; and whoever (or whichever
+    // dummy) it's said to have burst on is within 6 m of it (else it's just burst).
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Burst(Vector3 at, Vector3 normal, int player, NetworkId dummy, RpcInfo info = default)
     {
-        if (!info.IsInvokeLocal && !BurstThere(at, ref player, info.Source))
+        GillaDummy found = null;
+        if (dummy.Raw != 0 && Runner != null)
+        {
+            NetworkObject obj = Runner.FindObject(dummy);
+            if (obj != null)
+            {
+                found = obj.GetComponent<GillaDummy>();
+            }
+        }
+        if (!info.IsInvokeLocal)
+        {
+            if (!float.IsFinite(at.x) || !float.IsFinite(at.y) || !float.IsFinite(at.z)
+                || !float.IsFinite(normal.x) || !float.IsFinite(normal.y) || !float.IsFinite(normal.z))
+            {
+                return;
+            }
+            if (player >= 0)
+            {
+                NetworkApe ape = NetworkApe.All.Find(a => a != null && a.owner == player);
+                if (ape == null || ape.head == null || (ape.head.position - at).sqrMagnitude > 36f)
+                {
+                    player = -1;
+                }
+            }
+            if (found != null && (found.head == null || (found.head.position - at).sqrMagnitude > 36f))
+            {
+                found = null;
+            }
+        }
+        BurstHere(at, normal, player, found);
+    }
+
+    // It bursts here: heard and seen, the one it burst on wet, what's left of it laid about, and (if it's
+    // yours) out of the room.
+    private void BurstHere(Vector3 at, Vector3 normal, int player, GillaDummy dummy)
+    {
+        if (burst)
         {
             return;
         }
-        if (player == -1 && dummy.Raw != 0 && Runner != null)
-        {
-            NetworkObject obj = Runner.FindObject(dummy);
-            GillaDummy found = obj != null ? obj.GetComponent<GillaDummy>() : null;
-            if (found != null && found.head != null && (found.head.position - at).sqrMagnitude <= OnSomeone * OnSomeone)
-            {
-                player = OnSomething;
-            }
-        }
-        BurstHere(at, normal, player);
-    }
-
-    // A burst from another player's screen is looked at first: it's from whoever has it (with the
-    // hand-over's grace), near where it is, not too often; and whoever it's said to have burst on is
-    // there (else it's just burst).
-    private bool BurstThere(Vector3 at, ref int player, PlayerRef from)
-    {
-        if (burst || Object == null || !Object.IsValid)
-        {
-            return false;
-        }
-        if (from != Object.StateAuthority && !holder.Is(Object, from))
-        {
-            GillaNetGuard.Ignore(this, "a burst from someone without it", 3);
-            return false;
-        }
-        if (!GillaNetGuard.Spend(from, GillaNetGuard.Kind.Egg, 2f, 4f))
-        {
-            return false;
-        }
-        if ((at - transform.position).sqrMagnitude > BurstReach * BurstReach)
-        {
-            GillaNetGuard.Ignore(this, "a burst far from it", 3);
-            return false;
-        }
-        if (player >= 0)
-        {
-            NetworkApe ape = null;
-            List<NetworkApe> apes = NetworkApe.All;
-            for (int i = 0; i < apes.Count; i++)
-            {
-                NetworkApe a = apes[i];
-                if (a != null && a.Object != null && a.Object.InputAuthority.PlayerId == player)
-                {
-                    ape = a;
-                    break;
-                }
-            }
-            if (ape == null || ape.head == null || (ape.head.position - at).sqrMagnitude > OnSomeone * OnSomeone)
-            {
-                player = -1;   // nobody there: just burst
-            }
-        }
-        else if (player != OnSomething)
-        {
-            player = -1;
-        }
-        return true;
-    }
-
-    // It bursts here: heard and seen, what's left of it laid about, and (if it's yours) out of the room.
-    private void BurstHere(Vector3 at, Vector3 normal, int player)
-    {
-        if (burst) return;
         burst = true;
         if (normal.sqrMagnitude < 0.0001f)
         {
             normal = Vector3.up;
         }
         Vector3 n = normal.normalized;
-        bool onSomeone = player >= 0 || player == OnSomething;
-        Sfx.Play(popSounds, at, 0.85f, 0.92f, 1.1f);
-        Sfx.Play(splashSounds, at, 0.8f, 0.9f, 1.08f);
-        Spray(at, n, onSomeone ? 1.5f : 1f);
+        Sfx.Play(popSounds, at, 0.75f, 0.92f, 1.1f);
+        Sfx.Play(splashSounds, at, 0.85f, 0.92f, 1.08f);
+        Blood.Water(at, n);
+        Material rubber = colour >= 0 && colours != null && colour < colours.Length ? colours[colour] : null;
         if (bits != null)
         {
             GillaEggMess mess = Instantiate(bits, at + n * 0.04f, Random.rotation);
-            Tint(mess);
-            mess.Fling(n, 2.4f);
+            if (rubber != null)
+            {
+                Renderer[] renderers = mess.GetComponentsInChildren<Renderer>();
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    renderers[i].sharedMaterial = rubber;
+                }
+            }
+            mess.Fling(n, 3.2f);
+            MirrorSurface.Loose(mess.gameObject);
         }
-        Lay(at, n, onSomeone);
+        if (player >= 0)
+        {
+            GillaSplatter.Stain(player, at, stain, GillaSplatter.Stuff.Water);
+        }
+        if (dummy != null && dummy.tearing != null)
+        {
+            GillaSplatter.Stain(dummy.tearing, at, stain, GillaSplatter.Stuff.Water);
+        }
+        Lay(at, n, player >= 0 || dummy != null);
         Hide();
-        if (item == null) return;
+        if (item == null)
+        {
+            return;
+        }
+        if (Live && (Object == null || !Object.HasStateAuthority))
+        {
+            return;   // whoever has it takes it out of the room
+        }
+        if (Live)
+        {
+            Burst = true;
+        }
         if (item.Hand >= 0)
         {
             GillaHands.Drop(item);
@@ -436,160 +421,150 @@ public class GillaWaterBalloon : NetworkBehaviour
         Collider[] colliders = item.Colliders;
         for (int i = 0; i < colliders.Length; i++)
         {
-            Collider c = colliders[i];
-            if (c != null)
+            if (colliders[i] != null)
             {
-                c.enabled = false;
+                colliders[i].enabled = false;
             }
-        }
-        Finish();
-    }
-
-    // Burst, it's gone (GillaItemNet takes it out of the room): done by whoever has it.
-    private void Finish()
-    {
-        if (item == null || item.Gone)
-        {
-            return;
-        }
-        if (Live)
-        {
-            if (!Object.HasStateAuthority) return;
-            Burst = true;
         }
         item.Recycle();
     }
 
-    // The water: a splat up what it hit (and what runs off that, in a puddle on the floor under it), or a
-    // puddle where it burst on a floor, or under whoever it burst on.
+    // The water: a splat up a wall it hit (not on someone), else a puddle on the floor under where it burst
+    // (only where one fits).
     private void Lay(Vector3 at, Vector3 normal, bool onSomeone)
     {
-        if (onSomeone)
+        if (!onSomeone && normal.y <= 0.6f)
         {
-            Puddle(at, 0.6f);
-            return;
-        }
-        if (normal.y > Floorish)
-        {
-            Puddle(at + normal * 0.1f, Random.Range(0.85f, 1.15f));
-            return;
-        }
-        if (splat != null)
-        {
+            if (splat == null)
+            {
+                return;
+            }
             Quaternion rot = Quaternion.AngleAxis(Random.Range(-35f, 35f), normal) * Quaternion.FromToRotation(Vector3.up, normal);
             GillaEggMess mess = Instantiate(splat, at + normal * 0.002f, rot);
             Transform t = mess.transform;
             t.localScale = t.localScale * Random.Range(0.9f, 1.2f);
+            mess.gameObject.layer = 0;
+            return;
         }
-        Puddle(at + normal * 0.05f, 0.7f);
-    }
-
-    // A puddle on whatever's under `from` (a little off the floor it burst on; or where it burst, over
-    // the floor), that much its size.
-    private void Puddle(Vector3 from, float k)
-    {
-        if (puddle == null) return;
-        RaycastHit hit;
-        if (!Physics.Raycast(from, Vector3.down, out hit, 3f, Solid, QueryTriggerInteraction.Ignore))
+        if (puddle == null)
         {
             return;
         }
-        Vector3 n = hit.normal;
-        Quaternion rot = Quaternion.AngleAxis(Random.Range(0f, 360f), n) * Quaternion.FromToRotation(Vector3.up, n);
-        GillaEggMess mess = Instantiate(puddle, hit.point + n * 0.002f, rot);
-        Transform t = mess.transform;
-        t.localScale = t.localScale * k;
-    }
-
-    // Its bits are its colour.
-    private void Tint(GillaEggMess mess)
-    {
-        if (colours == null || colour < 0 || colour >= colours.Length || colours[colour] == null)
+        float size = onSomeone ? 0.7f : Random.Range(0.85f, 1.15f);
+        if (!Floor(at + normal * 0.05f, size, out Vector3 on, out Vector3 up, out float fits))
         {
             return;
         }
-        mess.GetComponentsInChildren(true, painting);
-        for (int i = 0; i < painting.Count; i++)
+        Quaternion turn = Quaternion.AngleAxis(Random.Range(0f, 360f), up) * Quaternion.FromToRotation(Vector3.up, up);
+        GillaEggMess pool = Instantiate(puddle, on + up * 0.002f, turn);
+        Transform p = pool.transform;
+        p.localScale = p.localScale * fits;
+        pool.gameObject.layer = 0;
+    }
+
+    // The floor under `from` (within 4 m; nearest first) a puddle that big (or, failing that, 55% of it)
+    // lies flat on: a floor-ish surface of something that stays put.
+    private static bool Floor(Vector3 from, float size, out Vector3 on, out Vector3 up, out float fits)
+    {
+        on = from;
+        up = Vector3.up;
+        fits = size;
+        int n = Physics.RaycastNonAlloc(from, Vector3.down, downs, 4f, ~0x1704, QueryTriggerInteraction.Ignore);
+        if (n < 1)
         {
-            painting[i].sharedMaterial = colours[colour];
+            return false;
         }
-        painting.Clear();
+        float round = size * 0.2f;
+        float last = -1f;
+        for (int pass = 0; pass < n; pass++)
+        {
+            // the next nearest
+            int best = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (downs[i].distance <= last) continue;
+                if (best < 0 || downs[i].distance < downs[best].distance) best = i;
+            }
+            if (best < 0)
+            {
+                return false;
+            }
+            RaycastHit hit = downs[best];
+            last = hit.distance;
+            if (hit.normal.y < 0.6f || Loose(hit.collider))
+            {
+                continue;
+            }
+            bool whole = true;
+            while (true)
+            {
+                float k = whole ? 1f : 0.55f;
+                if (Holds(hit.point, hit.normal, round * k))
+                {
+                    on = hit.point;
+                    up = hit.normal;
+                    fits = k * size;
+                    return true;
+                }
+                if (!whole) break;
+                whole = false;
+            }
+        }
+        return false;
+    }
+
+    // Whether the floor's there all round: six points `round` out from `on` each find it just under them.
+    private static bool Holds(Vector3 on, Vector3 up, float round)
+    {
+        Vector3 side = Vector3.Cross(up, Vector3.forward);
+        if (side.sqrMagnitude < 0.0001f)
+        {
+            side = Vector3.Cross(up, Vector3.right);
+        }
+        side = side.normalized;
+        Vector3 over = on + up * 0.15f;
+        for (int i = 0; i < 6; i++)
+        {
+            Vector3 way = Quaternion.AngleAxis(i * 60f, up) * side;
+            if (!Physics.Raycast(over + way * round, -up, 0.19f, ~0x1704, QueryTriggerInteraction.Ignore))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // What moves or is someone (not a floor for a puddle): a rigidbody, an item, a bucket, an ape, a dummy.
+    private static bool Loose(Collider c)
+    {
+        if (c.attachedRigidbody != null) return true;
+        if (c.GetComponentInParent<GillaItem>() != null) return true;
+        if (c.GetComponentInParent<GillaBalloonBucket>() != null) return true;
+        if (c.GetComponentInParent<NetworkApe>() != null) return true;
+        return c.GetComponentInParent<GillaDummy>() != null;
+    }
+
+    // Where it sits from a hand (in the hand's own turn): its ball resting just off the palm, along `palm`.
+    public Vector3 OnPalm(Vector3 palm, Quaternion handTurn)
+    {
+        SphereCollider ball = GetComponentInChildren<SphereCollider>(true);
+        if (ball == null)
+        {
+            return palm * 0.02f;
+        }
+        Transform t = ball.transform;
+        Vector3 s = t.lossyScale;
+        float r = ball.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+        Vector3 middle = Quaternion.Inverse(handTurn) * (t.TransformPoint(ball.center) - transform.position);
+        return palm * (r + 0.02f) - middle;
     }
 
     private void Hide()
     {
-        if (renderers == null) return;
+        Renderer[] renderers = GetComponentsInChildren<Renderer>();
         for (int i = 0; i < renderers.Length; i++)
         {
-            if (renderers[i] != null)
-            {
-                renderers[i].enabled = false;
-            }
+            renderers[i].enabled = false;
         }
-    }
-
-    // Water flying out of a burst, mostly the way the surface faces (k: how much). Drops of the one spray.
-    private static void Spray(Vector3 at, Vector3 n, float k)
-    {
-        ParticleSystem ps = Sprayer();
-        if (ps == null) return;
-        int count = Mathf.RoundToInt(Drops * k);
-        ParticleSystem.EmitParams drop = new ParticleSystem.EmitParams();
-        for (int i = 0; i < count; i++)
-        {
-            Vector3 way = (n + Random.insideUnitSphere * 0.9f).normalized;
-            float size = Random.Range(0.006f, 0.016f);
-            drop.position = at + way * 0.03f;
-            drop.velocity = way * (Random.Range(1.2f, 3.4f) * Mathf.Sqrt(k));
-            drop.startLifetime = Random.Range(0.35f, 0.8f);
-            drop.startSize3D = new Vector3(size, size, size * 2.4f);
-            drop.startColor = Color.Lerp(WaterDeep, WaterPale, Random.value);
-            ps.Emit(drop, 1);
-        }
-    }
-
-    // The spray: made once (and again if its scene went), playing always and making nothing itself.
-    private static ParticleSystem Sprayer()
-    {
-        if (spray != null)
-        {
-            return spray;
-        }
-        GillaGoreAssets gore = Resources.Load<GillaGoreAssets>("GillaGore");
-        Material m = gore != null ? gore.spray : null;
-        if (m == null)
-        {
-            return null;
-        }
-        GameObject go = new GameObject("BalloonSpray");
-        ParticleSystem ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        ParticleSystem.MainModule main = ps.main;
-        main.duration = 1f;
-        main.loop = true;
-        main.playOnAwake = false;
-        main.startSize3D = true;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.gravityModifier = 1.1f;
-        main.maxParticles = 400;
-        ParticleSystem.EmissionModule emission = ps.emission;
-        emission.enabled = false;
-        ParticleSystem.ShapeModule shape = ps.shape;
-        shape.enabled = false;
-        ParticleSystem.SizeOverLifetimeModule sol = ps.sizeOverLifetime;
-        sol.enabled = true;
-        AnimationCurve shrink = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.7f, 1f), new Keyframe(1f, 0f));
-        sol.size = new ParticleSystem.MinMaxCurve(1f, shrink);
-        ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
-        r.renderMode = ParticleSystemRenderMode.Mesh;
-        r.alignment = ParticleSystemRenderSpace.Velocity;
-        r.mesh = Blood.Drop();
-        r.sharedMaterial = m;   // Gilla/GoreSpray takes the drops' colour (as an egg's yolk does: Blood.Yolk)
-        r.shadowCastingMode = ShadowCastingMode.Off;
-        r.receiveShadows = false;
-        r.lightProbeUsage = LightProbeUsage.BlendProbes;
-        ps.Play();
-        spray = ps;
-        return spray;
     }
 }

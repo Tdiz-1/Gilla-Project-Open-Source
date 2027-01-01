@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -6,8 +7,8 @@
 // attribution and acknowledge the original work.
 
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3): GillaCorpse.Hand called directly.
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 public partial class TornArm : MonoBehaviour
@@ -25,6 +26,7 @@ public partial class TornArm : MonoBehaviour
         middles = new float[3];
         copied = new Dictionary<Transform, Transform>();
         held = -1;
+        there = 3;
     }
 
     private void Update()
@@ -33,7 +35,7 @@ public partial class TornArm : MonoBehaviour
         {
             return;
         }
-        Transform hand = (Transform)typeof(GillaCorpse).GetMethod("Hand", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Invoke(null, new object[] { heldBy, heldRight }) /* ? */;
+        Transform hand = GillaCorpse.Hand(heldBy, heldRight);
         if (hand == null)
         {
             return;
@@ -70,7 +72,8 @@ public partial class TornArm : MonoBehaviour
         {
             Vector3 hinge = held != 0 ? hingeOnFore : hingeOnUpper;
             Vector3 v = result * hinge;
-            float angle = Vector3.SignedAngle(Vector3.Cross(v, up), down, up) /* ? */;
+            // RECOVERY: unsure — the build calls an inlined angle helper here; SignedAngle is the closest match.
+            float angle = Vector3.SignedAngle(Vector3.Cross(v, up), down, up);
             float step = Mathf.Clamp(angle, dt * -Rolls, dt * Rolls);
             heldRoll += step;
             result = turned * Quaternion.AngleAxis(heldRoll, Vector3.up);
@@ -84,7 +87,7 @@ public partial class TornArm : MonoBehaviour
         {
             return;
         }
-        Transform hand = (Transform)typeof(GillaCorpse).GetMethod("Hand", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Invoke(null, new object[] { heldBy, heldRight }) /* ? */;
+        Transform hand = GillaCorpse.Hand(heldBy, heldRight);
         if (hand == null)
         {
             return;

@@ -1,15 +1,17 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
-// Your toy cosmetic (the Toy slot), on your own first-person body: it rides on your back (or your
-// forearm while your back's taken: GillaToys.Hands.cs), a hand takes it, letting go sends it home (or
-// throws it, when its IToyMove says so), and the monkey lives in your hand. What the others see of it
-// is NetState (NetworkApe.ToyHeld -> CosmeticWearer.HoldToy).
+// Rebuilt from the decompiled build (IL2CPP ISIL and ARM64 of the shipped build).
+// Your toy cosmetic (the Toy slot), on your own first-person body: it rides on your back (or your left
+// forearm, for a toy kept on the arm), a hand takes it, letting go sends it home (or throws it, when its
+// IToyMove says so), and a toy that lives in your hand (the monkey, the revolver, the apple, the candy
+// cane) stays there. Posing it a frame at a time and your fingers round it are in GillaToys.Hands.cs.
+// What the others see of it is NetState (NetworkApe -> CosmeticWearer.HoldToy).
 using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -27,7 +29,6 @@ public partial class GillaToys : MonoBehaviour
     private Transform spine;
     private Transform forearm;
     private Quaternion rest;
-    private Vector3 restPos;   // where it rests at home (CosmeticToy.RestPose on the spine; zero on the forearm)
     private int hand = -1;
     private int layer;
     private bool away;
@@ -39,52 +40,43 @@ public partial class GillaToys : MonoBehaviour
     private Vector3 hopFrom;
     private Quaternion fromRot;
     private SkinnedMeshRenderer body;
-    private float awayAt;
-    // An eaten hot dog's back on you this long after it went (s).
-    private const float FreshDogAfter = 1.5f;
-    private const float LostAfter = 30f;
 
     public static int Held
     {
-        get
-        {
-            if (you != null)
-            {
-                return you.hand;
-            }
-            return -1;
-        }
+        get { return you != null ? you.hand : -1; }
     }
 
-    // Where it is (bits 0-1: 0 on you, 1 in your left hand, 2 in your right, 3 away), bit 2: twirling on
-    // your finger, bits 3-5: the hot dog's bites. With neither a twirler nor a hot dog it's 0-3 as ever.
+    // Where it is (bits 0-1: 0 on you, 1 in your left hand, 2 in your right, 3 away or hidden), and above
+    // that (<< 2) the hot dog's bites, or bit 2 for the revolver twirling on your finger.
     public static byte NetState
     {
         get
         {
-            if (you == null) return 0;
-            if (you.toy == null) return 0;
-            int state;
-            if (you.away) state = 3;
-            else if (you.hand == 0) state = 1;
-            else state = you.hand == 1 ? 2 : 0;
-            if (state != 3 && you.hand >= 0 && you.toy.Twirling) state |= 4;
-            if (you.dog != null) state |= Mathf.Clamp(you.dog.Bites, 0, 7) << 3;
-            return (byte)state;
+            if (you == null || you.toy == null) return 0;
+            int where;
+            if (you.away || you.covered) where = 3;
+            else if (you.hand == 0) where = 1;
+            else where = you.hand == 1 ? 2 : 0;
+            int more;
+            if (you.dog != null)
+            {
+                more = you.dog.Bites << 2;
+            }
+            else if (you.toy.kind == ToyKind.Revolver)
+            {
+                more = you.toy.Twirling ? 4 : 0;
+            }
+            else
+            {
+                more = 0;
+            }
+            return (byte)(where | more);
         }
     }
 
     public static CosmeticToy Toy
     {
-        get
-        {
-            CosmeticToy result = null;
-            if (you != null)
-            {
-                result = you.toy;
-            }
-            return result;
-        }
+        get { return you != null ? you.toy : null; }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -103,8 +95,8 @@ public partial class GillaToys : MonoBehaviour
     public static void AttachToPlayer()
     {
         Player player = UnityEngine.Object.FindAnyObjectByType<Player>();
-        if (!(player != null)) return;
-        if (!(player.GetComponent<GillaToys>() == null)) return;
+        if (player == null) return;
+        if (player.GetComponent<GillaToys>() != null) return;
         player.gameObject.AddComponent<GillaToys>();
     }
 
@@ -118,178 +110,98 @@ public partial class GillaToys : MonoBehaviour
     {
         if (you == this)
         {
-            Hands(-1, -1);
             you = null;
+            Hands(-1, -1);
         }
     }
 
     private void LateUpdate()
     {
-        byte id;
-        if (MonsterPlayer.IsMonster)
-        {
-            id = 0;
-        }
-        else
-        {
-            id = Cosmetics.In(CosmeticSlot.Toy);
-        }
-        if (shown != id)
-        {
-            Make(id);
-        }
-        if (toy == null)
-        {
-            Hands(-1, -1);
-            return;
-        }
-
-        if (MonsterPlayer.IsMonster || (KillCam.Local != null && KillCam.Local.Busy))
-        {
-            if (hand >= 0 && !toy.LivesInHand)
-            {
-                Release(hand, Vector3.zero);
-            }
-        }
-
-        if (away)
-        {
-            // An eaten hot dog: a fresh one's back on you a moment later.
-            if (dog != null && dog.Eaten && awayAt + FreshDogAfter <= Time.time)
-            {
-                dog.Refill();
-                Back();
-            }
-            // A thrown toy that never came back (its flight lost): it's back on you anyway.
-            else if (awayAt + LostAfter <= Time.time)
-            {
-                Back();
-            }
-            Hands(-1, -1);
-            return;
-        }
-        if (toy.LivesInHand && !KeepMonkey())
-        {
-            Hands(-1, -1);
-            return;
-        }
-        if (!toy.LivesInHand && hand < 0)
-        {
-            KeepOnArm();
-        }
-
-        int twirl = Pose();
-        int fist = -1;
-        if (hand >= 0 && !toy.LivesInHand && twirl < 0)
-        {
-            fist = hand;
-        }
-        Hands(fist, twirl);
-    }
-
-    private bool KeepMonkey()
-    {
-        if (gt == null || hand < 0)
-        {
-            return true;
-        }
-        int h = hand;
-        if (Gone(h))
-        {
-            if (!Gone(1 - h))
-            {
-                hand = 1 - h;
-                hop = 1f;
-            }
-        }
-        bool gone = Gone(hand);
-        if (gone == toy.gameObject.activeSelf)
-        {
-            toy.gameObject.SetActive(!gone);
-        }
-        return !gone;
+        twirlHand = -1;
+        int fist = Pose();
+        Hands(fist, twirlHand);
     }
 
     public static bool TryTake(int h, Vector3 at)
     {
         if (you != null && you.toy != null && you.toy.LivesInHand)
         {
+            // one that lives in your hand only hops to the other hand
             you.HopTo(h, at);
             return false;
         }
-        if (you == null) return false;
-        if (you.toy == null) return false;
-        if (you.away || you.hand >= 0 || !(0.5f <= you.home)) return false;
+        if (you == null || you.toy == null) return false;
+        if (you.away || you.hand >= 0 || you.home < 0.5f) return false;
+        if (you.toy.onArm && h == 0) return false;   // the hand whose arm it's on can't take it
+        if (!you.toy.gameObject.activeSelf) return false;
         if (MonsterPlayer.IsMonster) return false;
         if (KillCam.Local != null && KillCam.Local.Busy) return false;
-        if (!you.toy.gameObject.activeInHierarchy) return false;
-
-        float dist = (you.toy.GrabPoint - at).magnitude;
-        if (dist <= you.toy.reach)
+        if ((you.toy.GrabPoint - at).magnitude > you.toy.reach) return false;
+        you.hand = h;
+        you.toy.transform.SetParent(you.transform, true);
+        InputDevice device = InputDevices.GetDeviceAtXRNode(NodeOf(h));
+        device.SendHapticImpulse(0, 0.5f, 0.06f);
+        IToyMove[] moves = you.toy.GetComponents<IToyMove>();
+        for (int i = 0; i < moves.Length; i++)
         {
-            you.hand = h;
-            you.toy.transform.SetParent(you.transform, true);
-            InputDevice device = InputDevices.GetDeviceAtXRNode(NodeOf(h));
-            device.SendHapticImpulse(0, 0.5f, 0.06f);
-            IToyMove[] moves = you.toy.GetComponents<IToyMove>();
-            for (int i = 0; i < moves.Length; i++)
+            if (moves[i] != null)
             {
                 moves[i].Taken(h);
             }
-            return true;
         }
-        return false;
+        return true;
     }
 
     private void HopTo(int h, Vector3 at)
     {
         if (hand == h) return;
-        Vector3 grab = toy.GrabPoint;
-        if ((grab - at).magnitude <= toy.reach)
+        if ((toy.GrabPoint - at).magnitude > toy.reach) return;
+        hand = h;
+        hop = 0f;
+        hopFrom = toy.transform.position;
+        if (dog != null)
         {
-            hand = h;
-            hop = 0f;
-            hopFrom = toy.transform.position;
-            InputDevice device = InputDevices.GetDeviceAtXRNode(NodeOf(h));
-            device.SendHapticImpulse(0, 0.5f, 0.06f);
+            dog.Taken(h);
         }
+        InputDevice device = InputDevices.GetDeviceAtXRNode(NodeOf(h));
+        device.SendHapticImpulse(0, 0.5f, 0.06f);
     }
 
     public static bool HeldIn(int h)
     {
-        if (!(you != null)) return false;
-        if (!(you.toy != null)) return false;
+        if (you == null || you.toy == null) return false;
         if (you.hand != h) return false;
         return !you.toy.LivesInHand;
     }
 
     public static void Release(int h, Vector3 velocity)
     {
-        if (you == null) return;
-        if (you.toy == null) return;
+        if (you == null || you.toy == null) return;
         if (you.hand != h) return;
         you.hand = -1;
-        you.toy.LetGoOfIt();
+        bool eaten = you.dog != null && you.dog.Eaten;
         IToyMove[] moves = you.toy.GetComponents<IToyMove>();
         bool thrown = false;
         for (int i = 0; i < moves.Length; i++)
         {
-            thrown |= moves[i].LetGo(velocity);
+            if (moves[i] != null)
+            {
+                thrown |= moves[i].LetGo(velocity);
+            }
         }
-        if (!thrown)
+        if (thrown)
         {
-            you.GoHome(false);
+            you.away = true;
+            you.toy.gameObject.SetActive(false);
             return;
         }
-        you.away = true;
-        you.awayAt = Time.time;
-        you.toy.gameObject.SetActive(false);
+        // an eaten one pops back in whole; anything else eases home
+        you.GoHome(eaten);
     }
 
     public static void Back()
     {
-        if (you == null) return;
-        if (you.toy == null) return;
+        if (you == null || you.toy == null) return;
         if (!you.away) return;
         you.away = false;
         you.toy.gameObject.SetActive(true);
@@ -299,7 +211,6 @@ public partial class GillaToys : MonoBehaviour
     private void GoHome(bool popIn)
     {
         Transform t = toy.transform;
-        toy.LetGoOfIt();
         Transform to = Home;
         if (to == null)
         {
@@ -307,16 +218,9 @@ public partial class GillaToys : MonoBehaviour
             return;
         }
         t.SetParent(to, true);
-        rest = RestOn(body, to);
-        restPos = Vector3.zero;
-        if (to == spine)
-        {
-            CosmeticToy.RestPose(toy.gameObject, out restPos, out Quaternion turn);
-            rest = rest * turn;
-        }
         if (popIn)
         {
-            t.localPosition = restPos;
+            t.localPosition = Vector3.zero;
             t.localRotation = rest;
             home = 1f;
             pop = 0f;
@@ -335,18 +239,14 @@ public partial class GillaToys : MonoBehaviour
         {
             Destroy(toy.gameObject);
         }
-        Hands(-1, -1);
         toy = null;
         dog = null;
-        hand = -1;
         away = false;
-        covered = false;
+        hand = -1;
         CosmeticCatalog.Entry entry = CosmeticCatalog.Of(id);
-        if (entry == null) return;
-        if (entry.prefab == null || entry.slot != CosmeticSlot.Toy) return;
+        if (entry == null || entry.prefab == null || entry.slot != CosmeticSlot.Toy) return;
         FindBody();
-        if (body == null) return;
-        if (spine == null) return;
+        if (body == null || spine == null) return;
 
         GameObject go = Instantiate<GameObject>(entry.prefab);
         go.name = entry.prefab.name + " (yours)";
@@ -356,47 +256,61 @@ public partial class GillaToys : MonoBehaviour
             Destroy(go);
             return;
         }
-        toy.onArm = false;
+        Transform to = Home;
+        if (to == null)
+        {
+            Destroy(go);
+            toy = null;
+            return;
+        }
         dog = go.GetComponent<GillaHotDog>();
-        go.transform.SetParent(spine, false);
-        CosmeticToy.RestPose(go, out restPos, out Quaternion turn);
-        go.transform.localPosition = restPos;
-        rest = RestOn(body, spine) * turn;
+        go.transform.SetParent(to, false);
+        go.transform.localPosition = Vector3.zero;
+        rest = CosmeticWearer.OnBone(body, to);
         go.transform.localRotation = rest;
         go.transform.localScale = Vector3.one;
         Transform[] all = go.GetComponentsInChildren<Transform>(true);
         for (int i = 0; i < all.Length; i++)
         {
-            all[i].gameObject.layer = layer;
+            if (all[i] != null)
+            {
+                all[i].gameObject.layer = layer;
+            }
         }
         IToyMove[] moves = go.GetComponents<IToyMove>();
         for (int i = 0; i < moves.Length; i++)
         {
-            moves[i].Live();
+            if (moves[i] != null)
+            {
+                moves[i].Live();
+            }
         }
         hop = 1f;
         home = 1f;
         pop = 1f;
         if (!toy.LivesInHand) return;
+        // one that lives in your hand starts in your left
         hand = 0;
         go.transform.SetParent(transform, true);
+        if (dog != null)
+        {
+            dog.Taken(0);
+        }
     }
 
+    // Your first-person body (the copy with no head shown) and its spine and left forearm bones.
     private void FindBody()
     {
         if (body != null) return;
         NetworkBootstrap nb = NetworkBootstrap.Instance;
-        if (nb == null) return;
-        if (nb.tearing == null) return;
+        if (nb == null || nb.tearing == null) return;
         Dismemberment[] copies = nb.tearing.copies;
         if (copies == null) return;
         for (int i = 0; i < copies.Length; i++)
         {
             Dismemberment d = copies[i];
-            if (d == null) continue;
-            Dismemberment.Part[] parts = d.parts;
-            if (parts == null) continue;
-            if (Array.Exists(parts, p => p.id == 0 && p.renderer != null)) continue;
+            if (d == null || d.parts == null) continue;
+            if (Array.Exists(d.parts, p => p.id == ApePart.Head && p.renderer != null)) continue;
             SkinnedMeshRenderer[] skins = d.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             for (int j = 0; j < skins.Length; j++)
             {
@@ -423,19 +337,6 @@ public partial class GillaToys : MonoBehaviour
         }
     }
 
-    // How a thing modelled in the body's frame sits on one of its bones (CosmeticWearer's OnBone).
-    private static Quaternion RestOn(SkinnedMeshRenderer skin, Transform bone)
-    {
-        if (skin == null || bone == null) return Quaternion.identity;
-        int index = Array.IndexOf(skin.bones, bone);
-        if (index >= 0 && skin.sharedMesh != null && index < skin.sharedMesh.bindposes.Length)
-        {
-            Matrix4x4 m = skin.sharedMesh.bindposes[index].inverse;
-            return Quaternion.Inverse(m.rotation) * Quaternion.Inverse(skin.transform.localRotation);
-        }
-        return Quaternion.identity;
-    }
-
     private Transform HandPose(int h)
     {
         NetworkBootstrap nb = NetworkBootstrap.Instance;
@@ -443,15 +344,10 @@ public partial class GillaToys : MonoBehaviour
         {
             return h == 0 ? nb.leftHand : nb.rightHand;
         }
-        if (!(gt != null))
+        if (gt == null)
         {
             return null;
         }
         return h == 0 ? gt.leftHandFollower : gt.rightHandFollower;
-    }
-
-    private bool Gone(int h)
-    {
-        return h == 0 ? gt.leftHandDisabled : gt.rightHandDisabled;
     }
 }

@@ -12,21 +12,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9f8dc87cd254d9d173dd3987a42309a4, type: 3}
   m_Name: GillaSpawnables
   m_EditorClassIdentifier:
-  dynamite: {fileID: 1709254077376921, guid: 303f71dd48e19c744af80cc61bfcbd8a, type: 2}
-  dummy: {fileID: 1709254077376921, guid: 6f3babd8e6d33e8498f5080b9d4cd106, type: 2}
-  egg: {fileID: 1709254077376921, guid: 826ee6361c2c1224d928a2fef4947c1f, type: 2}
-  bearTrap: {fileID: 1709254077376921, guid: ee6a1750ee2474c488debcc0e28cf4e5, type: 2}
-  pickaxe: {fileID: 1709254077376921, guid: ed6c9c9a8ac058248a9f19a98c7a60b6, type: 2}
-  tablet: {fileID: 1709254077376921, guid: 1865debc52058dc4f8a8206ef277a5fc, type: 2}
-  woodPickaxe: {fileID: 1709254077376921, guid: c11dd3c42facd5546988e7d0ad8facc8, type: 2}
-  metalPickaxe: {fileID: 1709254077376921, guid: e2556c0645158c048bcb610da61faaa6, type: 2}
-  backpack: {fileID: 1709254077376921, guid: de154f2f1c0fafe459318cdaafa2a178, type: 2}
-  obsidianPickaxe: {fileID: 1709254077376921, guid: 1beb13e32d1c94d47aa5aeaf35561bf0, type: 2}
-  tacticalBackpack: {fileID: 1709254077376921, guid: 1fd8ce7c9e0ea53459cee18134b05c64, type: 2}
-  monsterPick: {fileID: 1709254077376921, guid: 6c9656af0e4788f4ba42768c8786a430, type: 2}
+  dynamite: {fileID: 1709254077376921, guid: a461aaaa22936e64b8cffc85b58571ff, type: 2}
+  dummy: {fileID: 1709254077376921, guid: f311e4ab48c72c547982476daf2f1acf, type: 2}
+  egg: {fileID: 1709254077376921, guid: 60b7015d1e8f04949b0fb7ed869a65a7, type: 2}
+  bearTrap: {fileID: 1709254077376921, guid: 5447b06137e5bd64a98094b8cecfdc37, type: 2}
+  pickaxe: {fileID: 1709254077376921, guid: c05e3a9d94ac91e4c8db586f27290e9a, type: 2}
+  tablet: {fileID: 1709254077376921, guid: 3008b91ff61934845bb76640473c5e74, type: 2}
+  woodPickaxe: {fileID: 1709254077376921, guid: 4b3400bf616007841b5c60a4b45712d0, type: 2}
+  metalPickaxe: {fileID: 1709254077376921, guid: da06e0c1b6e29d7489a199c5049dffe4, type: 2}
+  backpack: {fileID: 1709254077376921, guid: 76ef76a6a7f6f344bab9834c341eeb0e, type: 2}
+  obsidianPickaxe: {fileID: 1709254077376921, guid: 3ad1b92ec3eb98347b7e1ec24b0d0160, type: 2}
+  tacticalBackpack: {fileID: 1709254077376921, guid: 8a7a5b3f5cfad4d4c8071f95143a7261, type: 2}
+  emberPickaxe: {fileID: 1709254077376921, guid: a2962601070c45648be7cf6733b64f0a, type: 2}
+  glock: {fileID: 1709254077376921, guid: c05f72628a3b8b34eb576ee4aaa1861d, type: 2}
+  pogo: {fileID: 1709254077376921, guid: 15c4f246290fa4b43902f8143b2167c7, type: 2}
+  grenade: {fileID: 1709254077376921, guid: 2d545a7518268854192be28ee5fed8b7, type: 2}
+  forklift: {fileID: 1709254077376921, guid: 5bffa7f6f8f27314899d076234a89017, type: 2}
+  monsterPick: {fileID: 1709254077376921, guid: bd19537dd8b103f48899cd2888dc06bd, type: 2}
   sandboxProps:
-  - {fileID: 1709254077376921, guid: 557f5bb8c7d5ce045b895f825f312d1e, type: 2}
-  - {fileID: 1709254077376921, guid: f28ceb36efd7f3d46960cba792d9891e, type: 2}
-  - {fileID: 1709254077376921, guid: 83942b5506e15e14280b8a74873d939d, type: 2}
-  - {fileID: 1709254077376921, guid: ec8c743b3669eea41afd54ad65c6ef28, type: 2}
-
+  - {fileID: 1709254077376921, guid: 8da1380dd452f0246b0cbf0285f1886a, type: 2}
+  - {fileID: 1709254077376921, guid: 04af838da6663d44082d8b01f4772ac1, type: 2}
+  - {fileID: 1709254077376921, guid: 607e077eaebf66740a19b109fe5809ee, type: 2}
+  - {fileID: 1709254077376921, guid: d70e0acff6434a84faf78389ce190026, type: 2}

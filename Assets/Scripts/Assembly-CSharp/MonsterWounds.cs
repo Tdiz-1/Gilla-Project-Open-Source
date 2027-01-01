@@ -1,15 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL), not the original source.
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -83,6 +83,7 @@ public partial class MonsterWounds : MonoBehaviour
     public float bleedSeconds = 4f;
     public int bleedPulses = 6;
     public int gushDroplets = 110;
+    [NonSerialized]
     public bool Quiet;
     private MonsterBrain brain;
     private SkinnedMeshRenderer skin;
@@ -130,6 +131,8 @@ public partial class MonsterWounds : MonoBehaviour
     private float lurch = 1f;
     private Vector3 trapAt;
     private bool trapHeld;
+    // the frame a monster last took a step of its gore's preparing: one monster's step a frame
+    private static int stepped;
     private static Mesh warmMesh;
 
     public float Pace { get; private set; } = 1f;
@@ -138,18 +141,6 @@ public partial class MonsterWounds : MonoBehaviour
     public bool Ready { get { return ready; } }
     public GillaWounds Wounds { get { return wounds; } }
     public MonsterGore Gore { get { return gore; } }
-
-    // GillaWounds members below are non-public in the reconstructed GillaWounds; reach them by reflection.
-    private static object CallWounds(object target, string name, Type[] types, object[] args) /* ? */
-    {
-        MethodInfo m = typeof(GillaWounds).GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static, null, types, null);
-        return m.Invoke(target, args);
-    }
-
-    private static Vector3 WoundsWorld(GillaWounds w, string bone, Vector3 local) /* ? */
-    {
-        return (Vector3)CallWounds(w, "World", new Type[] { typeof(string), typeof(Vector3) }, new object[] { bone, local });
-    }
 
     private static float Saying(int says, GoreSection section)
     {
@@ -188,10 +179,29 @@ public partial class MonsterWounds : MonoBehaviour
 
     private IEnumerator Load()
     {
-        // the content bundle's when it has it (GillaContent), else Resources, as the build loads it
-        loading = GillaContent.LoadAsync<MonsterGore>("MonsterGore/" + skin.sharedMesh.name);
+        loading = GillaContent.SmoothGrain<MonsterGore>("MonsterGore/" + skin.sharedMesh.name);
         yield return loading;
-        yield return Prepare(loading.asset as MonsterGore);
+        MonsterGore baked = loading.asset as MonsterGore;
+        if (baked == null)
+        {
+            yield break;
+        }
+        IEnumerator steps = Prepare(baked);
+        while (true)
+        {
+            // only one monster's step of preparing a frame, all told
+            if (stepped == Time.frameCount)
+            {
+                yield return null;
+                continue;
+            }
+            stepped = Time.frameCount;
+            if (!steps.MoveNext())
+            {
+                yield break;
+            }
+            yield return null;
+        }
     }
 
     private void Begin()
@@ -394,16 +404,15 @@ public partial class MonsterWounds : MonoBehaviour
                     Vector3[] pf;
                     int[] pc;
                     Bounds pb;
-                    object[] shapeArgs = new object[] { piece.mesh, null, null, null, null };
-                    bool will = (bool)CallWounds(null, "WillShape", new Type[] { typeof(Mesh), typeof(Vector3[]).MakeByRefType(), typeof(Vector3[]).MakeByRefType(), typeof(int[]).MakeByRefType(), typeof(Bounds).MakeByRefType() }, shapeArgs); /* ? */
-                    pa = (Vector3[])shapeArgs[1];
-                    pf = (Vector3[])shapeArgs[2];
-                    pc = (int[])shapeArgs[3];
-                    pb = shapeArgs[4] != null ? (Bounds)shapeArgs[4] : default(Bounds);
+                    bool will = GillaWounds.WillShape(piece.mesh, out pa, out pf, out pc, out pb);
                     if (will)
                     {
                         Mesh mesh = piece.mesh;
-                        Task.Run<GillaWounds.BoneShape>(() => (GillaWounds.BoneShape)CallWounds(null, "Shaped", new Type[] { typeof(Mesh), typeof(Vector3[]), typeof(Vector3[]), typeof(int[]), typeof(Bounds) }, new object[] { mesh, pa, pf, pc, pb })); /* ? */
+                        Vector3[] sa = pa, sf = pf;
+                        int[] sc = pc;
+                        Bounds sb = pb;
+                        // shaped on a worker; GillaWounds keeps what it makes
+                        Task.Run<GillaWounds.BoneShape>(() => GillaWounds.Shaped(mesh, sa, sf, sc, sb));
                     }
                 }
                 yield return null;
@@ -412,8 +421,8 @@ public partial class MonsterWounds : MonoBehaviour
         wounds = GillaWounds.On(gameObject, gore, skin, imported);
         if (gore.limbs.Length != 0)
         {
-            Vector3 a = WoundsWorld(wounds, gore.limbs[0].bone, Vector3.right); /* ? */
-            Vector3 b = WoundsWorld(wounds, gore.limbs[0].bone, Vector3.zero); /* ? */
+            Vector3 a = wounds.World(gore.limbs[0].bone, Vector3.right);
+            Vector3 b = wounds.World(gore.limbs[0].bone, Vector3.zero);
             perUnit = Vector3.Distance(a, b);
         }
         MonsterGore.Arm[] goreArms = gore.arms;
@@ -503,8 +512,8 @@ public partial class MonsterWounds : MonoBehaviour
         for (int i = 0; i < limbs.Length; i++)
         {
             MonsterGore.Limb l = limbs[i];
-            Vector3 from = WoundsWorld(wounds, l.bone, l.from); /* ? */
-            Vector3 to = WoundsWorld(wounds, l.bone, l.to); /* ? */
+            Vector3 from = wounds.World(l.bone, l.from);
+            Vector3 to = wounds.World(l.bone, l.to);
             float d = ToSegment(at, from, to, out nearest);
             if (d <= closest)
             {
@@ -563,21 +572,7 @@ public partial class MonsterWounds : MonoBehaviour
         {
             return;
         }
-        MonsterNet net = null;
-        if (brain != null)
-        {
-            net = brain.net;
-        }
-        Vector4 said = new Vector4(point.x, point.y, point.z, (float)section);
-        if (net != null && net.Live)
-        {
-            if (!net.CanSay)
-            {
-                return;
-            }
-            net.Say(said);
-        }
-        Take(said, !Quiet);
+        Say(SaysWound, section, point);
     }
 
     public bool Hit(Vector3 at, float reach, out GoreSection section, out Vector3 point)
@@ -609,8 +604,8 @@ public partial class MonsterWounds : MonoBehaviour
                             continue;
                         }
                     }
-                    Vector3 a = WoundsWorld(wounds, limb.bone, limb.from); /* ? */
-                    Vector3 b = WoundsWorld(wounds, limb.bone, limb.to); /* ? */
+                    Vector3 a = wounds.World(limb.bone, limb.from);
+                    Vector3 b = wounds.World(limb.bone, limb.to);
                     float d = ToSegment(at, a, b, out nearest) - limb.radius * perUnit;
                     if (d < reach)
                     {
@@ -623,8 +618,8 @@ public partial class MonsterWounds : MonoBehaviour
                 if (best != null)
                 {
                     section = best.section;
-                    Vector3 onBody = (Vector3)CallWounds(wounds, "OnBody", new Type[] { typeof(string), typeof(Vector3) }, new object[] { best.bone, p }); /* ? */
-                    point = (Vector3)CallWounds(wounds, "NearestSkin", new Type[] { typeof(GoreSection), typeof(Vector3) }, new object[] { section, onBody }); /* ? */
+                    Vector3 onBody = wounds.OnBody(best.bone, p);
+                    point = wounds.NearestSkin(section, onBody);
                     return true;
                 }
             }

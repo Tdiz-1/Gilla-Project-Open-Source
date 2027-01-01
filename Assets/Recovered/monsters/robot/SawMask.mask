@@ -1,0 +1,217 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: SawMask
+  m_Mask: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  m_Elements:
+  - m_Path:
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/index1_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/index1_L/index2_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/index1_L/index2_L/index3_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/pinkie1_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/pinkie1_L/pinkie2_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/pinkie1_L/pinkie2_L/pinkie3_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/thumb1_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/thumb1_L/thumb2_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/hand_L/thumb1_L/thumb2_L/thumb3_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_L/upperarm_L/lowerarm_L/lowerarm_twist_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/grab
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/index1_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/index1_R/index2_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/index1_R/index2_R/index3_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/pinkie1_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/pinkie1_R/pinkie2_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/pinkie1_R/pinkie2_R/pinkie3_R
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_bar_A
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_bar_A/saw_bar_B
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_bar_A/saw_bar_B/saw_bar_C
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_bar_A/saw_bar_B/saw_bar_C/saw_bar_D
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_bar_A/saw_bar_B/saw_bar_C/saw_bar_D/saw_nose
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_00
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_01
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_02
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_03
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_04
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_05
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_06
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_07
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_08
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_09
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_10
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_11
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_12
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_13
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_14
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_15
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_16
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_17
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_18
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_19
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_20
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_21
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_22
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_23
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_24
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_25
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_26
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_27
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_28
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_29
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_30
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_31
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_32
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_33
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_34
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_35
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_36
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_37
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_38
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_39
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_40
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_link_41
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_B
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_B/saw_door_B
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_B/saw_door_B/saw_finger_F1
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_B/saw_door_B/saw_finger_F1/saw_finger_F2
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_B/saw_door_B/saw_finger_R1
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_B/saw_door_B/saw_finger_R1/saw_finger_R2
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_F
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_F/saw_door_F
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_F/saw_latch_N
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_F/saw_latch_P
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_F/saw_tensioner
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_F/saw_thumb_1
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_shell_F/saw_thumb_1/saw_thumb_2
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_sleeve_B1
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_sleeve_B2
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_sleeve_F1
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_sleeve_F2
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/clavicle_R/upperarm_R/lowerarm_R/hand_R/saw_root/saw_turret/saw_core/saw_sprocket
+    m_Weight: 1
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/neck
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/neck/head
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/neck/head/eye_L
+    m_Weight: 0
+  - m_Path: Gilla_Robot_Rig/root/spine/chest/neck/head/eye_R
+    m_Weight: 0
+  - m_Path: Robot
+    m_Weight: 0

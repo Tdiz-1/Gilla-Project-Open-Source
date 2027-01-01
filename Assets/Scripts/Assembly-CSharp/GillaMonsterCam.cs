@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (cpp2il ISIL), checked method by method.
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -30,7 +31,6 @@ public class GillaMonsterCam : MonoBehaviour
 	private static float drawnAt = float.NegativeInfinity;
 	private const int LW = 256;
 	private const int LH = 24;
-	private const float MostFps = 10f;
 	private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
 	private static readonly Color32 Black = new Color32(6, 6, 6, 255);
 	private static readonly Color32 Scan = new Color32(13, 13, 13, 255);
@@ -102,87 +102,79 @@ public class GillaMonsterCam : MonoBehaviour
 		GillaModeRound round = GillaModeRound.Current;
 		NetworkBootstrap boot = NetworkBootstrap.Instance;
 		NetworkApe ape = null;
-		if (boot != null && boot.Kind == NetworkBootstrap.Lobby.Monster)
+		if (round != null && round.Live && round.Phase == GillaModeRound.Hunt && boot != null && boot.Kind == NetworkBootstrap.Lobby.Monster)
 		{
 			ape = Hunter(round);
 		}
-		if (ape != null && ape.head != null && ape.IsMonster)
+		if (ape == null || ape.head == null || !ape.IsMonster)
 		{
-			if (MonsterPlayer.IsMonster)
-			{
-				bool yours = ShowYours;
-				Show(yours);
-				if (!yours)
-				{
-					return;
-				}
-			}
-			else
-			{
-				Show(true);
-			}
-			if (next <= Time.unscaledTime)
-			{
-				Camera main = Camera.main;
-				if (main == null || screen == null)
-				{
-					return;
-				}
-				Vector3 diff = screen.transform.position - main.transform.position;
-				if (!ShowYours)
-				{
-					if (range < diff.magnitude)
-					{
-						return;
-					}
-					if (Vector3.Dot(diff, main.transform.forward) < 0f)
-					{
-						return;
-					}
-					// Not in any camera's view last frame (behind a wall, off to the side): a whole extra
-					// render of the map for nobody. It draws again as soon as it's seen.
-					if (!screen.isVisible)
-					{
-						return;
-					}
-				}
-				float now = Time.unscaledTime;
-				// The picture is a whole second render of the map, done on the spot: at most MostFps a second
-				// (whatever fps says), which still looks live on a small screen.
-				next = now + 1f / Mathf.Clamp(fps, 1f, MostFps);
-				Render(ape.head);
-			}
+			Show(false);
 			return;
 		}
-		Show(false);
+		if (MonsterPlayer.IsMonster)
+		{
+			bool yours = ShowYours;
+			Show(yours);
+			if (!yours)
+			{
+				return;
+			}
+		}
+		else
+		{
+			Show(true);
+		}
+		Camera main = Camera.main;
+		if (main == null || screen == null)
+		{
+			return;
+		}
+		Vector3 diff = screen.transform.position - main.transform.position;
+		bool near;
+		if (!ShowYours && diff.magnitude > range)
+		{
+			near = false;
+		}
+		else
+		{
+			// The hunter watched on the screen is sent at a higher rate.
+			GillaSendPriority.SeenFrom(this, ape.head.position);
+			near = true;
+		}
+		float now = Time.unscaledTime;
+		if (!near || now < next)
+		{
+			return;
+		}
+		if (!ShowYours && Vector3.Dot(diff, main.transform.forward) < 0f)
+		{
+			return;
+		}
+		next = Time.unscaledTime + 1f / Mathf.Max(fps, 1f);
+		Render(ape.head);
 	}
 
-	// Whose eyes the screen shows: the hunt's monster (the round's Monster, the first of them), or with
-	// that one gone or not a monster now (a TWO MONSTERS round, a monster who left), another of the
-	// round's hunters. None out of a hunt.
+	// Whose eyes the screen shows: the round's Monster while it hunts as a monster; else another of the
+	// round's hunters who is a monster now (a TWO MONSTERS round, a monster who left); else the Monster's ape.
 	private static NetworkApe Hunter(GillaModeRound round)
 	{
-		if (round == null || !round.Live)
-		{
-			return null;
-		}
-		if (round.Phase != GillaModeRound.Hunt)
+		if (round == null)
 		{
 			return null;
 		}
 		NetworkApe first = NetworkApe.Find(round.Monster);
-		if (first != null && first.head != null && first.IsMonster)
+		if (first != null && first.IsMonster && round.Hunting(round.Monster))
 		{
 			return first;
 		}
 		foreach (var kv in round.Players)
 		{
-			if (kv.Value != GillaModeRound.Hunter)
+			if (kv.Value != GillaModeRound.Hunter || kv.Key == round.Monster)
 			{
 				continue;
 			}
 			NetworkApe ape = NetworkApe.Find(kv.Key);
-			if (ape != null && ape.head != null && ape.IsMonster)
+			if (ape != null && ape.IsMonster)
 			{
 				return ape;
 			}
@@ -194,9 +186,10 @@ public class GillaMonsterCam : MonoBehaviour
 	{
 		if (cam == null)
 		{
-			RenderTexture tex = new RenderTexture(width, height, 16, (RenderTextureFormat)0);
+			RenderTexture tex = new RenderTexture(width, height, 24, (RenderTextureFormat)0);
 			tex.name = "GillaMonsterCam";
-			tex.antiAliasing = 1;
+			// RECOVERY: the build uses MirrorSurface.UsualSamples, missing in the project.
+			tex.antiAliasing = Mathf.Max(1, QualitySettings.antiAliasing);
 			rt = tex;
 			GameObject go = new GameObject("MonsterCam");
 			go.hideFlags = HideFlags.DontSave;
@@ -214,14 +207,21 @@ public class GillaMonsterCam : MonoBehaviour
 			data.renderShadows = false;
 		}
 		Transform t = cam.transform;
-		Vector3 pos = head.position;
-		Vector3 fwd = head.forward;
-		Quaternion rot = head.rotation;
-		t.SetPositionAndRotation(pos + fwd * 0.12f, rot);
+		t.SetPositionAndRotation(head.position + head.forward * 0.12f, head.rotation);
 		drawnAt = Time.unscaledTime;
-		GillaSonar.ForScreen(true);
-		cam.Render();
-		GillaSonar.ForScreen(false);
+		try
+		{
+			GillaSonar.ForScreen(true);
+			// Name tags turn to this eye for the shot.
+			NameTag.FaceViewer(cam.transform.position);
+			cam.Render();
+		}
+		finally
+		{
+			// RECOVERY: unsure - the build's finally block is a separate funclet the dump doesn't show;
+			// turning the screen-only sonar glow back off is the plausible reading.
+			GillaSonar.ForScreen(false);
+		}
 	}
 
 	private void Show(bool live)

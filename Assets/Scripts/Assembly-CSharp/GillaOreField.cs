@@ -1,102 +1,52 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
-// The cave's ore on the network (Assets/GameObject/Gilla_OreField.prefab): which kind is at each of the
-// veins' places, the damage counted on it, and when it last changed. The room's master client makes it
-// (Keep, from GillaCaveSwitch) and owns it (a master client object, so it moves on with the master): it
-// grows the ore back by the veins' rules, counts the hits players send (RPC_Hit, checked: how often, how
-// near, how hard); whoever's strike broke an ore drops what it leaves (RPC_Broke: they're in the cave,
-// where it's solid). Everyone shows it through GillaOreVeins.
-// The newer build's: 384 places (the base cave expansion and the deep mines; Mining 4), places past 255
-// (a hit's place sent as a ushort), damage up to a deep growth's (worth many ores: its health that many
-// times an ore's, counted as a ushort), and a single hit counting up to 24.
-using System.Collections.Generic;
+// Rebuilt from the shipped build (cpp2il ISIL / ARM64). The cave's ore on the network
+// (Gilla_OreField.prefab): for each of the veins' places, one packed int — its kind (4 bits), the damage
+// counted on it (12 bits) and when it last changed (16 bits, quarter seconds of the room's time). The room's
+// master client makes it (Keep, from GillaCaveSwitch) and owns it: it grows the ore by the veins' rules and
+// counts the hits players send (RPC_Hit; an ore that needs a harder hit ignores a softer one). Everyone shows it
+// through GillaOreVeins.
+using System;
 using Fusion;
 using UnityEngine;
 
 public class GillaOreField : NetworkBehaviour
 {
-    public const int Most = 384;
-    // The most a single hit counts (the obsidian pick's and a fierce swing's; a little room over that).
-    private const int MostPerHit = 24;
-    private const float HitsPerSecond = 6f;
-    private const float HitsAtOnce = 10f;
-    private const float HitReach = 2.5f;
-    private const float HitSlack = 1.5f;
-    private const float TryEvery = 5f;
-
-    private static readonly List<GillaOreField> fields = new List<GillaOreField>();
+    private static readonly GillaRoomMaster.Single<GillaOreField> fields = new GillaRoomMaster.Single<GillaOreField>();
     private static float nextTry;
     private float[] ticks;
     private bool hadAuthority;
 
-    [Networked, Capacity(Most)]
-    private NetworkArray<byte> Kinds { get; }
-
-    [Networked, Capacity(Most)]
-    private NetworkArray<ushort> Damage { get; }
-
-    [Networked, Capacity(Most)]
-    private NetworkArray<float> Changed { get; }
+    [Networked, Capacity(640)]
+    private NetworkArray<int> Places { get; }
 
     [Networked]
     private NetworkBool Filled { get; set; }
 
     public static GillaOreField Current
     {
-        get
-        {
-            for (int i = fields.Count - 1; i >= 0; i--)
-            {
-                if (fields[i] == null) fields.RemoveAt(i);
-            }
-            for (int i = 0; i < fields.Count; i++)
-            {
-                if (fields[i].Live) return fields[i];
-            }
-            return null;
-        }
+        get { return fields.Current; }
     }
 
     public bool Live
     {
-        get
-        {
-            if (Object == null) return false;
-            if (!Object.Runner) return false;
-            return Object.IsValid && Object.Runner.Exists(Object);
-        }
-    }
-
-    // This copy owns the ore (the master client's).
-    public bool Mine
-    {
-        get { return Live && Object.HasStateAuthority; }
+        get { return Object != null && Object.Runner && Object.Runner.Exists(Object); }
     }
 
     public float Now
     {
-        get
-        {
-            if (Live && Runner != null) return Runner.SimulationTime;
-            return Time.time;
-        }
-    }
-
-    private float Stamp
-    {
-        get { return Mathf.Max(Now, 0.001f); }
+        get { return Live ? Runner.SimulationTime : 0f; }
     }
 
     public override void Spawned()
     {
-        if (!fields.Contains(this)) fields.Add(this);
-        hadAuthority = false;
+        fields.Add(this);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
@@ -108,134 +58,117 @@ public class GillaOreField : NetworkBehaviour
     private static void Forget()
     {
         fields.Clear();
-        nextTry = 0f;
-    }
-
-    private int Places
-    {
-        get
-        {
-            GillaOreVeins veins = GillaOreVeins.Instance;
-            int n = veins != null && veins.nodes != null ? veins.nodes.Length : Most;
-            return Mathf.Min(n, Most);
-        }
     }
 
     public byte KindAt(int i)
     {
-        if (!Live || i < 0 || i >= Most) return 0;
-        return Kinds.Get(i);
+        if (!Live || (uint)i > 639u) return 0;
+        return (byte)(Places[i] & 0xF);
     }
 
     public int DamageAt(int i)
     {
-        if (!Live || i < 0 || i >= Most) return 0;
-        return Damage.Get(i);
+        if (!Live || (uint)i > 639u) return 0;
+        return (Places[i] >> 4) & 0xFFF;
     }
 
+    // When a place last changed (the room's time), or 0 if it never has.
     public float ChangedAt(int i)
     {
-        if (!Live || i < 0 || i >= Most) return -100f;
-        return Changed.Get(i);
+        if (!Live || (uint)i > 639u) return 0f;
+        int v = Places[i];
+        if ((uint)v < 0x10000u) return 0f;
+        float now = Runner.SimulationTime;
+        int age = ((int)(now * 4f) - (int)((uint)v >> 16)) & 0xFFFF;
+        return Mathf.Max(0.001f, now - age * 0.25f);
     }
 
-    // Your strike (GillaOreVeins.Hit): counted here if this copy owns the ore, else sent to who does;
-    // either way everyone else hears it.
+    public int StampAt(int i)
+    {
+        if (!Live || (uint)i > 639u) return 0;
+        return (int)((uint)Places[i] >> 16);
+    }
+
+    // Whether a place changed within before seconds ago (or up to ahead seconds on).
+    public bool ChangedWithin(int i, float before, float ahead)
+    {
+        int stamp = StampAt(i);
+        if (stamp == 0) return false;
+        return StampNear((int)(Runner.SimulationTime * 4f), stamp, before, ahead);
+    }
+
+    public static bool StampNear(int now, int stamp, float before, float ahead)
+    {
+        float d = (short)(now - stamp);
+        return ahead * -4f <= d && d <= before * 4f;
+    }
+
+    private static int Pack(int kind, int damage, int stamp)
+    {
+        return kind | (Mathf.Clamp(damage, 0, 0xFFF) << 4) | (stamp << 16);
+    }
+
+    // Your strike (GillaOreVeins.Hit): counted here if this copy owns the ore, and sent to everyone else.
     public void Hit(int node, int amount, Vector3 at, Vector3 normal)
     {
-        if (!Live || node < 0 || node >= Places || amount <= 0) return;
-        byte a = (byte)Mathf.Clamp(amount, 1, MostPerHit);
-        if (Object.HasStateAuthority)
-        {
-            Count(node, a, Runner.LocalPlayer);
-        }
+        if ((uint)node > 639u) return;
+        byte a = (byte)Mathf.Clamp(amount, 0, 255);
+        if (HasStateAuthority) Count(node, a);
         RPC_Hit((ushort)node, a, at, normal);
-    }
-
-    // A blast's harm, counted by the owner itself (no one sends it).
-    public void HitAsOwner(int node, int amount, Vector3 at, Vector3 normal)
-    {
-        if (!Mine || node < 0 || node >= Places || amount <= 0) return;
-        Count(node, Mathf.Max(1, amount), PlayerRef.None);
     }
 
     [Rpc(RpcSources.All, RpcTargets.All, InvokeLocal = false)]
     public void RPC_Hit(ushort node, byte amount, Vector3 at, Vector3 normal, RpcInfo info = default)
     {
-        PlayerRef from = info.Source;
-        if (node >= Places)
-        {
-            GillaNetGuard.Ignore(this, "a hit on no place", 3);
-            return;
-        }
-        if (!GillaNetGuard.Spend(from, GillaNetGuard.Kind.Pick, HitsPerSecond, HitsAtOnce))
-        {
-            GillaNetGuard.Ignore(this, "too many hits", 3);
-            return;
-        }
-        if (!GillaNetGuard.Near(from, at, HitReach, HitSlack))
-        {
-            GillaNetGuard.Ignore(this, "a hit from too far", 3);
-            return;
-        }
         GillaOreVeins veins = GillaOreVeins.Instance;
-        if (veins != null) veins.Heard(node, at, normal);
+        if (veins == null) return;
+        if (this != Current) return;
+        int i = node;
+        if (i > 639 || i >= veins.nodes.Length) return;
+        if (!float.IsFinite(at.x) || !float.IsFinite(at.y) || !float.IsFinite(at.z)) return;
+        if (!float.IsFinite(normal.x) || !float.IsFinite(normal.y) || !float.IsFinite(normal.z)) return;
+        int kind = KindAt(i);
+        if (kind != 0 && kind < GillaOre.Kinds.Length)
+        {
+            int minHit = GillaOre.Kinds[kind].minHit;
+            if (minHit >= 1 && minHit > amount) return;
+        }
+        veins.Heard(i, at, normal);
         if (Object == null || !Object.HasStateAuthority) return;
-        Count(node, (byte)Mathf.Min(amount, MostPerHit), from);
+        Count(i, amount);
     }
 
-    // The owner tells whoever's strike broke an ore: they drop what it leaves (they're down there, where
-    // the cave's solid; the owner may be anywhere).
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    public void RPC_Broke([RpcTarget] PlayerRef breaker, ushort node, byte kind, RpcInfo info = default)
+    // The owner counts a hit: enough and it breaks, and drops what it leaves (here).
+    private void Count(int node, byte amount)
     {
-        if (node >= Places || kind == 0 || kind >= GillaOre.Kinds.Length) return;
+        int v = Places[node];
+        int kind = v & 0xF;
+        if (kind == 0 || kind >= GillaOre.Kinds.Length) return;
         GillaOreVeins veins = GillaOreVeins.Instance;
-        if (veins != null) veins.Drop((GillaOre.Kind)kind, node);
-    }
-
-    // The owner counts a hit: enough of them and it breaks, and what it leaves is dropped (by whoever broke
-    // it, if they're still here; else here).
-    private void Count(int node, int amount, PlayerRef by)
-    {
-        if (!Mine || node < 0 || node >= Places) return;
-        byte kind = Kinds.Get(node);
-        if (kind == 0 || amount == 0) return;
-        GillaOreVeins veins = GillaOreVeins.Instance;
-        int health = veins != null ? veins.HealthAt(node, (GillaOre.Kind)kind) : GillaOre.LookOf((GillaOre.Kind)kind).health;
-        int d = Damage.Get(node) + amount;
+        int health = veins != null ? veins.HealthAt(node, (GillaOre.Kind)kind) : GillaOre.Kinds[kind].health;
+        int d = ((v >> 4) & 0xFFF) + amount;
         if (d >= health)
         {
-            Kinds.Set(node, 0);
-            Damage.Set(node, 0);
-            Changed.Set(node, Stamp);
-            if (!by.IsNone && by != Runner.LocalPlayer && InRoom(by))
-            {
-                RPC_Broke(by, (ushort)node, kind);
-                return;
-            }
+            Places.Set(node, Stamp << 16);
             if (veins != null) veins.Drop((GillaOre.Kind)kind, node);
             return;
         }
-        Damage.Set(node, (ushort)Mathf.Min(d, ushort.MaxValue));
+        Places.Set(node, (int)((uint)v & 0xFFFF000Fu) | (Mathf.Min(d, 0xFFF) << 4));
     }
 
-    private bool InRoom(PlayerRef p)
+    // Now, in quarter seconds (never 0: 0 is "never changed").
+    private int Stamp
     {
-        if (Runner == null) return false;
-        foreach (PlayerRef q in Runner.ActivePlayers)
+        get
         {
-            if (q == p) return true;
+            int s = (int)(Runner.SimulationTime * 4f) & 0xFFFF;
+            return s > 1 ? s : 1;
         }
-        return false;
     }
 
     private void Put(int node, byte kind)
     {
-        if (!Mine || node < 0 || node >= Places) return;
-        Kinds.Set(node, kind);
-        Damage.Set(node, 0);
-        Changed.Set(node, Stamp);
+        Places.Set(node, Pack(kind & 0xF, 0, Stamp));
     }
 
     public override void FixedUpdateNetwork()
@@ -245,70 +178,74 @@ public class GillaOreField : NetworkBehaviour
             hadAuthority = false;
             return;
         }
-        // Two made at once (a master hand-over): the newest goes.
-        GillaOreField first = Current;
-        if (first != null && first != this && first.Live)
-        {
-            Runner.Despawn(Object);
-            return;
-        }
         GillaOreVeins veins = GillaOreVeins.Instance;
-        if (veins == null || veins.rules == null) return;
-        GillaOreVeins.Rule[] rules = veins.rules;
-        float now = Now;
-        if (!hadAuthority || ticks == null || ticks.Length != rules.Length)
+        if (veins == null) return;
+        float now = Runner.SimulationTime;
+        if (!hadAuthority || ticks == null || ticks.Length != veins.rules.Length)
         {
             hadAuthority = true;
-            ticks = new float[rules.Length];
-            for (int r = 0; r < rules.Length; r++)
-            {
-                ticks[r] = now + (rules[r] != null ? Mathf.Max(1f, rules[r].every) : 10f);
-            }
+            ticks = new float[veins.rules.Length];
+            for (int r = 0; r < ticks.Length; r++) ticks[r] = now + veins.rules[r].every;
         }
-        if (!Filled)
+        if (Filled)
         {
-            for (int r = 0; r < rules.Length; r++)
+            for (int r = 0; r < ticks.Length; r++)
             {
-                if (rules[r] == null) continue;
-                veins.Grow(rules[r], rules[r].most, i => i < Places ? Kinds.Get(i) : (byte)1, Put, true);
+                if (now < ticks[r]) continue;
+                GillaOreVeins.Rule rule = veins.rules[r];
+                ticks[r] = now + rule.every;
+                veins.Grow(rule, rule.each, i => (byte)(Places[i] & 0xF), Put, false);
             }
-            Filled = true;
             return;
         }
+        Filled = true;
+        GillaOreVeins.Rule[] rules = veins.rules;
         for (int r = 0; r < rules.Length; r++)
         {
             GillaOreVeins.Rule rule = rules[r];
-            if (rule == null || now < ticks[r]) continue;
-            ticks[r] = now + Mathf.Max(1f, rule.every);
-            veins.Grow(rule, rule.each, i => i < Places ? Kinds.Get(i) : (byte)1, Put, false);
+            veins.Grow(rule, rule.most, i => (byte)(Places[i] & 0xF), Put, true);
         }
     }
 
-    public void SetForTest(int node, GillaOre.Kind kind)
-    {
-        Put(node, (byte)kind);
-    }
-
-    // The room's master client makes the ore field if there's none (called every frame by GillaCaveSwitch,
-    // wherever the master is).
+    // The room's master client makes the ore field if there's none (called every frame by GillaCaveSwitch).
     public static void Keep(NetworkObject prefab)
     {
         if (prefab == null) return;
-        if (Current != null) return;
+        GillaOreField cur = Current;
+        if (cur != null && cur.Live) return;
         if (Time.unscaledTime < nextTry) return;
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         if (boot == null) return;
         NetworkRunner runner = boot.Runner;
-        if (runner == null || !runner.IsRunning || boot.Joining) return;
+        if (runner == null || !runner.IsRunning) return;
+        // The build's PadPalm and ArcGrain (its obfuscated names for Joining and Kind).
+        if (boot.Joining) return;
+        if (boot.Kind != NetworkBootstrap.Lobby.Regular) return;
         if (!runner.IsSharedModeMasterClient) return;
-        nextTry = Time.unscaledTime + TryEvery;
+        nextTry = Time.unscaledTime + 3f;
         try
         {
             runner.Spawn(prefab, Vector3.zero, Quaternion.identity, null, null, NetworkSpawnFlags.SharedModeStateAuthMasterClient);
+            // RECOVERY: unsure — the build reads a string off the runner here (taken as the room's name).
+            Debug.Log("[GillaOreField] made the ore's field in '" + (runner.SessionInfo != null ? runner.SessionInfo.Name : "") + "', as its master client");
         }
-        catch (System.Exception e)
+        catch (Exception e)
         {
-            Debug.LogWarning("[GillaOreField] couldn't make the ore field: " + e.Message);
+            // RECOVERY: unsure — the closing text of this message isn't recovered (taken as ")").
+            Debug.LogError("[GillaOreField] couldn't make the ore's field (" + e.Message + ")");
         }
+    }
+
+    // RECOVERY: kept for project callers (not in build) — GillaMonsterKillTest puts an ore on a place.
+    public void SetForTest(int node, GillaOre.Kind kind)
+    {
+        if (Object == null || !Object.HasStateAuthority || (uint)node > 639u) return;
+        Put(node, (byte)kind);
+    }
+
+    // RECOVERY: kept for project callers (not in build) — whether this copy owns the ore.
+    public bool Mine
+    {
+        get { return Live && Object.HasStateAuthority; }
     }
 }

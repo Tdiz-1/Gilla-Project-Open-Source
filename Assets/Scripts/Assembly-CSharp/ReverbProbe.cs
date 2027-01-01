@@ -1,11 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of ReverbProbe), checked line by line: the audio listener gets
+// a reverb zone whose echo follows how closed-in and how big the space around it is (30 rays, 4 times a second).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;

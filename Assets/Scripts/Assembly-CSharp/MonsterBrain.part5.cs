@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -15,15 +16,29 @@ public partial class MonsterBrain
 {
     public void OnBite()
     {
-        if (pickKill != null)
-        {
-            pickKill.Stab();
-        }
         if (KillCam.Local != null && KillCam.Local.Killer == this)
         {
             KillCam.Local.Bite();
         }
-        GillaDummy.BittenBy(this, false);
+        // The Pickaxe's own kill has its blows (OnStab) instead.
+        if (pickKill == null)
+        {
+            GillaDummy.BittenBy(this, false);
+        }
+    }
+
+    // The Pickaxe's blow with its pick (an animation event on its Kill clip).
+    public void OnStab()
+    {
+        if (pickKill != null)
+        {
+            pickKill.Stab();
+        }
+    }
+
+    // An animation event on the Pickaxe's Kill clip; nothing on it in the build.
+    public void OnThrow()
+    {
     }
 
     public void OnTear()
@@ -254,6 +269,7 @@ public partial class MonsterBrain
             NavMeshHit start;
             ok = false;
             if (NavMesh.SamplePosition(floor, out end, 1f, -1) && Mathf.Abs(end.position.y - floor.y) < 0.6f
+                && !MonsterFooting.InLift(end.position)
                 && NavMesh.SamplePosition(transform.position, out start, 1.5f, -1)
                 && NavMesh.CalculatePath(start.position, end.position, -1, scratch)
                 && scratch.status == NavMeshPathStatus.PathComplete)
@@ -334,55 +350,68 @@ public partial class MonsterBrain
     {
         stuckAt = transform.position;
         stuckT = 0f;
-        if (MonsterNavMesh.Ready)
+        NavMeshHit start;
+        if (MonsterNavMesh.Ready && NavMesh.SamplePosition(transform.position, out start, 1.5f, -1))
         {
-            NavMeshHit start;
-            if (NavMesh.SamplePosition(transform.position, out start, 1.5f, -1))
+            // Away from `from` if it's given: further from it by 6 m than it is now, or else the furthest.
+            float best = 0f;
+            for (int i = 12; i != 0; i--)
             {
-                for (int i = 12; i != 0; i--)
+                Vector2 r = UnityEngine.Random.insideUnitCircle * wanderRadius;
+                Vector3 p = transform.position;
+                NavMeshHit hit;
+                if (!NavMesh.SamplePosition(new Vector3(r.x + p.x, p.y + 0f, r.y + p.z), out hit, 3f, -1))
                 {
-                    Vector2 r = UnityEngine.Random.insideUnitCircle;
-                    float radius = wanderRadius;
-                    Vector3 p = transform.position;
-                    Vector3 probe = new Vector3(r.x * radius + p.x, p.y + 0f, r.y * radius + p.z);
-                    NavMeshHit hit;
-                    if (!NavMesh.SamplePosition(probe, out hit, 3f, -1))
+                    continue;
+                }
+                if (GillaCaveWater.Wet(hit.position, 0.5f) || MonsterFooting.InLift(hit.position))
+                {
+                    continue;
+                }
+                float away = 0f;
+                bool far = true;
+                if (from.HasValue)
+                {
+                    Vector3 f = from.Value;
+                    float hx = hit.position.x - f.x;
+                    float hz = hit.position.z - f.z;
+                    away = Mathf.Sqrt(hx * hx + hz * hz);
+                    Vector3 me = transform.position;
+                    float mx = me.x - f.x;
+                    float mz = me.z - f.z;
+                    far = away >= Mathf.Sqrt(mx * mx + mz * mz) + 6f;
+                    if (!far && away <= best)
                     {
                         continue;
-                    }
-                    if (WetAhead(hit.position))
-                    {
-                        continue;
-                    }
-                    if (from.HasValue)
-                    {
-                        Vector3 f = from.Value;
-                        Vector3 me = transform.position;
-                        Vector3 f2 = from.Value;
-                        float mx = me.x - f2.x;
-                        float mz = me.z - f2.z;
-                        float hx = hit.position.x - f.x;
-                        float hz = hit.position.z - f.z;
-                        if (Mathf.Sqrt(hx * hx + hz * hz) < Mathf.Sqrt(mx * mx + mz * mz) + 6f)
-                        {
-                            continue;
-                        }
-                    }
-                    if (NavMesh.CalculatePath(start.position, hit.position, -1, scratch)
-                        && scratch.status == NavMeshPathStatus.PathComplete)
-                    {
-                        if (!pries && !breaksDoors && ShutDoorOn(scratch.corners))
-                        {
-                            continue;
-                        }
-                        wanderTarget = hit.position;
-                        return;
                     }
                 }
+                if (!NavMesh.CalculatePath(start.position, hit.position, -1, scratch)
+                    || scratch.status != NavMeshPathStatus.PathComplete)
+                {
+                    continue;
+                }
+                if (!pries && !breaksDoors && ShutDoorOn(scratch.corners))
+                {
+                    continue;
+                }
+                best = away;
+                wanderTarget = hit.position;
+                if (far)
+                {
+                    return;
+                }
+            }
+            if (best > 0f)
+            {
+                return;
             }
         }
-        Vector2 rr = UnityEngine.Random.insideUnitCircle;
-        wanderTarget = new Vector3(home.x + rr.x * wanderRadius, home.y + 0f, rr.y * wanderRadius + home.z);
+        Vector2 rr = UnityEngine.Random.insideUnitCircle * wanderRadius;
+        wanderTarget = new Vector3(home.x + rr.x, home.y + 0f, home.z + rr.y);
+        if (GillaCaveWater.Wet(wanderTarget, 0.5f))
+        {
+            wanderTarget = home;
+        }
     }
 
     private bool ThroughDoors
@@ -411,7 +440,7 @@ public partial class MonsterBrain
 
     private GillaDoor DoorInWay(Vector3 goal, float ahead)
     {
-        GillaDoor[] doors = UnityEngine.Object.FindObjectsByType<GillaDoor>(FindObjectsSortMode.None); /* ? */
+        IReadOnlyList<GillaDoor> doors = GillaDoor.All;
         if (((IReadOnlyCollection<GillaDoor>)doors).Count == 0)
         {
             return null;
@@ -480,7 +509,7 @@ public partial class MonsterBrain
         {
             return false;
         }
-        GillaDoor[] doors = UnityEngine.Object.FindObjectsByType<GillaDoor>(FindObjectsSortMode.None); /* ? */
+        IReadOnlyList<GillaDoor> doors = GillaDoor.All;
         for (int i = 1; i < corners.Length; i++)
         {
             foreach (GillaDoor door in (IEnumerable<GillaDoor>)doors)

@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Gilla_FxVoxelShow_Banana
+  m_Shader: {fileID: 4800000, guid: eb428b2b154466e46878a0c036385cee, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: {}
+    m_Ints: {}
+    m_Floats:
+      _Age: -1
+      _Cell: 0.0375
+      _DotSize: 2
+      _Floor: -0.42
+      _Loop: 3.1
+      _LoopShift: 7
+      _NoSmoke: 1
+      _Parts: 1
+      _Scale: 0.3
+      _Spin: 0.6
+    m_Colors:
+      _Coal: {r: 0.04, g: 0.025, b: 0.01, a: 0}
+      _Gold: {r: 0.95, g: 0.72, b: 0.05, a: 0}
+      _Hot: {r: 1, g: 1, b: 0.75, a: 0}
+      _Orange: {r: 0.55, g: 0.35, b: 0.02, a: 0}
+      _Pale: {r: 1, g: 0.9, b: 0.2, a: 0}
+      _Red: {r: 0.16, g: 0.08, b: 0.01, a: 0}
+      _Smoke: {r: 1.15, g: 1.1, b: 0.85, a: 0}
+      _Turn: {r: 1, g: 0, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 0

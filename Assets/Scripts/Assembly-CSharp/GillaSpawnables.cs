@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -27,8 +28,14 @@ public class GillaSpawnables : ScriptableObject
 	public GameObject backpack;
 	// One hit to an ore, sparks flying (Gilla_Item_ObsidianPickaxe, GillaMinePick).
 	public GameObject obsidianPickaxe;
+	public GameObject emberPickaxe;   // from the build (the bolt shop's EMBER PICKAXE)
 	// Holds 100 crystals and nuggets (Gilla_Item_TacticalBackpack, GillaBackpack).
 	public GameObject tacticalBackpack;
+	// The owner-only items, from the build (Gilla_Item_Glock / Pogo / Grenade / Forklift).
+	public GameObject glock;
+	public GameObject pogo;
+	public GameObject grenade;
+	public GameObject forklift;
 	// The Pickaxe monster's pick, in a monster player's hand (Gilla_Item_MonsterPick: MonsterPick, a
 	// fierce GillaPickaxe). Never sold, never recycled.
 	public GameObject monsterPick;

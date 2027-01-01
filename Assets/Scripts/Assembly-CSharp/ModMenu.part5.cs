@@ -1,11 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3): pressing the menu's keys and the mods (fly, noclip, gravity,
+// teleports, platforms).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -183,22 +185,8 @@ public partial class ModMenu : MonoBehaviour
         }
     }
 
-    private static void SetMonsterField(MonsterPlayer monster, string field, object value)
-    {
-        System.Reflection.FieldInfo f = typeof(MonsterPlayer).GetField(field,
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-        if (f != null)
-        {
-            f.SetValue(monster, value);
-        }
-    }
-
     private void Mods(float dt)
     {
-        if (MonsterBrain.Frozen)
-        {
-            FreezeAnimators();
-        }
         ApplyGravity();
         if (body == null)
         {
@@ -234,9 +222,7 @@ public partial class ModMenu : MonoBehaviour
                 }
                 fwd = Vector3.zero;
             }
-            SetMonsterField(monster, "floatBy", fwd); /* ? */
-            SetMonsterField(monster, "floatThrough", noclip); /* ? */
-            SetMonsterField(monster, "floatFrame", Time.frameCount); /* ? */
+            monster.Float(fwd, noclip);
             return;
         }
         if (free && flyBtn)
@@ -262,7 +248,7 @@ public partial class ModMenu : MonoBehaviour
             return;
         }
         Vector3 vel = body.linearVelocity;
-        body.linearVelocity = Vector3.MoveTowards(vel, Vector3.zero /* ? */, dt * 25f);
+        body.linearVelocity = Vector3.MoveTowards(vel, Vector3.zero, dt * 25f);
     }
 
     private void RigChanging()
@@ -610,11 +596,7 @@ public partial class ModMenu : MonoBehaviour
     {
         if (!held)
         {
-            if (plat != null)
-            {
-                Destroy(plat.gameObject);
-            }
-            plat = null;
+            KillPlatform(ref plat);
             return;
         }
         if (plat != null)
@@ -695,13 +677,5 @@ public partial class ModMenu : MonoBehaviour
         }
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         return go;
-    }
-
-    private void Confetti()
-    {
-        Vector3 at = RightHand() + Vector3.up * 0.1f;
-        Burst(at, 160, 4.5f, 0.05f, 2.6f, 0.7f);
-        toast = "CONFETTI";
-        toastUntil = Time.unscaledTime + 2.2f;
     }
 }

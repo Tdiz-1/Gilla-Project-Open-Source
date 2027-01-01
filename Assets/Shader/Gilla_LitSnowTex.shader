@@ -1,14 +1,18 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Christmas update: URP Lit (copied from the project's URP package, unchanged) with snow and frost laid
-// over it in the forward pass, from the globals GillaSnowTexGlobal sets (_GillaSnowAmount, _GillaSnowWalls,
-// _GillaSnowScale, _GillaSnowColour, _GillaSnowMask). With those at 0 (no GillaSnowTexGlobal in the scene)
-// it draws exactly as URP Lit does, so a material switched to it keeps its look outside Christmas.
+// Christmas update: URP Lit (copied from the project's URP package, unchanged) with snow laid over it in the
+// forward pass, from the globals GillaSnowTexGlobal sets (_GillaSnowTex, _GillaSnowTexAmount,
+// _GillaSnowTexColor, _GillaSnowTexWalls, _GillaSnowTexScale, _GillaSnowTexUVTiles). With the amount at 0
+// (no GillaSnowTexGlobal in the scene) it draws exactly as URP Lit does, so a material switched to it keeps
+// its look outside Christmas.
+// Newer build: each material picks how its snow is laid (see GillaSnowSurface in GillaLitSnowForwardPass.hlsl):
+// world projected (no keyword), _SNOWTEX_ON_UV, _SNOWTEX_ROUND, or _SNOWTEX_MASK with its own _SnowMask.
 Shader "Gilla/LitSnowTex"
 {
     Properties
@@ -73,6 +77,9 @@ Shader "Gilla/LitSnowTex"
         [ToggleUI] _ReceiveShadows("Receive Shadows", Float) = 1.0
         // Editmode props
         _QueueOffset("Queue offset", Float) = 0.0
+
+        // Snow (_SNOWTEX_MASK): r = where the snow lies, g = how dark it is there
+        [NoScaleOffset] _SnowMask("Snow Mask", 2D) = "black" {}
 
         // ObsoleteProperties
         [HideInInspector] _MainTex("BaseMap", 2D) = "white" {}
@@ -143,6 +150,8 @@ Shader "Gilla/LitSnowTex"
             #pragma shader_feature_local_fragment _SPECULARHIGHLIGHTS_OFF
             #pragma shader_feature_local_fragment _ENVIRONMENTREFLECTIONS_OFF
             #pragma shader_feature_local_fragment _SPECULAR_SETUP
+            // Gilla snow: how this material's snow is laid (none of them: projected from world space)
+            #pragma shader_feature_local_fragment _ _SNOWTEX_ON_UV _SNOWTEX_MASK _SNOWTEX_ROUND
 
             // -------------------------------------
             // Universal Pipeline keywords

@@ -1,18 +1,22 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt for the restored project from the shipped build's decompiled code (Cpp2IL ISIL).
 // Which of the dig site's fuse box holders you've put your fuse in (GillaFuseBox), a bit each: once both
 // are in, the box's button opens the dig site's door for you, for good.
 // Kept on this device (PlayerPrefs "Gilla.CaveFuses"; "Gilla.CaveFuses.Unsaved" marks a change the
-// account's copy hasn't had). The account keeps it too (as the build did: the player's PlayFab user data,
-// "CaveFuses"), read and saved with the profile (GillaCloud.Kept): a fuse in on either copy is in (they're
-// put in for good), so the two are joined at sign-in and the join goes up.
+// account's copy hasn't had) and on the account (the player's PlayFab user data, "CaveFuses"): Tick reads
+// the account's copy once you're signed in and joins it with this device's (a fuse in on either is in),
+// and saves this device's copy up while it's marked unsaved.
 using System;
+using System.Collections.Generic;
+using PlayFab;
+using PlayFab.ClientModels;
 using UnityEngine;
 
 public static class GillaCaveFuses
@@ -20,54 +24,48 @@ public static class GillaCaveFuses
     private const string LocalKey = "Gilla.CaveFuses";
     private const string UnsavedKey = "Gilla.CaveFuses.Unsaved";
     private const string ServerKey = "CaveFuses";
-    // The box's holders.
-    public const int Sockets = 2;
-    private const int AllBits = (1 << Sockets) - 1;
-    private const float RetryEvery = 30f;
 
-    private static int bits;
+    // -1: not read from this device yet.
+    private static int bits = -1;
     private static bool reading;
     private static bool read;
     private static bool testing;
     private static float nextTry;
     private static int readFails;
-    private static bool accountRead;
-    private static int sentBits = -1;
+    // The unsaved mark, as last read from PlayerPrefs (read again at most every half second; -1: read it now).
+    private static float unsavedReadAt = -1f;
+    private static bool unsavedWas;
 
     public static event Action Changed;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Fresh()
     {
-        bits = 0;
+        bits = -1;
+        testing = false;
         reading = false;
         read = false;
-        testing = false;
         nextTry = 0f;
         readFails = 0;
-        accountRead = false;
-        sentBits = -1;
-        Changed = null;
     }
 
     public static int Bits
     {
         get
         {
-            if (!read) Read();
+            if (bits < 0) bits = PlayerPrefs.GetInt(LocalKey, 0) & 3;
             return bits;
         }
     }
 
     public static bool In(int socket)
     {
-        if (socket < 0 || socket >= Sockets) return false;
         return ((Bits >> socket) & 1) != 0;
     }
 
     public static bool AllIn
     {
-        get { return (Bits & AllBits) == AllBits; }
+        get { return Bits == 3; }
     }
 
     // How many are in.
@@ -75,12 +73,10 @@ public static class GillaCaveFuses
     {
         get
         {
-            int b = Bits & AllBits;
             int n = 0;
-            while (b != 0)
+            for (int i = 0; i < 2; i++)
             {
-                n += b & 1;
-                b >>= 1;
+                if (In(i)) n++;
             }
             return n;
         }
@@ -89,124 +85,144 @@ public static class GillaCaveFuses
     // Your fuse went into this holder.
     public static void Put(int socket)
     {
-        if (socket < 0 || socket >= Sockets) return;
+        if (socket < 0 || socket > 1) return;
+        if (In(socket)) return;
         Set(Bits | (1 << socket), true);
     }
 
-    // Now and then (GillaFuseBox): reads it if it hasn't been, saves it if it's changed.
+    // Every frame (GillaFuseBox): reads the account's copy once you're signed in, saves this one while it's
+    // marked unsaved.
     public static void Tick()
     {
-        if (!read) Read();
-        if (testing || Time.unscaledTime < nextTry) return;
-        if (PlayerPrefs.GetInt(UnsavedKey, 0) == 1)
+        if (testing) return;
+        if (!GillaCloud.BeatStyle || !PlayFabSettings.staticPlayer.IsClientLoggedIn())
         {
-            nextTry = Time.unscaledTime + RetryEvery;
-            Save();
+            // signed out: read the account's copy again at the next sign-in
+            read = false;
+            return;
         }
+        if (read)
+        {
+            if (Time.unscaledTime < nextTry) return;
+            if (!Unsaved()) return;
+            Save();
+            return;
+        }
+        if (reading || Time.unscaledTime < nextTry) return;
+        Read();
     }
 
-    public static void ForTest(int to)
+    private static bool Unsaved()
     {
-        testing = true;
-        read = true;
-        Set(to & AllBits, false);
+        if (unsavedReadAt >= 0f && Time.unscaledTime - (unsavedReadAt + 0.5f) < 0f) return unsavedWas;
+        unsavedReadAt = Time.unscaledTime;
+        unsavedWas = PlayerPrefs.GetInt(UnsavedKey, 0) == 1;
+        return unsavedWas;
     }
 
     private static void Set(int to, bool unsaved)
     {
-        to &= AllBits;
-        if (to == bits && read) return;
+        to &= 3;
+        int was = Bits;
+        if (to == was && !unsaved) return;
         bits = to;
-        if (!testing)
+        PlayerPrefs.SetInt(LocalKey, to);
+        if (unsaved)
         {
-            PlayerPrefs.SetInt(LocalKey, bits);
-            if (unsaved) PlayerPrefs.SetInt(UnsavedKey, 1);
-            PlayerPrefs.Save();
+            PlayerPrefs.SetInt(UnsavedKey, 1);
+            unsavedReadAt = -1f;
         }
+        PlayerPrefs.Save();
+        nextTry = 0f;
+        if (to == was) return;
         if (Changed != null) Changed();
-        if (unsaved && !testing) Save();
     }
 
     private static void Read()
     {
-        if (reading) return;
         reading = true;
-        try
-        {
-            bits = PlayerPrefs.GetInt(LocalKey, 0) & AllBits;
-            read = true;
-            readFails = 0;
-        }
-        catch (Exception e)
-        {
-            readFails++;
-            Debug.LogWarning("[GillaCaveFuses] couldn't read " + LocalKey + ": " + e.Message);
-        }
-        finally
+        GetUserDataRequest request = new GetUserDataRequest();
+        request.Keys = new List<string> { ServerKey };
+        PlayFabClientAPI.GetUserData(request, Got, delegate(PlayFabError error)
         {
             reading = false;
+            readFails++;
+            nextTry = Time.unscaledTime + GillaBackoff.Retry(readFails, 20f, 120f);
+            Debug.LogWarning("[GillaCaveFuses] couldn't read your fuses: " + error.GenerateErrorReport());
+        });
+    }
+
+    // The account's copy came: joined with this device's (a fuse in on either is in).
+    private static void Got(GetUserDataResult result)
+    {
+        reading = false;
+        read = true;
+        readFails = 0;
+        int theirs = 0;
+        UserDataRecord record;
+        int parsed;
+        if (result.Data != null && result.Data.TryGetValue(ServerKey, out record) && int.TryParse(record.Value, out parsed))
+        {
+            theirs = parsed & 3;
         }
+        Join(theirs);
+    }
+
+    private static void Join(int theirs)
+    {
+        int both = theirs | Bits;
+        // this device has some the account hasn't, or a change of its own is still waiting to go up
+        bool unsaved = both != theirs || PlayerPrefs.GetInt(UnsavedKey, 0) == 1;
+        Set(both, unsaved);
+        if (both != theirs) return;
+        // the account has all of them already
+        PlayerPrefs.SetInt(UnsavedKey, 0);
+        PlayerPrefs.Save();
+        unsavedReadAt = -1f;
     }
 
     private static void Save()
     {
-        // The device's copy now; the account's follows with the profile (GillaCloud: "CaveFuses"), and till
-        // it's through this copy stays marked unsaved.
-        PlayerPrefs.SetInt(LocalKey, bits & AllBits);
-        PlayerPrefs.SetInt(UnsavedKey, 1);
-        PlayerPrefs.Save();
-        GillaCloud.KeptChanged();
+        int sending = Bits;
+        nextTry = Time.unscaledTime + GillaBackoff.Spread(20f, 0.25f);
+        UpdateUserDataRequest request = new UpdateUserDataRequest();
+        request.Data = new Dictionary<string, string> { { ServerKey, sending.ToString() } };
+        PlayFabClientAPI.UpdateUserData(request, delegate(UpdateUserDataResult _)
+        {
+            // still what was sent: the account has it
+            if (Bits != sending) return;
+            PlayerPrefs.SetInt(UnsavedKey, 0);
+            PlayerPrefs.Save();
+            unsavedReadAt = -1f;
+        }, delegate(PlayFabError error)
+        {
+            Debug.LogWarning("[GillaCaveFuses] couldn't save your fuses: " + error.GenerateErrorReport());
+        });
     }
 
-    // The account's copy as read at sign-in (null or empty: none): joined with this device's.
+    // RECOVERY: kept for project callers (not in build) — GillaCloud.Kept hands over the account's copy it
+    // read with the profile; joined the way the build's own read (Got) joins it.
     internal static void FromAccount(string value)
     {
-        if (!read) Read();
         if (testing) return;
-        accountRead = true;
         int theirs = 0;
-        if (!string.IsNullOrEmpty(value) && !int.TryParse(value, out theirs)) theirs = 0;
-        theirs &= AllBits;
-        int both = (bits | theirs) & AllBits;
-        if (both != theirs)
-        {
-            // this device has some the account hasn't: they go up
-            PlayerPrefs.SetInt(UnsavedKey, 1);
-            PlayerPrefs.Save();
-            GillaCloud.KeptChanged();
-        }
-        else
-        {
-            PlayerPrefs.SetInt(UnsavedKey, 0);
-            PlayerPrefs.Save();
-        }
-        if (both != bits)
-        {
-            bits = both;
-            PlayerPrefs.SetInt(LocalKey, bits);
-            PlayerPrefs.Save();
-            if (Changed != null) Changed();
-        }
+        int parsed;
+        if (!string.IsNullOrEmpty(value) && int.TryParse(value, out parsed)) theirs = parsed & 3;
+        reading = false;
+        read = true;
+        readFails = 0;
+        Join(theirs);
     }
 
-    // What to save on the account now (null: nothing changed, or the account's copy isn't known yet).
+    // RECOVERY: kept for project callers (not in build) — the build saves the fuses itself (Tick/Save), so
+    // nothing goes with the profile's save.
     internal static string ToAccount()
     {
-        if (!read) Read();
-        if (testing || !accountRead || PlayerPrefs.GetInt(UnsavedKey, 0) != 1) return null;
-        sentBits = bits & AllBits;
-        return sentBits.ToString();
+        return null;
     }
 
-    // The account has what was sent.
+    // RECOVERY: kept for project callers (not in build) — nothing went with the profile's save.
     internal static void AccountSaved()
     {
-        if (sentBits < 0) return;
-        if ((bits & AllBits) == sentBits)
-        {
-            PlayerPrefs.SetInt(UnsavedKey, 0);
-            PlayerPrefs.Save();
-        }
-        sentBits = -1;
     }
 }

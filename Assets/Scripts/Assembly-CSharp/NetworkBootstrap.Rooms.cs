@@ -1,30 +1,35 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored from the shipped build's metadata (NetworkBootstrap's members; no method bodies survived).
-// Rooms: how many places a room has (Places, Taken, KeepsOpen) and keeping a room you're the master
-// of shut when it's full or closed (GateRoom); leaving rooms on purpose (Kick, KickFromRoom,
-// JoinOwnPublic, LeaveClosedRoom, LeaveBrokenRoom, LeaveIdle / BackFromIdle); going over to another
-// lobby when a typed code is its room (Hop); and joining again when a room drops you (WatchForDrop,
-// RetryLater, RejoinPublicInstead).
-//
-// Moderation (Kick, CloseRoom, LeaveClosedRoom...) only does anything when something calls it with the
-// moderators' word; nothing in this project does without server data.
+// Rebuilt from the decompiled IL2CPP build (round 3). Rooms: how many places a room has (Places, Taken,
+// KeepsOpen) and, as its master, keeping a room shut to anyone new while it's full or closed (GateRoom), and
+// out of the public list while its places are held for a party (GatePartyPlaces, GateForParty, TrackAsks);
+// leaving rooms on purpose (Kick, KickFromRoom, JoinOwnPublic, CloseRoom, LeaveClosedRoom,
+// LeaveIdle / BackFromIdle); and getting back into a room that dropped you (WatchForDrop, RetryLater,
+// RejoinPublicInstead).
+//  - Moderation (Kick, CloseRoom, LeaveClosedRoom...) only does anything when the moderators' word calls it.
+// OPEN SOURCE: no sign-in: nothing here turns a player away for a missing sign-in, ticket, entitlement or pass.
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using Fusion;
 
 public partial class NetworkBootstrap
 {
-    private const float GateEvery = 2f;
+    // RECOVERY: unsure — the build's gate interval is a float constant read as 0.1 s.
+    private const float GateEvery = 0.1f;
     private const float MostRejoinWait = 60f;
-    private const int RejoinByCodeTries = 3;
+    // How long a room's last master has to be its master before a hidden room is shown again (GatePartyPlaces).
+    private const float MasterSettles = 3f;
+    // How long a player's ask to hold places counts (HeldBy).
+    private const float AskLasts = 45f;
 
     private string probeBack;
     private string typedCode;
@@ -34,27 +39,33 @@ public partial class NetworkBootstrap
     private string hopBack;
     private bool freshPublic;
     private float gateAt;
-    private string closedForGood;
     private string gateLogged;
-    private string leavingBroken;
+    // The room a moderator closed while you were its master (shut to anyone new for good).
+    private string closedForGood;
     private bool wasIn;
     private bool rejoining;
     private Lobby rejoinKind;
     private string rejoinCode = "";
     private bool rejoinPublic;
     private float rejoinAt;
-    private float rejoinWait;
+    private float rejoinWait = 2f;
     private int rejoinFails;
-    private float idleSince;
-    private string lastRoom = "";
-
-    public bool RoomClosedForTest { get; private set; }
+    // When you were last seen in no room with nothing trying to get you into one (-1: not now).
+    private float strandedSince = -1f;
+    // Since when you've been this room's master (-1: you aren't).
+    private float masterSince = -1f;
+    private string masterOf = "";
+    // The room you hid from the public list while its places are held for a party.
+    private string hiddenForParty = "";
+    // Players' asks to hold places (NetworkApe.PlacesAsked), since when, in this room.
+    private string askedRoom = "";
+    private readonly Dictionary<PlayerRef, float> askedSince = new Dictionary<PlayerRef, float>();
 
     // Whether a room with players in it of places stays open to more.
     public static bool KeepsOpen(int players, int places, bool closedForGood)
     {
         if (closedForGood) return false;
-        return places <= 0 || players < places;
+        return places < 1 || players < places;
     }
 
     // Players in a room: Fusion's and Photon's counts differ for a moment as players come and go.
@@ -63,182 +74,255 @@ public partial class NetworkBootstrap
         return Mathf.Max(fusionPlayers, photonPlayers);
     }
 
-    // The places in a room of this game.
+    // The places in a room of this game (0: Fusion's config has none).
     public static int RoomPlaces
     {
         get
         {
             if (TestRoomSize > 0) return TestRoomSize;
             NetworkProjectConfig config = NetworkProjectConfig.Global;
-            int n = config != null && config.Simulation != null ? config.Simulation.PlayerCount : 10;
-            return n > 0 ? n : 10;
+            return config != null && config.Simulation != null ? config.Simulation.PlayerCount : 0;
         }
     }
 
-    // The places of a room Photon says has photonMax (0: no limit there, the game's).
+    // The places of a room Photon says has photonMax: the fewer of Photon's and the game's.
     public static int Places(int photonMax)
     {
-        return photonMax > 0 ? photonMax : RoomPlaces;
+        int wave = RoomPlaces;
+        if (photonMax < 1 || wave < 1) return photonMax;
+        return Mathf.Min(wave, photonMax);
     }
 
     public static int PlacesIn(SessionInfo s)
     {
-        return s != null && s.IsValid ? Places(s.MaxPlayers) : RoomPlaces;
+        return s == null ? 0 : Places(s.MaxPlayers);
     }
 
-    // The master keeps its room shut to more players when it's full, or closed for good.
+    // What a room's places say for a party: hide it (its places are held for a party coming in and the rest
+    // are taken), show it again (it was hidden for that and you've been its master a moment), or leave it.
+    public static PlacesGate GateForParty(bool visible, bool marked, int taken, int held, int places, bool closed, bool settled)
+    {
+        if (places < 1 || closed) return PlacesGate.Leave;
+        if (held >= 1 && (visible || marked) && taken + held >= places)
+        {
+            return visible ? PlacesGate.Hide : PlacesGate.Leave;
+        }
+        return marked && settled ? PlacesGate.Show : PlacesGate.Leave;
+    }
+
+    // The places held for a player's party: what they asked (at most 4) while the ask is fresh.
+    public static int HeldBy(int places, float first, float now)
+    {
+        return now - first < AskLasts ? Mathf.Max(0, Mathf.Min(places, 4)) : 0;
+    }
+
+    // The places held in room for parties coming in: each player's ask, counted from when it was first seen.
+    // RECOVERY: unsure — the ape's player is taken to be its input authority.
+    private int TrackAsks(string room, float now)
+    {
+        if (room != askedRoom)
+        {
+            askedSince.Clear();
+            askedRoom = room;
+        }
+        int total = 0;
+        List<NetworkApe> all = NetworkApe.All;
+        if (all == null) return 0;
+        for (int i = 0; i < all.Count; i++)
+        {
+            NetworkApe ape = all[i];
+            if (ape == null || ape.Object == null) continue;
+            int asked = ape.PlacesAsked;
+            if (asked < 1) continue;
+            PlayerRef player = ape.Object.InputAuthority;
+            float first;
+            if (!askedSince.TryGetValue(player, out first))
+            {
+                first = now;
+                askedSince[player] = now;
+            }
+            total += HeldBy(asked, first, now);
+        }
+        return total;
+    }
+
+    // As the room's master: shut to anyone new while it's full (or closed by a moderator), open again when not.
     private void GateRoom()
     {
-        if (runner == null || !runner.IsRunning || Joining || !runner.IsSharedModeMasterClient) return;
         float now = Time.unscaledTime;
         if (now < gateAt) return;
         gateAt = now + GateEvery;
+        if (runner == null || !runner.IsRunning) return;
         SessionInfo s = runner.SessionInfo;
         if (s == null || !s.IsValid) return;
         string room = s.Name ?? "";
-        int places = PlacesIn(s);
-        int taken = Taken(runner.ActivePlayers.Count(), s.PlayerCount);
-        bool forGood = closedForGood == room || RoomClosedForTest;
-        bool open = KeepsOpen(taken, places, forGood);
-        try
+        int places = RoomPlaces;
+        if (room != gateLogged)
         {
-            if (s.IsOpen != open)
-            {
-                s.IsOpen = open;
-                string said = room + (open ? " open" : " shut");
-                if (gateLogged != said)
-                {
-                    gateLogged = said;
-                    Debug.Log(string.Format("[Network] '{0}' {1} ({2} of {3}{4})", room, open ? "open to players again" : "shut to more players", taken, places, forGood ? ", closed" : ""));
-                }
-            }
-            if (forGood && s.IsVisible)
-            {
-                s.IsVisible = false;
-            }
+            gateLogged = room;
+            Debug.Log(string.Format("[Network] '{0}': {1} places in Fusion, {2} in Photon's room", room, places, s.MaxPlayers));
         }
-        catch (Exception e)
+        int held = TrackAsks(room, now);
+        if (!runner.IsSharedModeMasterClient)
         {
-            Debug.LogWarning("[Network] couldn't gate '" + room + "': " + e.Message);
+            masterSince = -1f;
+            return;
+        }
+        if (masterSince < 0f || masterOf != room)
+        {
+            masterSince = now;
+            masterOf = room;
+        }
+        int active = runner.ActivePlayers.Count();
+        int taken = Taken(active, s.PlayerCount);
+        bool closed = room.Length >= 1 && room == closedForGood;
+        GatePartyPlaces(s, room, taken, held, places, closed);
+        bool open;
+        if (closed)
+        {
+            if (!s.IsOpen) return;
+            open = false;
+        }
+        else
+        {
+            open = KeepsOpen(taken, places, false);
+            if (open == s.IsOpen) return;
+        }
+        s.IsOpen = open;
+        if (open)
+        {
+            Debug.Log(string.Format("[Network] '{0}' open to anyone new again ({1} of {2})", room, taken, places));
+        }
+        else
+        {
+            string coming = s.PlayerCount > active ? string.Format(", {0} still coming in", taken - active) : "";
+            Debug.Log(string.Format("[Network] '{0}' closed to anyone new while it's full ({1} of {2}{3})", room, taken, places, coming));
+        }
+    }
+
+    // As the room's master: out of the public list while places are held for a party on its way in (the
+    // room's "held" mark says so to the next master), back in when they aren't.
+    private void GatePartyPlaces(SessionInfo s, string room, int taken, int held, int places, bool closed)
+    {
+        float now = Time.unscaledTime;
+        if (hiddenForParty.Length > 0 && hiddenForParty != room)
+        {
+            hiddenForParty = "";
+        }
+        bool marked = Marked(s);
+        bool settled = masterSince >= 0f && now - masterSince >= MasterSettles;
+        PlacesGate gate = GateForParty(s.IsVisible, marked, taken, held, places, closed, settled);
+        if (gate == PlacesGate.Hide)
+        {
+            if (!Mark(room, 1)) return;
+            s.IsVisible = false;
+            hiddenForParty = room;
+            Debug.Log(string.Format("[Network] '{0}' kept out of the public rooms: {1} of its places held for a party on its way in ({2} of {3} taken)", room, held, taken, places));
+        }
+        else if (gate == PlacesGate.Show)
+        {
+            s.IsVisible = true;
+            hiddenForParty = "";
+            Debug.Log("[Network] '" + room + "' is in the public rooms again (" + (held > 0 ? string.Format("{0} places held, {1} of {2} taken", held, taken, places) : "no places held for a party") + ")");
+            if (marked) Mark(room, 0);
         }
     }
 
     // A moderator's kick from rooms: out of this one, and in no room after.
     public void Kick()
     {
-        if (runner == null || !runner.IsRunning) return;
-        Debug.Log("[Network] kicked by a moderator: leaving the room");
-        Disconnect("KICKED");
+        Debug.LogWarning("[Network] kicked by a moderator: out of the room");
+        RoomLabel = "KICKED";
+        if (runner != null && runner.IsRunning)
+        {
+            runner.Shutdown(true, ShutdownReason.Ok, false);
+        }
+        if (voice != null && mic != null)
+        {
+            mic.Restart();
+        }
     }
 
-    // A moderator closed a room: shut to everyone once you're its master.
+    // A moderator's kick from this room: on to another room.
+    public void KickFromRoom()
+    {
+        Debug.LogWarning("[Network] kicked from '" + RoomName + "' by a moderator: on to another room");
+        Ask(Kind, "", false);
+    }
+
+    // From a private room to a public one of the same lobby.
+    // RECOVERY: unsure — the build also notes whether you left a particular room here (two fields nothing in
+    // the project reads); left out.
+    public void JoinOwnPublic()
+    {
+        freshPublic = true;
+        Ask(Kind, "", false);
+    }
+
+    // A moderator closed a room (CLOSE LOBBY): shut to anyone new once you're its master (20 s at most).
     public void CloseRoom(string room)
     {
         if (string.IsNullOrEmpty(room)) return;
-        closedForGood = room;
-        if (RoomName == room)
-        {
-            StartCoroutine(CloseWhenMaster(room));
-        }
+        StartCoroutine(CloseWhenMaster(room));
     }
 
     private IEnumerator CloseWhenMaster(string room)
     {
-        float until = Time.unscaledTime + 30f;
-        while (Time.unscaledTime < until && RoomName == room)
+        float since = Time.realtimeSinceStartup;
+        float until = since + 20f;
+        while (Time.realtimeSinceStartup - until < 0f)
         {
-            if (runner != null && runner.IsRunning && runner.IsSharedModeMasterClient)
+            if (runner != null && runner.IsRunning && RoomName == room && runner.IsSharedModeMasterClient)
             {
-                gateAt = 0f;
-                GateRoom();
-                Debug.Log("[Network] closed '" + room + "' (a moderator's word)");
-                yield break;
+                SessionInfo s = runner.SessionInfo;
+                if (s != null && s.IsValid)
+                {
+                    closedForGood = room;
+                    s.IsOpen = false;
+                    Debug.Log("[Network] '" + room + "' closed to anyone new (a moderator's CLOSE LOBBY)");
+                    yield break;
+                }
             }
-            yield return new WaitForSecondsRealtime(1f);
+            yield return null;
         }
+        Debug.LogWarning(string.Format("[Network] '{0}' not closed: never its master client in {1} s (someone the moderator couldn't kick is still in it)", room, 20));
     }
 
-    // A moderator's kick from this room: leave it and keep away (GillaModeration.KeptOut), to a public room.
-    public void KickFromRoom()
-    {
-        string room = RoomName;
-        if (room.Length == 0) return;
-        GillaModeration.Avoid(room, 1800f);
-        Debug.Log("[Network] taken out of '" + room + "' by a moderator");
-        freshPublic = true;
-        Join(Kind, "", Look.None);
-    }
-
-    // From a private room to a public one of the same lobby.
-    public void JoinOwnPublic()
-    {
-        rejoining = false;
-        freshPublic = true;
-        Join(Kind, "", Look.None);
-    }
-
-    // As the master: the room's out of the public list (a modded client, a broken room...). True when hidden.
+    // As the master: the room's out of the public list and shut to anyone new. True when it was.
     public bool HideRoomIfMaster(string room, string why)
     {
-        if (runner == null || !runner.IsRunning || !runner.IsSharedModeMasterClient) return false;
+        if (runner == null || !runner.IsRunning) return false;
         if (string.IsNullOrEmpty(room) || RoomName != room) return false;
-        try
-        {
-            SessionInfo s = runner.SessionInfo;
-            if (s == null || !s.IsValid) return false;
-            if (s.IsVisible)
-            {
-                s.IsVisible = false;
-                Debug.Log("[Network] hid '" + room + "' from the public rooms: " + why);
-            }
-            return true;
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[Network] couldn't hide '" + room + "': " + e.Message);
-            return false;
-        }
+        if (!runner.IsSharedModeMasterClient) return false;
+        SessionInfo s = runner.SessionInfo;
+        if (s == null || !s.IsValid) return false;
+        closedForGood = room;
+        s.IsOpen = false;
+        s.IsVisible = false;
+        Debug.LogWarning("[Network] '" + room + "': " + why + ": hidden from the public rooms and closed to anyone new (you're its master)");
+        return true;
     }
 
+    // A moderator closed the code of the room you're in: hidden (if you're its master), then on to another room.
     public void LeaveClosedRoom(string room)
     {
-        if (string.IsNullOrEmpty(room) || RoomName != room) return;
         StartCoroutine(LeaveClosedRoomSoon(room));
     }
 
     private IEnumerator LeaveClosedRoomSoon(string room)
     {
-        yield return new WaitForSecondsRealtime(2f);
+        if (HideRoomIfMaster(room, "its code was closed"))
+        {
+            yield return new WaitForSecondsRealtime(0.5f);
+        }
         if (RoomName != room) yield break;
-        Debug.Log("[Network] '" + room + "' was closed by a moderator: to a public room");
-        GillaModeration.Avoid(room, 1800f);
-        freshPublic = true;
-        Join(Kind, "", Look.None);
-    }
-
-    // A room that doesn't work (its round or scene went wrong): out of it, kept away from for a while,
-    // to a fresh public room.
-    public static void LeaveBrokenRoom(string room, string why)
-    {
-        NetworkBootstrap boot = Instance;
-        if (boot == null || string.IsNullOrEmpty(room) || boot.leavingBroken == room) return;
-        boot.leavingBroken = room;
-        boot.StartCoroutine(boot.LeaveBrokenNextFrame(room, why));
-    }
-
-    private IEnumerator LeaveBrokenNextFrame(string room, string why)
-    {
-        yield return null;
-        leavingBroken = null;
-        if (RoomName != room || Joining) yield break;
-        Debug.LogWarning("[Network] leaving '" + room + "', it's broken: " + why);
-        GillaModeration.Avoid(room, 300f);
-        freshPublic = true;
-        Join(Kind, "", Look.None);
+        KickFromRoom();
     }
 
     // A typed code that was another lobby's room: you're there now (at its lobby's arrival point).
     // False when that lobby has nowhere to arrive (you go back instead).
+    // RECOVERY: kept for project callers (not in build): the build's own "hop" logs that no one's brought the
+    // room to this lobby and joins back where you were, and its join flow (NetworkBootstrap.cs) differs.
     private bool Hop(string code, Lobby to, Lobby from)
     {
         Transform at;
@@ -262,119 +346,145 @@ public partial class NetworkBootstrap
     private void OnApplicationQuit()
     {
         quitting = true;
-        wasIn = false;
-        rejoining = false;
     }
 
     // The first wait before joining a dropped room again: a moment, spread so a room's players don't all come at once.
     private static float FirstRejoin()
     {
-        return GillaBackoff.Range(1.5f, 4f);
+        return GillaBackoff.Range(1f, 4f);
     }
 
-    // A room you were in went without you leaving it: join it again (its code), or a public room.
+    // Each frame: a join that hangs is let go of; a room that went without you leaving it is joined again
+    // (waiting longer each time it doesn't take); in no room with nothing trying, a join is tried after 15 s.
     private void WatchForDrop()
     {
         float now = Time.unscaledTime;
-        bool running = runner != null && runner.IsRunning;
-        if (running && !Joining)
+        if (Joining && !quitting && joiningSince >= 0f && now - joiningSince > 180f)
         {
-            lastRoom = RoomName;
+            Debug.LogWarning(string.Format("[Network] the join to {0} has held on for over {1:0} s: let go of, and tried again", string.IsNullOrEmpty(joining) ? "the public rooms" : "'" + joining + "'", 180f));
+            Joining = false;
+            joinTurn++;
+            if (runner == null || !runner.IsRunning)
+            {
+                RetryLater(Kind, joining ?? "");
+            }
         }
-        if (wasIn && !Joining && !running && !quitting)
+        if (quitting || Joining)
+        {
+            strandedSince = -1f;
+            return;
+        }
+        if (GillaModeration.Kicked)
         {
             wasIn = false;
-            if (GillaCloud.Banned || GillaModeration.Kicked)
-            {
-                RoomLabel = "OFFLINE";
-                return;
-            }
-            string room = lastRoom ?? "";
-            string code = room.StartsWith(Prefix, StringComparison.Ordinal) ? room.Substring(Prefix.Length) : "";
-            bool avoided = room.Length > 0 && GillaModeration.Avoided(room);
-            rejoining = true;
-            rejoinKind = Kind;
-            rejoinCode = avoided ? "" : code;
-            rejoinPublic = IsGamesPublicRoom(room);
-            rejoinFails = 0;
-            rejoinWait = FirstRejoin();
-            rejoinAt = now + rejoinWait;
-            RoomLabel = "RECONNECTING";
-            Debug.Log("[Network] the room '" + room + "' dropped you (" + GillaNetWatch.LastWhy + "): joining " + (rejoinCode.Length > 0 ? "it" : "a public room") + " again in " + rejoinWait.ToString("0.0") + " s");
+            rejoining = false;
+            strandedSince = -1f;
+            return;
         }
-        if (rejoining && !Joining && now >= rejoinAt)
+        if (runner != null && runner.IsRunning)
         {
-            if (Application.internetReachability == NetworkReachability.NotReachable)
+            wasIn = true;
+            rejoining = false;
+            strandedSince = -1f;
+            // RECOVERY: unsure — the build notes where to go back to inside the join; here, while in the room.
+            rejoinKind = Kind;
+            rejoinCode = RoomCode;
+            rejoinPublic = IsPublicRoom;
+            return;
+        }
+        if (wasIn)
+        {
+            wasIn = false;
+            // RECOVERY: unsure — the build asks a check here (a ban, by its use) that ends in the "BANNED" label.
+            if (GillaCloud.Banned)
             {
-                rejoinAt = now + 2f;
+                RoomLabel = "BANNED";
                 return;
             }
-            if (GillaIdle.Away)
+            rejoinAt = now + FirstRejoin();
+            Debug.LogWarning("[Network] out of the room (" + RoomLabel + ") without leaving it: back into " + string.Format("{0} in {1:0.0} s", rejoinCode.Length > 0 ? rejoinCode : "the public rooms", rejoinAt - now));
+            RoomLabel = "OFFLINE";
+            joinWhy = "";
+            rejoining = true;
+            rejoinWait = 2f;
+            if (voice != null && mic != null)
             {
-                return;   // back when you are
+                mic.Restart();
             }
-            rejoinAt = now + MostRejoinWait;   // RetryLater or the join sets it again
+            return;
+        }
+        if (rejoining)
+        {
+            strandedSince = -1f;
+            if (now < rejoinAt) return;
+            if (GillaCloud.Banned)
+            {
+                rejoining = false;
+                return;
+            }
+            rejoinWait = Mathf.Min(rejoinWait + rejoinWait, MostRejoinWait);
+            rejoinAt = now + GillaBackoff.Spread(rejoinWait, 0.25f);
+            Debug.Log(string.Format("[Network] back into the dropped room ({0}): tried again {1:0} s on if it doesn't take", rejoinCode.Length > 0 ? rejoinCode : "the public rooms", rejoinAt - now));
             if (rejoinCode.Length > 0)
             {
+                // RECOVERY: kept for project callers (not in build): a public room is looked for as public.
                 nextVisible = rejoinPublic;
                 nextMustExist = rejoinPublic;
             }
             Join(rejoinKind, rejoinCode, Look.Before);
-        }
-    }
-
-    // Joining again didn't work: later, waiting longer each time; a room that won't have you back, a public one.
-    private void RetryLater(Lobby kind, string code)
-    {
-        rejoinFails++;
-        rejoining = true;
-        rejoinKind = kind;
-        if (rejoinFails >= RejoinByCodeTries && !string.IsNullOrEmpty(code))
-        {
-            RejoinPublicInstead();
             return;
         }
-        rejoinCode = code ?? "";
-        rejoinWait = Mathf.Min(Mathf.Max(rejoinWait, 1f) * 2f, MostRejoinWait);
-        rejoinAt = Time.unscaledTime + GillaBackoff.Spread(rejoinWait, 0.2f);
-        Debug.Log("[Network] joining again in " + rejoinWait.ToString("0") + " s");
+        if (RoomLabel == "NOT CONNECTED" || GillaCloud.Banned)
+        {
+            strandedSince = -1f;
+            return;
+        }
+        if (strandedSince < 0f)
+        {
+            strandedSince = now;
+            return;
+        }
+        if (now - strandedSince < 15f) return;
+        strandedSince = -1f;
+        Debug.LogWarning("[Network] in no room, and nothing was trying to get you into one (" + RoomLabel + "): trying " + (string.IsNullOrEmpty(joining) ? "the public rooms" : "'" + joining + "'") + " again");
+        RetryLater(Kind, joining ?? "");
     }
 
-    public bool Rejoining { get { return rejoining; } }
+    // A join didn't work: tried again in a moment (WatchForDrop goes on waiting longer each time).
+    private void RetryLater(Lobby kind, string code)
+    {
+        if (code == null) code = "";
+        rejoinKind = kind;
+        rejoinCode = code;
+        rejoining = true;
+        rejoinWait = 2f;
+        rejoinAt = Time.unscaledTime + FirstRejoin();
+        Debug.Log(string.Format("[Network] trying {0} again in {1:0.0} s", code.Length > 0 ? "'" + code + "'" : "the public rooms", rejoinAt - Time.unscaledTime));
+    }
+
+    // Trying to get back into a dropped room (and not in one).
+    public bool Rejoining { get { return rejoining && (runner == null || !runner.IsRunning); } }
 
     // Whether the rejoin goes back to the same room (by its code), not just any public room.
-    public bool RejoinsByCode { get { return rejoining && !string.IsNullOrEmpty(rejoinCode); } }
+    public bool RejoinsByCode { get { return rejoinCode.Length > 0; } }
 
+    // Not back into the dropped room by itself: a public room instead.
     public void RejoinPublicInstead()
     {
-        if (!rejoining) return;
+        if (string.IsNullOrEmpty(rejoinCode)) return;
+        Debug.LogWarning("[Network] not going back into '" + rejoinCode + "' by itself: the public rooms instead");
         rejoinCode = "";
-        rejoinPublic = true;
-        rejoinAt = Mathf.Min(rejoinAt, Time.unscaledTime + 0.5f);
     }
 
     // Away from the headset for long (GillaIdle): out of the room, so it has a place for someone else.
     public void LeaveIdle()
     {
-        if (runner == null || !runner.IsRunning || Joining) return;
-        idleSince = Time.unscaledTime;
-        rejoinKind = Kind;
-        rejoinCode = RoomCode;
-        rejoinPublic = IsPublicRoom;
-        rejoinFails = 0;
-        Debug.Log("[Network] away: leaving '" + RoomName + "' till you're back");
-        Disconnect("AWAY");
+        Disconnect("AWAY: MOVE TO REJOIN");
     }
 
-    // Back from being away: the room you were in (or a public one, if it's gone).
+    // Back from being away: the room you were in.
     public void BackFromIdle()
     {
-        if (idleSince <= 0f) return;
-        idleSince = 0f;
-        if (runner != null && runner.IsRunning) return;
-        Debug.Log("[Network] back: joining " + (rejoinCode.Length > 0 ? "'" + rejoinCode + "'" : "a public room") + " again");
-        rejoining = true;
-        rejoinWait = FirstRejoin();
-        rejoinAt = Time.unscaledTime;
+        Ask(rejoinKind, rejoinCode, false);
     }
 }

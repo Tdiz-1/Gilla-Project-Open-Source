@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (ISIL): part of GillaFreecam.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -13,45 +14,13 @@ using Fusion;
 
 public partial class GillaFreecam : MonoBehaviour
 {
-    private void BringPlayer()
+    // T: your player to the floor under the free camera, facing the way it looks.
+    public void BringPlayer()
     {
         if (cam != null)
         {
             Vector3 floor = GillaTeleport.FloorUnder(cam.transform.position, 100f);
-            Vector3 camForward = cam.transform.forward;
-            RaycastHit hit = default(RaycastHit);
-            Rigidbody body = null;
-            GorillaLocomotion.Player p = GorillaLocomotion.Player.Instance;
-            if (p == null)
-            {
-                return;
-            }
-            if (p.headCollider == null)
-            {
-                return;
-            }
-            GillaPlaces.Prepare(floor);
-            GillaBackroomsSwitch.Prepare(floor);
-            Transform root = p.transform;
-            Transform head = p.headCollider.transform;
-            float height = 1.5f;
-            if (Physics.Raycast(head.position, Vector3.down, out hit, 3f, -7941, QueryTriggerInteraction.Ignore))
-            {
-                height = head.position.y - hit.point.y;
-            }
-            Vector3 headFlat = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-            Vector3 camFlat = Vector3.ProjectOnPlane(camForward, Vector3.up);
-            if (headFlat.sqrMagnitude > 0.0001f && camFlat.sqrMagnitude > 0.0001f)
-            {
-                p.Turn(Vector3.SignedAngle(headFlat, camFlat, Vector3.up) /* ? */);
-            }
-            root.position = root.position + ((floor + height * Vector3.up) - head.position);
-            if (root.TryGetComponent<Rigidbody>(out body))
-            {
-                body.position = root.position;
-                body.linearVelocity = Vector3.zero;
-            }
-            p.InitializeValues();
+            GillaTeleport.To(floor, cam.transform.forward);
         }
     }
 
@@ -85,7 +54,7 @@ public partial class GillaFreecam : MonoBehaviour
         NetworkRunner runner = null;
         if (boot != null)
         {
-            runner = boot.GetComponentInChildren<NetworkRunner>() /* ? */;
+            runner = boot.Runner;
         }
         if (boot != null && boot.Joining)
         {

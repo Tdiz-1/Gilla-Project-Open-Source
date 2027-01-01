@@ -1,3 +1,11 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Pink guard (Christmas fix): a renderer drawing with a destroyed or missing material shows Unity's error pink.
 // Players saw pink when dying. A dying run-through in the editor showed none: every gore material is there and
 // draws, so what's left is a material destroyed while a piece or body still uses it (a body cleared, a respawn's

@@ -133,3 +133,13 @@ InitTestScene*.unity*
 
 # Videos and stills from the editor tests
 /TestRecordings/
+
+# ---- Local only: recovery work, private owner values and old copies (not part of the open-source project) ----
+/RecoveryTools/
+/RECOVERY_IMPORT.md
+/HEADSET_TEST_PLAN.md
+/PlayFab/gilla_cloudscript*.js
+/PlayFab/title-*.json
+/PlayFab/CLOUDSCRIPT_CHANGES.md
+/Assets/Editor/GillaAgentBridge.cs
+/Assets/Editor/GillaAgentBridge.cs.meta

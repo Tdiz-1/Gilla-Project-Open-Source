@@ -1,106 +1,71 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled IL2CPP build (not the original source).
+// CosmeticWearer's skins (suit pieces over the body, the fur and eye looks, the fur's tint), tearing
+// (what goes with a torn part, what comes back when the parts are reset) and how things sit on bones.
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
-public partial class CosmeticWearer : MonoBehaviour
+public partial class CosmeticWearer
 {
-    static CosmeticWearer()
-    {
-        BaseMap = Shader.PropertyToID("_BaseMap");
-        OverEyes = new string[] { "Glasses", "Goggles", "Shades", "Visor", "Mask" };
-    }
-
-    private static T SkinField<T>(object o, string name) where T : class /* ? */
-    {
-        if (o == null)
-        {
-            return null;
-        }
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        Type type = o.GetType();
-        FieldInfo f = type.GetField(name, flags);
-        if (f != null)
-        {
-            return f.GetValue(o) as T;
-        }
-        PropertyInfo p = type.GetProperty(name, flags);
-        if (p != null)
-        {
-            return p.GetValue(o) as T;
-        }
-        return null;
-    }
-
+    // A skin's suit: a mesh over each of its named body pieces (on the same bones) in the suit's material, a
+    // jacket front over the torso (in the suit's material and cloth) and a hood over the head; not on your own
+    // first-person body (skinOnly) but for the pieces.
     private void WearSuit(CosmeticSkin info)
     {
-        // CosmeticSkin's suit: a mesh over each named body piece (same bones), drawn in Suit Material.
-        Mesh[] infoSuits = info.suitMeshes;
-        string[] infoSuitUnder = info.suitPieces;
-        if (infoSuits == null || infoSuitUnder == null || infoSuits.Length == 0)
-        {
-            return;
-        }
-        Material suitLook = info.suitMaterial != null ? info.suitMaterial : info.body;
         SkinnedMeshRenderer[] renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
-        for (int i = 0; i < infoSuits.Length && i < infoSuitUnder.Length; i++)
+        for (int i = 0; info.suitMeshes != null && info.suitPieces != null && i < info.suitMeshes.Length && i < info.suitPieces.Length; i++)
         {
             int index = i;
-            SkinnedMeshRenderer under = Array.Find(renderers, p => WearSuit_b__1(info, index, p));
-            if (under == null)
+            SkinnedMeshRenderer under = Array.Find(renderers, p => p.name == info.suitPieces[index]);
+            if (under == null || info.suitMeshes[i] == null)
             {
                 continue;
             }
-            if (infoSuits[i] == null)
-            {
-                continue;
-            }
-            string name = "Suit_" + under.name;
-            Mesh mesh = infoSuits[i];
-            if (suitLook == null)
-            {
-                continue;
-            }
-            Material[] mats = new Material[1];
-            mats[0] = suitLook;
-            Over(under, name, mesh, mats);
+            Over(under, "Suit_" + under.name, info.suitMeshes[i], new Material[] { info.suitMaterial });
         }
-
-        // The jacket front (Suit Trim) over the torso: lapels in Suit Material, the shirt in Suit Cloth.
-        // Not on your own first-person body (your eyes are inside the suit's neck).
-        SkinnedMeshRenderer skinRenderer = Array.Find(renderers, p => WearSuit_b__64_0(p));
-        if (skinOnly || FirstPersonBody())
+        SkinnedMeshRenderer torso = Array.Find(renderers, p => p.name == "Gilla_Torso");
+        if (!skinOnly && info.suitTrim != null && torso != null)
         {
-            return;
+            Material[] mats = info.suitTrim.subMeshCount > 1
+                ? new Material[] { info.suitMaterial, info.suitCloth != null ? info.suitCloth : info.suitMaterial }
+                : new Material[] { info.suitMaterial };
+            Over(torso, "SuitTrim", info.suitTrim, mats);
         }
-        if (info.suitTrim == null || skinRenderer == null || suitLook == null)
+        SkinnedMeshRenderer head = Array.Find(renderers, p => p.name == "Gilla_Head");
+        if (!skinOnly && info.suitHead != null && head != null)
         {
-            return;
+            Over(head, "SuitHead", info.suitHead, new Material[] { info.suitMaterial });
+            // The hood stands out round the head: its bounds made bigger to match.
+            SkinnedMeshRenderer hood = suits[suits.Count - 1].suit;
+            Bounds b = head.localBounds;
+            b.Expand(b.size.magnitude * 0.6f);
+            hood.localBounds = b;
         }
-        Material[] materials = new Material[2];
-        materials[0] = suitLook;
-        materials[1] = info.suitCloth != null ? info.suitCloth : suitLook;
-        Over(skinRenderer, "SuitTrim", info.suitTrim, materials);
     }
 
-    // Whether this is the local player's own first-person body.
-    private bool FirstPersonBody()
+    // A skin that changes how what's on the head sits (lifts the hat, or hides some).
+    private static bool Refits(CosmeticSkin s)
     {
-        for (Transform t = transform; t != null; t = t.parent)
-        {
-            if (t.name.IndexOf("FirstPerson", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-        }
-        return false;
+        return s != null && (s.hatRise != Vector3.zero || (s.hides != null && s.hides.Length != 0));
     }
 
+    // What's on the head, face and mouth put on again.
+    private void Refit()
+    {
+        Put(CosmeticSlot.Head, ids[(int)CosmeticSlot.Head], true);
+        Put(CosmeticSlot.Face, ids[(int)CosmeticSlot.Face], true);
+        Put(CosmeticSlot.Mouth, ids[(int)CosmeticSlot.Mouth], true);
+    }
+
+    // A suit piece drawn over a body piece, moving with its bones.
     private void Over(SkinnedMeshRenderer under, string name, Mesh mesh, Material[] materials)
     {
         GameObject go = new GameObject(name);
@@ -121,84 +86,64 @@ public partial class CosmeticWearer : MonoBehaviour
         suit.skinnedMotionVectors = under.skinnedMotionVectors;
         suit.enabled = under.enabled;
         suits.Add((suit, under));
-        worn[6].Add(go);
+        worn[(int)CosmeticSlot.Skin].Add(go);
     }
 
+    // The material without the wounds GillaWounds has put on it.
     private Material Unwounded(Material m)
     {
-        GillaWounds wounds = null;
-        if (body != null)
+        if (body != null && body.TryGetComponent<GillaWounds>(out GillaWounds wounds))
         {
-            if (body.TryGetComponent<GillaWounds>(out wounds))
-            {
-                MethodInfo method = typeof(GillaWounds).GetMethod("Unwounded", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new Type[] { typeof(Material) }, null); /* ? */
-                if (method != null)
-                {
-                    m = (Material)method.Invoke(wounds, new object[] { m }); /* ? */
-                }
-            }
+            return wounds.Unwounded(m);
         }
         return m;
     }
 
+    // The skin's look kept on the pieces it covers (tearing and the wounds put new materials on them):
+    // what they wore before it remembered (unwounded) for when it comes off.
     private void KeepSkin()
     {
         foreach ((Renderer r, int slot) in furSlots)
         {
-            if (r == null)
+            if (r == null || !look.Covers(r))
             {
                 continue;
             }
-            if (!look.Covers(r))
+            r.GetSharedMaterials(matsNow);
+            if (slot >= matsNow.Count || matsNow[slot] == look.body || look.body == null)
             {
                 continue;
             }
-            Material[] mats = r.sharedMaterials;
-            if (slot >= mats.Length)
+            Material[] mats = matsNow.ToArray();
+            if (beforeSkin.ContainsKey(r))
             {
-                continue;
+                if (Unwounded(mats[slot]) != look.body)
+                {
+                    beforeSkin[r][slot] = Unwounded(mats[slot]);
+                }
             }
-            if (!(mats[slot] != look.body))
+            else
             {
-                continue;
-            }
-            if (!(look.body != null))
-            {
-                continue;
-            }
-            // Remember what this piece wore before the skin (unwounded), so taking the skin off puts it back.
-            if (!beforeSkin.ContainsKey(r))
-            {
-                Material[] orig = (Material[])mats.Clone();
-                orig[slot] = Unwounded(mats[slot]);
-                beforeSkin[r] = orig;
-            }
-            else if (Unwounded(mats[slot]) != look.body)
-            {
-                Material[] before = beforeSkin[r];
-                before[slot] = Unwounded(mats[slot]);
+                beforeSkin[r] = Array.ConvertAll(mats, Unwounded);
             }
             mats[slot] = look.body;
             r.sharedMaterials = mats;
-            shownFur = new Color(0f, 0f, 0f, 0f);
+            shownFur = default;
         }
     }
 
+    // The ape's fur colour (ApeColor) on a skin that takes it (furTint) and on what's worn that does.
     private void Tint()
     {
-        if (colour == null)
+        if (colour == null && Time.unscaledTime >= colourLookAt)
         {
             colour = FindColour();
+            if (colour == null)
+            {
+                colourLookAt = Time.unscaledTime + 1f;
+            }
         }
-        Color fur;
-        if (colour != null)
-        {
-            fur = colour.furColor;
-        }
-        else
-        {
-            fur = new Color(0.3f, 0.585f, 0.155f, 1f);
-        }
+        Color fur = colour != null ? colour.furColor : new Color(0.3f, 0.585f, 0.155f, 1f);
         if (fur == shownFur)
         {
             return;
@@ -208,25 +153,22 @@ public partial class CosmeticWearer : MonoBehaviour
         {
             furBlock = new MaterialPropertyBlock();
         }
-        if (look != null)
+        if (look != null && look.furTint)
         {
-            if (look.furTint)
+            foreach ((Renderer r, int slot) in furSlots)
             {
-                foreach ((Renderer r, int slot) in furSlots)
+                if (r == null)
                 {
-                    if (r == null)
-                    {
-                        continue;
-                    }
-                    r.GetPropertyBlock(furBlock, slot);
-                    furBlock.SetColor(CosmeticSkin.FurColor, fur);
-                    r.SetPropertyBlock(furBlock, slot);
+                    continue;
                 }
+                r.GetPropertyBlock(furBlock, slot);
+                furBlock.SetColor(CosmeticSkin.FurColor, fur);
+                r.SetPropertyBlock(furBlock, slot);
             }
         }
         for (int i = 0; i < worn.Length; i++)
         {
-            if (i == 6)
+            if (i == (int)CosmeticSlot.Skin)
             {
                 continue;
             }
@@ -236,25 +178,21 @@ public partial class CosmeticWearer : MonoBehaviour
                 {
                     continue;
                 }
-                Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
-                for (int j = 0; j < renderers.Length; j++)
+                foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
                 {
-                    Renderer r = renderers[j];
-                    if (r.sharedMaterial == null)
+                    if (r.sharedMaterial == null || !r.sharedMaterial.HasProperty(CosmeticSkin.FurColor))
                     {
                         continue;
                     }
-                    if (r.sharedMaterial.HasProperty(CosmeticSkin.FurColor))
-                    {
-                        r.GetPropertyBlock(furBlock);
-                        furBlock.SetColor(CosmeticSkin.FurColor, fur);
-                        r.SetPropertyBlock(furBlock);
-                    }
+                    r.GetPropertyBlock(furBlock);
+                    furBlock.SetColor(CosmeticSkin.FurColor, fur);
+                    r.SetPropertyBlock(furBlock);
                 }
             }
         }
     }
 
+    // The ApeColor that colours this ape.
     private ApeColor FindColour()
     {
         ApeColor found = GetComponentInParent<ApeColor>();
@@ -266,36 +204,28 @@ public partial class CosmeticWearer : MonoBehaviour
         {
             return found;
         }
-        ApeColor[] all = UnityEngine.Object.FindObjectsByType<ApeColor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        for (int i = 0; i < all.Length; i++)
+        foreach (ApeColor c in FindObjectsByType<ApeColor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            ApeColor c = all[i];
-            if (c.body != null)
+            if (c.body != null && c.body.transform.IsChildOf(transform))
             {
-                if (c.body.transform.IsChildOf(transform))
+                return c;
+            }
+            if (c.parts == null)
+            {
+                continue;
+            }
+            foreach (Renderer p in c.parts)
+            {
+                if (p != null && p.transform.IsChildOf(transform))
                 {
                     return c;
-                }
-            }
-            Renderer[] parts = c.parts;
-            if (parts != null && parts.Length > 0)
-            {
-                for (int j = 0; j < parts.Length; j++)
-                {
-                    Renderer p = parts[j];
-                    if (p != null)
-                    {
-                        if (p.transform.IsChildOf(transform))
-                        {
-                            return c;
-                        }
-                    }
                 }
             }
         }
         return null;
     }
 
+    // The eyes worn (their size, how far out, their material or texture), or the skin's.
     private void Eyes()
     {
         foreach ((Transform bone, Vector3 rest) in eyeBones)
@@ -309,24 +239,12 @@ public partial class CosmeticWearer : MonoBehaviour
         {
             Face.EyesOut = eyeOut;
         }
-        if (eyes == null)
-        {
-            return;
-        }
-        if (eyeSlot < 0)
+        if (eyes == null || eyeSlot < 0)
         {
             return;
         }
         Material[] mats = eyes.sharedMaterials;
-        Material mat;
-        if (look != null && look.eyes != null)
-        {
-            mat = look.eyes;
-        }
-        else
-        {
-            mat = eyeMat;
-        }
+        Material mat = look != null && look.eyes != null ? look.eyes : eyeMat;
         if (mat != null)
         {
             if (eyeBefore == null)
@@ -358,251 +276,132 @@ public partial class CosmeticWearer : MonoBehaviour
         eyes.SetPropertyBlock(eyeBlock, eyeSlot);
     }
 
+    // A skin's effect on a part that's torn off.
     private bool TornFor(string fx)
     {
-        if (body != null)
+        if (body == null)
         {
-            if (fx == "FX_Head")
-            {
-                if (body.IsTorn(ApePart.Head))
-                {
-                    return true;
-                }
-            }
-            if (fx == "FX_Hand_L")
-            {
-                if (body.IsTorn(ApePart.ArmL))
-                {
-                    return true;
-                }
-            }
-            if (fx == "FX_Hand_R")
-            {
-                return body.IsTorn(ApePart.ArmR);
-            }
+            return false;
         }
-        return false;
+        if (fx == "FX_Head" && body.IsTorn(ApePart.Head))
+        {
+            return true;
+        }
+        if (fx == "FX_Hand_L" && body.IsTorn(ApePart.ArmL))
+        {
+            return true;
+        }
+        return fx == "FX_Hand_R" && body.IsTorn(ApePart.ArmR);
     }
 
-    // Puts the toy where it goes this frame; which hand holds it (0 left, 1 right), -1 for none.
-    private int PlaceToy(float dt)
+    // A part torn off: the skin's effects on it go, an arm's takes what's worn over it with it, and the head
+    // takes what's worn on the head, face and mouth with it (onto the piece, or hidden) unless it was sawn
+    // below all of it.
+    private void OnTorn(ApePart part, GameObject piece)
     {
-        Transform target;
-        bool hide;
-        if (toyState == 1)
+        foreach (GameObject go in worn[(int)CosmeticSlot.Skin])
         {
-            target = toyLeft;
-            hide = toyLeft == null;
-        }
-        else if (toyState == 2)
-        {
-            target = toyRight;
-            hide = toyRight == null;
-        }
-        else if (toyState == 3)
-        {
-            target = null;
-            hide = true;
-        }
-        else
-        {
-            target = null;
-            hide = false;
-        }
-
-        if (hide == toy.gameObject.activeSelf)
-        {
-            toy.gameObject.SetActive(!hide);
-        }
-        if (hide)
-        {
-            toyOnBody = false;
-            toyWasAway = true;
-            return -1;
-        }
-
-        Transform t = toy.transform;
-        if (target == null)
-        {
-            if (toy.kind == ToyKind.Monkey && handL != null)
+            if (go != null && TornFor(go.name))
             {
-                if (t.parent != transform)
+                go.SetActive(false);
+            }
+        }
+        if (part == ApePart.ArmL || part == ApePart.ArmR)
+        {
+            TrimArms();
+            return;
+        }
+        if (part != ApePart.Head)
+        {
+            return;
+        }
+        Dismemberment.Part p = body.Find(ApePart.Head);
+        GillaWounds wounds = p != null && p.sawn && p.renderer != null ? GillaWounds.On(body) : null;
+        GillaRip.Along along = wounds != null ? GillaRip.Along.Across(p.sawPlane, p.sawPlane.w) : default;
+        foreach (CosmeticSlot slot in HeadSlots)
+        {
+            List<GameObject> list = worn[(int)slot];
+            // Sawn through below everything worn there: it stays.
+            if (wounds != null && list.TrueForAll(g => g == null || !wounds.PastCut(ApePart.Head, along, g.transform)))
+            {
+                continue;
+            }
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] == null)
                 {
-                    t.SetParent(transform, true);
-                }
-                CosmeticToy monkey = toy;
-                Vector3 at = MonkeySeat();
-                monkey.Sit(at, -transform.forward);
-                toyOnBody = false;
-                return -1;
-            }
-        }
-
-        if (target != null)
-        {
-            if (t.parent != transform)
-            {
-                t.SetParent(transform, true);
-            }
-            toy.PoseIn(target, toyState == 1 ? 1f : -1f);
-            toyOnBody = false;
-            return toyState == 1 ? 0 : 1;
-        }
-
-        if (!toyOnBody)
-        {
-            toyOnBody = true;
-            t.SetParent(spineBone, true);
-            toyFromPos = t.localPosition;
-            toyFromRot = t.localRotation;
-            toyHome = 0f;
-            if (toyWasAway || toyWasEaten)
-            {
-                toyWasEaten = false;
-                toyHome = 1f;
-                toyPop = 0f;
-                t.localPosition = toyRestPos;
-                t.localRotation = toyRest;
-            }
-            toyWasAway = false;
-        }
-
-        if (toyPop < 1f)
-        {
-            toyPop = Mathf.Min(toyPop + dt / 0.7f, 1f);
-            float p = toyPop;
-            float e = 0f;
-            if (p > 0f)
-            {
-                e = 1f;
-                if (p < 1f)
-                {
-                    e = Mathf.Pow(2f, p * -10f) * Mathf.Sin((p - 0.075f) * 6.2831855f / 0.3f) + 1f;
-                }
-            }
-            t.localScale = Vector3.one * e;
-        }
-
-        if (toyHome >= 1f)
-        {
-            return -1;
-        }
-        toyHome = Mathf.Min(toyHome + dt / 0.6f, 1f);
-        float h = toyHome;
-        float k = 0f;
-        if (h > 0f)
-        {
-            k = 1f;
-            if (h < 1f)
-            {
-                k = Mathf.Pow(2f, h * -10f) * Mathf.Sin((h - 0.075f) * 6.2831855f / 0.3f) + 1f;
-            }
-        }
-        t.localPosition = Vector3.LerpUnclamped(toyFromPos, toyRestPos, k);
-        t.localRotation = Quaternion.SlerpUnclamped(toyFromRot, toyRest, k);
-        return -1;
-    }
-
-    private void OnTorn(int part, GameObject piece)
-    {
-        foreach (GameObject go in worn[6])
-        {
-            if (go != null)
-            {
-                if (TornFor(go.name))
-                {
-                    go.SetActive(false);
-                }
-            }
-        }
-        if (part == 0)
-        {
-            CosmeticSlot[] slots = new CosmeticSlot[] { CosmeticSlot.Head, CosmeticSlot.Face, CosmeticSlot.Mouth };
-            for (int s = 0; s < slots.Length; s++)
-            {
-                List<GameObject> list = worn[(int)slots[s]];
-                for (int i = 0; i < list.Count; i++)
-                {
-                    if (list[i] == null)
-                    {
-                        continue;
-                    }
-                    if (piece != null)
-                    {
-                        list[i].transform.SetParent(piece.transform, true);
-                        Layer(list[i], piece.layer);
-                    }
-                    else
-                    {
-                        list[i].SetActive(false);
-                    }
+                    continue;
                 }
                 if (piece != null)
                 {
-                    list.Clear();
+                    list[i].transform.SetParent(piece.transform, true);
+                    Layer(list[i], piece.layer);
+                    if (piece.TryGetComponent<TornPiece>(out TornPiece torn))
+                    {
+                        foreach (Renderer r in list[i].GetComponentsInChildren<Renderer>(true))
+                        {
+                            r.sharedMaterials = torn.Own(r.sharedMaterials);
+                        }
+                    }
                 }
+                else
+                {
+                    list[i].SetActive(false);
+                }
+            }
+            if (piece != null)
+            {
+                list.Clear();
             }
         }
     }
 
-    public void PutBack()
+    // The parts put back: what's worn shows again, and what went with a torn part is put on again.
+    public void PutBack() // RECOVERY: kept public for project callers (private in the build)
     {
-        // Whatever was hidden on the back or over the eyes is hidden again next LateUpdate.
-        backHidden = null;
-        hiddenBack.Clear();
-        if (eyesBared)
-        {
-            BareEyes(false);
-        }
         for (int slot = 0; slot < worn.Length; slot++)
         {
-            List<GameObject> list = worn[slot];
-            if (list.Count < 1)
+            if (worn[slot].Count > 0)
             {
-                if ((slot & ~4) != 2 && ids[slot] != 0)
-                {
-                    Put((CosmeticSlot)slot, ids[slot], true);
-                }
-            }
-            else
-            {
-                foreach (GameObject go in list)
+                foreach (GameObject go in worn[slot])
                 {
                     if (go != null)
                     {
                         go.SetActive(true);
                     }
                 }
+                continue;
+            }
+            if (slot != (int)CosmeticSlot.Eyes && slot != (int)CosmeticSlot.Skin && ids[slot] != 0)
+            {
+                Put((CosmeticSlot)slot, ids[slot], true);
             }
         }
+        TrimArms();
     }
 
     private static void Layer(GameObject go, int layer)
     {
-        Transform[] transforms = go.GetComponentsInChildren<Transform>(true);
-        for (int i = 0; i < transforms.Length; i++)
+        foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
         {
-            transforms[i].gameObject.layer = layer;
+            t.gameObject.layer = layer;
         }
-        Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
-        for (int i = 0; i < renderers.Length; i++)
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
         {
-            renderers[i].allowOcclusionWhenDynamic = false;
+            r.allowOcclusionWhenDynamic = false;
         }
     }
 
+    // The turn that puts something modelled upright onto a bone of the skin (its bind pose undone).
     public static Quaternion OnBone(SkinnedMeshRenderer skin, Transform bone)
     {
-        int index = Array.IndexOf(skin.bones, bone);
-        if (index >= 0)
+        int index = GillaSquish.IndexOf(skin.bones, bone);
+        if (index < 0 || skin.sharedMesh == null)
         {
-            if (!(skin.sharedMesh == null))
-            {
-                Matrix4x4 m = skin.sharedMesh.bindposes[index].inverse;
-                return Quaternion.Inverse(m.rotation) * Quaternion.Inverse(skin.transform.localRotation);
-            }
+            return Quaternion.identity;
         }
-        return Quaternion.identity;
+        Matrix4x4 m = skin.sharedMesh.bindposes[index].inverse;
+        return Quaternion.Inverse(m.rotation) * Quaternion.Inverse(skin.transform.localRotation);
     }
 
     public static Quaternion OnHead(SkinnedMeshRenderer skin, Transform head)

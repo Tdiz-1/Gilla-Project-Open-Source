@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (round 3; checked method by method against the ISIL).
 using System;
 using UnityEngine;
 
@@ -51,6 +52,7 @@ public static class GillaLevel
         return level * 100;
     }
 
+    // RECOVERY: kept project fix (not in build): the build's LevelAt has no cap and sums in 32 bits.
     // Redux: past level ~6,500 the 32-bit sum wrapped negative, so LevelAt looped forever for big XP
     // totals (it froze Play in the editor on an account with owner-granted XP). Worked in 64 bits now
     // and capped, so any XP total gives an answer.
@@ -72,19 +74,22 @@ public static class GillaLevel
         return level;
     }
 
+    // With the XP add-on (GillaPurchases.LampCurve) every gain is half as much again, rounded up.
     public static int ForYou(int xp)
     {
-        if (0 < xp)
+        if (xp < 1)
         {
-            if (GillaPurchases.XpBoost)
-            {
-                xp = (xp * 3 + 1) / 2;
-            }
+            return xp;
+        }
+        if (GillaPurchases.LampCurve)
+        {
+            xp = (xp * 3 + 1) / 2;
         }
         return xp;
     }
 
-    public static int Add(int amount)
+    // Returns how many levels the gain took you up. quiet: Changed still fires, Gained doesn't.
+    public static int Add(int amount, bool quiet = false)
     {
         Load();
         if (amount < 1)
@@ -101,7 +106,7 @@ public static class GillaLevel
             Changed();
         }
         int levelsUp = LevelAt(Xp) - before;
-        if (Gained != null)
+        if (!quiet && Gained != null)
         {
             Gained(gained, levelsUp);
         }

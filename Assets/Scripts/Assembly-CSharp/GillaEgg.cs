@@ -1,12 +1,19 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL and ARM64 of the shipped build).
+// An egg (a GillaItem): it breaks when it hits something hard enough after being let go, or when thrown
+// into someone (an ape's head and body, a dummy, a monster), leaving its shell's bits, a yolk puddle on a
+// floor (or under whoever it hit) or a splat up a wall, and a yolk stain on whoever it hit. The holder
+// says the break to everyone (RPC_Broke); a break from another player must be at a real place, and the one
+// it's said to have hit must be near it to be stained.
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Fusion;
 
@@ -27,10 +34,9 @@ public partial class GillaEgg : NetworkBehaviour
     public AudioClip[] splatSounds;
     [Tooltip("How big the yolk is on someone (m).")]
     public float stain = 0.15f;
-    private const float BodyDown = 0.62f;
-    private const float BodyRound = 0.24f;
-    private const float MonsterRound = 0.65f;
-    private const float NotYouFor = 0.5f;
+
+    public static readonly List<GillaEgg> All = new List<GillaEgg>();
+
     private bool broke;
     private Vector3 lastAt;
     private float letGoAt = -10f;
@@ -39,25 +45,26 @@ public partial class GillaEgg : NetworkBehaviour
     [Networked]
     private NetworkBool Broken { get; set; }
 
+    private void OnEnable()
+    {
+        All.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        All.Remove(this);
+    }
+
     private bool Live
     {
         get
         {
-            if (Object == null)
-            {
-                return false;
-            }
-            if (!Object.Runner)
-            {
-                return false;
-            }
-            return Object.Runner.Exists(Object); /* ? */
+            return Object != null && Object.Runner && Object.IsValid;
         }
     }
 
     private void Awake()
     {
-
         if (item == null)
         {
             item = GetComponent<GillaItem>();
@@ -76,10 +83,6 @@ public partial class GillaEgg : NetworkBehaviour
 
     private void Update()
     {
-        if (Live)
-        {
-            holder.Watch(Object);
-        }
         if (broke) return;
         if (item == null) return;
         if (item.Hand < 0 && wasHand >= 0)
@@ -98,7 +101,7 @@ public partial class GillaEgg : NetworkBehaviour
         if (dt <= 0f) return;
         float speed = delta.magnitude / dt;
         if (speed < hitsAt) return;
-        if (40f < speed) return;
+        if (speed > 40f) return;   // a teleport, not a throw
         LooksForSomeone(a, b);
     }
 
@@ -109,11 +112,9 @@ public partial class GillaEgg : NetworkBehaviour
         if (!item.Mine) return;
         if (item.Hand >= 0) return;
         if (hit.contactCount == 0) return;
-        if (breakSpeed <= hit.relativeVelocity.magnitude)
-        {
-            ContactPoint contact = hit.GetContact(0);
-            Break(contact.point, contact.normal, -1, null);
-        }
+        if (hit.relativeVelocity.magnitude < breakSpeed) return;
+        ContactPoint contact = hit.GetContact(0);
+        Break(contact.point, contact.normal, -1, null);
     }
 
     public void Smash()
@@ -122,47 +123,59 @@ public partial class GillaEgg : NetworkBehaviour
         Break(transform.position, Vector3.up, -1, null);
     }
 
+    // Thrown into someone: an ape's head and body (not yours just after you let it go), a dummy, a monster.
     private void LooksForSomeone(Vector3 a, Vector3 b)
     {
         Vector3 at;
+        NetworkApe me = NetworkApe.Local;
         foreach (NetworkApe ape in NetworkApe.All)
         {
             if (ape == null) continue;
-            if (ape.head /* ? */ == null) continue;
-            if (ape == NetworkApe.Local)
+            Transform head = ape.head;
+            if (head == null) continue;
+            if (ape == me)
             {
-                if (item.Hand >= 0 || Time.time - letGoAt < NotYouFor) continue;
+                if (item == null || item.Hand >= 0 || Time.time - letGoAt < 0.5f) continue;
             }
-            if (Near(a, b, ape.head /* ? */.position, BodyDown, BodyRound, out at))
+            if (Near(a, b, head.position, 0.62f, 0.24f, out at))
             {
-                Break(at, (at - ape.head /* ? */.position).normalized, ape.Object.InputAuthority.PlayerId /* ? */, null);
+                Break(at, Away(at, head.position), ape.PlayerId, null);
                 return;
             }
         }
         foreach (GillaDummy dummy in GillaDummy.All)
         {
             if (dummy == null) continue;
-            if (!dummy.isActiveAndEnabled /* ? */) continue;
-            if (dummy.head /* ? */ == null) continue;
-            if (Near(a, b, dummy.head /* ? */.position, BodyDown, BodyRound, out at))
+            if (!dummy.Alive) continue;
+            if (dummy.head == null) continue;
+            if (Near(a, b, dummy.head.position, 0.62f, 0.24f, out at))
             {
-                Break(at, (at - dummy.head /* ? */.position).normalized, -1, dummy);
+                Break(at, Away(at, dummy.head.position), -1, dummy);
                 return;
             }
         }
         foreach (MonsterBrain brain in MonsterBrain.All)
         {
             if (brain == null) continue;
-            if (!brain.isActiveAndEnabled /* ? */) continue;
+            if (brain.Dead) continue;
             Vector3 middle = brain.Middle;
-            if (Near(a, b, middle + Vector3.up * 0.3f, 0.6f, MonsterRound, out at))
+            if (Near(a, b, middle + Vector3.up * 0.3f, 0.6f, 0.65f, out at))
             {
-                Break(at, (at - middle).normalized, -1, null);
+                Break(at, Away(at, middle), -1, null);
                 return;
             }
         }
     }
 
+    // (at - from).normalized, zero when they're the same point (Vector3.normalized inlined in the build).
+    private static Vector3 Away(Vector3 at, Vector3 from)
+    {
+        Vector3 d = at - from;
+        float m = d.magnitude;
+        return m > 1E-05f ? d / m : Vector3.zero;
+    }
+
+    // Whether the swept path a..b passes within round of an upright line from top down `down` metres.
     private static bool Near(Vector3 a, Vector3 b, Vector3 top, float down, float round, out Vector3 at)
     {
         for (int i = 1; i < 4; i++)
@@ -200,10 +213,6 @@ public partial class GillaEgg : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Broke(Vector3 at, Vector3 normal, int player, NetworkId dummy, RpcInfo info = default)
     {
-        if (!info.IsInvokeLocal && !BrokeThere(at, ref player, info.Source))
-        {
-            return;
-        }
         GillaDummy found = null;
         if (dummy.Raw != 0 && Runner != null)
         {
@@ -213,6 +222,24 @@ public partial class GillaEgg : NetworkBehaviour
                 found = obj.GetComponent<GillaDummy>();
             }
         }
+        if (!info.IsInvokeLocal)
+        {
+            // another player's say: at a real place
+            if (!float.IsFinite(at.x) || !float.IsFinite(at.y) || !float.IsFinite(at.z)) return;
+            if (!float.IsFinite(normal.x) || !float.IsFinite(normal.y) || !float.IsFinite(normal.z)) return;
+        }
+        if (player >= 0)
+        {
+            NetworkApe ape = NetworkApe.All.Find(a => a != null && a.PlayerId == player);
+            if (ape == null || ape.head == null || (ape.head.position - at).sqrMagnitude > 36f)
+            {
+                player = -1;   // nobody there to stain: just broken
+            }
+        }
+        if (found != null && (found.head == null || (found.head.position - at).sqrMagnitude > 36f))
+        {
+            found = null;
+        }
         Broke(at, normal, player, found);
     }
 
@@ -220,11 +247,7 @@ public partial class GillaEgg : NetworkBehaviour
     {
         if (broke) return;
         broke = true;
-        if (normal.sqrMagnitude < 0.0001f)
-        {
-            normal = Vector3.up;
-        }
-        Vector3 n = normal.normalized;
+        Vector3 n = normal.sqrMagnitude < 0.0001f ? Vector3.up : normal.normalized;
         Sfx.Play(crackSounds, at, 0.8f, 0.95f, 1.1f);
         Sfx.Play(splatSounds, at, 0.8f, 0.92f, 1.08f);
         Blood.Yolk(at, n);
@@ -232,29 +255,26 @@ public partial class GillaEgg : NetworkBehaviour
         {
             GillaEggMess mess = Instantiate(shards, at + n * 0.04f, UnityEngine.Random.rotation);
             mess.Fling(n, 2.6f);
+            MirrorSurface.Loose(mess.gameObject);
         }
-        bool onSomeone;
-        if (player < 0)
-        {
-            onSomeone = dummy != null;
-        }
-        else
+        bool onSomeone = false;
+        if (player >= 0)
         {
             onSomeone = true;
             GillaSplatter.Stain(player, at, stain, GillaSplatter.Stuff.Yolk);
         }
-        if (dummy != null && dummy.tearing != null)
+        else if (dummy != null)
         {
-            GillaSplatter.Stain(dummy.tearing, at, stain, GillaSplatter.Stuff.Yolk);
+            onSomeone = true;
+            if (dummy.tearing != null)
+            {
+                GillaSplatter.Stain(dummy.tearing, at, stain, GillaSplatter.Stuff.Yolk);
+            }
         }
         Lay(at, n, onSomeone);
         Hide();
         if (item == null) return;
-        if (Live)
-        {
-            if (Object == null) return;
-            if (!Object.HasStateAuthority) return; /* ? */
-        }
+        if (Live && (Object == null || !Object.HasStateAuthority)) return;   // the holder recycles it
         if (Live)
         {
             Broken = true;
@@ -266,21 +286,27 @@ public partial class GillaEgg : NetworkBehaviour
         Collider[] colliders = item.Colliders;
         for (int i = 0; i < colliders.Length; i++)
         {
-            Collider c = colliders[i];
-            if (c != null)
+            if (colliders[i] != null)
             {
-                c.enabled = false;
+                colliders[i].enabled = false;
             }
         }
         item.Recycle();
     }
 
+    // The yolk left: a puddle on a floor (or on the floor under whoever it hit), else a splat up the wall.
     private void Lay(Vector3 at, Vector3 normal, bool onSomeone)
     {
-        Transform t;
-        Vector3 scale;
-        float k;
-        if (onSomeone || 0.6f < normal.y)
+        GillaEggMess mess;
+        if (!onSomeone && normal.y <= 0.6f)
+        {
+            if (splat == null) return;
+            Quaternion rot = Quaternion.AngleAxis(UnityEngine.Random.Range(-35f, 35f), normal) * Quaternion.FromToRotation(Vector3.up, normal);
+            mess = Instantiate(splat, at + normal * 0.002f, rot);
+            Transform t = mess.transform;
+            t.localScale = t.localScale * UnityEngine.Random.Range(0.9f, 1.2f);
+        }
+        else
         {
             Vector3 point = at;
             Vector3 n = normal;
@@ -296,21 +322,12 @@ public partial class GillaEgg : NetworkBehaviour
             }
             if (puddle == null) return;
             Quaternion rot = Quaternion.AngleAxis(UnityEngine.Random.Range(0f, 360f), n) * Quaternion.FromToRotation(Vector3.up, n);
-            GillaEggMess mess = Instantiate(puddle, point + n * 0.002f, rot);
-            t = mess.transform;
-            scale = t.localScale;
-            k = onSomeone ? 0.6f : UnityEngine.Random.Range(0.85f, 1.15f);
+            mess = Instantiate(puddle, point + n * 0.002f, rot);
+            Transform t = mess.transform;
+            t.localScale = t.localScale * (onSomeone ? 0.6f : UnityEngine.Random.Range(0.85f, 1.15f));
         }
-        else
-        {
-            if (splat == null) return;
-            Quaternion rot = Quaternion.AngleAxis(UnityEngine.Random.Range(-35f, 35f), normal) * Quaternion.FromToRotation(Vector3.up, normal);
-            GillaEggMess mess = Instantiate(splat, at + normal * 0.002f, rot);
-            t = mess.transform;
-            scale = t.localScale;
-            k = UnityEngine.Random.Range(0.9f, 1.2f);
-        }
-        t.localScale = scale * k;
+        // RECOVERY: unsure — the build sets the layer at the shared tail; read as for both kinds of mess.
+        mess.gameObject.layer = 0;
     }
 
     private void Hide()

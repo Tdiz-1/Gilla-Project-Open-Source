@@ -1,10 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL of the newest build), not the original source.
 using System.Collections.Generic;
 using System.Reflection;
 using Fusion;
@@ -13,21 +15,20 @@ using UnityEngine.XR;
 
 public partial class GillaPickaxe : NetworkBehaviour
 {
-    private bool OnSkin(Vector3 tip, out Skin s)
+    // The skin the tip's on, within reach of it (the nearest of everyone's: each one found narrows it).
+    private bool OnSkin(Vector3 tip, float reach, out Skin s)
     {
         s = default(Skin);
         KillCam cam = KillCam.Local;
         int most = cam != null ? cam.punchesToKill : 3;
         bool any = false;
-        float reach = 0.012f;
 
         foreach (NetworkApe a in NetworkApe.All)
         {
             if (a == null || a == NetworkApe.Local || a.IsMonster) continue;
-            if (a.tearing == null) continue;
-            if (a.head /* ? */ == null) continue;
-            if (a.Punches /* ? */ >= most) continue;
-            if ((a.head /* ? */.position - tip).sqrMagnitude > 9f) continue;
+            if (a.tearing == null || a.head == null) continue;
+            if (a.Punches >= most) continue;
+            if ((a.head.position - tip).sqrMagnitude > 9f) continue;
             GillaWounds w = GillaWounds.On(a.tearing);
             if (w.Surface(tip, reach, out GoreSection sec, out Vector3 world, out Vector3 body, out Vector3 normal, out float inside))
             {
@@ -52,9 +53,8 @@ public partial class GillaPickaxe : NetworkBehaviour
         foreach (GillaDummy d in GillaDummy.All)
         {
             if (d == null || !d.Alive) continue;
-            if (d.tearing == null) continue;
-            if (d.transform /* ? */ == null) continue;
-            if ((d.transform /* ? */.position - tip).sqrMagnitude > 9f) continue;
+            if (d.tearing == null || d.head == null) continue;
+            if ((d.head.position - tip).sqrMagnitude > 9f) continue;
             GillaWounds w = GillaWounds.On(d.tearing);
             if (w.Surface(tip, reach, out GoreSection sec, out Vector3 world, out Vector3 body, out Vector3 normal, out float inside))
             {
@@ -62,7 +62,7 @@ public partial class GillaPickaxe : NetworkBehaviour
                 Skin k = new Skin();
                 k.into = Into.Dummy;
                 k.id = GillaDummy.All.IndexOf(d);
-                k.thing = (d.Object != null && d.Object.Runner) ? d.Object.Id : default(NetworkId);
+                k.thing = d.Object != null && d.Object.IsValid ? d.Object.Id : default(NetworkId);
                 k.section = sec;
                 k.world = world;
                 k.body = body;
@@ -102,7 +102,11 @@ public partial class GillaPickaxe : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)]
     private void RPC_Scratch(byte kind, int id, NetworkId thing, byte s, Vector3 from, Vector3 to, RpcInfo info = default)
     {
-        if (!FromHolder(info, true)) return;
+        if (!info.IsInvokeLocal)
+        {
+            if (kind < 1 || kind > 3) return;
+            if (!OnBody(s, from) || !OnBody(s, to) || (to - from).sqrMagnitude > 1f) return;
+        }
         Scratch(kind, id, thing, s, from, to);
     }
 
@@ -165,64 +169,34 @@ public partial class GillaPickaxe : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)]
     private void RPC_Knock(Vector3 at, float hard, RpcInfo info = default)
     {
-        if (!FromHolder(info, false) || !ByIt(at)) return;
-        if (!info.IsInvokeLocal && !GillaNetGuard.Spend(info.Source, GillaNetGuard.Kind.Clang, 8f, 10f)) return;
+        if (!Fine(at) || float.IsNaN(hard) || float.IsInfinity(hard)) return;
         Knock(at, Mathf.Clamp01(hard));
     }
 
     private void Knock(Vector3 at, float hard)
     {
-        Sfx.Play(item.knocks, at, (Mathf.Clamp01(hard) * 0.49999997f + 0.4f) * loudness, 0.9f, 1.05f);
-        float c = Mathf.Clamp01(hard);
-        XRNode node;
-        if (item.Hand == 0) node = XRNode.LeftHand;
-        else if (item.Hand == 1) node = XRNode.RightHand;
-        else return;
-        InputDevices.GetDeviceAtXRNode(node).SendHapticImpulse(0, c * 0.39999998f + 0.3f, 0.08f);
+        Sfx.Play(item.knocks, at, loudness * (Mathf.Clamp01(hard) * 0.5f + 0.4f), 0.9f, 1.05f);
+        Buzz(Mathf.Clamp01(hard) * 0.4f + 0.3f, 0.08f);
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     private void RPC_In(byte e, byte kind, int id, NetworkId thing, byte s, Vector3 p, Vector3 way, float first, float hard, RpcInfo info = default)
     {
-        if (!FromHolder(info, false) || e > 1) return;
-        if (!info.IsInvokeLocal && !NearWhatItsIn((Into)kind, id, thing)) return;
-        In(e, kind, id, thing, s, p, way, first, hard);
-    }
-
-    // Whether what it's said to have gone into is there, near it.
-    private bool NearWhatItsIn(Into kind, int id, NetworkId thing)
-    {
-        Vector3 me = transform.position;
-        switch (kind)
+        if (!info.IsInvokeLocal)
         {
-            case Into.Player:
-            {
-                NetworkApe a = NetworkApe.All.Find(x => Scratch_b__155_0(x, id));
-                return a == null || a.head == null || (a.head.position - me).sqrMagnitude < 9f;
-            }
-            case Into.Body:
-            {
-                GillaCorpse c = GillaCorpse.Find(id);
-                return c != null;
-            }
-            case Into.Monster:
-            {
-                if (Runner == null) return false;
-                NetworkObject o = Runner.FindObject(thing);
-                return o != null && (o.transform.position - me).sqrMagnitude < 36f;
-            }
-            case Into.Dummy:
-                return true;
+            if (e > 1 || kind < 1 || kind > 4 || s >= 6) return;
+            if (kind != (byte)Into.Body && !OnBody(s, p)) return;
+            if (!Fine(p) || !Fine(way) || way.sqrMagnitude < 1e-6f) return;
+            if (float.IsNaN(first) || float.IsInfinity(first) || float.IsNaN(hard) || float.IsInfinity(hard)) return;
+            first = Mathf.Clamp(first, 0f, firstIn.y);
+            hard = Mathf.Clamp01(hard);
         }
-        return false;
+        In(e, kind, id, thing, s, p, way.normalized, first, hard);
     }
 
     private void In(int e, byte kind, int id, NetworkId thing, byte s, Vector3 p, Vector3 way, float first, float hard)
     {
-        if (into != Into.Nothing || !Hold(kind, id, thing, s, p)) return;
-        FreshIn();
-        // how hard it went in (told to every headset with it): the monster's pick in hard leaves a punch's wound
-        hardIn = float.IsNaN(hard) ? 0f : Mathf.Clamp01(hard);
+        if (!Hold(kind, id, thing, s, p)) return;
         into = (Into)kind;
         item.Stuck = true;
         scraping[0] = false;
@@ -232,10 +206,11 @@ public partial class GillaPickaxe : NetworkBehaviour
         section = (GoreSection)s;
         point = p;
         stuckAt = Time.time;
+        depthGoneSince = -1f;
         hiddenSince = -1f;
         harmed = false;
         through = false;
-        fierceKilled = false;
+        hardIn = hard;
         Vector3 scale = on.lossyScale;
         float most;
         if (s == 0) most = Mathf.Min(Blade(e), scale.x * skullStops);
@@ -255,9 +230,13 @@ public partial class GillaPickaxe : NetworkBehaviour
         comeFor = 0.12f;
         Vector3 at = on.TransformPoint(onLocal);
         AudioClip[] clips = s != 0 ? stabSounds : skullSounds;
-        Sfx.Play(clips, at, (Mathf.Clamp01(hard) * 0.65f + 0.35f) * loudness, 0.94f, 1.06f);
+        Sfx.Play(clips, at, loudness * (Mathf.Clamp01(hard) * 0.65f + 0.35f), 0.94f, 1.06f);
         Buzz(Mathf.Clamp01(hard) * 0.65f + 0.35f, 0.12f);
         WetsTo(e, depth);
+        if (fierce)
+        {
+            GoneIn(at, hard);
+        }
     }
 
     private bool Hold(byte kind, int id, NetworkId thing, byte s, Vector3 p)
@@ -376,133 +355,74 @@ public partial class GillaPickaxe : NetworkBehaviour
         return true;
     }
 
+    // In something, every frame: kept in the hole (slid and levered by your hand, or pinned there thrown;
+    // another headset's copy follows its holder's depth), doing its harm once deep enough.
     private void InIt(float dt)
     {
-        if (StillThere())
+        if (!StillThere())
         {
-            Vector3 hole = on.TransformPoint(onLocal);
-            if (item.Mine)
+            Out(false, false);
+            return;
+        }
+        Vector3 hole = on.TransformPoint(onLocal);
+        if (item.Mine && item.Hand >= 0)
+        {
+            if (!Held(hole, dt))
             {
-                if (item.Hand < 0)
-                {
-                    Quaternion rot = on.rotation * turnOn;
-                    Transform t = transform;
-                    Vector3 off = rot * HoleOn;
-                    t.SetPositionAndRotation(hole - off, rot);
-                    if (Live && Object != null && Object.HasStateAuthority)
-                    {
-                        if (Pulling)
-                        {
-                            Pulling = false;
-                        }
-                    }
-                }
-                else
-                {
-                    if (!Held(hole, dt)) return;
-                    // a fierce pick holding someone on it (and prying at them): torn out, it's out of them
-                    if (Holding(dt)) return;
-                }
+                return;
+            }
+        }
+        else if (item.Mine || !Live)
+        {
+            // thrown, yours: pinned where it went in
+            Quaternion rot = on.rotation * turnOn;
+            transform.SetPositionAndRotation(hole - rot * HoleOn, rot);
+            if (Live && Object.HasStateAuthority && Pulling)
+            {
+                Pulling = false;
+            }
+        }
+        else
+        {
+            // someone else's: as deep as its holder says, turned as their hand has it
+            // RECOVERY: the build asks GillaItemNet.TurnInHand for the holder's turn first; the project's
+            // GillaItemNet has no such member, so the item's own (networked) turn is kept.
+            float d = Depth;
+            depth = Mathf.MoveTowards(depth, d, dt * 1.5f);
+            transform.position = hole - transform.rotation * HoleOn;
+            if (d > 0f)
+            {
+                depthGoneSince = -1f;
             }
             else
             {
-                float d = depth;
-                if (Live)
+                if (depthGoneSince < 0f)
                 {
-                    d = Mathf.MoveTowards(depth, Depth, dt * 1.5f);
+                    depthGoneSince = Time.time;
                 }
-                depth = d;
-                Transform t = transform;
-                Vector3 off = transform.rotation * HoleOn;
-                t.position = hole - off;
-            }
-
-            if (item.Hand < 0)
-            {
-                Pin();
-            }
-            if (item.Mine)
-            {
-                if (!harmed && countsAt <= depth)
+                if (Time.time - stuckAt > 0.3f && Time.time - depthGoneSince > 0.3f)
                 {
-                    Harms();
-                }
-                if (fierce && harmed && !fierceKilled && FierceDepth() <= depth)
-                {
-                    FierceKill();
-                }
-                if (!through && ThroughAt() <= depth)
-                {
-                    GoesThrough();
+                    Out(false, true);
+                    return;
                 }
             }
-            WetsTo(end, depth);
-            float was = slidWas;
-            slidWas = depth;
-            float speed = Mathf.Abs(depth - was) / dt;
-            if (speed < 0.05f) return;
-            if (slideAt <= Time.time)
-            {
-                slideAt = Time.time + Random.Range(0.22f, 0.38f);
-                Vector3 at = on.TransformPoint(onLocal);
-                Sfx.Play(slideSounds, at, (Mathf.Clamp01(speed + speed) * 0.8f) * loudness, 0.92f, 1.1f);
-            }
-            if (!item.Mine) return;
-            float amp = Mathf.Clamp(speed, 0.1f, 0.55f);
-            XRNode node;
-            if (item.Hand == 0) node = XRNode.LeftHand;
-            else if (item.Hand == 1) node = XRNode.RightHand;
-            else return;
-            InputDevices.GetDeviceAtXRNode(node).SendHapticImpulse(0, amp, dt * 1.5f);
-            return;
         }
-
-        if (into == Into.Nothing) return;
-        if (heldOnIt != null) LetGoOfThem(Vector3.zero, killed);
-        into = Into.Nothing;
-        item.Stuck = false;
-        on = null;
-        pulls = null;
-        ape = null;
-        copy = null;
-        dummy = null;
-        monster = null;
-        if (Live && Object != null && Object.HasStateAuthority)
+        if (item.Hand < 0)
         {
-            Pulling = false;
-            Depth = 0f;
+            Pin();
         }
-        GillaItem it = item;
-        it.Pinned = false;
-        if (it.Hand >= 0)
+        if (item.Mine)
         {
-            if (it.Mine)
+            if (!harmed && countsAt <= depth)
             {
-                comeFrom = transform.position;
-                comeTurn = transform.rotation;
-                comeFor = 0.12f;
-                againAt = Time.time + 0.4f;
-                Remember();
-                return;
+                Harms();
             }
-            it = item;
-        }
-        if (it.Hand < 0)
-        {
-            Collider[] cols = it.Colliders;
-            for (int i = 0; i < cols.Length; i++)
+            if (!through && ThroughAt() <= depth)
             {
-                Collider c = cols[i];
-                if (c != null) c.enabled = true;
-            }
-            if (item.Mine)
-            {
-                item.Body.isKinematic = false;
-                item.Body.interpolation = RigidbodyInterpolation.Interpolate;
-                item.Body.WakeUp();
+                GoesThrough();
             }
         }
-        againAt = Time.time + 0.4f;
-        Remember();
+        WetsTo(end, depth);
+        Slides(dt);
     }
 }

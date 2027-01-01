@@ -1,17 +1,19 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source), brought up to the shipped
-// build: blood on the floors and walls (one dynamic mesh of quads, Gilla/BloodSplat), as splashes,
-// drops that fall and land (Drip) and pools that stay under what keeps them (Pool / Resize, a body
-// lying there) and spread; splats on things that move (doors) ride along with them; nothing lands in
-// water; raycasts are budgeted per frame. What lands on bodies goes to GillaBloodied; what lands on
-// your own body is kept for everyone (NetworkApe.SplashedYou: Thrown / Landed, body-local) and thrown
-// again on their copy of you (ThrowAgain).
+// Rebuilt from the decompiled build (IL2CPP, GillaSplatter).
+// Blood on the floors and walls: one dynamic mesh of 160 quads (Gilla/BloodSplat, from GillaGoreAssets),
+// as splashes thrown out round a hit (Around / Ground), drops that fall and land a moment later (Drip,
+// Fling: worked out when they're made, landed in Land; a drop landing on another grows it), and pools
+// under what keeps them (Pool / Resize, a body lying there). Splats on things that move (doors) ride
+// with them; nothing lands in water; raycasts are budgeted (RaysNow). What lands on bodies goes to
+// GillaBloodied; what lands on your own body is sent to everyone (NetworkApe.SplashedYou: Thrown /
+// Landed, body-local) and thrown again on their copy of you (ThrowAgain).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -20,9 +22,10 @@ public class GillaSplatter : MonoBehaviour
 {
     public enum Stuff
     {
-        Blood = 0,
-        Yolk = 1,
-        Snow = 2    // Christmas update: a snowball's hit (GillaSnowballs), white, melts away like egg
+        Blood,
+        Yolk,
+        Snow,
+        Water
     }
 
     private enum Kind : byte
@@ -32,17 +35,9 @@ public class GillaSplatter : MonoBehaviour
         Pool
     }
 
-    private const int MostSplats = 48;   // (was 96: the gore budget keeps Quest's count down)
-    private const float Stays = 55;
-    private const float Thins = 6;
-    private const float DropStays = 40f;     // a landed drop is small: it goes sooner
-    private const float PoolStays = 90f;     // a pool, once what kept it has gone
-    internal const int Solid = -16133;
-    public const int Tiles = 4;
-    private const int RaysPerFrame = 320;    // all the splatter's raycasts in a frame
-    private const float Gravity = 9.81f;
-    private const float FallsFor = 3f;       // a drop that hasn't landed by then is gone
-    private const float FollowEvery = 0.5f;  // check everything (not just riders) this often
+    private const int MostSplats = 160;
+    internal const int Solid = -16133;      // what blood lands on (and the rays hit)
+    private const float Thins = 6f;         // seconds a splat takes to fade, once its time is up
     private static GillaSplatter here;
     private static GillaGoreAssets gore;
     private Mesh mesh;
@@ -50,47 +45,29 @@ public class GillaSplatter : MonoBehaviour
     private Vector3[] normals;
     private Vector2[] uvs;
     private Color32[] colours;
-    private readonly float[] born = new float[96];
-    private readonly byte[] lit = new byte[96];
-    // What each splat is on (null: nothing that moves or goes), whether it rides it (it moves), the
-    // splat's middle and face on it (its space), and where it was when the quad was last placed.
-    private readonly Collider[] onCol = new Collider[96];
-    private readonly bool[] rides = new bool[96];
-    private readonly Vector3[] onLocal = new Vector3[96];
-    private readonly Vector3[] onFaces = new Vector3[96];
-    private readonly Vector3[] onAt = new Vector3[96];
-    private readonly Quaternion[] onTurn = new Quaternion[96];
-    private readonly Kind[] kinds = new Kind[96];
-    private readonly float[] lasts = new float[96];
-    private readonly float[] sizes = new float[96];
-    // Drops that have landed on a splat already (they grow it instead of taking a new one).
-    private readonly int[] merged = new int[96];
-    // Bumped each time a slot is taken, so an old handle (Pool) can't resize what's there now.
-    private readonly int[] serials = new int[96];
-    // A pool stays as long as this does (a body lying in it), then fades like the rest.
-    private readonly Object[] keptBy = new Object[96];
-    private readonly List<Falling> falling = new List<Falling>();
-    private int next;
+    private readonly float[] born = new float[MostSplats];
+    private readonly byte[] lit = new byte[MostSplats];
+    private readonly Collider[] onCol = new Collider[MostSplats];
+    private readonly bool[] rides = new bool[MostSplats];
+    private readonly Vector3[] onLocal = new Vector3[MostSplats * 4];
+    private readonly Vector3[] onFaces = new Vector3[MostSplats];
+    private readonly Vector3[] onAt = new Vector3[MostSplats];
+    private readonly Quaternion[] onTurn = new Quaternion[MostSplats];
+    private readonly Kind[] kinds = new Kind[MostSplats];
+    private readonly float[] lasts = new float[MostSplats];
+    private readonly float[] sizes = new float[MostSplats];
+    private readonly int[] merged = new int[MostSplats];
+    private readonly int[] serials = new int[MostSplats];
+    private readonly Object[] keptBy = new Object[MostSplats];
+    // drops on their way down: when they land, where, the face there, what's there, how big
+    private readonly List<(float when, Vector3 at, Vector3 normal, Collider on, float size)> falling = new List<(float when, Vector3 at, Vector3 normal, Collider on, float size)>();
     private int showing;
     private float nextFade;
-    private float nextFollow;
     private readonly Vector3[] dirs = new Vector3[] { Vector3.up };
     private readonly Color[] heard = new Color[1];
     public static bool OnBodies = true;
-    private static int rayed;
-    private static int rayedAt = -1;
-    private static GillaCaveWater[] caves;
-    private static float cavesAt = -100f;
-    private static Vector4 lastSplashed;
-    private static int lastSplashedFrame = -1;
-
-    private struct Falling
-    {
-        public Vector3 at;
-        public Vector3 v;
-        public float size;
-        public float since;
-    }
+    private static float rayed;
+    private static float rayedAt;
 
     private static GillaGoreAssets Gore
     {
@@ -105,14 +82,12 @@ public class GillaSplatter : MonoBehaviour
         }
     }
 
-    private static bool CanSplat
-    {
-        get { return Application.isPlaying && Gore != null && Gore.splat != null; }
-    }
+    public static int DropsLanded { get; private set; }
 
-    public static void Around(Vector3 at, float strength, Dismemberment not)
+    // A hit's blood thrown out round `at` (floors, walls), and on the bodies near.
+    public static void Around(Vector3 at, float strength, Dismemberment not = null)
     {
-        if (!CanSplat)
+        if (!Application.isPlaying || Gore == null || Gore.splat == null)
         {
             return;
         }
@@ -124,49 +99,51 @@ public class GillaSplatter : MonoBehaviour
         }
     }
 
+    // A stain on that player's body: yours (then everyone hears of it), or our copy of theirs.
     public static void Stain(int playerId, Vector3 worldPoint, float radius, GillaSplatter.Stuff stuff)
     {
         NetworkApe local = NetworkApe.Local;
-        int localId;
-        if (local == null)
-        {
-            localId = Fusion.PlayerRef.None.PlayerId;
-        }
-        else
-        {
-            localId = local.GetComponent<Fusion.NetworkObject>().InputAuthority.PlayerId /* ? */;
-        }
+        int localId = local == null ? Fusion.PlayerRef.None.PlayerId : local.owner;
         if (localId == playerId)
         {
             NetworkBootstrap boot = NetworkBootstrap.Instance;
-            if (boot != null)
+            if (boot == null || boot.tearing == null)
             {
-                if (boot.tearing != null)
-                {
-                    Dismemberment[] copies = boot.tearing.copies;
-                    if (copies != null && copies.Length != 0)
-                    {
-                        Stain(copies[0], worldPoint, radius, stuff);
-                    }
-                }
+                return;
             }
-        }
-        else
-        {
-            foreach (NetworkApe ape in NetworkApe.All)
+            Dismemberment[] copies = boot.tearing.copies;
+            if (copies == null || copies.Length == 0)
             {
-                if (ape != null && ape != local && ape.GetComponent<Fusion.NetworkObject>().InputAuthority.PlayerId /* ? */ == playerId && ape.GetComponentInChildren<Dismemberment>() /* ? */ != null)
-                {
-                    Stain(ape.GetComponentInChildren<Dismemberment>() /* ? */, worldPoint, radius, stuff);
-                    break;
-                }
+                return;
+            }
+            Stain(copies[0], worldPoint, radius, stuff);
+            if (stuff != Stuff.Blood || !OnBodies)
+            {
+                return;
+            }
+            if (copies[0] != null)
+            {
+                NetworkApe.SplashedYou(Landed(copies[0].transform, worldPoint, radius));
+            }
+            return;
+        }
+        foreach (NetworkApe ape in NetworkApe.All)
+        {
+            if (ape != null && ape != local && ape.owner == playerId && ape.tearing != null)
+            {
+                Stain(ape.tearing, worldPoint, radius, stuff);
+                break;
             }
         }
     }
 
     public static void Stain(Dismemberment copy, Vector3 worldPoint, float radius, GillaSplatter.Stuff stuff)
     {
-        if (radius <= 0f || copy == null || !CanSplat)
+        if (copy == null || radius <= 0f)
+        {
+            return;
+        }
+        if (!Application.isPlaying || Gore == null || Gore.splat == null)
         {
             return;
         }
@@ -176,34 +153,40 @@ public class GillaSplatter : MonoBehaviour
         }
         Here();
         GillaBloodied.On(copy).Hit(worldPoint, radius, stuff);
-        if (stuff == Stuff.Blood && Yours(copy))
-        {
-            Splashed(Landed(copy.transform, worldPoint, radius));
-        }
     }
 
-    // Blood round a part that's just come off (the stump's ring), on that copy.
+    // Blood round a part that's just come off (the stump's ring); on your own body everyone hears of it.
     public static void Stump(Dismemberment copy, Vector3 at, float radius)
     {
-        if (copy == null || radius <= 0f || !OnBodies)
+        Stain(copy, at, radius, Stuff.Blood);
+        if (!OnBodies)
         {
             return;
         }
-        Stain(copy, at, Mathf.Clamp(radius, 0.02f, 0.3f), Stuff.Blood);
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (boot == null || copy == null || boot.tearing == null || boot.tearing.copies == null)
+        {
+            return;
+        }
+        if (System.Array.IndexOf(boot.tearing.copies, copy) < 0)
+        {
+            return;
+        }
+        NetworkApe.SplashedYou(Landed(copy.transform, at, radius));
     }
 
     // A splash thrown at a body from `from` that strong: body-local, w > 0 (for NetworkApe.SplashedYou).
     public static Vector4 Thrown(Transform body, Vector3 from, float strength)
     {
-        Vector3 local = body != null ? body.InverseTransformPoint(from) : from;
-        return new Vector4(local.x, local.y, local.z, Mathf.Clamp(strength, 0.01f, 4f));
+        Vector3 local = body.InverseTransformPoint(from);
+        return new Vector4(local.x, local.y, local.z, Mathf.Max(strength, 0.01f));
     }
 
     // A stain of that radius landed at `at` on a body: body-local, w < 0.
     public static Vector4 Landed(Transform body, Vector3 at, float radius)
     {
-        Vector3 local = body != null ? body.InverseTransformPoint(at) : at;
-        return new Vector4(local.x, local.y, local.z, -Mathf.Clamp(radius, 0.005f, 0.4f));
+        Vector3 local = body.InverseTransformPoint(at);
+        return new Vector4(local.x, local.y, local.z, -Mathf.Max(radius, 0.001f));
     }
 
     // One of an owner's splashes (Thrown / Landed) put on our copy of them, as it landed on theirs.
@@ -213,91 +196,91 @@ public class GillaSplatter : MonoBehaviour
         {
             return;
         }
-        if (float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsNaN(v.w)
-            || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z) || float.IsInfinity(v.w))
+        if (!Application.isPlaying || Gore == null || Gore.splat == null)
         {
             return;
         }
-        Vector3 local = new Vector3(v.x, v.y, v.z);
-        if (local.sqrMagnitude > 9f)
-        {
-            return;
-        }
-        Vector3 at = copy.transform.TransformPoint(local);
-        GillaBloodied b = GillaBloodied.On(copy);
-        if (b == null)
-        {
-            return;
-        }
+        Vector3 at = copy.transform.TransformPoint(new Vector3(v.x, v.y, v.z));
+        Here();
         if (v.w > 0f)
         {
-            float strength = Mathf.Min(v.w, 4f);
-            b.Splash(at, Mathf.Sqrt(strength) * 2.4f, strength);
+            GillaBloodied.On(copy).Splash(at, Mathf.Sqrt(v.w) * 2.4f, v.w);
+            return;
         }
-        else if (v.w < 0f)
-        {
-            b.Hit(at, Mathf.Min(-v.w, 0.4f), Stuff.Blood);
-        }
+        GillaBloodied.On(copy).Hit(at, -v.w, Stuff.Blood);
     }
 
     public static void CarryOver(Renderer from, Renderer to)
     {
-        if (from == null)
-        {
-            return;
-        }
-        if (to == null)
-        {
-            return;
-        }
-        MaterialPropertyBlock block = new MaterialPropertyBlock() /* ? */;
-        int mapId = Shader.PropertyToID("_StainMap") /* ? */;
-        to.GetPropertyBlock(block, 0);
-        if (block.HasTexture(mapId))
-        {
-            return;
-        }
-        from.GetPropertyBlock(block, 0);
-        if (!block.HasTexture(mapId))
-        {
-            return;
-        }
-        Texture map = block.GetTexture(mapId);
-        GillaStains.Sheet sheet = GillaStains.OfMap(map);
-        if (sheet == null)
-        {
-            return;
-        }
-        to.SetPropertyBlock(block, 0);
-        sheet.users = sheet.users + 1;
-        GillaStainKept kept = to.gameObject.AddComponent<GillaStainKept>();
-        kept.sheet = sheet;
+        GillaBloodied.CarryOver(from, to);
+    }
+
+    public static void CarryOver(Renderer from, Material fur, GameObject keeper)
+    {
+        GillaBloodied.CarryOver(from, fur, keeper);
     }
 
     // A drop of blood falls from there (a stump, a torn piece, a wound): seen falling (Blood.Drip),
-    // and where it lands it leaves a drop (or grows the one there).
+    // and where it lands, when it gets there, it leaves a drop (or grows the one there).
     public static void Drip(Vector3 from, float size)
     {
-        if (!Application.isPlaying || size <= 0f || float.IsNaN(from.x))
+        if (!Application.isPlaying || Gore == null || Gore.splat == null)
         {
             return;
         }
-        Blood.Drip(from, size);
-        if (!CanSplat)
+        Blood.Drip(from, Mathf.Clamp(size * 0.13f, 0.01f, 0.017f));
+        RaycastHit hit;
+        if (!Physics.Raycast(from, Vector3.down, out hit, 6f, Solid, QueryTriggerInteraction.Ignore))
         {
             return;
+        }
+        if (InWater(hit.point))
+        {
+            return;
+        }
+        float fall = from.y - hit.point.y;
+        if (fall < 0f)
+        {
+            fall = 0f;
         }
         Here();
-        if (here.falling.Count >= 64)
+        // it starts down at 0.25 m/s and falls at 1.2 g: the time it takes to get there
+        float takes = (Mathf.Sqrt(fall * 23.544f + 0.0625f) - 0.25f) / 11.772f;
+        here.falling.Add((Time.time + takes, hit.point, hit.normal, hit.collider, size));
+    }
+
+    // A drop thrown out from there that fast: its arc is followed (1.2 g, 0.05 s steps, 1.2 s at most)
+    // to where it lands, and it lands there when it would get there.
+    public static void Fling(Vector3 from, Vector3 velocity, float size)
+    {
+        if (!Application.isPlaying || Gore == null || Gore.splat == null)
         {
             return;
         }
-        Falling f;
-        f.at = from;
-        f.v = Vector3.down * 0.2f;
-        f.size = Mathf.Clamp(size, 0.01f, 0.2f);
-        f.since = Time.time;
-        here.falling.Add(f);
+        Vector3 at = from;
+        Vector3 v = velocity;
+        float t = 0f;
+        do
+        {
+            Vector3 next = at + v * 0.05f + Vector3.down * 0.014715f;
+            Vector3 step = next - at;
+            float far = step.magnitude;
+            RaycastHit hit;
+            if (far > 1e-5f && Physics.Raycast(at, step / far, out hit, far, Solid, QueryTriggerInteraction.Ignore))
+            {
+                if (InWater(hit.point))
+                {
+                    return;
+                }
+                Here();
+                here.falling.Add((Time.time + t + hit.distance * 0.05f / far, hit.point, hit.normal, hit.collider, size));
+                return;
+            }
+            v += Vector3.down * 0.5886f;
+            t += 0.05f;
+            at = next;
+        }
+        while (t < 1.2f);
     }
 
     // A pool under something (a body lying there): kept as long as keptBy is, never bigger than fits
@@ -305,116 +288,73 @@ public class GillaSplatter : MonoBehaviour
     public static int Pool(Vector3 at, Vector3 normal, Collider on, float size, float most, Object keptBy, out float room)
     {
         room = 0f;
-        if (!CanSplat || size <= 0f || InWater(at))
+        if (!Application.isPlaying || Gore == null || Gore.splat == null)
         {
             return -1;
         }
-        if (normal.sqrMagnitude < 1e-6f)
+        if (InWater(at))
         {
-            normal = Vector3.up;
+            return -1;
         }
-        normal.Normalize();
         Here();
-        Vector3 side = Vector3.ProjectOnPlane(Random.onUnitSphere, normal);
-        if (side.sqrMagnitude < 1e-4f)
-        {
-            side = Vector3.ProjectOnPlane(Vector3.forward, normal);
-            if (side.sqrMagnitude < 1e-4f) side = Vector3.ProjectOnPlane(Vector3.right, normal);
-        }
-        side.Normalize();
+        Vector3 side = Vector3.ProjectOnPlane(Random.onUnitSphere, normal).normalized;
         Vector3 up = Vector3.Cross(normal, side);
-        float fits = Mathf.Max(most, size);
-        for (int i = 0; i < 4 && fits >= size * 0.5f; i++)
+        room = most;
+        if (room > size)
         {
-            if (RaysNow(4) < 4)
+            while (!Fits(at, normal, side, up, room))
+            {
+                room *= 0.8f;
+                if (room <= size)
+                {
+                    break;
+                }
+            }
+        }
+        if (room <= size)
+        {
+            if (!Fits(at, normal, side, up, size))
             {
                 return -1;
             }
-            if (Fits(at, normal, side, up, fits))
-            {
-                room = fits;
-                break;
-            }
-            fits *= 0.65f;
+            room = size;
         }
-        if (room <= 0f)
-        {
-            return -1;
-        }
-        int slot = here.Splat(at, normal, Mathf.Min(size, room), up, on, Random.Range(0, Tiles * Tiles), PoolStays, Kind.Pool, false);
+        int slot = here.Splat(at, normal, size, side, on, Random.Range(0, 8) + 16, 0f, Kind.Pool, false);
         if (slot < 0)
         {
             return -1;
         }
         here.keptBy[slot] = keptBy;
         here.Push();
-        return (here.serials[slot] << 8) | slot;
+        return here.serials[slot] * MostSplats + slot;
     }
 
     // A pool grows (or shrinks) as what made it bleeds on; false when it's gone (the handle's stale).
     public static bool Resize(int handle, float size)
     {
-        if (here == null || handle < 0)
+        if (handle < 0 || here == null)
         {
             return false;
         }
-        int slot = handle & 0xFF;
-        if (slot >= MostSplats || here.serials[slot] != (handle >> 8) || here.born[slot] <= 0f)
+        int slot = handle % MostSplats;
+        if (here.serials[slot] != handle / MostSplats || here.born[slot] <= 0f)
         {
             return false;
         }
-        here.Size(slot, Mathf.Max(size, 0.01f));
+        here.Size(slot, size);
         here.Push();
         return true;
     }
 
-    // That pool isn't kept any more: it fades in its own time from now.
-    public static void Unkeep(int handle)
-    {
-        if (here == null || handle < 0)
-        {
-            return;
-        }
-        int slot = handle & 0xFF;
-        if (slot >= MostSplats || here.serials[slot] != (handle >> 8) || here.born[slot] <= 0f)
-        {
-            return;
-        }
-        if (!ReferenceEquals(here.keptBy[slot], null))
-        {
-            here.keptBy[slot] = null;
-            here.born[slot] = Time.time;
-            here.lasts[slot] = PoolStays;
-        }
-    }
-
-    // Under water: a cave's water (GillaCaveWater) or a splash pool (GillaSplashPool).
+    // In a splash pool's water.
     private static bool InWater(Vector3 at)
     {
-        List<GillaSplashPool> pools = GillaSplashPool.All;
-        for (int i = 0; i < pools.Count; i++)
+        if (GillaSplashPool.All.Count < 1)
         {
-            GillaSplashPool p = pools[i];
-            if (p != null && p.In(at, 0f))
-            {
-                return true;
-            }
+            return false;
         }
-        if (caves == null || Time.unscaledTime - cavesAt > 10f)
-        {
-            cavesAt = Time.unscaledTime;
-            caves = Object.FindObjectsByType<GillaCaveWater>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-        }
-        for (int c = 0; c < caves.Length; c++)
-        {
-            // The water's boxes are in its own object's space (the newer build's cave sits under Gilla_NewBase).
-            GillaCaveWater cave = caves[c];
-            if (cave != null && cave.Holds(at))
-            {
-                return true;
-            }
-        }
-        return false;
+        GillaSplashPool pool = GillaSplashPool.At(at);
+        return pool != null && pool.In(at, -0.01f);
     }
 
     internal static void Here()
@@ -428,14 +368,13 @@ public class GillaSplatter : MonoBehaviour
 
     private void Awake()
     {
-
-        verts = new Vector3[384];
+        verts = new Vector3[MostSplats * 4];
         normals = new Vector3[verts.Length];
         uvs = new Vector2[verts.Length];
         colours = new Color32[verts.Length];
-        int[] tris = new int[576];
+        int[] tris = new int[MostSplats * 6];
         int v = 0;
-        for (int i = 0; i < 576; i += 6)
+        for (int i = 0; i < tris.Length; i += 6)
         {
             tris[i] = v;
             tris[i + 1] = v + 1;
@@ -445,9 +384,8 @@ public class GillaSplatter : MonoBehaviour
             tris[i + 5] = v + 3;
             v += 4;
         }
-        Mesh m = new Mesh();
-        m.name = "BloodSplats";
-        mesh = m;
+        mesh = new Mesh();
+        mesh.name = "BloodSplats";
         mesh.MarkDynamic();
         mesh.vertices = verts;
         mesh.normals = normals;
@@ -455,15 +393,14 @@ public class GillaSplatter : MonoBehaviour
         mesh.colors32 = colours;
         mesh.triangles = tris;
         mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
-        MeshFilter filter = gameObject.AddComponent<MeshFilter>();
-        filter.sharedMesh = mesh;
-        MeshRenderer renderer = gameObject.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = Gore != null ? Gore.splat : null;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.lightProbeUsage = LightProbeUsage.Off;
-        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-        renderer.allowOcclusionWhenDynamic = false;
+        gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer r = gameObject.AddComponent<MeshRenderer>();
+        r.sharedMaterial = Gore.splat;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        r.lightProbeUsage = LightProbeUsage.Off;
+        r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        r.allowOcclusionWhenDynamic = false;
     }
 
     private void OnDestroy()
@@ -481,55 +418,56 @@ public class GillaSplatter : MonoBehaviour
     private void Update()
     {
         GillaStains.Pump();
-        bool changed = false;
-        if (falling.Count > 0)
+        if (falling.Count >= 1)
         {
             Land();
         }
-        bool all = nextFollow <= Time.time;
-        if (all)
+        if (showing == 0)
         {
-            nextFollow = Time.time + FollowEvery;
+            return;
         }
-        if (Follow(all))
+        bool changed = Follow(false);
+        if (Time.time < nextFade)
         {
-            changed = true;
-        }
-        if (showing != 0 && nextFade <= Time.time)
-        {
-            showing = 0;
-            nextFade = Time.time + 0.25f;
-            float now = Time.time;
-            for (int i = 0; i < MostSplats; i++)
+            if (changed)
             {
-                if (born[i] <= 0f)
-                {
-                    continue;
-                }
-                if (Kept(i))
-                {
-                    showing++;
-                    continue;
-                }
-                float alpha = 1f - Mathf.Clamp01((now - born[i] - lasts[i]) / Thins);
-                if (alpha <= 0f)
-                {
-                    Drop(i);
-                    changed = true;
-                    continue;
-                }
-                showing++;
-                if (1f <= alpha)
-                {
-                    continue;
-                }
-                byte a = (byte)(int)(alpha * 255f);
-                for (int k = 0; k < 4; k++)
-                {
-                    colours[i * 4 + k].a = a;
-                }
-                changed = true;
+                Push();
             }
+            return;
+        }
+        nextFade = Time.time + 0.25f;
+        changed |= Follow(true);
+        showing = 0;
+        for (int i = 0; i < MostSplats; i++)
+        {
+            if (born[i] <= 0f)
+            {
+                continue;
+            }
+            if (Kept(i))
+            {
+                born[i] = Time.time;    // kept: its time starts again
+                showing++;
+                continue;
+            }
+            float alpha = 1f - Mathf.Clamp01((Time.time - born[i] - lasts[i]) / Thins);
+            if (alpha <= 0f)
+            {
+                Drop(i);
+                changed = true;
+                continue;
+            }
+            showing++;
+            if (alpha >= 1f)
+            {
+                continue;
+            }
+            byte a = (byte)(int)(alpha * 255f);
+            for (int k = 0; k < 4; k++)
+            {
+                colours[i * 4 + k].a = a;
+            }
+            changed = true;
         }
         if (changed)
         {
@@ -544,12 +482,12 @@ public class GillaSplatter : MonoBehaviour
         bool changed = false;
         for (int i = 0; i < MostSplats; i++)
         {
-            if (born[i] <= 0f || (!rides[i] && !all))
+            if (born[i] <= 0f)
             {
                 continue;
             }
             Collider col = onCol[i];
-            if (ReferenceEquals(col, null))
+            if (ReferenceEquals(col, null) || (!all && !rides[i]))
             {
                 continue;
             }
@@ -564,228 +502,168 @@ public class GillaSplatter : MonoBehaviour
                 continue;
             }
             Transform t = col.transform;
-            Vector3 at = t.position;
+            Vector3 pos = t.position;
             Quaternion turn = t.rotation;
-            if ((at - onAt[i]).sqrMagnitude < 1e-8f && Quaternion.Dot(turn, onTurn[i]) > 0.999999f)
+            if ((pos - onAt[i]).sqrMagnitude < 1e-10f && Quaternion.Dot(turn, onTurn[i]) > 0.999999f)
             {
                 continue;
             }
-            Quaternion by = turn * Quaternion.Inverse(onTurn[i]);
+            onAt[i] = pos;
+            onTurn[i] = turn;
+            Vector3 n = t.TransformDirection(onFaces[i]);
             for (int k = 0; k < 4; k++)
             {
-                int idx = i * 4 + k;
-                verts[idx] = at + by * (verts[idx] - onAt[i]);
-                normals[idx] = by * normals[idx];
+                verts[i * 4 + k] = t.TransformPoint(onLocal[i * 4 + k]);
+                normals[i * 4 + k] = n;
             }
-            onAt[i] = at;
-            onTurn[i] = turn;
             changed = true;
         }
         return changed;
     }
 
-    // That splat goes.
     private void Drop(int i)
     {
         born[i] = 0f;
         onCol[i] = null;
         rides[i] = false;
         keptBy[i] = null;
-        merged[i] = 0;
-        sizes[i] = 0f;
         for (int k = 0; k < 4; k++)
         {
             verts[i * 4 + k] = Vector3.zero;
         }
     }
 
-    // Kept: a pool whose keeper is still there. Once it's gone the pool starts its own time.
     private bool Kept(int i)
     {
-        Object by = keptBy[i];
-        if (ReferenceEquals(by, null))
-        {
-            return false;
-        }
-        if (by != null)
-        {
-            return true;
-        }
-        keptBy[i] = null;
-        born[i] = Time.time;
-        lasts[i] = PoolStays;
-        return false;
+        Object k = keptBy[i];
+        return !ReferenceEquals(k, null) && k != null;
     }
 
-    // A slot for a new splat: a free one, else the oldest that isn't kept.
+    // A free slot, else the oldest that isn't kept; -1 when every one is kept.
     private int Take()
     {
-        for (int n = 0; n < MostSplats; n++)
-        {
-            int i = (next + n) % MostSplats;
-            if (born[i] <= 0f)
-            {
-                next = (i + 1) % MostSplats;
-                return i;
-            }
-        }
         int oldest = -1;
-        float when = float.MaxValue;
         for (int i = 0; i < MostSplats; i++)
         {
-            if (!ReferenceEquals(keptBy[i], null) && keptBy[i] != null)
+            if (born[i] <= 0f)
+            {
+                return i;
+            }
+            if (Kept(i))
             {
                 continue;
             }
-            if (born[i] < when)
+            if (oldest < 0 || born[i] < born[oldest])
             {
-                when = born[i];
                 oldest = i;
             }
         }
-        if (oldest < 0)
-        {
-            oldest = next;
-            next = (next + 1) % MostSplats;
-        }
-        Drop(oldest);
         return oldest;
     }
 
-    // The drops in the air fall; where they land (not in water) they leave a drop.
+    // Drops that have got where they were falling land there: a new drop, or the one there grows.
     private void Land()
     {
-        float dt = Mathf.Min(Time.deltaTime, 0.05f);
-        float now = Time.time;
-        bool landed = false;
-        for (int i = falling.Count - 1; i >= 0; i--)
+        bool changed = false;
+        for (int j = falling.Count - 1; j >= 0; j--)
         {
-            Falling f = falling[i];
-            if (now - f.since > FallsFor)
+            (float when, Vector3 at, Vector3 normal, Collider on, float size) f = falling[j];
+            if (Time.time < f.when)
             {
-                falling.RemoveAt(i);
                 continue;
             }
-            Vector3 v = f.v + Vector3.down * (Gravity * dt);
-            Vector3 step = v * dt;
-            float far = step.magnitude;
-            if (far < 1e-5f)
+            falling.RemoveAt(j);
+            DropsLanded++;
+            int near = -1;
+            for (int i = 0; i < born.Length; i++)
             {
-                f.v = v;
-                falling[i] = f;
-                continue;
-            }
-            if (RaysNow(1) < 1)
-            {
-                break;   // next frame
-            }
-            RaycastHit hit;
-            if (Physics.Raycast(f.at, step / far, out hit, far + 0.01f, Solid, QueryTriggerInteraction.Ignore))
-            {
-                falling.RemoveAt(i);
-                if (!InWater(hit.point))
+                if (born[i] > 0f && kinds[i] == Kind.Drop
+                    && ((verts[i * 4] + verts[i * 4 + 2]) * 0.5f - f.at).sqrMagnitude < 0.0036f)
                 {
-                    float size = f.size * Random.Range(0.8f, 1.3f);
-                    if (Grow(hit.point, hit.collider, size) < 0)
-                    {
-                        Splat(hit.point, hit.normal, size, v, hit.collider, Random.Range(0, Tiles * Tiles), DropStays, Kind.Drop, true);
-                    }
-                    landed = true;
+                    near = i;
+                    break;
                 }
+            }
+            if (near < 0)
+            {
+                Splat(f.at, f.normal, f.size, Vector3.zero, f.on, Random.Range(0, 8) + 24, 22f, Kind.Drop, true);
+                changed = true;
                 continue;
             }
-            f.at += step;
-            f.v = v;
-            falling[i] = f;
+            // another drop on the one there: it's fresh again, a little bigger (if that fits there)
+            born[near] = Time.time;
+            for (int k = 0; k < 4; k++)
+            {
+                colours[near * 4 + k].a = 255;
+            }
+            float was = sizes[near];
+            Vector3 v0 = verts[near * 4];
+            Vector3 v2 = verts[near * 4 + 2];
+            Vector3 side = (verts[near * 4 + 1] - v0).normalized;
+            Vector3 up = (verts[near * 4 + 3] - v0).normalized;
+            float grow = Mathf.Min(was * 1.18f, 0.36f);
+            if (grow > sizes[near] && Fits((v0 + v2) * 0.5f, normals[near * 4], side, up, grow))
+            {
+                Size(near, grow);
+            }
+            merged[near]++;
+            if (merged[near] == 3)
+            {
+                Tile(near, Random.Range(0, 8) + 16);    // three on one: it's a small pool now
+            }
+            changed = true;
         }
-        if (landed)
+        if (changed)
         {
             Push();
         }
     }
 
-    // A drop landing on a drop or pool already there makes that one a little bigger instead.
-    private int Grow(Vector3 at, Collider on, float size)
-    {
-        for (int i = 0; i < MostSplats; i++)
-        {
-            if (born[i] <= 0f || kinds[i] == Kind.Splash || onCol[i] != on)
-            {
-                continue;
-            }
-            Vector3 middle = Middle(i);
-            float r = sizes[i] * 0.4f;
-            if ((middle - at).sqrMagnitude > r * r)
-            {
-                continue;
-            }
-            merged[i]++;
-            if (kinds[i] == Kind.Drop && sizes[i] < size * 3f)
-            {
-                Size(i, sizes[i] + size * 0.25f);
-            }
-            born[i] = Mathf.Max(born[i], Time.time - 1f);   // freshened
-            return i;
-        }
-        return -1;
-    }
-
-    private Vector3 Middle(int i)
-    {
-        int b = i * 4;
-        return (verts[b] + verts[b + 1] + verts[b + 2] + verts[b + 3]) * 0.25f;
-    }
-
-    // That splat, another size about its middle (its turn kept).
+    // Splat i made that big, about its middle.
     private void Size(int i, float size)
     {
-        int b = i * 4;
-        Vector3 middle = Middle(i);
-        Vector3 fwd = verts[b + 1] - verts[b];
-        Vector3 right = verts[b + 3] - verts[b];
-        float was = Mathf.Max(sizes[i], 1e-4f);
-        if (fwd.sqrMagnitude < 1e-10f || right.sqrMagnitude < 1e-10f)
-        {
-            return;
-        }
-        fwd = fwd.normalized;
-        right = right.normalized;
-        float half = size * 0.5f;
-        verts[b] = middle - fwd * half - right * half;
-        verts[b + 1] = middle + fwd * half - right * half;
-        verts[b + 2] = middle + fwd * half + right * half;
-        verts[b + 3] = middle - fwd * half + right * half;
+        Vector3 v0 = verts[i * 4];
+        Vector3 v2 = verts[i * 4 + 2];
+        Vector3 side = (verts[i * 4 + 1] - v0).normalized;
+        Vector3 up = (verts[i * 4 + 3] - v0).normalized;
+        Vector3 mid = (v0 + v2) * 0.5f;
+        float h = size * 0.5f;
+        verts[i * 4] = mid - side * h - up * h;
+        verts[i * 4 + 1] = mid + side * h - up * h;
+        verts[i * 4 + 2] = mid + side * h + up * h;
+        verts[i * 4 + 3] = mid - side * h + up * h;
         sizes[i] = size;
-        if (size > was)
+        if (onCol[i] != null)
         {
-            nextFade = Mathf.Min(nextFade, Time.time + 1f);
+            Transform t = onCol[i].transform;
+            for (int k = 0; k < 4; k++)
+            {
+                onLocal[i * 4 + k] = t.InverseTransformPoint(verts[i * 4 + k]);
+            }
         }
     }
 
-    // Which of the atlas's Tiles x Tiles pictures that splat shows.
+    // The splat texture is 4 x 8 tiles: splashes 0-15, pools 16-23, drops 24-31.
     private void Tile(int i, int tile)
     {
-        tile = ((tile % (Tiles * Tiles)) + Tiles * Tiles) % (Tiles * Tiles);
-        float step = 1f / Tiles;
-        float u = (tile % Tiles) * step;
-        float v = (tile / Tiles) * step;
-        int b = i * 4;
-        uvs[b] = new Vector2(u, v);
-        uvs[b + 1] = new Vector2(u + step, v);
-        uvs[b + 2] = new Vector2(u + step, v + step);
-        uvs[b + 3] = new Vector2(u, v + step);
-    }
-
-    // All four corners of a splat that size there are on something (it doesn't hang over an edge).
-    private static bool Fits(Vector3 at, Vector3 normal, Vector3 side, Vector3 up, float size)
-    {
-        float half = size * 0.5f;
+        float u = (tile % 4) * 0.25f;
+        float v = (tile / 4) * 0.125f;
         for (int k = 0; k < 4; k++)
         {
-            float u = (k == 0 || k == 3) ? -half : half;
-            float v = k > 1 ? half : -half;
-            Vector3 origin = at + normal * 0.03f + side * u + up * v;
-            if (!Physics.Raycast(origin, -normal, 0.08f, Solid, QueryTriggerInteraction.Ignore))
+            uvs[i * 4 + k] = new Vector2(u + (k == 1 || k == 2 ? 0.25f : 0f), v + (k >= 2 ? 0.125f : 0f));
+        }
+    }
+
+    // Is there floor (or wall) under all four corners of a splat that big there?
+    private static bool Fits(Vector3 at, Vector3 normal, Vector3 side, Vector3 up, float size)
+    {
+        float h = size * 0.5f;
+        for (int k = 0; k < 4; k++)
+        {
+            float a = k == 0 || k == 3 ? -h : h;
+            float b = k < 2 ? -h : h;
+            Vector3 from = at + normal * 0.03f + side * a + up * b;
+            if (!Physics.Raycast(from, -normal, 0.08f, Solid, QueryTriggerInteraction.Ignore))
             {
                 return false;
             }
@@ -793,19 +671,18 @@ public class GillaSplatter : MonoBehaviour
         return true;
     }
 
-    // Something that moves (or may): what's on it goes with it.
+    // Does that move (a body, a door, something animated)? Splats on it ride along.
     private static bool Moves(Collider col)
     {
-        if (col == null)
-        {
-            return false;
-        }
         if (col.attachedRigidbody != null)
         {
             return true;
         }
-        Transform t = col.transform;
-        return t.GetComponentInParent<GillaDoor>() != null || t.GetComponentInParent<Animator>() != null;
+        if (col.GetComponentInParent<GillaDoor>() != null || col.GetComponentInParent<GillaProximityDoor>() != null)
+        {
+            return true;
+        }
+        return col.GetComponentInParent<Animator>() != null;
     }
 
     private void Push()
@@ -819,261 +696,211 @@ public class GillaSplatter : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void FreshRays()
     {
-        rayed = 0;
-        rayedAt = -1;
-        caves = null;
-        cavesAt = -100f;
-        lastSplashedFrame = -1;
+        rayed = 0f;
+        rayedAt = 0f;
     }
 
-    // How many of `want` raycasts may be cast this frame (all of them, or what's left of the budget).
+    // How many of the `want` raycasts may be cast now: the rays cast lately (they're forgotten over
+    // 1.5 s) stay under 90, though at least 3 are always let through.
     private static int RaysNow(int want)
     {
-        int frame = Time.frameCount;
-        if (rayedAt != frame)
+        float now = Time.unscaledTime;
+        float since = now - rayedAt;
+        if (since < 0f)
         {
-            rayedAt = frame;
-            rayed = 0;
+            since = 0f;
         }
-        int may = Mathf.Clamp(RaysPerFrame - rayed, 0, want);
-        rayed += may;
-        return may;
-    }
-
-    private void Ground(Vector3 at, float strength)
-    {
-        int count = Mathf.RoundToInt(strength * 10f);
-        float s = Mathf.Sqrt(strength);
-        Vector3 origin = at + Vector3.up * 0.05f;
-        RaycastHit hit;
-        int rays = RaysNow(count + 4);
-        for (int i = 0; i < rays; i++)
+        // RECOVERY: unsure — the decay call is an unnamed math helper; read as exp(-since / 1.5).
+        rayed *= Mathf.Exp(since / -1.5f);
+        rayedAt = now;
+        int n = want;
+        if (rayed + want > 90f)
         {
-            Vector3 d = Random.onUnitSphere;
-            bool down = (i & 3) == 3;
-            float lift = down ? 0f : 0.35f;
-            d.y = Mathf.Abs(d.y) * (down ? -0.15f : -1.3f) - lift;
-            Vector3 dir = d.normalized;
-            if (Physics.Raycast(origin, dir, out hit, s * 2.6f, Solid, QueryTriggerInteraction.Ignore))
+            n = Mathf.RoundToInt(Mathf.Clamp01((90f - rayed) / want) * want);
+            if (n < 3)
             {
-                if (InWater(hit.point)) continue;
-                float w = 1f - hit.distance / (s * 2.6f);
-                w = Mathf.Min(w * w, 1f);
-                Splat(hit.point, hit.normal, s * (w * 0.5f + 0.12f) * Random.Range(0.75f, 1.25f), dir, hit.collider, Random.Range(0, Tiles * Tiles), Stays, Kind.Splash, true);
+                n = 3;
             }
         }
-        RaycastHit floor;
-        if (RaysNow(1) == 1 && Physics.Raycast(origin, Vector3.down, out floor, 4f, Solid, QueryTriggerInteraction.Ignore) && !InWater(floor.point))
+        rayed += n;
+        return n;
+    }
+
+    // A hit's blood thrown out round it: rays out and down (every 4th near level, for the walls),
+    // a splash where each lands, the nearer the bigger, and one straight down.
+    private void Ground(Vector3 at, float strength)
+    {
+        int rays = RaysNow(Mathf.RoundToInt(strength * 10f) + 4);
+        float big = Mathf.Sqrt(strength);
+        Vector3 from = at + Vector3.up * 0.05f;
+        float reach = big * 2.6f;
+        RaycastHit hit;
+        for (int k = 0; k < rays; k++)
         {
-            Splat(floor.point, floor.normal, s * 0.75f, Vector3.down, floor.collider, Random.Range(0, Tiles * Tiles), Stays, Kind.Splash, true);
+            Vector3 d = Random.onUnitSphere;
+            bool wall = (k & 3) == 3;
+            d.y = Mathf.Abs(d.y) * (wall ? -0.15f : -1.3f) - (wall ? 0f : 0.35f);
+            d = d.normalized;
+            if (!Physics.Raycast(from, d, out hit, reach, Solid, QueryTriggerInteraction.Ignore))
+            {
+                continue;
+            }
+            float near = 1f - hit.distance / reach;
+            near *= near;
+            if (near > 1f)
+            {
+                near = 1f;
+            }
+            float s = near * 0.5f + 0.12f;
+            float r = Random.Range(0.75f, 1.25f);
+            Splat(hit.point, hit.normal, big * (s * r), d, hit.collider, Random.Range(0, 16), 55f, Kind.Splash, true);
+        }
+        if (Physics.Raycast(from, Vector3.down, out hit, 4f, Solid, QueryTriggerInteraction.Ignore))
+        {
+            Splat(hit.point, hit.normal, big * 0.75f, Vector3.down, hit.collider, Random.Range(0, 16), 55f, Kind.Splash, true);
         }
         Push();
     }
 
-    private void Splat(Vector3 at, Vector3 normal, float size, Vector3 came)
-    {
-        Splat(at, normal, size, came, null, Random.Range(0, Tiles * Tiles), Stays, Kind.Splash, true);
-    }
-
-    // A splat: on `on` (it rides it if it moves), that tile, staying that long. fit: it's made
-    // smaller (twice) till its corners are all on something, or there's none. Its slot, or -1.
+    // A splat put down there (a quad on that face, turned along `came`), lit by the light probes there.
+    // fit: made smaller until it fits there (up to twice), or not made. Its slot, or -1.
     private int Splat(Vector3 at, Vector3 normal, float size, Vector3 came, Collider on, int tile, float stays, GillaSplatter.Kind kind, bool fit)
     {
-        if (normal.sqrMagnitude < 1e-6f)
+        Vector3 side = Vector3.ProjectOnPlane(came, normal);
+        if (side.sqrMagnitude < 0.01f)
         {
-            normal = Vector3.up;
+            side = Vector3.ProjectOnPlane(Random.onUnitSphere, normal);
         }
-        normal.Normalize();
-        came = Vector3.ProjectOnPlane(came, normal);
-        if (came.sqrMagnitude < 0.01f)
-        {
-            came = Vector3.ProjectOnPlane(Random.onUnitSphere, normal);
-            if (came.sqrMagnitude < 1e-6f) came = Vector3.ProjectOnPlane(Vector3.forward, normal);
-            if (came.sqrMagnitude < 1e-6f) came = Vector3.ProjectOnPlane(Vector3.right, normal);
-        }
-        Quaternion rotation = Quaternion.AngleAxis(Random.Range(-25f, 25f), normal);
-        Vector3 fwd = rotation * came.normalized;
-        Vector3 right = Vector3.Cross(normal, fwd);
+        side = side.normalized;
         if (fit)
         {
-            int attempt = 0;
-            while (true)
+            side = Quaternion.AngleAxis(Random.Range(-25f, 25f), normal) * side;
+        }
+        Vector3 up = Vector3.Cross(normal, side);
+        if (fit)
+        {
+            int tries = 2;
+            while (!Fits(at, normal, side, up, size))
             {
-                if (RaysNow(4) < 4)
+                if (tries == 0)
                 {
                     return -1;
                 }
-                if (Fits(at, normal, fwd, right, size))
-                {
-                    break;
-                }
-                if (attempt == 2)
-                {
-                    return -1;
-                }
-                attempt++;
+                tries--;
                 size *= 0.55f;
             }
         }
-        float half = size * 0.5f;
-        float neg = -half;
-        int slot = Take();
-        showing++;
-        serials[slot] = (serials[slot] + 1) & 0x7FFFFF;
-        born[slot] = Time.time;
-        kinds[slot] = kind;
-        lasts[slot] = stays;
-        sizes[slot] = size;
-        merged[slot] = 0;
-        keptBy[slot] = null;
-        nextFade = Mathf.Min(nextFade, Time.time + 1f);
-        // What it's on: it rides along if that moves, goes if that goes.
-        onCol[slot] = on;
-        rides[slot] = Moves(on);
-        if (on != null)
+        int i = Take();
+        if (i < 0)
         {
-            Transform t = on.transform;
-            onLocal[slot] = t.InverseTransformPoint(at);
-            onFaces[slot] = t.InverseTransformDirection(normal);
-            onAt[slot] = t.position;
-            onTurn[slot] = t.rotation;
+            return -1;
         }
-        float r = 1f;
-        float g;
-        float b;
-        if (LightmapSettings.lightProbes != null)
+        if (born[i] <= 0f)
+        {
+            showing++;
+        }
+        born[i] = Time.time;
+        kinds[i] = kind;
+        lasts[i] = stays;
+        sizes[i] = size;
+        merged[i] = 0;
+        keptBy[i] = null;
+        serials[i]++;
+        nextFade = Mathf.Min(nextFade, Time.time + 1f);
+        Color light = new Color(1f, 1f, 1f);
+        LightProbes probes = LightmapSettings.lightProbes;
+        if (probes != null)
         {
             SphericalHarmonicsL2 sh;
             LightProbes.GetInterpolatedProbe(at + normal * 0.1f, null, out sh);
             dirs[0] = normal;
             sh.Evaluate(dirs, heard);
-            r = heard[0].r;
-            g = heard[0].g;
-            b = heard[0].b;
+            light = heard[0];
         }
-        else
-        {
-            g = 1f;
-            b = 1f;
-        }
-        Color32 tint = new Color(Mathf.Clamp01(r * 0.8f + 0.03f), Mathf.Clamp01(g * 0.8f + 0.03f), Mathf.Clamp01(b * 0.8f + 0.03f), 1f);
-        lit[slot] = (byte)Mathf.Clamp(Mathf.RoundToInt((r + g + b) * 85f), 0, 255);
-        int baseIndex = slot * 4;
+        Color32 c = new Color(Mathf.Clamp01(light.r * 0.8f + 0.03f), Mathf.Clamp01(light.g * 0.8f + 0.03f), Mathf.Clamp01(light.b * 0.8f + 0.03f), 1f);
+        Tile(i, tile);
+        Vector3 mid = at + normal * 0.004f;    // just off the face
+        float h = size * 0.5f;
         for (int k = 0; k < 4; k++)
         {
-            bool mid = k == 1 || k == 2;
-            float u = mid ? half : neg;
-            float v = k < 2 ? neg : half;
-            int idx = baseIndex + k;
-            verts[idx] = at + normal * (kind == Kind.Pool ? 0.003f : 0.004f) + right * v + fwd * u;
-            normals[idx] = normal;
-            colours[idx] = tint;
+            float a = k == 0 || k == 3 ? -h : h;
+            float b = k > 1 ? h : -h;
+            verts[i * 4 + k] = mid + side * a + up * b;
+            normals[i * 4 + k] = normal;
+            colours[i * 4 + k] = c;
         }
-        Tile(slot, tile);
-        return slot;
+        onCol[i] = on;
+        rides[i] = on != null && Moves(on);
+        if (on != null)
+        {
+            Transform t = on.transform;
+            for (int k = 0; k < 4; k++)
+            {
+                onLocal[i * 4 + k] = t.InverseTransformPoint(verts[i * 4 + k]);
+            }
+            onFaces[i] = t.InverseTransformDirection(normal);
+            onAt[i] = t.position;
+            onTurn[i] = t.rotation;
+        }
+        return i;
     }
 
+    // The bodies near a hit get its blood: yours (everyone hears of it), the other apes', the dummies'.
     private static void Bodies(Vector3 at, float strength, Dismemberment not)
     {
-        NetworkBootstrap boot = NetworkBootstrap.Instance;
         float reach = Mathf.Sqrt(strength) * 2.4f;
-        if (boot != null)
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (boot != null && boot.tearing != null && boot.tearing.copies != null && !MonsterPlayer.IsMonster
+            && System.Array.IndexOf(boot.tearing.copies, not) < 0)
         {
-            if (boot.tearing != null)
+            Dismemberment[] copies = boot.tearing.copies;
+            for (int i = 0; i < copies.Length; i++)
             {
-                if (boot.tearing.copies != null)
+                Dismemberment c = copies[i];
+                if (c == null || !c.isActiveAndEnabled)
                 {
-                    if (!MonsterPlayer.IsMonster)
-                    {
-                        if (System.Array.IndexOf<Dismemberment>(boot.tearing.copies, not) < 0)
-                        {
-                            Dismemberment[] copies = boot.tearing.copies;
-                            for (int i = 0; i < copies.Length; i++)
-                            {
-                                Dismemberment copy = copies[i];
-                                if (copy != null && copy.isActiveAndEnabled)
-                                {
-                                    if (Body(copy, at, reach, strength, not))
-                                    {
-                                        // what lands on you is kept for everyone (late joiners too)
-                                        Splashed(Thrown(copy.transform, at, strength));
-                                    }
-                                    break;
-                                }
-                            }
-                        }
-                    }
+                    continue;
                 }
+                if (Body(c, at, reach, strength, not))
+                {
+                    NetworkApe.SplashedYou(Thrown(c.transform, at, strength));
+                }
+                break;
             }
         }
         foreach (NetworkApe ape in NetworkApe.All)
         {
-            if (ape != null && ape != NetworkApe.Local)
+            if (ape != null && ape != NetworkApe.Local && ape.tearing != null)
             {
-                Dismemberment apeCopy = ape.tearing != null ? ape.tearing : ape.GetComponentInChildren<Dismemberment>() /* ? */;
-                if (apeCopy != null)
-                {
-                    Body(apeCopy, at, reach, strength, not);
-                }
+                Body(ape.tearing, at, reach, strength, not);
             }
         }
         foreach (GillaDummy dummy in GillaDummy.All)
         {
-            if (dummy != null)
+            if (dummy != null && dummy.tearing != null)
             {
-                Dismemberment dummyCopy = dummy.tearing != null ? dummy.tearing : dummy.GetComponentInChildren<Dismemberment>() /* ? */;
-                if (dummyCopy != null)
-                {
-                    Body(dummyCopy, at, reach, strength, not);
-                }
+                Body(dummy.tearing, at, reach, strength, not);
             }
         }
     }
 
-    // A splash from `at` over that body, if it's near enough: true when it was splashed.
+    // That body, if it's near enough, gets the splash (unless its stains are busy being worked out).
     private static bool Body(Dismemberment copy, Vector3 at, float reach, float strength, Dismemberment not)
     {
-        if (copy == null)
+        if (copy == null || copy == not || !copy.isActiveAndEnabled)
         {
             return false;
         }
-        if (copy == not)
+        if ((copy.transform.position - at).sqrMagnitude > reach * reach)
         {
             return false;
         }
-        if (!copy.isActiveAndEnabled)
+        GillaBloodied b = GillaBloodied.On(copy);
+        GillaStains.Sheet sheet = b.Sheet;
+        if (sheet == null || System.Threading.Volatile.Read(ref sheet.working) <= 1)
         {
-            return false;
+            b.Splash(at, reach, strength);
         }
-        Vector3 d = copy.transform.position - at;
-        if (reach * reach < d.sqrMagnitude)
-        {
-            return false;
-        }
-        GillaBloodied.On(copy).Splash(at, reach, strength);
         return true;
-    }
-
-    // One of your own rig's copies.
-    private static bool Yours(Dismemberment copy)
-    {
-        NetworkBootstrap boot = NetworkBootstrap.Instance;
-        if (copy == null || boot == null || boot.tearing == null || boot.tearing.copies == null)
-        {
-            return false;
-        }
-        return System.Array.IndexOf(boot.tearing.copies, copy) >= 0;
-    }
-
-    // Kept for everyone, once (the same splash said twice in a frame is one).
-    private static void Splashed(Vector4 v)
-    {
-        if (lastSplashedFrame == Time.frameCount && lastSplashed == v)
-        {
-            return;
-        }
-        lastSplashedFrame = Time.frameCount;
-        lastSplashed = v;
-        NetworkApe.SplashedYou(v);
     }
 }

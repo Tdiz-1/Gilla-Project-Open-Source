@@ -4657,6 +4657,1297 @@
       "IsLimitedEdition": false,
       "InitialLimitedEditionCount": 0,
       "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Ever",
+      "ItemClass": "Ever",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "Ever",
+      "Description": null,
+      "VirtualCurrencyPrices": {},
+      "RealCurrencyPrices": null,
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": {
+        "BundledItems": [
+          "PropellerCap",
+          "PartyHat",
+          "TopHat",
+          "Crown",
+          "CowboyHat",
+          "BaseballCap",
+          "VikingHelmet",
+          "ChefHat",
+          "Beanie",
+          "Shades",
+          "BunnyEars",
+          "WizardHat",
+          "BowTie",
+          "Necktie",
+          "GoldChain",
+          "Scarf",
+          "Bandana",
+          "Backpack",
+          "AngelWings",
+          "BatWings",
+          "Cape",
+          "Jetpack",
+          "TurtleShell",
+          "BoxingGloves",
+          "FoamFinger",
+          "SpikedBracelet",
+          "Sweatband",
+          "GoldBangles",
+          "TinyPupils",
+          "BigPupils",
+          "BlueEyes",
+          "GreenEyes",
+          "GoldEyes",
+          "RedEyes",
+          "BigBlueEyes",
+          "PugEyes",
+          "ReaperSkin",
+          "ReaperHood",
+          "SoulScythe",
+          "VoidWalkerSkin",
+          "OrbitCrown",
+          "BlackHole",
+          "DragonSkin",
+          "DragonHorns",
+          "DragonWings",
+          "DragonTail",
+          "OGBadge",
+          "OGGlasses",
+          "OGPuppets",
+          "VIPSuit",
+          "VIPFedora",
+          "VIPTie",
+          "VIPCuffs",
+          "OGMonkey",
+          "CoconutHat",
+          "Pacifier",
+          "Diaper",
+          "VIPEyes",
+          "HardHat",
+          "DerpEyes",
+          "SamuraiHat",
+          "BucketHat",
+          "WatermelonHat",
+          "SkiMask",
+          "IcedShades",
+          "IcedChain",
+          "Plunger",
+          "BuckTeeth",
+          "ClownNose",
+          "DuckFloat",
+          "CatEars",
+          "DogEars",
+          "OutlawHat",
+          "Moustache",
+          "OutlawVest",
+          "Revolver",
+          "Toothpick",
+          "Tongue",
+          "ChubbyFace",
+          "NerdGlasses",
+          "Pencil",
+          "Apple",
+          "TrafficCone",
+          "SantaJacket",
+          "SantaCap",
+          "SantaFullBeard",
+          "SnowTopHat",
+          "CarrotNose",
+          "SnowmanSuit",
+          "ElfHat",
+          "ElfEars",
+          "ElfTunic",
+          "ElfCandyCane",
+          "ReindeerAntlers",
+          "RudolphNose",
+          "PenguinHat",
+          "SnowGlobeHead",
+          "TreeHat",
+          "GiftBoxHat",
+          "GingerbreadHouseHat",
+          "IceBlockHead",
+          "TangledLights",
+          "LightUpSweater",
+          "GingerbreadMan",
+          "SizeMenu",
+          "PunchMenu",
+          "OPMenu",
+          "TeleportMenu",
+          "MonsterRobot",
+          "MonsterPickaxe",
+          "MonsterRot",
+          "MonsterCrush",
+          "MonsterSkewer",
+          "VipTag",
+          "CreatorTag",
+          "BetaTag",
+          "Cowboy",
+          "VIP",
+          "Boss",
+          "Nerd",
+          "Santa",
+          "Snowman",
+          "Elf",
+          "Reaper",
+          "VoidWalker",
+          "Dragon",
+          "OGPack",
+          "GrinnerAsh",
+          "GrinnerCoal",
+          "GrinnerMoss",
+          "GrinnerRust",
+          "GrinnerFrostbite",
+          "GrinnerCharred",
+          "GrinnerToxic",
+          "GrinnerBoneKing",
+          "SkinCrateGrinner",
+          "RobotCobalt",
+          "RobotOlive",
+          "RobotDesert",
+          "RobotViolet",
+          "RobotRustbucket",
+          "RobotHazard",
+          "RobotGlitch",
+          "RobotOverlord",
+          "SkinCrateRobot",
+          "RotPallid",
+          "RotBruised",
+          "RotBog",
+          "RotJaundice",
+          "RotMummy",
+          "RotDrowned",
+          "RotSpore",
+          "RotRotKing",
+          "SkinCrateRot",
+          "CrushSlate",
+          "CrushOxblood",
+          "CrushDune",
+          "CrushPine",
+          "CrushGranite",
+          "CrushMolten",
+          "CrushThunder",
+          "CrushExecutioner",
+          "SkinCrateCrush",
+          "PickaxeSnow",
+          "PickaxeMidnight",
+          "PickaxeGrizzly",
+          "PickaxeGinger",
+          "PickaxeGoldRush",
+          "PickaxeObsidian",
+          "PickaxeAmethyst",
+          "PickaxeGeode",
+          "SkinCratePickaxe",
+          "DayzeHat",
+          "IceStaff",
+          "MushroomHat",
+          "EvilSantaCoat",
+          "EvilSantaHat",
+          "EvilSantaBeard",
+          "TinySnowman",
+          "BlastElectric",
+          "BlastIce",
+          "BlastHole",
+          "BlastNuke",
+          "BlastBanana",
+          "BlastSlime",
+          "BlastFireworks",
+          "BlastBats",
+          "BlastGlitch",
+          "BlastTornado",
+          "HeadBandage",
+          "GauzePatch",
+          "Bandages",
+          "ElfOnHead",
+          "BananaOnHead",
+          "PotHat",
+          "WorkHardHat",
+          "SafetyGoggles",
+          "HiVisVest",
+          "Hammer",
+          "FlowerCrownDaisy",
+          "PaperHat",
+          "SkiGoggles",
+          "ReindeerHug",
+          "Blush",
+          "MonsterAuger",
+          "MonsterGrapple",
+          "MonsterBrute",
+          "Bandage",
+          "Construction",
+          "EvilSanta"
+        ],
+        "BundledResultTables": [],
+        "BundledVirtualCurrencies": null
+      },
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "DayzeHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "DAYZE HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {},
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "IceStaff",
+      "ItemClass": "Toy",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ICE STAFF",
+      "Description": null,
+      "VirtualCurrencyPrices": {},
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "MushroomHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "MUSHROOM HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 750
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "EvilSantaCoat",
+      "ItemClass": "Skin",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "EVIL COAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "EvilSantaHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "EVIL HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "EvilSantaBeard",
+      "ItemClass": "Mouth",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "EVIL BEARD",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "TinySnowman",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "TINY SNOWMAN",
+      "Description": null,
+      "VirtualCurrencyPrices": {},
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastElectric",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ELECTRIC BLAST",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastIce",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ICE SHATTER",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastHole",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BLACK HOLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastNuke",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "MINI NUKE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 2000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastBanana",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BANANA BOMB",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastSlime",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SLIME SPLASH",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastFireworks",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "FIREWORKS",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastBats",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BAT SWARM",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastGlitch",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "GLITCH",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 2000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BlastTornado",
+      "ItemClass": "Blast",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "TORNADO",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 2000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "HeadBandage",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "HEAD BANDAGE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "GauzePatch",
+      "ItemClass": "Face",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "EYE PATCH",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Bandages",
+      "ItemClass": "Body",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BANDAGES",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "ElfOnHead",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "ELF ON HEAD",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "BananaOnHead",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BANANA",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 750
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "PotHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "POT HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "WorkHardHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SITE HARD HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SafetyGoggles",
+      "ItemClass": "Face",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SAFETY GOGGLES",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "HiVisVest",
+      "ItemClass": "Body",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "HI-VIS VEST",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Hammer",
+      "ItemClass": "Toy",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "HAMMER",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "FlowerCrownDaisy",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "DAISY CROWN",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 750
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "PaperHat",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "PAPER HAT",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "SkiGoggles",
+      "ItemClass": "Face",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "SKI GOGGLES",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 750
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "ReindeerHug",
+      "ItemClass": "Head",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "REINDEER HUG",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 1000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Blush",
+      "ItemClass": "Face",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BLUSH",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "MonsterAuger",
+      "ItemClass": "Monster",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "AUGER",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 2500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "MonsterGrapple",
+      "ItemClass": "Monster",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "GRAPPLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 2500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "MonsterBrute",
+      "ItemClass": "Monster",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BRUTE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 2500
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": null,
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Bandage",
+      "ItemClass": "Bundle",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "BANDAGE BUNDLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 3000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": {
+        "BundledItems": [
+          "HeadBandage",
+          "GauzePatch",
+          "Bandages"
+        ],
+        "BundledResultTables": [],
+        "BundledVirtualCurrencies": {
+          "CO": 2500
+        }
+      },
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "Construction",
+      "ItemClass": "Bundle",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "CONSTRUCTION BUNDLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 4000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": {
+        "BundledItems": [
+          "WorkHardHat",
+          "SafetyGoggles",
+          "HiVisVest",
+          "Hammer"
+        ],
+        "BundledResultTables": [],
+        "BundledVirtualCurrencies": {
+          "CO": 2500
+        }
+      },
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
+    },
+    {
+      "ItemId": "EvilSanta",
+      "ItemClass": "Bundle",
+      "CatalogVersion": "Cosmetics",
+      "DisplayName": "EVIL SANTA BUNDLE",
+      "Description": null,
+      "VirtualCurrencyPrices": {
+        "CO": 3000
+      },
+      "RealCurrencyPrices": {},
+      "Tags": [],
+      "CustomData": null,
+      "Consumable": {
+        "UsageCount": null,
+        "UsagePeriod": null,
+        "UsagePeriodGroup": null
+      },
+      "Container": null,
+      "Bundle": {
+        "BundledItems": [
+          "EvilSantaCoat",
+          "EvilSantaHat",
+          "EvilSantaBeard"
+        ],
+        "BundledResultTables": [],
+        "BundledVirtualCurrencies": {
+          "CO": 2500
+        }
+      },
+      "CanBecomeCharacter": false,
+      "IsStackable": false,
+      "IsTradable": false,
+      "ItemImageUrl": null,
+      "IsLimitedEdition": false,
+      "InitialLimitedEditionCount": 0,
+      "ActivatedMembership": null
     }
   ],
   "DropTables": [
@@ -4796,51 +6087,6 @@
       ]
     },
     {
-      "TableId": "SkinDropsCrush",
-      "Nodes": [
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushSlate",
-          "Weight": 15
-        },
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushOxblood",
-          "Weight": 15
-        },
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushDune",
-          "Weight": 15
-        },
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushPine",
-          "Weight": 15
-        },
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushGranite",
-          "Weight": 13
-        },
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushMolten",
-          "Weight": 13
-        },
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushThunder",
-          "Weight": 10
-        },
-        {
-          "ResultItemType": "ItemId",
-          "ResultItem": "CrushExecutioner",
-          "Weight": 4
-        }
-      ]
-    },
-    {
       "TableId": "SkinDropsPickaxe",
       "Nodes": [
         {
@@ -4881,6 +6127,51 @@
         {
           "ResultItemType": "ItemId",
           "ResultItem": "PickaxeGeode",
+          "Weight": 4
+        }
+      ]
+    },
+    {
+      "TableId": "SkinDropsCrush",
+      "Nodes": [
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushSlate",
+          "Weight": 15
+        },
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushOxblood",
+          "Weight": 15
+        },
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushDune",
+          "Weight": 15
+        },
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushPine",
+          "Weight": 15
+        },
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushGranite",
+          "Weight": 13
+        },
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushMolten",
+          "Weight": 13
+        },
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushThunder",
+          "Weight": 10
+        },
+        {
+          "ResultItemType": "ItemId",
+          "ResultItem": "CrushExecutioner",
           "Weight": 4
         }
       ]

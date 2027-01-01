@@ -1,134 +1,152 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled IL2CPP build (cpp2il ISIL), method by method.
 // MonsterChoice: which monster you are when you're BE THE MONSTER's monster (GILLA-LAB's MONSTERS tab,
-// and the monsters' stands, GillaBundleStand.monsterName). The choosable ones are the MonsterCatalog's
-// entries with `choosable` set: the Grinner, the Robot, the Pickaxe, and the newer build's Rot and Crush
-// (not Paragon: it wasn't in the original game). The Grinner is everyone's; the others are
-// yours by a purchase (Coins coins through the PlayFab catalog: its item is ItemFor(name), "MonsterRot"...,
-// bought by GillaEconomy.BuySku with its SKU) or by reaching their level (GillaLevel; the level panel's
-// REWARDS tab lists them). The pick is kept on the headset (Key).
+// and the monsters' stands). The choosable ones are the MonsterCatalog's entries with `choosable` set.
+// The Grinner is everyone's; the others are yours by their account item (Needs: "MonsterRobot"..., read
+// from the PlayFab inventory by Adopt; bought for coins with the SKU, Skus) or by reaching their level
+// (AtLevel, GillaLevel). The pick is kept on the headset ("Gilla.Monster").
 // Monster "numbers" are MonsterPlayer.Current's: the catalog index + 1 (0 = none, an ape).
-using System;
+// Unreleased: monsters left out of a build (none now); TestAsBuild treats the editor as a build.
 using System.Collections.Generic;
 using UnityEngine;
 
 public static class MonsterChoice
 {
-    public const string Key = "Gilla.Monster";
-    public const string PickKey = Key;
-    public const string Default = "Grinner";
-    // What the old store asked for one; this project sells them for coins (Coins), never for money.
-    public const string Usd = "$9.99";
-    public const string Price = Usd;
-    // Its price in coins (the PlayFab catalog's price of its item, ItemFor: GillaPurchases.CoinPrice).
+    // What another player's ape says about the monster it shows (NetworkApe.MonsterVouch): whether their
+    // account may play it.
+    public enum Vouch : byte
+    {
+        CantCheck = 0,
+        NotKnown = 1,
+        No = 2,
+        Yes = 3,
+    }
+
+    private const string Key = "Gilla.Monster";
+    // Its price in coins on the stands (GillaPurchases.CoinPrice).
+    // RECOVERY: kept for project callers (not in build: the build's price comes from the PlayFab catalog).
     public const int Coins = 2500;
-    // Every monster free to play (a test switch of the newer build's): never here, nothing is free.
-    public static readonly bool AllFree = false;
-    private const string GivenKey = "Gilla.Monster.Given.";
 
-    // What each one asks for, shown on its lock: a purchase ("BUY") or a level ("LEVEL").
-    public static readonly Dictionary<string, string> Needs = new Dictionary<string, string>
+    // The account item that makes each one yours.
+    private static readonly Dictionary<string, string> Needs = new Dictionary<string, string>
     {
-        { "Robot", "BUY" },
-        { "Pickaxe", "BUY" },
-        { "Rot", "BUY" },
-        { "Crush", "BUY" },
-        { "Skewer", "BUY" },   // the Christmas update's
+        { "Robot", "MonsterRobot" },
+        { "Pickaxe", "MonsterPickaxe" },
+        { "Rot", "MonsterRot" },
+        { "Crush", "MonsterCrush" },
+        { "Skewer", "MonsterSkewer" },
+        { "Auger", "MonsterAuger" },
+        { "Grapple", "MonsterGrapple" },
+        { "Brute", "MonsterBrute" },
     };
 
-    // The store SKU that gives each one (GillaEconomy.BuySku / GillaPurchases): bought for coins.
-    public static readonly Dictionary<string, string> Skus = new Dictionary<string, string>
+    // The store SKU that gives each one (GillaPurchases): bought for coins.
+    private static readonly Dictionary<string, string> Skus = new Dictionary<string, string>
     {
         { "Robot", "gilla_monster_robot" },
-        { "Pickaxe", "gilla_monster_pickaxe" },
         { "Rot", "gilla_monster_rot" },
         { "Crush", "gilla_monster_crush" },
+        { "Pickaxe", "gilla_monster_pickaxe" },
         { "Skewer", "gilla_monster_skewer" },
-    };
-
-    // The old store's add-ons that owned each one (an account holding it still has the monster: Adopt).
-    private static readonly Dictionary<string, string> UsdOwn = new Dictionary<string, string>
-    {
-        { "Robot", "gilla_monster_robot" },
-        { "Pickaxe", "gilla_monster_pickaxe" },
-        { "Rot", "gilla_monster_rot" },
-        { "Crush", "gilla_monster_crush" },
+        { "Auger", "gilla_monster_auger" },
+        { "Grapple", "gilla_monster_grapple" },
+        { "Brute", "gilla_monster_brute" },
     };
 
     // The level that gives each one for free (the level panel's REWARDS), in level order.
-    private static readonly (string monster, int level)[] AtLevel = new (string monster, int level)[]
+    private static readonly (string, int)[] AtLevel = new (string, int)[]
     {
-        ("Pickaxe", 25),
-        ("Robot", 50),
-        ("Rot", 75),
-        ("Crush", 100),
-        ("Skewer", 100),   // the Christmas update's Rewards board: SKEWER at level 100
+        ("Robot", 20),
+        ("Rot", 40),
+        ("Crush", 60),
+        ("Pickaxe", 80),
+        ("Skewer", 100),
+        ("Auger", 120),
+        ("Grapple", 140),
+        ("Brute", 160),
     };
 
     // Shown, but not yet to be played (its stand shows it in dots: MonsterOnShow).
-    public static readonly HashSet<string> Soon = new HashSet<string>();
+    private static readonly HashSet<string> Soon = new HashSet<string>();
+    // Left out of a build (out of the editor, or with TestAsBuild): not sold, not given, not played.
+    public static readonly string[] Unreleased = new string[0];
+    public static bool TestAsBuild;
+
+    // What it was on the old store, where it's not the usual $9.99.
+    private static readonly Dictionary<string, string> UsdOwn = new Dictionary<string, string>
+    {
+        { "Pickaxe", "$11.99" },
+    };
 
     // What each one does differently, a line each (GILLA-LAB's MONSTERS tab, its stand).
     private static readonly Dictionary<string, string[]> Abilities = new Dictionary<string, string[]>
     {
-        { "Grinner", new[] { "HANGS FROM ITS ARMS", "GRABS AND TEARS APES" } },
-        { "Robot", new[] { "HOLD THE TRIGGER: ITS HAND", "TURNS INTO A CHAINSAW", "SAWS LIMBS OFF" } },
-        { "Pickaxe", new[] { "WALKS ON ITS LEGS", "STABS APES WITH ITS PICK", "PULL THE TRIGGER: THROW IT", "AND IT COMES BACK" } },
-        { "Rot", new[] { "HANGS FROM ITS ARMS", "GRABS AND TEARS APES" } },
-        { "Crush", new[] { "SWING HIS HAMMER", "IT CRUSHES WHAT IT HITS", "GRABS AND TEARS APES" } },
-        { "Skewer", new[] { "HOLD THE TRIGGER: ITS BLADES", "STAB APES AND CARRY THEM", "SWING TO CHOP", "PULL APART TO TEAR" } },
+        // RECOVERY: unsure - this first key's string slot is mis-resolved in the dump; "CHAINSAW HAND" is the Robot's.
+        { "Robot", new[] { "CHAINSAW HAND" } },
+        { "Pickaxe", new[] { "WALKS ON TWO LEGS", "PICKAXE FOR AN ARM" } },
+        { "Rot", new[] { "BITES HEADS OFF" } },
+        { "Crush", new[] { "HAMMER FOR AN ARM", "SMASHES GILLAS TO PIECES" } },
+        { "Skewer", new[] { "BLADES OUT OF ITS HANDS", "RIPS GILLAS IN HALF" } },
+        { "Auger", new[] { "DRILL FOR A HAND", "DRILLS RIGHT THROUGH GILLAS" } },
+        { "Grapple", new[] { "GRAPPLING HOOK ARM", "REELS GILLAS IN" } },
+        { "Brute", new[] { "SQUEEZES GILLAS TO BITS", "PUNCHES GILLAS APART" } },
     };
 
+    private static (string, int)[] shownRewards;
+    // The account items you hold that give a monster (Needs' values).
     private static readonly HashSet<string> given = new HashSet<string>();
 
     // Editor/test: play as if this were picked, and as a player (no editor grants).
     public static string TestPick;
     public static bool TestAsPlayer;
-    // The pick as last read from the headset (Picked reads it once, then keeps it: Pick writes both).
+    // The pick as read from the headset once (Pick writes both).
     private static string pickedSaved;
 
-    public static IEnumerable<string> AllSkus
+    private static bool OutOfBuild
     {
-        get { return Skus.Values; }
+        get { return TestAsBuild || !Application.isEditor; }
     }
 
-    // (level, monster) in level order: the ones shown on the MONSTERS tab.
-    public static IReadOnlyList<KeyValuePair<int, string>> LevelRewards
+    public static bool IsUnreleased(string name)
     {
-        get
+        if (!OutOfBuild || string.IsNullOrEmpty(name))
         {
-            List<KeyValuePair<int, string>> list = new List<KeyValuePair<int, string>>();
-            foreach ((string monster, int level) r in AtLevel)
-            {
-                if (IsShown(r.monster))
-                {
-                    list.Add(new KeyValuePair<int, string>(r.level, r.monster));
-                }
-            }
-            list.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : string.CompareOrdinal(a.Value, b.Value));
-            return list;
+            return false;
         }
+        return System.Array.IndexOf(Unreleased, name) >= 0;
     }
 
     public static bool ComingSoon(string name)
     {
-        return !string.IsNullOrEmpty(name) && Soon.Contains(name);
+        if (string.IsNullOrEmpty(name))
+        {
+            return false;
+        }
+        return Soon.Contains(name);
     }
 
-    // What it was on the old store (only a monster that was sold there has one).
+    // What it was on the old store.
     public static string UsdFor(string name)
     {
-        return name != null && UsdOwn.ContainsKey(name) ? Usd : null;
+        string usd;
+        if (string.IsNullOrEmpty(name) || !UsdOwn.TryGetValue(name, out usd))
+        {
+            return "$9.99";
+        }
+        return usd;
     }
 
     public static string[] AbilitiesOf(string name)
     {
-        if (name != null && Abilities.TryGetValue(name, out string[] lines))
+        string[] lines;
+        if (!string.IsNullOrEmpty(name) && Abilities.TryGetValue(name, out lines))
         {
             return lines;
         }
@@ -137,22 +155,33 @@ public static class MonsterChoice
 
     public static string SkuFor(string name)
     {
-        if (name != null && Skus.TryGetValue(name, out string sku))
+        string sku;
+        if (string.IsNullOrEmpty(name) || IsUnreleased(name) || !Skus.TryGetValue(name, out sku))
         {
-            return sku;
+            return null;
         }
-        return null;
+        return sku;
+    }
+
+    public static IEnumerable<string> AllSkus
+    {
+        get
+        {
+            foreach (KeyValuePair<string, string> kv in Skus)
+            {
+                if (!IsUnreleased(kv.Key))
+                {
+                    yield return kv.Value;
+                }
+            }
+        }
     }
 
     public static string ForSku(string sku)
     {
-        if (string.IsNullOrEmpty(sku))
-        {
-            return null;
-        }
         foreach (KeyValuePair<string, string> kv in Skus)
         {
-            if (string.Equals(kv.Value, sku, StringComparison.OrdinalIgnoreCase))
+            if (kv.Value == sku && !IsUnreleased(kv.Key))
             {
                 return kv.Key;
             }
@@ -160,51 +189,55 @@ public static class MonsterChoice
         return null;
     }
 
-    // Yours outright: free, bought, or given by the account (Adopt) or here (EditorGiven).
+    // Yours by the account: you hold its item.
     public static bool Given(string name)
     {
-        if (string.IsNullOrEmpty(name))
+        string item = ItemFor(name);
+        if (item == null)
         {
             return false;
         }
-        if (name == Default || AllFree)
-        {
-            return true;
-        }
-        if (!Needs.ContainsKey(name) && LevelFor(name) <= 0)
-        {
-            return true;
-        }
-        if (given.Contains(name))
-        {
-            return true;
-        }
-        return PlayerPrefs.GetInt(GivenKey + name, 0) == 1;
+        return given.Contains(item);
     }
 
-    // A purchase that went through on this headset (and the editor's test grants).
+    // A purchase that went through here (and the editor's test grants), until the account's items come.
     public static void EditorGiven(string name)
     {
-        if (string.IsNullOrEmpty(name))
+        string item = ItemFor(name);
+        if (item != null)
         {
-            return;
+            given.Add(item);
         }
-        given.Add(name);
-        PlayerPrefs.SetInt(GivenKey + name, 1);
-        PlayerPrefs.Save();
+    }
+
+    // (monster, level) in level order, less any left out of this build.
+    public static IReadOnlyList<(string, int)> LevelRewards
+    {
+        get
+        {
+            if (Unreleased.Length == 0 || !OutOfBuild)
+            {
+                return AtLevel;
+            }
+            if (shownRewards == null)
+            {
+                shownRewards = System.Array.FindAll(AtLevel, r => !IsUnreleased(r.Item1));
+            }
+            return shownRewards;
+        }
     }
 
     public static int LevelFor(string name)
     {
-        if (name == null)
+        if (IsUnreleased(name))
         {
             return 0;
         }
-        foreach ((string monster, int level) r in AtLevel)
+        for (int i = 0; i < AtLevel.Length; i++)
         {
-            if (r.monster == name)
+            if (AtLevel[i].Item1 == name)
             {
-                return r.level;
+                return AtLevel[i].Item2;
             }
         }
         return 0;
@@ -213,137 +246,150 @@ public static class MonsterChoice
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
-        given.Clear();
         TestPick = null;
+        shownRewards = null;
         TestAsPlayer = false;
+        TestAsBuild = false;
+        given.Clear();
         pickedSaved = null;
     }
 
-    // The account's items (PlayFab inventory ids): any that give a monster make it yours.
-    public static void Adopt(IEnumerable<string> owned)
+    // The account's items (the PlayFab inventory): the ones that give a monster make it yours. PlayFab's
+    // reading stays as it was; with no sign-in there are no items, and only the free and level monsters
+    // are yours (a missing sign-in never stops you playing).
+    public static void Adopt(string[] owned)
     {
+        given.Clear();
         if (owned == null)
         {
             return;
         }
-        foreach (string item in owned)
+        foreach (string item in Needs.Values)
         {
-            if (string.IsNullOrEmpty(item))
+            if (System.Array.IndexOf(owned, item) >= 0)
             {
-                continue;
-            }
-            foreach (string name in Skus.Keys)
-            {
-                if (item == ItemFor(name) || item == SkuFor(name) || (UsdOwn.TryGetValue(name, out string old) && item == old))
-                {
-                    given.Add(name);
-                }
+                given.Add(item);
             }
         }
     }
 
-    // The account item that gives it.
+    // The account item that gives it (null for a free one).
     public static string ItemFor(string name)
     {
-        return string.IsNullOrEmpty(name) ? null : "Monster" + name;
+        string item;
+        if (string.IsNullOrEmpty(name) || IsUnreleased(name) || !Needs.TryGetValue(name, out item))
+        {
+            return null;
+        }
+        return item;
     }
 
     public static bool MayPlay(string name)
     {
-        if (!IsChoosable(name) || ComingSoon(name))
+        if (ComingSoon(name) || IsUnreleased(name))
         {
             return false;
         }
-        // the owner's account (the server's owner/dev list) plays every monster; nobody else does for free,
-        // in the editor or not
-        if (ModMenuAccess.IsOwner && !TestAsPlayer)
-        {
-            return true;
-        }
-        if (Given(name))
-        {
-            return true;
-        }
+        string item = ItemFor(name);
         int level = LevelFor(name);
-        return level > 0 && GillaLevel.Level >= level;
+        // free
+        if (item == null && level == 0)
+        {
+            return true;
+        }
+        // the editor plays every monster (unless testing as a player)
+        if (Application.isEditor && !TestAsPlayer)
+        {
+            return true;
+        }
+        if (level >= 1)
+        {
+            bool reached = GillaLevel.Level >= level;
+            if (item == null || reached)
+            {
+                return reached;
+            }
+        }
+        else if (item == null)
+        {
+            return false;
+        }
+        return given.Contains(item);
     }
 
-    // What its lock says, or empty when it may be played.
+    // What its lock says: the level that gives it, else LOCKED.
     public static string LockLabel(int number)
     {
         MonsterCatalog.Entry e = MonsterCatalog.Of(number);
-        if (e == null)
+        if (e != null)
         {
-            return "";
+            int level = LevelFor(e.name);
+            if (level >= 1 && GillaLevel.Level < level)
+            {
+                return "LEVEL " + level.ToString();
+            }
         }
-        if (ComingSoon(e.name))
-        {
-            return "SOON";
-        }
-        if (MayPlay(e.name))
-        {
-            return "";
-        }
-        int level = LevelFor(e.name);
-        if (SkuFor(e.name) != null)
-        {
-            string coins = Coins.ToString("N0") + " COINS";
-            return level > 0 ? coins + " OR LEVEL " + level : coins;
-        }
-        return level > 0 ? "LEVEL " + level : "LOCKED";
+        return "LOCKED";
     }
 
+    // Your pick while you may choose it, else null.
     public static string Picked
     {
         get
         {
-            if (!string.IsNullOrEmpty(TestPick))
+            string p = TestPick;
+            if (p == null)
             {
-                return TestPick;
+                p = pickedSaved;
+                if (p == null)
+                {
+                    p = PlayerPrefs.GetString(Key, "");
+                    pickedSaved = p;
+                }
             }
-            // read each time: GILLA-LAB writes the pick straight to the headset too (CosmeticTerminal's
-            // MONSTERS tab)
-            pickedSaved = PlayerPrefs.GetString(Key, pickedSaved ?? Default);
-            return pickedSaved;
+            return IsChoosable(p) ? p : null;
         }
     }
 
-    // The monster you'll be: your pick while you may play it, else the fallback (the round's).
+    // The monster you'll be: your pick, else the fallback (the round's).
     public static string NameOr(string fallback)
     {
         string p = Picked;
-        if (!string.IsNullOrEmpty(p) && MayPlay(p) && NumberOf(p) > 0)
-        {
-            return p;
-        }
-        return fallback;
+        return p != null ? p : fallback;
     }
 
     public static int NumberOr(string fallback)
     {
-        int n = NumberOf(NameOr(fallback));
-        if (n > 0)
-        {
-            return n;
-        }
-        return NumberOf(fallback);
+        return NumberOf(NameOr(fallback));
     }
 
     public static int NumberOf(string name)
     {
-        return MonsterCatalog.NumberOf(name);
+        MonsterCatalog catalog = MonsterCatalog.Get();
+        if (catalog == null || string.IsNullOrEmpty(name))
+        {
+            return 0;
+        }
+        for (int i = 0; i < catalog.monsters.Length; i++)
+        {
+            MonsterCatalog.Entry e = catalog.monsters[i];
+            if (e != null && e.name == name)
+            {
+                return i + 1;
+            }
+        }
+        return 0;
     }
 
     public static bool IsChoosable(string name)
     {
-        MonsterCatalog.Entry e = MonsterCatalog.Of(NumberOf(name));
-        return e != null && e.choosable && e.prefab != null;
+        return IsShown(name) && MayPlay(name);
     }
 
     private static bool IsShown(string name)
     {
         MonsterCatalog.Entry e = MonsterCatalog.Of(NumberOf(name));
-        return e != null && e.choosable;
+        return e != null && e.choosable && e.prefab != null && !ComingSoon(name);
     }
 
     // The ones on the MONSTERS tab (their numbers), in the catalog's order.
@@ -351,14 +397,14 @@ public static class MonsterChoice
     {
         List<int> list = new List<int>();
         MonsterCatalog catalog = MonsterCatalog.Get();
-        if (catalog == null || catalog.monsters == null)
+        if (catalog == null)
         {
             return list;
         }
         for (int i = 0; i < catalog.monsters.Length; i++)
         {
             MonsterCatalog.Entry e = catalog.monsters[i];
-            if (e != null && IsShown(e.name))
+            if (e != null && e.choosable && e.prefab != null && !ComingSoon(e.name))
             {
                 list.Add(i + 1);
             }
@@ -369,7 +415,7 @@ public static class MonsterChoice
     public static bool Locked(int number)
     {
         MonsterCatalog.Entry e = MonsterCatalog.Of(number);
-        return e == null || !MayPlay(e.name);
+        return e != null && !MayPlay(e.name);
     }
 
     public static void Pick(string name)
@@ -378,8 +424,62 @@ public static class MonsterChoice
         {
             return;
         }
-        pickedSaved = name;
+        if (TestPick != null)
+        {
+            TestPick = name;
+            return;
+        }
         PlayerPrefs.SetString(Key, name);
         PlayerPrefs.Save();
+        pickedSaved = name;
+    }
+
+    // What this headset can say about another player's monster: CantCheck when we can't read accounts at
+    // all (checking: our own items read; bound: theirs to compare), NotKnown with no list, else whether
+    // their items hold its item.
+    public static Vouch VouchOf(string name, bool checking, bool bound, ICollection<string> list)
+    {
+        if (!checking)
+        {
+            return Vouch.CantCheck;
+        }
+        if (!bound || list == null)
+        {
+            return Vouch.NotKnown;
+        }
+        string item = ItemFor(name);
+        if (item == null)
+        {
+            return Vouch.No;
+        }
+        return list.Contains(item) ? Vouch.Yes : Vouch.No;
+    }
+
+    // Whether another player's ape may be shown as this monster here.
+    public static bool OthersMayShow(string name, bool choosable, bool owner, Vouch vouch)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return false;
+        }
+        if (owner)
+        {
+            return true;
+        }
+        // OWNER: no sign-in (kept off on purpose) - when accounts can't be checked (no sign-in), every
+        // monster shows, as in the build; a missing sign-in never hides one.
+        if (vouch == Vouch.CantCheck)
+        {
+            return true;
+        }
+        if (!choosable || ComingSoon(name))
+        {
+            return false;
+        }
+        if (ItemFor(name) == null && LevelFor(name) == 0)
+        {
+            return true;
+        }
+        return vouch == Vouch.Yes;
     }
 }

@@ -1,13 +1,27 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// A wound's flesh walls (GillaWounds): a raw flesh photo projected from the mesh's shape, blood
+// over it (a film, patches, pools where it faces up, more round the rim and at the bottom), lit
+// as the inside of a hole. Saw cuts, drill carves and a sawn-off part's cut cut it back; a piece
+// can lean toward a second bone (GillaWoundBend). Rebuilt from the shipped build.
+//
+// Mesh channels (GillaWounds):
+//   uv0  xy  = a shift of the photo, so pieces don't repeat
+//   uv1  xyz = the middle of the hole's mouth (object), w = its radius (object)
+//   uv2  x   = depth down the hole (0 the mouth, 1 the bottom), y = how far under the skin
+//   uv3  xyz = the way into the hole (object)
+//   uv4  x   = how much the vertex follows the second bone (GillaWoundBend)
+//   uv5  xyz = where the vertex is in the cut's space (saw kerf, drill carve, sawn-off plane)
+
 Shader "Gilla/GoreCrater" {
 	Properties {
-		[MainTexture] _BaseMap ("Raw Flesh Photo (tiling, projected from the mesh's shape)", 2D) = "white" {}
+		[MainTexture] _BaseMap ("Raw Flesh Photo", 2D) = "white" {}
 		[MainColor] _BaseColor ("Tint", Color) = (1,1,1,1)
 		_Bump ("How Much the Photo Stands Out", Float) = 0.02
 		_Wet ("How Wet", Range(0, 1)) = 0.3
@@ -20,268 +34,93 @@ Shader "Gilla/GoreCrater" {
 		_Runs ("Blood In Patches", Range(0, 1)) = 0.4
 		_Least ("Blood At the Least", Range(0, 1)) = 0.35
 		_Pool ("Blood Where It Faces Up", Range(0, 1)) = 0.9
-		[Header(Raw Meat Look)] _Raw ("How Raw (dark maroon meat, pale fat kept; 0 = the photo as it is)", Range(0, 1)) = 1
-		_MeatTint ("Meat (linear colour, times the photo's brightness)", Vector) = (0.20, 0.012, 0.012, 0)
-		_FatTint ("Fat (linear colour, times the photo)", Vector) = (0.45, 0.12, 0.10, 0)
-		_FatFrom ("Fat From (photo brightness: below it's meat)", Range(0, 1)) = 0.7
-		_FatTo ("Fat To (photo brightness: above it's fat)", Range(0, 1)) = 0.9
-		_BloodTint ("Blood (linear colour)", Vector) = (0.22, 0.012, 0.012, 0)
-		[Header(Saw Cut)] _KerfOn ("Saw Cut (GillaWounds: show only what the saw has opened so far)", Float) = 0
-		_KerfC ("Saw Cut: Middle, Half Length (0 = right across)", Vector) = (0,0,0,0)
-		_KerfN ("Saw Cut: Blade Normal", Vector) = (1,0,0,1)
-		_KerfD ("Saw Cut: Way In, Half Depth", Vector) = (0,0,1,1)
+		_KerfOn ("A Saw's Cut's Wall: Only As Far As It's Cut (GillaWounds.Kerf)", Float) = 0
+		_KerfC ("Saw Cut: Middle, Half Width", Vector) = (0,0,0,0)
+		_KerfN ("Saw Cut: Across Its Plane, Half Length", Vector) = (1,0,0,1)
+		_KerfD ("Saw Cut: The Way the Saw Went In, Half Depth", Vector) = (0,0,1,1)
+		_CarveOn ("The Flesh in a Cut: Gone Where a Drill's Carved (GillaWounds.CarveUniforms)", Float) = 0
+		[HideInInspector] _CarveField ("Drill Carve: How Far From Where the Drill's Been (GillaWounds.Carve)", 3D) = "white" {}
+		_CarveMin ("Drill Carve: The Box's Corner, Its Cubes' Size", Vector) = (0,0,0,0)
+		_CarveSize ("Drill Carve: One Over the Box's Size, the Drill's Radius", Vector) = (0,0,0,0)
+		_TopUnder ("Cut This Far Under the Skin (Third UVs' y; a Drill's Walls: GillaWounds.CarveTopUnder)", Float) = 0.03
+		_PushBack ("Drawn This Far Back (m; a Drill's Walls: GillaWounds.CarvePushBack)", Float) = 0.01
+		_CutPlane ("A Part Sawn Off: Only Its Side of the Cut (Sixth UVs; GillaWounds.CarveSawn)", Vector) = (0,0,0,0)
+		_Bends ("Some of It Follows a Second Bone (GillaWoundBend)", Float) = 0
 	}
 	SubShader {
-		Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
+		Tags { "RenderType"="Opaque" "Queue"="Geometry+1" "RenderPipeline"="UniversalPipeline" }
 
-		HLSLINCLUDE
-		#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-		CBUFFER_START(UnityPerMaterial)
-			float4 _BaseMap_ST;
-			half4 _BaseColor;
-			float _Bump;
-			half _Wet;
-			float _Tiles;
-			half _DownThere;
-			half _Bounce;
-			half _Open;
-			half _Film;
-			half _Runs;
-			half _Least;
-			half _Pool;
-			half _Raw;
-			half4 _MeatTint;
-			half4 _FatTint;
-			half _FatFrom;
-			half _FatTo;
-			half4 _BloodTint;
-			half _KerfOn;
-			float4 _KerfC;
-			float4 _KerfN;
-			float4 _KerfD;
-		CBUFFER_END
-		TEXTURE2D(_BaseMap);
-		TEXTURE2D(_WoundNoise);
-		#include "GillaCore.hlsl"
-
-		// The crater walls have no useful UVs, so the (tiling) flesh photo is projected from object
-		// space along the three axes. Tiling/offset of the photo are applied on each plane, and the
-		// sampler forces repeat so a clamped import can't smear it.
-		half3 CraterFlesh(float3 positionOS, half3 nOS, out half lum)
-		{
-			half3 n2 = nOS * nOS;
-			half3 w = n2 * n2;
-			w /= max(w.x + w.y + w.z, 1e-4h);
-			float3 p = positionOS * _Tiles;
-			half3 c = SAMPLE_TEXTURE2D(_BaseMap, sampler_gilla_trilinear_repeat, TRANSFORM_TEX(p.zy, _BaseMap)).rgb * w.x
-			        + SAMPLE_TEXTURE2D(_BaseMap, sampler_gilla_trilinear_repeat, TRANSFORM_TEX(p.xz, _BaseMap)).rgb * w.y
-			        + SAMPLE_TEXTURE2D(_BaseMap, sampler_gilla_trilinear_repeat, TRANSFORM_TEX(p.xy, _BaseMap)).rgb * w.z;
-			// raw meat: the photo's mid tones go dark maroon (keeping its mottling), its light streaks stay pale fat
-			half lc = dot(c, half3(0.299h, 0.587h, 0.114h));
-			half3 meat = _MeatTint.rgb * (0.3h + 1.2h * lc);
-			half3 fat = c * _FatTint.rgb;
-			half3 rawLook = lerp(meat, fat, smoothstep(_FatFrom, _FatTo, lc));
-			c = lerp(c, rawLook, _Raw);
-			lum = dot(c, half3(0.299h, 0.587h, 0.114h));
-			return c;
-		}
-
-		half CraterNoise(float3 positionOS, half3 nOS)
-		{
-			half3 w = abs(nOS);
-			w /= max(w.x + w.y + w.z, 1e-4h);
-			float3 p = positionOS * (_Tiles * 0.35);
-			return SAMPLE_TEXTURE2D(_WoundNoise, sampler_gilla_trilinear_repeat, p.zy).r * w.x
-			     + SAMPLE_TEXTURE2D(_WoundNoise, sampler_gilla_trilinear_repeat, p.xz).r * w.y
-			     + SAMPLE_TEXTURE2D(_WoundNoise, sampler_gilla_trilinear_repeat, p.xy).r * w.z;
-		}
-
-		// How much blood covers the flesh: a film everywhere, patches, and pools where it faces up.
-		half3 CraterAlbedo(half3 flesh, half lum, half noise, half upY, out half blood)
-		{
-			half patches = smoothstep(0.5h - _Runs * 0.3h, 0.6h, noise);
-			half film = _Film * lerp(1.0h, patches, _Runs);
-			half up = saturate(upY) * _Pool * smoothstep(0.3h, 0.7h, noise + 0.2h);
-			blood = saturate(max(_Least, max(film, up)));
-			half3 bloodCol = _BloodTint.rgb * (0.6h + 0.4h * lum);
-			return lerp(flesh, bloodCol, blood);
-		}
-
-		// ---- Saw cut (GillaWounds.KerfBox puts one kerf on a copy of this material for the flesh
-		// walls of a saw slot). The kerf is the box Gilla/ApeWounded cuts out of the skin:
-		//   _KerfC xyz = middle, w = half length along the cut (0 = right across)
-		//   _KerfN xyz = the blade normal (the walls lie across it, so its w is not used here)
-		//   _KerfD xyz = the way the saw goes in, w = half the depth sawn so far
-		// With _KerfOn the walls show only inside the box depth and length: they open up as the
-		// saw goes in. Measured in the rest pose (UV2 normal / UV3 position) when the mesh carries
-		// one, as the skin does, else in object space.
-		float KerfOutside(float3 p)   // > 0 outside the sawn part, roughly metres
-		{
-			float3 nn = _KerfN.xyz * rsqrt(max(dot(_KerfN.xyz, _KerfN.xyz), 1e-8));
-			float3 dd = _KerfD.xyz - nn * dot(_KerfD.xyz, nn);
-			dd *= rsqrt(max(dot(dd, dd), 1e-8));
-			float3 ll = cross(nn, dd);
-			float3 q = p - _KerfC.xyz;
-			float2 a = abs(float2(dot(q, dd), dot(q, ll))) - float2(_KerfD.w, _KerfC.w > 0.0 ? _KerfC.w : 1e4);
-			return max(a.x, a.y);
-		}
-
-		// clip() value: negative (cut away) outside the sawn part while _KerfOn.
-		float KerfKeep(float3 kerfPos)
-		{
-			return _KerfOn > 0.5h ? -KerfOutside(kerfPos) : 1.0;
-		}
-
-		float3 KerfSpace(float3 positionOS, float3 restNormal, float3 restPos)
-		{
-			return dot(restNormal, restNormal) > 0.01 ? restPos : positionOS;
-		}
-
-		// Utility passes with the cut (as GillaCore's, plus the kerf position).
-		struct KerfUtilAttributes
-		{
-			float4 positionOS : POSITION;
-			float3 normalOS   : NORMAL;
-			float3 restNormal : TEXCOORD2;
-			float3 restPos    : TEXCOORD3;
-			UNITY_VERTEX_INPUT_INSTANCE_ID
-		};
-
-		struct KerfUtilVaryings
-		{
-			float4 positionCS : SV_POSITION;
-			float3 kerfPos    : TEXCOORD0;
-			UNITY_VERTEX_INPUT_INSTANCE_ID
-			UNITY_VERTEX_OUTPUT_STEREO
-		};
-
-		struct KerfDepthNormalsVaryings
-		{
-			float4 positionCS : SV_POSITION;
-			float3 kerfPos    : TEXCOORD0;
-			half3  normalWS   : TEXCOORD1;
-			UNITY_VERTEX_INPUT_INSTANCE_ID
-			UNITY_VERTEX_OUTPUT_STEREO
-		};
-
-		KerfUtilVaryings KerfShadowVert(KerfUtilAttributes i)
-		{
-			KerfUtilVaryings o = (KerfUtilVaryings)0;
-			UNITY_SETUP_INSTANCE_ID(i);
-			UNITY_TRANSFER_INSTANCE_ID(i, o);
-			UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-			float3 positionWS = TransformObjectToWorld(i.positionOS.xyz);
-			float3 normalWS = TransformObjectToWorldNormal(i.normalOS);
-		#if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
-			float3 lightDirectionWS = normalize(_LightPosition - positionWS);
-		#else
-			float3 lightDirectionWS = _LightDirection;
-		#endif
-			o.positionCS = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS)));
-			o.kerfPos = KerfSpace(i.positionOS.xyz, i.restNormal, i.restPos);
-			return o;
-		}
-
-		half4 KerfShadowFrag(KerfUtilVaryings i) : SV_Target
-		{
-			UNITY_SETUP_INSTANCE_ID(i);
-			UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-			clip(KerfKeep(i.kerfPos));
-			return 0;
-		}
-
-		KerfUtilVaryings KerfDepthVert(KerfUtilAttributes i)
-		{
-			KerfUtilVaryings o = (KerfUtilVaryings)0;
-			UNITY_SETUP_INSTANCE_ID(i);
-			UNITY_TRANSFER_INSTANCE_ID(i, o);
-			UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-			o.positionCS = TransformObjectToHClip(i.positionOS.xyz);
-			o.kerfPos = KerfSpace(i.positionOS.xyz, i.restNormal, i.restPos);
-			return o;
-		}
-
-		half KerfDepthFrag(KerfUtilVaryings i) : SV_Target
-		{
-			UNITY_SETUP_INSTANCE_ID(i);
-			UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-			clip(KerfKeep(i.kerfPos));
-			return i.positionCS.z;
-		}
-
-		KerfDepthNormalsVaryings KerfDepthNormalsVert(KerfUtilAttributes i)
-		{
-			KerfDepthNormalsVaryings o = (KerfDepthNormalsVaryings)0;
-			UNITY_SETUP_INSTANCE_ID(i);
-			UNITY_TRANSFER_INSTANCE_ID(i, o);
-			UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-			o.positionCS = TransformObjectToHClip(i.positionOS.xyz);
-			o.normalWS = TransformObjectToWorldNormal(i.normalOS);
-			o.kerfPos = KerfSpace(i.positionOS.xyz, i.restNormal, i.restPos);
-			return o;
-		}
-
-		half4 KerfDepthNormalsFrag(KerfDepthNormalsVaryings i) : SV_Target
-		{
-			UNITY_SETUP_INSTANCE_ID(i);
-			UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-			clip(KerfKeep(i.kerfPos));
-			float3 n = NormalizeNormalPerPixel(i.normalWS);
-		#if defined(_GBUFFER_NORMALS_OCT)
-			float2 oct = PackNormalOctQuadEncode(n);
-			return half4(PackFloat2To888(saturate(oct * 0.5 + 0.5)), 0.0);
-		#else
-			return half4(n, 0.0);
-		#endif
-		}
-
-		half3 CraterLight(Light l, half3 n, half3 v, half3 albedo, half wet, half shininess)
-		{
-			half3 radiance = l.color * (l.distanceAttenuation * l.shadowAttenuation);
-			half ndl = saturate(dot(n, l.direction));
-			half3 h = SafeNormalize(float3(l.direction) + float3(v));
-			return radiance * ndl * (albedo + wet * pow(saturate(dot(n, h)), shininess));
-		}
-		ENDHLSL
-
+		// The build has only this pass: no shadow, depth or Meta pass.
 		Pass {
-			Name "UniversalForward"
+			Name "ForwardLit"
 			Tags { "LightMode"="UniversalForward" }
 			Cull Back
 			ZWrite On
+			ZTest LEqual
 
 			HLSLPROGRAM
 			#pragma vertex vert
 			#pragma fragment frag
-			#pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-			#pragma multi_compile _ _ADDITIONAL_LIGHTS
-			#pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-			#pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-			#pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-			#pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-			#pragma multi_compile _ LIGHTMAP_ON
-			#pragma multi_compile _ DIRLIGHTMAP_COMBINED
-			#pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
-			#pragma multi_compile _ SHADOWS_SHADOWMASK
+			#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
 			#pragma multi_compile_fog
 			#pragma multi_compile_instancing
+
+			#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+			CBUFFER_START(UnityPerMaterial)
+				float4 _BaseMap_ST;     // unused, kept for the build's layout
+				half4 _BaseColor;
+				float _Bump;
+				float _Tiles;
+				half _Wet;
+				half _DownThere;
+				half _Bounce;
+				half _Open;
+				half _Film;
+				half _Runs;
+				half _Least;
+				half _Pool;
+				half _KerfOn;
+				float4 _KerfC;
+				float4 _KerfN;
+				float4 _KerfD;
+				half _CarveOn;
+				float4 _CarveMin;
+				float4 _CarveSize;
+				float _TopUnder;
+				float _PushBack;
+				float4 _CutPlane;
+				float _Bends;
+			CBUFFER_END
+			// GillaWoundBend sets this per renderer (property block), outside the material's buffer
+			float4x4 _OtherBone;
+			TEXTURE2D(_BaseMap);    SAMPLER(sampler_BaseMap);
+			TEXTURE2D(_WoundNoise); SAMPLER(sampler_WoundNoise);
+			TEXTURE3D(_CarveField); SAMPLER(sampler_CarveField);
+			#include "GillaGoreWall.hlsl"
 
 			struct Attributes {
 				float4 positionOS : POSITION;
 				float3 normalOS : NORMAL;
-				float2 lightmapUV : TEXCOORD1;
-				float3 restNormal : TEXCOORD2;  // saw walls: rest pose, the space the kerf is given in
-				float3 restPos : TEXCOORD3;
+				float2 photoShift : TEXCOORD0;
+				float4 mouth : TEXCOORD1;
+				float2 depthUnder : TEXCOORD2;
+				float3 wayIn : TEXCOORD3;
+				float2 bend : TEXCOORD4;
+				float3 cutPos : TEXCOORD5;
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 			};
 			struct Varyings {
 				float4 positionCS : SV_POSITION;
-				float3 positionWS : TEXCOORD0;
-				half3 normalWS : TEXCOORD1;
-				float4 positionOSFog : TEXCOORD2;   // xyz = object position (projection), w = fog
-				half3 normalOS : TEXCOORD3;
-				GILLA_GI_VARYINGS(4)
-				float3 kerfPos : TEXCOORD5;
+				float2 photoShift : TEXCOORD0;
+				float3 positionWS : TEXCOORD1;
+				float3 normalWS : TEXCOORD2;
+				float fogFactor : TEXCOORD3;
+				float4 mouth : TEXCOORD4;       // world: xyz middle, w radius
+				float3 wayIn : TEXCOORD5;
+				float2 depthUnder : TEXCOORD6;
+				float3 positionOS : TEXCOORD7;
+				float3 normalOS : TEXCOORD8;
+				float3 cutPos : TEXCOORD9;
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 				UNITY_VERTEX_OUTPUT_STEREO
 			};
@@ -291,14 +130,29 @@ Shader "Gilla/GoreCrater" {
 				UNITY_SETUP_INSTANCE_ID(i);
 				UNITY_TRANSFER_INSTANCE_ID(i, o);
 				UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-				VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
-				o.positionCS = p.positionCS;
-				o.positionWS = p.positionWS;
+
+				float3 positionWS = TransformObjectToWorld(i.positionOS.xyz);
+				if (_Bends > 0.5 && i.bend.x > 0.0)
+					positionWS = lerp(positionWS, mul(_OtherBone, float4(i.positionOS.xyz, 1.0)).xyz, i.bend.x);
+				float4 positionCS = TransformWorldToHClip(positionWS);
+
+				// Depth as if _PushBack metres further from the eye (where it shows stays put),
+				// so the walls lose to the skin they meet at the rim.
+				float3 positionVS = TransformWorldToView(positionWS);
+				positionVS.z -= _PushBack;
+				float4 pushedCS = mul(UNITY_MATRIX_P, float4(positionVS, 1.0));
+				o.positionCS = float4(positionCS.xy, pushedCS.z / pushedCS.w * positionCS.w, positionCS.w);
+				o.fogFactor = ComputeFogFactor(positionCS.z);
+
+				o.photoShift = i.photoShift;
+				o.positionWS = positionWS;
 				o.normalWS = TransformObjectToWorldNormal(i.normalOS);
-				o.positionOSFog = float4(i.positionOS.xyz, ComputeFogFactor(p.positionCS.z));
+				o.mouth = float4(TransformObjectToWorld(i.mouth.xyz), i.mouth.w * length(GetObjectToWorldMatrix()[0].xyz));
+				o.wayIn = TransformObjectToWorldDir(i.wayIn);
+				o.depthUnder = i.depthUnder;
+				o.positionOS = i.positionOS.xyz;
 				o.normalOS = i.normalOS;
-				o.kerfPos = KerfSpace(i.positionOS.xyz, i.restNormal, i.restPos);
-				GILLA_TRANSFER_GI(i.lightmapUV, o.normalWS, o)
+				o.cutPos = i.cutPos;
 				return o;
 			}
 
@@ -306,123 +160,76 @@ Shader "Gilla/GoreCrater" {
 				UNITY_SETUP_INSTANCE_ID(i);
 				UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
 
-				// Saw cut: only what the saw has opened so far; freshest (darker, wetter) at its edge.
-				float kerfKeep = KerfKeep(i.kerfPos);
-				clip(kerfKeep);
-				half kerfEdge = _KerfOn > 0.5h ? half(saturate(1.0 - kerfKeep / 0.008)) : 0.0h;
+				// ---- what is cut away
+				clip(i.depthUnder.y - _TopUnder);                     // above the cut's top: the skin's
+				clip(dot(i.cutPos, _CutPlane.xyz) - _CutPlane.w);     // a sawn-off part: only its side
+				if (_KerfOn > 0.5h) {
+					// a saw's cut: only as far as the saw has gone (across its length and its depth)
+					float3 q = i.cutPos - _KerfC.xyz;
+					float along = abs(dot(q, cross(_KerfN.xyz, _KerfD.xyz))) / max(_KerfN.w, 1e-5);
+					float deep = abs(dot(q, _KerfD.xyz)) / max(_KerfD.w, 1e-5);
+					clip(1.0 - max(along, deep));
+				}
+				float3 cutDx = ddx(i.cutPos);
+				float3 cutDy = ddy(i.cutPos);
+				float3 uvw;
+				if (_CarveOn > 0.5h && _CarveSize.w > 0.0 && GoreInCarveBox(i.cutPos, uvw)) {
+					// a drill's carve: gone within 0.2 radii of where the drill's been
+					float keep = GoreCarveDistance(GoreCarveRaw(uvw)) - 0.2;
+					if (keep >= 0.0 && keep < 0.06) {
+						// just outside the edge: look round it along the surface, so thin slivers go too
+						float3 t = cutDx * rsqrt(max(dot(cutDx, cutDx), 1e-16));
+						float3 b = cross(cross(cutDx, cutDy), t);
+						b *= rsqrt(max(dot(b, b), 1e-16));
+						float r = _CarveSize.w * 0.6;
+						float raw = max(GoreCarveRaw(saturate((i.cutPos + t * r - _CarveMin.xyz) * _CarveSize.xyz)), 0.0);
+						raw = max(raw, GoreCarveRaw(saturate((i.cutPos - t * r - _CarveMin.xyz) * _CarveSize.xyz)));
+						raw = max(raw, GoreCarveRaw(saturate((i.cutPos + b * r - _CarveMin.xyz) * _CarveSize.xyz)));
+						raw = max(raw, GoreCarveRaw(saturate((i.cutPos - b * r - _CarveMin.xyz) * _CarveSize.xyz)));
+						if (GoreCarveDistance(raw) < 0.2)
+							keep = -1.0;
+					}
+					clip(keep);
+				}
 
-				half3 nOS = i.normalOS;   // only used for projection weights (ratios): no normalize needed
-				float3 nGeo = normalize(float3(i.normalWS));
-				half lum;
-				half3 flesh = CraterFlesh(i.positionOSFog.xyz, nOS, lum) * _BaseColor.rgb;
+				// ---- the flesh photo, projected along the object axes and shifted per piece
+				float3 w = GoreProjWeights(i.normalOS);
+				float3 p = i.positionOS * _Tiles;
+				float2 shift = i.photoShift;
+				half3 photo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.yz + shift).rgb * w.x
+				            + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.xz + shift.yx).rgb * w.y
+				            + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.xy - shift).rgb * w.z;
+				half3 flesh = photo * _BaseColor.rgb * 0.55h;
 
-				// Bump from the photo's luminance, using screen-space derivatives. These values are
-				// tiny (pixel-sized), so this part stays in full float precision.
-				float3 dpx = ddx(i.positionWS);
-				float3 dpy = ddy(i.positionWS);
-				float dhx = ddx(float(lum)) * _Bump;
-				float dhy = ddy(float(lum)) * _Bump;
-				float3 r1 = cross(dpy, nGeo);
-				float3 r2 = cross(nGeo, dpx);
-				float det = dot(dpx, r1);
-				float3 grad = sign(det) * (dhx * r1 + dhy * r2);
-				float3 bumped = abs(det) * nGeo - grad * 50.0;
-				float bumpedLen2 = dot(bumped, bumped);
-				half3 N = half3(bumpedLen2 > 1e-30 ? bumped * rsqrt(bumpedLen2) : nGeo);
-
-				// blood
-				half noise = CraterNoise(i.positionOSFog.xyz, nOS);
-				half blood;
-				half3 albedo = CraterAlbedo(flesh, lum, noise, N.y, blood);
-				albedo *= 1.0h - 0.45h * kerfEdge;
-				half wet = saturate(_Wet + blood * 0.5h + kerfEdge * 0.4h);
+				float3 nGeo = normalize(i.normalWS);
 				half3 V = GetWorldSpaceNormalizeViewDir(i.positionWS);
-				half shininess = lerp(16.0h, 256.0h, wet);
+				float height = dot(flesh, half3(0.3h, 0.59h, 0.11h)) * _Bump;
+				float3 N = GoreBumpNormal(i.positionWS, nGeo, height, V);
 
-			#if defined(LIGHTMAP_ON)
-				GillaGI gi = GillaSurfaceGI(i.lightmapUV, i.positionWS, N, i.positionCS);
-				half3 sh = gi.bakedGI;
-				half3 holeAmb = gi.bakedGI;
-			#else
-				// Probe SH: L2 per vertex, the linear band re-evaluated for the bumped normal.
-				float3 dn = float3(N) - nGeo;
-				half3 sh = max(half3(0, 0, 0), i.vertexSH + half3(dot(unity_SHAr.xyz, dn), dot(unity_SHAg.xyz, dn), dot(unity_SHAb.xyz, dn)));
-				GillaGI gi = GillaSurfaceGI(sh, i.positionWS, N, i.positionCS);
-				sh = gi.bakedGI;
-				half3 holeAmb = SampleSH(half3(0, 1, 0));   // constant normal: folds to a few adds
-			#endif
-				sh *= gi.ambientOcclusion;
-				holeAmb *= _DownThere * gi.ambientOcclusion;
+				// ---- blood: a film, patches, pools facing up, and more at the rim and the bottom
+				half depth = saturate(half(i.depthUnder.x));
+				half atRim = 1.0h - smoothstep(0.0h, 0.3h, depth);
+				half atBottom = smoothstep(0.35h, 0.85h, depth);
+				half facingUp = smoothstep(0.35h, 0.9h, half(N.y));
+				half patches = GorePatches(GoreNoise(i.positionOS, w, 9.0, 0.0), 0.24h);
+				half cover = max(max(_Runs * patches + _Film, _Pool * facingUp), max(atBottom, atRim));
+				half3 bloodCol = GoreBloodColour(GoreNoise(i.positionOS, w, 20.0, 0.0), cover);
+				half blood = max(GoreBloodAmount(GoreNoise(i.positionOS, w, 5.1, 0.0), cover), _Least);
 
-				half3 direct = CraterLight(gi.mainLight, N, V, albedo, wet, shininess) * gi.directOcclusion;
-				GILLA_ADDITIONAL_LIGHTS_BEGIN(i.positionWS, i.positionCS, gi.shadowMask)
-					direct += CraterLight(light, N, V, albedo, wet, shininess);
-				GILLA_ADDITIONAL_LIGHTS_END
+				GoreWall s;
+				s.positionWS = i.positionWS;
+				s.normalWS = N;
+				s.geoNormalWS = nGeo;
+				s.viewDirWS = V;
+				s.albedo = lerp(flesh, bloodCol, blood * 0.95h);
+				s.spec = (1.0h - blood * 0.8075h) * _Wet;   // thin blood is the wettest
+				s.wayIn = normalize(i.wayIn);
+				s.mouth = i.mouth;
+				s.depth = depth;
+				half3 col = GoreWallLighting(s);
 
-				// down a hole: direct light occluded, ambient flattened, bounce tinted by flesh
-				half3 bounce = albedo * albedo * _Bounce * (dot(sh, half3(0.333h, 0.333h, 0.333h)) + 0.15h);
-				half3 hole = albedo * holeAmb + bounce * 0.5h + direct * 0.25h;
-				half3 open = albedo * sh + direct;
-				half3 col = lerp(hole, open, _Open);
-
-				col = MixFog(col, i.positionOSFog.w);
+				col = MixFog(col, i.fogFactor);
 				return half4(col, 1);
-			}
-			ENDHLSL
-		}
-
-		Pass {
-			Name "ShadowCaster"
-			Tags { "LightMode"="ShadowCaster" }
-			ZWrite On ZTest LEqual ColorMask 0 Cull Back
-			HLSLPROGRAM
-			#pragma vertex KerfShadowVert
-			#pragma fragment KerfShadowFrag
-			#pragma multi_compile_instancing
-			#pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-			ENDHLSL
-		}
-
-		Pass {
-			Name "DepthOnly"
-			Tags { "LightMode"="DepthOnly" }
-			ZWrite On ColorMask R Cull Back
-			HLSLPROGRAM
-			#pragma vertex KerfDepthVert
-			#pragma fragment KerfDepthFrag
-			#pragma multi_compile_instancing
-			ENDHLSL
-		}
-
-		Pass {
-			Name "DepthNormals"
-			Tags { "LightMode"="DepthNormals" }
-			ZWrite On Cull Back
-			HLSLPROGRAM
-			#pragma vertex KerfDepthNormalsVert
-			#pragma fragment KerfDepthNormalsFrag
-			#pragma multi_compile_instancing
-			#pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-			ENDHLSL
-		}
-
-		Pass {
-			Name "Meta"
-			Tags { "LightMode"="Meta" }
-			Cull Off
-			HLSLPROGRAM
-			#pragma vertex GillaMetaVert
-			#pragma fragment frag
-			#pragma shader_feature EDITOR_VISUALIZATION
-			#include "GillaMeta.hlsl"
-			half4 frag(GillaMetaVaryings i) : SV_Target {
-				half3 nOS = i.normalOS;
-				half lum;
-				half3 flesh = CraterFlesh(i.positionOS, nOS, lum) * _BaseColor.rgb;
-				half noise = CraterNoise(i.positionOS, nOS);
-				half blood;
-				half3 albedo = CraterAlbedo(flesh, lum, noise, TransformObjectToWorldNormal(i.normalOS).y, blood);
-				return GillaMetaOutput(i, albedo, 0);
 			}
 			ENDHLSL
 		}

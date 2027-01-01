@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -15,71 +16,50 @@ public partial class MonsterBrain
 {
     private void LateUpdate()
     {
-        bool dead = Dead;
         float dt = Time.deltaTime;
-        if (!dead)
+        if (Dead)
         {
-            ChaseVoice(dt);
-            if (headBone == null) return;
-            if (face == null) return;
-            if (LookWeight < 0.01f) return;
-            Vector3 faceDir = LookFrom() - headBone.position;
-            Vector3 want = LookPoint - headBone.position;
-            if (faceDir.sqrMagnitude < 1e-06f) return;
-            if (want.sqrMagnitude < 0.04f) return;
-            want = UpMost(want);
-            Quaternion q = Quaternion.FromToRotation(faceDir, want);
-            float angle;
-            Vector3 axis;
-            q.ToAngleAxis(out angle, out axis);
-            if (angle > 180f) angle -= 360f;
-            float most = Mathf.Max(headTurnMost, 0f);
-            angle = Mathf.Clamp(angle, -most, most);
-            headBone.rotation = Quaternion.AngleAxis(angle * LookWeight, axis) * headBone.rotation;
+            Lie(dt);
             return;
         }
-        Lie(dt);
-    }
-
-    private Transform eyeL;
-    private Transform eyeR;
-    private bool eyesLooked;
-
-    // What the head aims at what it looks at: its eyes' middle (gazeByEyes), or its face.
-    private Vector3 LookFrom()
-    {
-        if (gazeByEyes)
+        CarryKill();
+        ChaseVoice(dt);
+        if (headBone == null || face == null)
         {
-            if (!eyesLooked)
+            return;
+        }
+        bool eyes = gazeByEyes && eyeL != null && eyeR != null;
+        if (LookWeight >= 0.01f)
+        {
+            Vector3 aim = eyes ? eyeL.up + eyeR.up : face.position - headBone.position;
+            Vector3 want = LookPoint - headBone.position;
+            if (aim.sqrMagnitude > 1e-06f && want.sqrMagnitude >= 0.04f)
             {
-                eyesLooked = true;
-                foreach (Transform t in headBone.GetComponentsInChildren<Transform>(true))
-                {
-                    if (t.name == "eye_L") eyeL = t;
-                    else if (t.name == "eye_R") eyeR = t;
-                }
-            }
-            if (eyeL != null && eyeR != null)
-            {
-                return (eyeL.position + eyeR.position) * 0.5f;
+                Quaternion q = Quaternion.FromToRotation(aim, want);
+                float angle;
+                Vector3 axis;
+                q.ToAngleAxis(out angle, out axis);
+                if (angle > 180f) angle -= 360f;
+                angle = Mathf.Clamp(angle, -headTurnMost, headTurnMost);
+                headBone.rotation = Quaternion.AngleAxis(angle * LookWeight, axis) * headBone.rotation;
             }
         }
-        return face.position;
+        if (eyes && faceUpMost < 89f)
+        {
+            // No further up than faceUpMost over level.
+            Vector3 up = (eyeL.up + eyeR.up).normalized;
+            float tilt = Mathf.Asin(Mathf.Clamp(up.y, -1f, 1f)) * Mathf.Rad2Deg;
+            Vector3 axis = Vector3.Cross(up, Vector3.up);
+            if (tilt > faceUpMost && axis.sqrMagnitude > 1e-06f)
+            {
+                headBone.rotation = Quaternion.AngleAxis(faceUpMost - tilt, axis.normalized) * headBone.rotation;
+            }
+        }
     }
 
-    // A look no further up than faceUpMost over level.
-    private Vector3 UpMost(Vector3 want)
-    {
-        if (faceUpMost >= 89.9f) return want;
-        Vector3 flat = new Vector3(want.x, 0f, want.z);
-        float across = flat.magnitude;
-        if (across < 1e-4f) flat = transform.forward;
-        float up = Mathf.Atan2(want.y, Mathf.Max(across, 1e-4f)) * Mathf.Rad2Deg;
-        if (up <= faceUpMost) return want;
-        float len = want.magnitude;
-        Vector3 level = flat.normalized;
-        return (level * Mathf.Cos(faceUpMost * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(faceUpMost * Mathf.Deg2Rad)) * len;
-    }
+    // Its eyes (gazeByEyes: the head aims them, not its face), found in Awake.
+    private Transform eyeL;
+    private Transform eyeR;
 
     public void Blasted(float damage, Vector3 push, Vector3 at, float near)
     {
@@ -90,20 +70,20 @@ public partial class MonsterBrain
         {
             Hurt.Blast(at, near);
         }
-        bool held = state == MonsterBrain.State.Kill || climb != null || lurking;
-        if (!held || 0f < Health)
+        bool held = state == MonsterBrain.State.Kill || climb != null || lurking || leaping;
+        if (held)
         {
             if (Health <= 0f)
             {
-                Die();
-                return;
+                Health = 1f;
             }
+            return;
         }
-        else
+        if (Health <= 0f)
         {
-            Health = 1f;
+            Die();
+            return;
         }
-        if (!held)
         {
             shove = push;
             staggerT = staggerSeconds;
@@ -120,20 +100,20 @@ public partial class MonsterBrain
         {
             Hurt.Stabbed(section, point);
         }
-        bool held = state == MonsterBrain.State.Kill || climb != null || lurking;
-        if (!held || 0f < Health)
+        bool held = state == MonsterBrain.State.Kill || climb != null || lurking || leaping;
+        if (held)
         {
             if (Health <= 0f)
             {
-                Die();
-                return;
+                Health = 1f;
             }
+            return;
         }
-        else
+        if (Health <= 0f)
         {
-            Health = 1f;
+            Die();
+            return;
         }
-        if (!held)
         {
             speed = 0f;
             staggerT = Mathf.Max(staggerT, staggerSeconds * 0.4f);
@@ -150,8 +130,19 @@ public partial class MonsterBrain
         {
             animator.SetFloat(SpeedId, 0f, 0.05f, dt);
         }
+        Vector3 flat = new Vector3(shove.x, 0f, shove.z);
+        if (flat.sqrMagnitude > 0.0001f)
+        {
+            // Not shoved over a barrier, into the pit's room, into the water or into a lift.
+            Vector3 ahead = transform.position + flat * dt + flat.normalized * cc.radius;
+            if (CrossesBarrier(ahead) || (GillaPitKill.InRoom(ahead) && !GillaPitKill.InRoom(transform.position))
+                || WetAhead(ahead) || LiftAhead(ahead))
+            {
+                shove = Vector3.zero;
+            }
+        }
         vy = cc.isGrounded ? -1f : vy - gravity * dt;
-        cc.Move((shove + Vector3.up * vy) * dt) /* ? */;
+        cc.Move((shove + Vector3.up * vy) * dt);
     }
 
     public void Snared(float seconds, Vector3 at)
@@ -164,7 +155,7 @@ public partial class MonsterBrain
             }
             if (state != MonsterBrain.State.Kill)
             {
-                if (climb == null && !lurking)
+                if (climb == null && !lurking && !leaping)
                 {
                     if (state == MonsterBrain.State.Pry || state == MonsterBrain.State.Break)
                     {
@@ -186,7 +177,7 @@ public partial class MonsterBrain
         AnimPace = 1f;
         speed = 0f;
         snareT = snareT - dt;
-        SnareLeft = snareT;
+        SnareLeft = Mathf.Max(snareT, 0f);
         if (animator != null)
         {
             animator.SetFloat(SpeedId, 0f, 0.05f, dt);
@@ -213,6 +204,7 @@ public partial class MonsterBrain
         Health = left;
     }
 
+    // RECOVERY: kept public for project callers (private in the build).
     public void Die()
     {
         if (Prying)
@@ -222,7 +214,7 @@ public partial class MonsterBrain
         hasPrey = false;
         Chasing = false;
         // one of the map's own is back on its spot a while later (not one spawned for a player)
-        if (net != null && net.Live && net.ForOwner.IsNone)
+        if (net != null && net.Live)
         {
             MonsterDirector.Killed(name);
         }
@@ -642,6 +634,7 @@ public partial class MonsterBrain
         {
             state = MonsterBrain.State.Chase;
             Chasing = true;
+            reachedFor = 0f;
             listening = false;
             stateT = 0f;
             unreachT = 0f;
@@ -651,6 +644,7 @@ public partial class MonsterBrain
         state = MonsterBrain.State.Wander;
         Chasing = false;
         stateT = 0f;
+        reachedFor = 0f;
         listening = false;
         hasPrey = false;
         PickWander(null);
@@ -678,10 +672,44 @@ public partial class MonsterBrain
 
     public void PlayKill()
     {
-        if (pickKill != null) pickKill.Started();
         if (animator == null) return;
         animator.SetFloat(PaceId, 1f);
         animator.SetTrigger(KillId);
+        if (killMovesIt && rootBone != null && model != null)
+        {
+            // Its kill carries it the way the clip's root goes (CarryKill): from here, the root as it is now.
+            killFrom = transform.position;
+            killRest = model.InverseTransformPoint(rootBone.position);
+            killYaw = transform.eulerAngles.y;
+            killRestYaw = Heading(rootBone);
+            carrying = true;
+            turned = false;
+        }
+        if (pickKill != null) pickKill.Started();
+    }
+
+    // Which way a bone of the rig faces, in the model's own frame (degrees round its up).
+    private float Heading(Transform bone)
+    {
+        Vector3 f = model.InverseTransformDirection(bone.forward);
+        return Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+    }
+
+    // How far into its Kill clip it is (s; -1 when it isn't playing it).
+    public float KillClock
+    {
+        get
+        {
+            if (animator == null) return -1f;
+            AnimatorStateInfo now = animator.GetCurrentAnimatorStateInfo(0);
+            if (now.shortNameHash == KillId)
+            {
+                return now.normalizedTime * now.length;
+            }
+            if (!animator.IsInTransition(0)) return -1f;
+            AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(0);
+            return next.shortNameHash == KillId ? next.normalizedTime * next.length : -1f;
+        }
     }
 
     private void Begin(MonsterBrain.State s, float notice)
@@ -695,6 +723,7 @@ public partial class MonsterBrain
         {
             stateT = 0f;
             Chasing = true;
+            reachedFor = 0f;
             listening = false;
             return;
         }
@@ -703,17 +732,14 @@ public partial class MonsterBrain
             Chasing = false;
         }
         stateT = 0f;
+        reachedFor = 0f;
         if (s == MonsterBrain.State.Search)
         {
             searchFor = 9f;
         }
         else if (s == MonsterBrain.State.Notice)
         {
-            if (notice <= 0f)
-            {
-                notice = UnityEngine.Random.Range(0.45f, 0.8f);
-            }
-            noticeFor = notice;
+            noticeFor = notice > 0f ? notice : UnityEngine.Random.Range(0.45f, 0.8f);
         }
         else
         {

@@ -1,18 +1,20 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3).
+// GillaLimp: an ape that's down (knocked out, said so over the network) goes limp: a ragdoll copy of its body
+// (GillaCorpse.Limp) falls where it was, and its real bones follow the copy; when it's up again the bones ease
+// back to the animated pose over 0.35 s.
 using UnityEngine;
 
 [DefaultExecutionOrder(150)]
 public class GillaLimp : MonoBehaviour
 {
-    private const float EaseBack = 0.35f;
-    private const float NoWordAfter = 1.5f;
     private NetworkApe who;
     private ApeAvatarDriver driver;
     private GillaCorpse limp;
@@ -35,6 +37,11 @@ public class GillaLimp : MonoBehaviour
     public bool IsDown
     {
         get { return limp != null; }
+    }
+
+    public Transform Root
+    {
+        get { return limp != null ? limp.transform : null; }
     }
 
     public Vector3 Eyes
@@ -101,7 +108,6 @@ public class GillaLimp : MonoBehaviour
 
     private void Awake()
     {
-
         who = GetComponent<NetworkApe>();
     }
 
@@ -153,9 +159,9 @@ public class GillaLimp : MonoBehaviour
         flat.Normalize();
         way = flat;
 
-        limp = GillaCorpse.Limp(who.tearing, who.Owner.PlayerId /* ? */, going, way);
+        limp = GillaCorpse.Limp(who.tearing, who.owner, going, way);
 
-        var skeleton = limp.Skeleton /* ? */;
+        var skeleton = limp.Skeleton;
         int count = skeleton.Count;
         real = new Transform[count];
         copied = new Transform[count];
@@ -233,7 +239,7 @@ public class GillaLimp : MonoBehaviour
             return;
         }
         bool down = who.DownSaid;
-        bool held = who.Drawn /* ? */ != null ? who.Drawn /* ? */.InHand : false;
+        bool held = who.drawn != null && who.drawn.InHand;
 
         if (limp == null)
         {

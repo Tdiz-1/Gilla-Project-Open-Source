@@ -1,499 +1,939 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled build (ISIL).
+// This file: the wound work queue (waiting / busy / after), stepping the background crater and bone jobs onto the
+// meshes, wound spots, and the crater set-up (Prep, BoneOf, UnderSkinAlong, FitToBody, Inward...).
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 public partial class GillaWounds
 {
-    private static BoneOut BreakMath(BoneShape s, Vector4[] wounds, Vector4[] axes, Vector4[] sides, int count, float gone, float thick, Vector4 cut)
-    {
-        int n = s.middles.Length;
-        float cutSq = (cut - Vector4.zero).sqrMagnitude;
-        byte[] state = new byte[n];
-        byte[] nearest = new byte[n];
-        float[] dist = new float[n];
+	// The look for a torn-off piece: the first skin's materials picked by slot, with the flesh material last.
+	public Material[] PieceLook(int[] slots, Material flesh)
+	{
+		Find();
+		Open();
+		Material[] shared = skins[0].sharedMaterials;
+		Material[] result = new Material[slots.Length + 1];
+		for (int i = 0; i < slots.Length; i++)
+		{
+			int slot = slots[i];
+			result[i] = slot < shared.Length ? shared[slot] : flesh;
+		}
+		result[slots.Length] = flesh;
+		return result;
+	}
 
-        for (int t = 0; t < n; t++)
-        {
-            if (count <= 0) continue;
-            float best = 1.5f;
-            int bi = -1;
-            for (int w = 0; w < count; w++)
-            {
-                float size = wounds[w].w;
-                if (size >= 0.001f)
-                {
-                    float stretch = axes[w].w;
-                    if (stretch <= 1.4f) stretch = 1.4f;
-                    Vector3 m = s.middles[t];
-                    float reach = size * 1.5f * stretch;
-                    Vector3 d = m - (Vector3)wounds[w];
-                    if (d.sqrMagnitude <= reach * reach)
-                    {
-                        float ow = BreakMath_OutOfWound(m, w, wounds, axes, sides) /* ? */;
-                        if (ow < best)
-                        {
-                            bi = w;
-                            best = ow;
-                        }
-                    }
-                }
-            }
-            if (bi >= 0)
-            {
-                nearest[t] = (byte)bi;
-                dist[t] = best;
-                byte st;
-                if (cutSq < 1e-10f)
-                {
-                    if (best <= 0.4f)
-                    {
-                        st = 2;
-                    }
-                    else
-                    {
-                        float jag = Jag(s.middles[t], wounds[bi].w);
-                        st = (best / gone + jag >= 1f) ? (byte)1 : (byte)2;
-                    }
-                }
-                else
-                {
-                    Vector3 m = s.middles[t];
-                    float jag = Jag(m, wounds[bi].w);
-                    st = 2;
-                    if (cut.z * m.z + cut.x * m.x + cut.y * m.y + jag * wounds[bi].w * 0.35f <= cut.w)
-                    {
-                        st = 1;
-                    }
-                }
-                state[t] = st;
-            }
-        }
+	// Wounds are still being made (busy bodies, or adds waiting their turn).
+	public static bool Coming => busy.Count > 0 || waiting.Count > 0;
 
-        for (int pass = 0; pass < 2; pass++)
-        {
-            for (int t = 0; t < n; t++)
-            {
-                if (state[t] == 1)
-                {
-                    int open = 0;
-                    for (int e = 0; e < 3; e++)
-                    {
-                        int nb = s.across[t * 3 + e];
-                        if (nb < 0 || state[nb] != 2) open++;
-                    }
-                    if (open < 2) state[t] = 2;
-                }
-            }
-        }
+	// Anything at all still queued, including the "after" callbacks.
+	public static bool Pending => busy.Count > 0 || waiting.Count > 0 || after.Count > 0;
 
-        bool[] reached = new bool[n];
-        Stack<int> stack = new Stack<int>();
-        for (int t = 0; t < n; t++)
-        {
-            if (state[t] == 1 && (cutSq >= 1e-10f || dist[t] > 1.25f))
-            {
-                reached[t] = true;
-                stack.Push(t);
-            }
-        }
-        while (stack.Count > 0)
-        {
-            int t = stack.Pop();
-            for (int e = 0; e < 3; e++)
-            {
-                int nb = s.across[t * 3 + e];
-                if (nb >= 0 && state[nb] == 1 && !reached[nb])
-                {
-                    reached[nb] = true;
-                    stack.Push(nb);
-                }
-            }
-        }
-        for (int t = 0; t < n; t++)
-        {
-            if (state[t] == 1 && !reached[t]) state[t] = 2;
-        }
+	private static bool Waits(GillaWounds w)
+	{
+		foreach (var item in waiting)
+		{
+			if (item.on == w)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 
-        List<Vector3> verts = new List<Vector3>();
-        List<Vector3> faces = new List<Vector3>();
-        List<Vector2> uv = new List<Vector2>();
-        List<Vector4> opening = new List<Vector4>();
-        List<Vector2> depth = new List<Vector2>();
-        List<Vector3> wayOut = new List<Vector3>();
-        List<int> index = new List<int>();
+	// Runs the queued AddSoon calls (all of them, or only those for one body); with a budget it stops once this frame
+	// has added enough.
+	private static void AddWaiting(bool budget, GillaWounds only = null)
+	{
+		adding = true;
+		int n = waiting.Count;
+		if (n >= 1)
+		{
+			do
+			{
+				if (budget && AddedEnough)
+				{
+					break;
+				}
+				var item = waiting.Dequeue();
+				if (!(item.on == null))
+				{
+					if (only != null && item.on != only)
+					{
+						waiting.Enqueue(item);
+					}
+					else
+					{
+						item.on.AddNow(item.section, item.point, item.radius, item.burst);
+					}
+				}
+				n--;
+			}
+			while (n != 0);
+		}
+		adding = false;
+	}
 
-        // Local helper matching <BreakMath>g__Put|185_1(at, face, w, isBreak, byBreak) from metadata.
-        int Put(Vector3 at, Vector3 face, int w, float isBreak, float byBreak)
-        {
-            int id = verts.Count;
-            verts.Add(at);
-            faces.Add(face.normalized);
-            Vector3 axis = new Vector3(axes[w].x, axes[w].y, axes[w].z);
-            wayOut.Add((-axis).normalized) /* ? */;
-            uv.Add(new Vector2(OutOf(at, wounds[w], axes[w], sides[w]), Jag(at, wounds[w].w))) /* ? */;
-            opening.Add(wounds[w]) /* ? */;
-            depth.Add(new Vector2(isBreak, byBreak)) /* ? */;
-            return id;
-        }
+	// Calls `then` once every wound in flight is done: right away if nothing is queued, after finishing everything
+	// now if there's no kill cam, otherwise from Pump once the queue empties.
+	public static void ThenAll(Action then)
+	{
+		if (busy.Count == 0 && after.Count == 0 && waiting.Count == 0)
+		{
+			then();
+			return;
+		}
+		if (KillCam.Local == null)
+		{
+			FinishAll();
+			then();
+			return;
+		}
+		after.Enqueue((then, Time.frameCount));
+	}
 
-        bool[] edge = new bool[s.points];
-        for (int t = 0; t < n; t++)
-        {
-            if (state[t] != 1) continue;
-            for (int e = 0; e < 3; e++)
-            {
-                int nb = s.across[t * 3 + e];
-                if (nb >= 0 && state[nb] == 2)
-                {
-                    edge[s.point[s.corners[t * 3 + e]]] = true;
-                    int e2 = e == 2 ? 0 : e + 1;
-                    edge[s.point[s.corners[t * 3 + e2]]] = true;
-                }
-            }
-        }
+	public static void Later(Action then)
+	{
+		if (KillCam.Local == null)
+		{
+			FinishAll();
+			then();
+			return;
+		}
+		after.Enqueue((then, Time.frameCount));
+	}
 
-        int[] map = new int[s.points];
-        for (int i = 0; i < map.Length; i++) map[i] = -1;
+	// Per frame: start waiting adds, step every busy body within the time budget, run one pending "open" action, and
+	// when everything is idle run one queued "after" callback (at most one heavy thing per frame).
+	public static void Pump()
+	{
+		if (waiting.Count >= 1)
+		{
+			AddWaiting(true);
+		}
+		putFor.Restart();
+		for (int i = busy.Count; i > 0;)
+		{
+			i--;
+			GillaWounds w = busy[i];
+			if (w == null)
+			{
+				busy.RemoveAt(i);
+			}
+			else if (w.Step(true) && !Waits(w))
+			{
+				busy.RemoveAt(i);
+			}
+		}
+		Opened();
+		if (busy.Count != 0 || waiting.Count != 0)
+		{
+			return;
+		}
+		if (after.Count < 1)
+		{
+			return;
+		}
+		// An "after" callback waits at least one frame after it was queued.
+		if (Time.frameCount <= after.Peek().frame)
+		{
+			return;
+		}
+		if (HeavyFrame == Time.frameCount)
+		{
+			return;
+		}
+		HeavyFrame = Time.frameCount;
+		Run(after.Dequeue().then);
+	}
 
-        for (int t = 0; t < n; t++)
-        {
-            if (state[t] != 1) continue;
-            for (int e = 0; e < 3; e++)
-            {
-                int c = s.corners[t * 3 + e];
-                int p = s.point[c];
-                int v = map[p];
-                if (v < 0)
-                {
-                    v = Put(s.at[c], s.faces[c], nearest[t], 0f, edge[p] ? 1f : 0f) /* ? */;
-                    map[p] = v;
-                }
-                index.Add(v);
-            }
-            if (thick > 0f)
-            {
-                for (int e = 0; e < 3; e++)
-                {
-                    int nb = s.across[t * 3 + e];
-                    if (nb < 0 || state[nb] != 2) continue;
-                    int e2 = e == 2 ? 0 : e + 1;
-                    int a = s.corners[t * 3 + e];
-                    int b = s.corners[t * 3 + e2];
-                    Vector3 pa = s.at[a];
-                    Vector3 pb = s.at[b];
-                    Vector3 na = s.faces[a].normalized;
-                    Vector3 nbn = s.faces[b].normalized;
-                    Vector3 along = pb - pa;
-                    Vector3 side = Vector3.Cross(along, s.faces[a] + s.faces[b]).normalized;
-                    if (Vector3.Dot(side, s.middles[t] - (pa + pb) * 0.5f) < 0f)
-                    {
-                        side = -side;
-                    }
-                    int w = nearest[t];
-                    int i0 = Put(pa, side, w, 1f, 1f) /* ? */;
-                    int i1 = Put(pb, side, w, 1f, 1f) /* ? */;
-                    Vector3 pb2 = pb - nbn * thick;
-                    int i2 = Put(pb2, side, w, 1f, 1f) /* ? */;
-                    Vector3 pa2 = pa - na * thick;
-                    int i3 = Put(pa2, side, w, 1f, 1f) /* ? */;
-                    float f = Vector3.Dot(Vector3.Cross(along, pb2 - pa), side);
-                    bool up = f > 0f;
-                    index.Add(i0);
-                    index.Add(up ? i1 : i2);
-                    index.Add(up ? i2 : i1);
-                    index.Add(i0);
-                    index.Add(up ? i2 : i3);
-                    index.Add(up ? i3 : i2);
-                }
-            }
-        }
+	private static bool PutEnough(bool budget)
+	{
+		if (budget && putFor.IsRunning)
+		{
+			return putFor.Elapsed.TotalMilliseconds > 1.0;
+		}
+		return false;
+	}
 
-        BoneOut o = new BoneOut();
-        o.verts = verts;
-        o.faces = faces;
-        o.wayOut = wayOut;
-        o.uv = uv;
-        o.depth = depth;
-        o.opening = opening;
-        o.index = index;
-        return o;
-    }
+	// Runs the one pending "opening" action (a wound's then), marking this frame as heavy.
+	private static void Opened()
+	{
+		if (opening != null)
+		{
+			Action then = opening;
+			opening = null;
+			HeavyFrame = Time.frameCount;
+			Run(then);
+		}
+	}
 
-    private void BreakPut(Broken b, BoneOut o)
-    {
-        Mesh mesh = new Mesh();
-        mesh.name = "Gore_Bone";
-        mesh.SetVertices(o.verts);
-        mesh.SetNormals(o.faces);
-        mesh.SetUVs(0, o.uv);
-        mesh.SetUVs(1, o.opening);
-        mesh.SetUVs(2, o.depth);
-        mesh.SetUVs(3, o.wayOut);
-        mesh.SetTriangles(o.index, 0);
-        mesh.RecalculateBounds();
-        if (b.left != null)
-        {
-            wallMeshes.Remove(b.left);
-            UnityEngine.Object.Destroy(b.left);
-        }
-        wallMeshes.Add(mesh);
-        b.left = mesh;
-        b.version++;
-        b.filter.sharedMesh = mesh;
-        MeshRenderer r;
-        if (b.filter.TryGetComponent<MeshRenderer>(out r))
-        {
-            r.enabled = true;
-        }
-    }
+	private static void Run(Action then)
+	{
+		try
+		{
+			then();
+		}
+		catch (Exception e)
+		{
+			Debug.LogException(e);
+		}
+	}
 
-    private void HoleOf(int i, out Vector3 hole, out Vector3 wayOut, out float across)
-    {
-        Vector4 axis = axes[i];
-        Transform t = walls[i].transform;
-        float back = wounds[i].w * axes[i].w * 0.12f;
-        Vector3 at = new Vector3(wounds[i].x - axis.x * back, wounds[i].y - axis.y * back, wounds[i].z - axis.z * back);
-        hole = t.TransformPoint(at);
-        wayOut = t.TransformDirection(new Vector3(-axis.x, -axis.y, -axis.z)).normalized;
-        across = wounds[i].w * t.lossyScale.x;
-    }
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+	private static void Fresh()
+	{
+		busy.Clear();
+		after.Clear();
+		waiting.Clear();
+		opening = null;
+		addFrame = -1;
+		adding = false;
+	}
 
-    public int BoneLeftIn(float much)
-    {
-        int found = 0;
-        foreach (Broken b in breakable)
-        {
-            if (b.left == null) continue;
-            Vector3[] vs = b.left.vertices;
-            int[] tris = b.left.triangles;
-            for (int k = 0; k < tris.Length; k += 3)
-            {
-                Vector3 p = (vs[tris[k]] + vs[tris[k + 1]] + vs[tris[k + 2]]) / 3f;
-                for (int w = 0; w < count; w++)
-                {
-                    if (wounds[w].w >= 0.001f)
-                    {
-                        if (OutOf(p, w) < much)
-                        {
-                            found++;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        return found;
-    }
+	// Finishes this body's wounds now, waiting on the background jobs (up to 8 rounds).
+	public void Finish()
+	{
+		if (Waits(this))
+		{
+			AddWaiting(false, this);
+		}
+		if (busy.Contains(this))
+		{
+			for (int tries = 0; tries != 8; tries++)
+			{
+				bool done = Step(false);
+				Opened();
+				if (done)
+				{
+					break;
+				}
+				if (squashing != null)
+				{
+					foreach (var s in squashing)
+					{
+						if (s.made != null)
+						{
+							s.made.Wait();
+						}
+					}
+				}
+				foreach (Soon s in soons)
+				{
+					if (s.made != null)
+					{
+						s.made.Wait();
+					}
+				}
+				if (breaking != null)
+				{
+					foreach (var b in breaking)
+					{
+						if (b.made != null)
+						{
+							b.made.Wait();
+						}
+					}
+				}
+			}
+			busy.Remove(this);
+		}
+	}
 
-    private float OutOf(Vector3 p, int i)
-    {
-        return OutOf(p, wounds[i], axes[i], sides[i]);
-    }
+	public static void FinishAll()
+	{
+		if (waiting.Count >= 1)
+		{
+			AddWaiting(false);
+		}
+		GillaWounds[] all = busy.ToArray();
+		for (int i = 0; i < all.Length; i++)
+		{
+			GillaWounds w = all[i];
+			if (w != null)
+			{
+				w.Finish();
+			}
+		}
+		busy.Clear();
+		while (after.Count > 0)
+		{
+			Run(after.Dequeue().then);
+		}
+	}
 
-    internal static float OutOf(Vector3 p, Vector4 wound, Vector4 way, Vector4 side)
-    {
-        float dx = p.x - wound.x;
-        float dy = p.y - wound.y;
-        float dz = p.z - wound.z;
-        float along = dz * way.z + dx * way.x + dy * way.y;
-        dx -= way.x * along;
-        dy -= way.y * along;
-        dz -= way.z * along;
-        float ang = Mathf.Atan2(
-            (way.x * side.y - way.y * side.x) * dz + (way.y * side.z - way.z * side.y) * dx + (way.z * side.x - way.x * side.z) * dy,
-            side.z * dz + side.x * dx + side.y * dy);
-        float wob = WobbleOf(ang, side.w);
-        along /= way.w;
-        float ry = way.y * along + dy / wob;
-        float rx = way.x * along + dx / wob;
-        float rz = way.z * along + dz / wob;
-        return Mathf.Sqrt(rz * rz + rx * rx + ry * ry) / wound.w;
-    }
+	// Marks the bones near a wound to be broken again.
+	private void Mark(int wound)
+	{
+		float reach = wounds[wound].w * 1.5f * Mathf.Max(axes[wound].w, 1.4f);
+		reach += reach;
+		for (int i = breakable.Count - 1; i >= 0; i--)
+		{
+			Broken b = breakable[i];
+			if (b.filter == null)
+			{
+				breakable.RemoveAt(i);
+				continue;
+			}
+			Bounds box = BoneBounds(b.whole);
+			box.Expand(reach);
+			if (b.left != null)
+			{
+				Vector4 at = wounds[wound];
+				if (!box.Contains(new Vector3(at.x, at.y, at.z)))
+				{
+					continue;
+				}
+			}
+			if (!toBreak.Contains(b))
+			{
+				toBreak.Add(b);
+			}
+		}
+	}
 
-    public void Holes(out Vector4[] holes, out Vector4[] ways, out Vector4[] holeSides, out int many)
-    {
-        holes = (Vector4[])wounds.Clone();
-        ways = (Vector4[])axes.Clone();
-        holeSides = (Vector4[])sides.Clone();
-        many = count;
-    }
+	// One step of this body's background work: puts finished squash jobs, starts/puts the bone-break jobs, then puts
+	// the finished craters in order. True when nothing is left.
+	private bool Step(bool budget)
+	{
+		if (squashing != null && squashing.TrueForAll(x => x.made.IsCompleted))
+		{
+			using (PutMark.Auto())
+			{
+				while (squashing.Count >= 1 && !PutEnough(budget))
+				{
+					var last = squashing[squashing.Count - 1];
+					squashing.RemoveAt(squashing.Count - 1);
+					if (last.made.IsFaulted)
+					{
+						Debug.LogException(last.made.Exception);
+					}
+					else
+					{
+						PutSquashed(last.b, last.made.Result);
+					}
+				}
+			}
+			if (squashing.Count < 1)
+			{
+				squashing = null;
+			}
+		}
 
-    public Vector3 PlusX()
-    {
-        Find();
-        (Transform bone, Matrix4x4 bind) spine = bones["spine"];
-        Vector3 v = spine.bind.MultiplyVector(Vector3.right);
-        return spine.bone.TransformVector(v).normalized;
-    }
+		if (breaking != null)
+		{
+			if (breaking.TrueForAll(x => x.made.IsCompleted))
+			{
+				using (PutMark.Auto())
+				{
+					while (breaking.Count >= 1 && !PutEnough(budget))
+					{
+						var last = breaking[breaking.Count - 1];
+						breaking.RemoveAt(breaking.Count - 1);
+						if (last.made.IsFaulted)
+						{
+							Debug.LogException(last.made.Exception);
+						}
+						else if (last.b.filter != null && last.b.version == last.version)
+						{
+							BreakPut(last.b, last.made.Result);
+						}
+					}
+				}
+				if (breaking.Count == 0)
+				{
+					breaking = null;
+					brokenUpTo = breakingUpTo;
+				}
+			}
+		}
+		else if (toBreak.Count < 1)
+		{
+			brokenUpTo = serials;
+		}
+		else
+		{
+			// Snapshot the wounds for the jobs.
+			Vector4[] w = (Vector4[])wounds.Clone();
+			Vector4[] ax = (Vector4[])axes.Clone();
+			Vector4[] sd = (Vector4[])sides.Clone();
+			int n = count;
+			breaking = new List<(Broken b, int version, Task<BoneOut> made)>(toBreak.Count);
+			foreach (Broken b in toBreak)
+			{
+				float gone = b.gone;
+				float thick = b.thick;
+				Vector4 cut = b.cut;
+				Mesh m = b.whole;
+				BoneShape known;
+				lock (boneShapes)
+				{
+					boneShapes.TryGetValue(m, out known);
+				}
+				Task<BoneOut> made;
+				if (known != null)
+				{
+					made = Task.Run(() => BreakMath(known, w, ax, sd, n, gone, thick, cut));
+				}
+				else
+				{
+					// The mesh arrays have to be read here on the main thread; the shape is worked out in the job.
+					Vector3[] at = m.vertices;
+					Vector3[] faces = m.normals;
+					int[] corners = m.triangles;
+					Bounds bounds = m.bounds;
+					made = Task.Run(() => BreakMath(Shaped(m, at, faces, corners, bounds), w, ax, sd, n, gone, thick, cut));
+				}
+				breaking.Add((b, b.version, made));
+			}
+			toBreak.Clear();
+			breakingUpTo = serials;
+		}
 
-    private static float WobbleOf(float round, float shape)
-    {
-        float a = Mathf.Sin(round + round + shape);
-        float b = Mathf.Sin(round * 3f + shape * 2.1f);
-        float c = Mathf.Sin(round * 5f + shape * 3.7f);
-        float d = Mathf.Sin(round * 7f + shape * 5.3f);
-        float e = Mathf.Sin(round * 11f + shape * 7.9f);
-        float f = Mathf.Sin(round * 17f + shape * 11.1f);
-        return f * 0.014f + e * 0.022f + d * 0.035f + c * 0.05f + a * 0.16f + 1f + b * 0.1f;
-    }
+		bool changed = false;
+		for (int i = 0; i < soons.Count; i++)
+		{
+			if (PutEnough(budget))
+			{
+				break;
+			}
+			Soon s = soons[i];
+			if (s.then != null)
+			{
+				// A wound with an "opening" action waits while another one is pending or a heavy thing ran this frame.
+				if (opening != null)
+				{
+					continue;
+				}
+				if (budget && HeavyFrame == Time.frameCount)
+				{
+					continue;
+				}
+			}
+			if (s.gone)
+			{
+				soons.RemoveAt(i);
+				opening = s.then ?? opening;
+				i--;
+				if (s.burst)
+				{
+					Burst(s.section, s.point);
+				}
+				continue;
+			}
+			if (s.made != null && !s.made.IsCompleted)
+			{
+				continue;
+			}
+			if (s.serial > brokenUpTo)
+			{
+				continue;
+			}
+			soons.RemoveAt(i);
+			opening = s.then ?? opening;
+			i--;
+			if (Gone(s.section) && !s.stump)
+			{
+				continue;
+			}
+			using (PutMark.Auto())
+			{
+				bool put;
+				if (s.made == null)
+				{
+					put = true;
+				}
+				else if (s.made.IsFaulted)
+				{
+					Debug.LogException(s.made.Exception);
+					put = false;
+				}
+				else
+				{
+					put = PutCrater(s.crater, s.made.Result);
+				}
+				if (put)
+				{
+					Draw(s.at, s.wound, s.axis, s.side);
+					KnockOutEyes(s.section, s.at);
+					if (s.burst)
+					{
+						Burst(s.section, s.point);
+					}
+					changed = true;
+				}
+			}
+		}
+		if (changed)
+		{
+			Uniforms();
+		}
+		if (soons.Count != 0 || breaking != null)
+		{
+			return false;
+		}
+		return toBreak.Count == 0;
+	}
 
-    internal static float Jag(Vector3 p, float radius)
-    {
-        float big = Lumps(p / (radius * 0.55f));
-        float small = Lumps(p / (radius * 0.22f) + Vector3.one * 17.3f);
-        return (big - 0.5f) * 0.9f + (small - 0.5f) * 0.5f;
-    }
+	// The small satellite spots round a wound (which = 0..2), placed by the wound's seed.
+	private static Vector4 Spot(Vector4 w, Vector4 axis, Vector4 s, int which)
+	{
+		float k = which;
+		float seed = s.w;
+		float size = w.w;
+		float dist = size * (Frac(seed * (k + 1f) * 1.37f) * 0.9f + 1.7f);
+		float angle = k * 2.1f + seed * (k * 2.3f + 1.7f);
+		float sin = Mathf.Sin(angle);
+		float cos = Mathf.Cos(angle);
+		Vector3 side = new Vector3(s.x, s.y, s.z);
+		Vector3 across = Vector3.Cross(new Vector3(axis.x, axis.y, axis.z), side);
+		Vector3 v = (side * cos + across * sin) * dist;
+		return new Vector4(v.x, v.y, v.z, size * (Frac(seed * (k + 2f) * 2.11f) * 0.4f + 0.4f));
 
-    internal static float Lumps(Vector3 p)
-    {
-        int x = (int)Math.Floor(p.x);
-        int y = (int)Math.Floor(p.y);
-        int z = (int)Math.Floor(p.z);
-        float fx = p.x - x;
-        float fy = p.y - y;
-        float fz = p.z - z;
-        fx = Mathf.Clamp01(fx * fx * (3f - (fx + fx)));
-        fy = Mathf.Clamp01(fy * fy * (3f - (fy + fy)));
-        fz = Mathf.Clamp01(fz * fz * (3f - (fz + fz)));
+		static float Frac(float x)
+		{
+			return x - Mathf.Floor(x);
+		}
+	}
 
-        Func<int, int, int, float> hash = (hx, hy, hz) =>
-        {
-            uint h = unchecked((uint)(hx * 0x466f45d) ^ (uint)(hy * 0x127409f) ^ (uint)(hz * 0x4f9ffb7));
-            h ^= h >> 13;
-            h = unchecked(h * 0x4bf19f61);
-            h ^= h >> 16;
-            return (h & 0xffff) / 65535f;
-        } /* ? */;
+	public static int MeshesReady => carrying.Count;
 
-        float c000 = hash(x, y, z);
-        float c100 = hash(x + 1, y, z);
-        float c010 = hash(x, y + 1, z);
-        float c110 = hash(x + 1, y + 1, z);
-        float c001 = hash(x, y, z + 1);
-        float c101 = hash(x + 1, y, z + 1);
-        float c011 = hash(x, y + 1, z + 1);
-        float c111 = hash(x + 1, y + 1, z + 1);
+	// Test: one wound on the chest, head and both arms.
+	public void Practice()
+	{
+		Find();
+		var spots = new (GoreSection section, Vector3 point)[4]
+		{
+			(GoreSection.Torso, new Vector3(0f, -0.08f, 0.14f)),
+			(GoreSection.Head, new Vector3(0f, -0.12f, 0.33f)),
+			(GoreSection.ArmL, new Vector3(-0.153f, 0.01f, 0.205f)),
+			(GoreSection.ArmR, new Vector3(0.154f, 0.009f, 0.203f))
+		};
+		for (int i = 0; i < spots.Length; i++)
+		{
+			GoreSection section = spots[i].section;
+			Add(section, NearestSkin(section, spots[i].point), -1f);
+		}
+	}
 
-        float a = Mathf.LerpUnclamped(Mathf.LerpUnclamped(c000, c100, fx), Mathf.LerpUnclamped(c010, c110, fx), fy);
-        float b = Mathf.LerpUnclamped(Mathf.LerpUnclamped(c001, c101, fx), Mathf.LerpUnclamped(c011, c111, fx), fy);
-        return Mathf.LerpUnclamped(a, b, fz);
-    }
+	// Which way a wound goes into the body: for head and chest towards the middle line (or the fitted limb's bone),
+	// for limbs straight in against the skin.
+	private Vector3 Inward(GoreSection section, Vector3 point)
+	{
+		Vector3 normal = SkinNormal(section, point);
+		if ((byte)section > 1)
+		{
+			return -normal;
+		}
+		Vector3 target = section == GoreSection.Head
+			? new Vector3(0f, -0.02f, 0.36f)
+			: new Vector3(0f, 0.01f, Mathf.Clamp(point.z, 0.07f, 0.21f));
+		if (fitted != null)
+		{
+			MonsterGore.Limb limb = LimbNear(section, point);
+			if (limb != null)
+			{
+				ToSegment(point, limb.from, limb.to, out target);
+			}
+		}
+		Vector3 toward = Vector3.Normalize(target - point);
+		return Vector3.Normalize(toward - normal);
+	}
 
-    internal static BoneShape ShapeOf(Mesh m)
-    {
-        BoneShape shape;
-        bool have;
-        lock (boneShapes)
-        {
-            have = boneShapes.TryGetValue(m, out shape);
-            if (!have) shape = null;
-        }
-        if (!have)
-        {
-            Vector3[] at = m.vertices;
-            Vector3[] faces = m.normals;
-            int[] corners = m.triangles;
-            Bounds b = m.bounds;
-            shape = Shaped(m, at, faces, corners, b);
-        }
-        return shape;
-    }
+	// The normal of the skin point nearest `point` on this section.
+	private Vector3 SkinNormal(GoreSection section, Vector3 point)
+	{
+		string name = PartName(section);
+		Vector3 best = Vector3.up;
+		if (fitted != null)
+		{
+			Vector3[] verts = Vertices(fittedMesh);
+			Vector3[] norms = Normals(fittedMesh);
+			byte[] sectionOf = fitted.sectionOf;
+			int[] pts = SkinPoints(fittedMesh, null);
+			float nearest = float.MaxValue;
+			for (int i = 0; i < pts.Length; i++)
+			{
+				int v = pts[i];
+				if (sectionOf[v] != (byte)section)
+				{
+					continue;
+				}
+				float d = (verts[v] - point).sqrMagnitude;
+				if (d < nearest)
+				{
+					best = norms[v];
+					nearest = d;
+				}
+			}
+			return best;
+		}
+		float near = float.MaxValue;
+		foreach (var w in whole)
+		{
+			if (w.skin == null || w.mesh == null)
+			{
+				continue;
+			}
+			if (!w.skin.name.EndsWith(name))
+			{
+				continue;
+			}
+			Vector3[] verts = Vertices(w.mesh);
+			Vector3[] norms = Normals(w.mesh);
+			int[] pts = SkinPoints(w.mesh, w.mats);
+			for (int i = 0; i < pts.Length; i++)
+			{
+				int v = pts[i];
+				float d = (verts[v] - point).sqrMagnitude;
+				if (d < near)
+				{
+					best = norms[v];
+					near = d;
+				}
+			}
+		}
+		return best;
+	}
 
-    internal static bool WillShape(Mesh m, out Vector3[] at, out Vector3[] faces, out int[] corners, out Bounds bounds)
-    {
-        faces = null;
-        at = null;
-        corners = null;
-        bounds = default(Bounds);
-        bool has;
-        lock (boneShapes)
-        {
-            has = boneShapes.ContainsKey(m);
-        }
-        if (!has)
-        {
-            at = m.vertices;
-            faces = m.normals;
-            corners = m.triangles;
-            bounds = m.bounds;
-            return true;
-        }
-        return false;
-    }
+	// Shrinks a wound's radius and length to fit inside the body at that spot.
+	private void FitToBody(Vector3 point, Vector3 inward, ref float radius, ref float length)
+	{
+		float depth = ToOutside(point + inward * 0.002f, inward);
+		Vector3 up = Mathf.Abs(inward.y) < 0.9f ? Vector3.up : Vector3.right;
+		Vector3 side = Vector3.Normalize(Vector3.Cross(inward, up));
+		Vector3 side2 = Vector3.Cross(inward, side);
+		Vector3 mid = point + inward * Mathf.Min(depth * 0.5f, radius);
+		float across = Mathf.Min(ToOutside(mid, side), ToOutside(mid, -side));
+		float across2 = Mathf.Min(ToOutside(mid, side2), ToOutside(mid, -side2));
+		float room = Mathf.Min(Mathf.Min(across, across2), depth);
+		radius = Mathf.Max(Mathf.Min(radius, room * 0.75f), 0.006f);
+		length = Mathf.Max(Mathf.Min(length, depth * 0.65f / (radius * 1.12f)), 0.6f);
+	}
 
-    internal static BoneShape Shaped(Mesh m, Vector3[] at, Vector3[] faces, int[] corners, Bounds bounds)
-    {
-        BoneShape shape = new BoneShape();
-        shape.at = at;
-        shape.faces = faces;
-        shape.corners = corners;
-        shape.bounds = bounds;
-        shape.point = new int[shape.at.Length];
-        Dictionary<Vector3Int, int> weld = new Dictionary<Vector3Int, int>();
-        for (int i = 0; i < shape.at.Length; i++)
-        {
-            int kx = (int)Math.Round(shape.at[i].x * 50000f);
-            int ky = (int)Math.Round(shape.at[i].y * 50000f);
-            int kz = (int)Math.Round(shape.at[i].z * 50000f);
-            Vector3Int key = new Vector3Int(kx, ky, kz);
-            int id;
-            if (!weld.TryGetValue(key, out id))
-            {
-                id = weld.Count;
-                weld[key] = id;
-            }
-            shape.point[i] = id;
-        }
-        shape.points = weld.Count;
+	// How far from `from` along `way` until the ray leaves the skin (back-facing hit), capped at 0.2.
+	private float ToOutside(Vector3 from, Vector3 way)
+	{
+		float best = 0.2f;
+		foreach (var w in whole)
+		{
+			Vector3[] verts = Vertices(w.mesh);
+			int[] tris = SkinTriangles(w.mesh, w.mats);
+			for (int i = 0; i < tris.Length; i += 3)
+			{
+				Vector3 a = verts[tris[i]];
+				if ((a - from).sqrMagnitude > 0.08000001f)
+				{
+					continue;
+				}
+				Vector3 e1 = verts[tris[i + 1]] - a;
+				Vector3 e2 = verts[tris[i + 2]] - a;
+				if (Vector3.Dot(Vector3.Cross(e1, e2), way) <= 0f)
+				{
+					continue;
+				}
+				Vector3 p = Vector3.Cross(way, e2);
+				float det = Vector3.Dot(e1, p);
+				if (Mathf.Abs(det) < 1e-12f)
+				{
+					continue;
+				}
+				Vector3 s = from - a;
+				float u = Vector3.Dot(s, p) / det;
+				if (u < 0f || u > 1f)
+				{
+					continue;
+				}
+				Vector3 q = Vector3.Cross(s, e1);
+				float v = Vector3.Dot(way, q) / det;
+				if (v < 0f)
+				{
+					continue;
+				}
+				float t = Vector3.Dot(e2, q) / det;
+				if (u + v <= 1f && t > 0.0005f && t < best)
+				{
+					best = t;
+				}
+			}
+		}
+		return best;
+	}
 
-        int len = shape.corners.Length;
-        int tris = len / 3;
-        shape.middles = new Vector3[tris];
-        shape.across = new int[tris * 3];
-        Dictionary<long, int> open = new Dictionary<long, int>();
-        if (len >= 3)
-        {
-            for (int t = 0; t < tris; t++)
-            {
-                int a = shape.corners[t * 3];
-                int b = shape.corners[t * 3 + 1];
-                int c = shape.corners[t * 3 + 2];
-                shape.middles[t] = (shape.at[a] + shape.at[b] + shape.at[c]) / 3f;
-                for (int e = 0; e < 3; e++)
-                {
-                    int k = t * 3 + e;
-                    int e2 = e == 2 ? 0 : e + 1;
-                    int p1 = shape.point[shape.corners[k]];
-                    int p2 = shape.point[shape.corners[t * 3 + e2]];
-                    int lo = Mathf.Min(p1, p2);
-                    int hi = Mathf.Max(p1, p2);
-                    shape.across[k] = -1;
-                    long key = ((long)lo << 32) | (uint)hi;
-                    int other;
-                    if (open.TryGetValue(key, out other))
-                    {
-                        shape.across[k] = other / 3;
-                        shape.across[other] = t;
-                        open.Remove(key);
-                    }
-                    else
-                    {
-                        open[key] = k;
-                    }
-                }
-            }
-        }
-        lock (boneShapes)
-        {
-            boneShapes[m] = shape;
-        }
-        return shape;
-    }
+	// Builds a 64x64 grid (across side/side2, 3 radii wide) of where the skin crosses the wound's axis, and returns a
+	// lookup: how far a point is under the skin along the axis, -1..1 in radii (-1 = off the grid / no skin there).
+	private static Func<Vector3, float> UnderSkinAlong(Skin[] skin, Vector3 from, Vector3 axis, Vector3 side, Vector3 side2, float radius, float pocket)
+	{
+		float half = radius * 3f;
+		float size = (half + half) * 0.015625f;
+		List<Vector2>[] grid = new List<Vector2>[4096];
+		for (int s = 0; s < skin.Length; s++)
+		{
+			Bounds box = skin[s].box;
+			Vector3 c = box.center - from;
+			Vector3 e = box.extents;
+			if (Mathf.Abs(Vector3.Dot(c, side)) - (Mathf.Abs(e.x * side.x) + Mathf.Abs(e.y * side.y) + Mathf.Abs(e.z * side.z)) > half)
+			{
+				continue;
+			}
+			if (Mathf.Abs(Vector3.Dot(c, side2)) - (Mathf.Abs(e.x * side2.x) + Mathf.Abs(e.y * side2.y) + Mathf.Abs(e.z * side2.z)) > half)
+			{
+				continue;
+			}
+			int[] tris = skin[s].tris;
+			Vector3[] vs = skin[s].vs;
+			for (int i = 0; i < tris.Length; i += 3)
+			{
+				Vector3 a = vs[tris[i]] - from;
+				Vector3 b = vs[tris[i + 1]] - from;
+				Vector3 cc = vs[tris[i + 2]] - from;
+				float ua = Vector3.Dot(a, side);
+				float ub = Vector3.Dot(b, side);
+				float uc = Vector3.Dot(cc, side);
+				float va = Vector3.Dot(a, side2);
+				float vb = Vector3.Dot(b, side2);
+				float vc = Vector3.Dot(cc, side2);
+				float minU = Mathf.Min(Mathf.Min(ub, uc), ua);
+				float maxU = Mathf.Max(Mathf.Max(ub, uc), ua);
+				float minV = Mathf.Min(Mathf.Min(vb, vc), va);
+				float maxV = Mathf.Max(Mathf.Max(vb, vc), va);
+				if (maxU < -half || minU > half || maxV < -half || minV > half)
+				{
+					continue;
+				}
+				float det = (ub - ua) * (vc - va) - (uc - ua) * (vb - va);
+				if (Mathf.Abs(det) < 1e-12f)
+				{
+					continue;
+				}
+				float sign = Vector3.Dot(Vector3.Cross(b - a, cc - a), axis) < 0f ? 1f : -1f;
+				float da = Vector3.Dot(a, axis);
+				float db = Vector3.Dot(b, axis);
+				float dc = Vector3.Dot(cc, axis);
+				int x1 = Mathf.Min(Mathf.FloorToInt((maxU + half) / size), 63);
+				int y0 = Mathf.Max(Mathf.FloorToInt((minV + half) / size), 0);
+				int y1 = Mathf.Min(Mathf.FloorToInt((maxV + half) / size), 63);
+				int x0 = Mathf.Max(Mathf.FloorToInt((half + minU) / size), 0);
+				for (int y = y0; y <= y1; y++)
+				{
+					for (int x = x0; x <= x1; x++)
+					{
+						float cu = (x + 0.5f) * size - half;
+						float cv = (y + 0.5f) * size - half;
+						float w0 = ((ub - cu) * (vc - cv) - (uc - cu) * (vb - cv)) / det;
+						if (w0 < 0f)
+						{
+							continue;
+						}
+						float w1 = ((uc - cu) * (va - cv) - (ua - cu) * (vc - cv)) / det;
+						if (w1 < 0f)
+						{
+							continue;
+						}
+						float w2 = 1f - w0 - w1;
+						if (w2 < 0f)
+						{
+							continue;
+						}
+						int cell = y * 64 + x;
+						List<Vector2> list = grid[cell];
+						if (list == null)
+						{
+							list = new List<Vector2>(2);
+							grid[cell] = list;
+						}
+						list.Add(new Vector2(da * w0 + db * w1 + dc * w2, sign));
+					}
+				}
+			}
+		}
+		return delegate (Vector3 q)
+		{
+			Vector3 d = q - from;
+			int y = Mathf.FloorToInt((half + Vector3.Dot(d, side2)) / size);
+			if (y > 63)
+			{
+				return -1f;
+			}
+			int x = Mathf.FloorToInt((half + Vector3.Dot(d, side)) / size);
+			if (x > 63 || (x | y) < 0)
+			{
+				return -1f;
+			}
+			List<Vector2> list = grid[x + y * 64];
+			if (list == null)
+			{
+				return -1f;
+			}
+			float t = Vector3.Dot(d, axis);
+			float above = float.MaxValue;
+			float below = float.MaxValue;
+			float nearest = float.MaxValue;
+			float ahead = 0f;
+			float behind = 0f;
+			bool any = false;
+			foreach (Vector2 h in list)
+			{
+				if (h.x > t)
+				{
+					if (h.y > 0f)
+					{
+						above = Mathf.Min(above, h.x - t);
+					}
+					ahead -= h.y;
+				}
+				else
+				{
+					if (h.y < 0f)
+					{
+						below = Mathf.Min(below, t - h.x);
+					}
+					behind += h.y;
+					any = true;
+				}
+				nearest = Mathf.Min(nearest, Mathf.Abs(h.x - t));
+			}
+			if (!(behind > 0f) && !(any && ahead > 0f))
+			{
+				if (above + below < pocket)
+				{
+					float f = Mathf.Min(below, above) / radius;
+					if (!(f >= 0f))
+					{
+						return 0f;
+					}
+					return f <= 1f ? f : 1f;
+				}
+				nearest = -nearest;
+			}
+			float r = nearest / radius;
+			if (r < -1f)
+			{
+				return -1f;
+			}
+			return r <= 1f ? r : 1f;
+		};
+	}
+
+	// The bone a wound at `middle` hangs off: the fitted limb's bone, or spine/head, or whichever arm bone is nearer.
+	private (Transform, Matrix4x4) BoneOf(GoreSection section, Vector3 middle)
+	{
+		if (fitted != null)
+		{
+			MonsterGore.Limb limb = LimbNear(section, middle) ?? fitted.limbs[0];
+			var found = bones[limb.bone];
+			return (found.bone, found.bind);
+		}
+		string name = null;
+		if (section == GoreSection.Torso)
+		{
+			name = "spine";
+		}
+		else if (section == GoreSection.Head)
+		{
+			name = "head";
+		}
+		if (name != null)
+		{
+			var found = bones.ContainsKey(name) ? bones[name] : bones["spine"];
+			return (found.bone, found.bind);
+		}
+		string suffix = section == GoreSection.ArmL ? "_L" : "_R";
+		var upper = bones["upperarm" + suffix];
+		var lower = bones["lowerarm" + suffix];
+		Vector3 a = upper.bind.inverse.MultiplyPoint3x4(lower.bone.localPosition * 0.5f) - middle;
+		Vector3 b = lower.bind.inverse.MultiplyPoint3x4(Vector3.up * 0.09f) - middle;
+		var pick = a.sqrMagnitude >= b.sqrMagnitude ? lower : upper;
+		return (pick.bone, pick.bind);
+	}
+
+	// Builds and puts one crater right away (no background job).
+	private void Wall(int w, GoreSection section)
+	{
+		CraterIn c = Prep(w, section);
+		if (c != null)
+		{
+			CraterOut o = Crater(c);
+			PutCrater(c, o);
+		}
+	}
+
+	// Gathers everything the crater job needs for wound slot `w` (main-thread data: bones, skin copies, lump mesh).
+	private CraterIn Prep(int w, GoreSection section)
+	{
+		GillaGoreAssets a = Assets;
+		if (a == null || a.lump == null)
+		{
+			return null;
+		}
+		Vector4 wound = wounds[w];
+		Vector4 ax = axes[w];
+		var found = BoneOf(section, new Vector3(wound.x, wound.y, wound.z));
+		if (found.Item1 == null)
+		{
+			return null;
+		}
+		CraterIn c = new CraterIn();
+		c.bone = found.Item1;
+		c.w = w;
+		c.section = section;
+		c.middle = new Vector3(wound.x, wound.y, wound.z);
+		c.axis = new Vector3(ax.x, ax.y, ax.z);
+		c.radius = wound.w;
+		c.length = ax.w;
+		float under = wound.w * ax.w * 0.12f;
+		c.bind = found.Item2;
+		c.openingAt = c.middle - c.axis * under;
+		Vector4 sd = sides[w];
+		c.side = new Vector3(sd.x, sd.y, sd.z);
+		c.side2 = Vector3.Cross(c.axis, c.side);
+		c.shape = sides[w].w;
+		c.pocket = section == GoreSection.Head ? wound.w * 0.7f : 0f;
+		c.thin = c.shape < 0f ? 3f : 1f;
+		if (fitted != null && stumps[w])
+		{
+			c.cut = cuts[(int)section];
+			string key = section == GoreSection.ArmL ? "upperarm_L" : "upperarm_R";
+			if (bones.TryGetValue(key, out var arm))
+			{
+				c.bone = arm.bone;
+				c.bind = arm.bind;
+			}
+		}
+		c.skin = new Skin[whole.Count];
+		for (int i = 0; i < whole.Count; i++)
+		{
+			var entry = whole[i];
+			Skin s = new Skin();
+			s.vs = Vertices(entry.mesh);
+			s.tris = SkinTriangles(entry.mesh, entry.mats);
+			s.box = Box(entry.mesh);
+			c.skin[i] = s;
+		}
+		if (a.chunk != null && a.chunk.isReadable)
+		{
+			if (lumpFrom != a.chunk)
+			{
+				lumpAt = a.chunk.vertices;
+				lumpTris = a.chunk.triangles;
+				lumpFrom = a.chunk;
+			}
+			c.lump = lumpAt;
+			c.lumpTris = lumpTris;
+		}
+		if (fitted == null || !stumps[w])
+		{
+			c.other = BendsWith(section, c.openingAt, wound.w * 3f, ref c.bone, ref c.bind, out c.otherBind, out c.places);
+		}
+		return c;
+	}
 }

@@ -1,24 +1,21 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
-// A cave's water, for you: boxes of it (in this object's space, as the rest of the cave's layout: their
-// tops the surface). In it you're slowed (more the faster you go), you settle and float with your eyes at
-// the surface, and your hands swim you (a hand pushed through the water pushes you the other way, as a
-// stroke, more with its palm flat to the stroke); you splash going in and your hands dip. With your head
-// under, the view goes murky (a tinted veil, thick fog, drifting specks and your bubbles) and what you
-// hear is muffled. Part of it can be kept for players of a level (keepOut): a lower one there is sent
-// back (back, facing backFacing); at the desk (no headset) you're let in.
-// The swim seen, heard and felt (the newer build's): splashes thrown up (Splash Ball / Splash Drop meshes)
-// where you or your hands go in or come out fast, rings on the water (GillaWaterSim's waves: Drop) from
-// them, from your strokes and from your wake, stroke sounds, and a buzz in your hands as they pull through
-// it; the same seen and heard from other players' apes; rings spreading from the foot of a fall (Pours).
-// A spring (Springs) wells up from the bed and lifts you to the surface. A water's own Colour (alpha 0:
-// none) tints its splashes and the murk under it. With no water boxes nothing here happens.
+// Rebuilt from the decompiled build (round 3).
+// A cave's water: boxes of it (in this object's space; their tops the surface). In it you're slowed
+// (glide while slow, drag once near Swim Most), held floating with your eyes near the surface, and your
+// hands swim you (a hand pushed through the water, palm first, pushes you the other way). You splash
+// going in, your hands dip and pull rings, and other players' apes do the same. With your head under,
+// the view goes murky (the veil, the water's air, drifting specks and bubbles) and what you hear is
+// muffled. Part of it can be kept for players of a level (keepOut): a lower one, or a monster, is sent
+// back (back, facing backFacing). A spring (springs) takes you back to the first pool.
+// Items in the water float or sink by what they are (SinksFor): their colliders are measured once into
+// boxes, and each box's corners are lifted by how deep under the surface they are.
 // Every cave's water is listed (all), so anything can ask whether a point's in water (Wet) or over it
 // (Over): the monsters keep out of it by that.
 using System;
@@ -37,7 +34,7 @@ public class GillaCaveWater : MonoBehaviour
         [Tooltip("Its corners (this object's space): the top's the surface.")]
         public Vector3 min;
         public Vector3 max;
-        [Tooltip("Its own colour, for its splashes and the murk under it (alpha 0: the defaults).")]
+        [Tooltip("Its own colour, for its splashes (alpha 0: Splash Colour).")]
         public Color colour;
     }
 
@@ -56,45 +53,98 @@ public class GillaCaveWater : MonoBehaviour
         public float nextSwish;
     }
 
+    // An item in the water, measured once: its colliders as boxes (in its body's space).
+    private class Afloat
+    {
+        public Vector3 min;
+        public Vector3 max;
+        public Vector3 last;
+        public float sinks;
+        public float calm;
+        public bool wet;
+        public bool hadLast;
+        public Vector3[] mid;
+        public Vector3[] ax;
+        public Vector3[] ay;
+        public Vector3[] az;
+        public float[] share;
+    }
+
+    private static readonly Dictionary<GillaItem, Afloat> afloat = new Dictionary<GillaItem, Afloat>();
+    private static readonly List<GillaItem> stale = new List<GillaItem>();
+
+    // How heavy for its size each kind of thing is (water 1): the first whose name is in the label.
+    private static readonly (string, float)[] Stuff =
+    {
+        ("GOLD BAR", 19f),
+        ("WOOD", 0.7f),
+        ("BACKPACK", 0.55f),
+        ("BASKETBALL", 0.12f),
+        ("CRATE", 0.45f),
+        ("RED DRUM", 0.75f),
+        ("DRUM", 0.3f),
+        ("KEYCARD", 0.9f),
+        ("DYNAMITE", 0.85f),
+        ("BALLOON", 0.97f),
+        ("EGG", 1.08f),
+        ("TABLET", 1.6f),
+        ("FUSE", 2f),
+        ("CRYSTAL", 2.6f),
+        ("DIAMOND", 3.5f),
+        ("EMERALD", 2.8f),
+        ("CYANITE", 3.6f),
+        ("COPPER", 4.5f),
+        ("SILVER", 5f),
+        ("GOLD", 8f),
+        ("BEAR TRAP", 7.8f),
+        ("BOLT", 7.8f),
+        ("COG", 7.8f),
+        ("PLATE", 7.8f),
+        ("PICKAXE", 3f),
+    };
+
     [Tooltip("The water, boxes in this object's space (the first that holds a point is its water).")]
     public Water[] water = new Water[0];
     [Tooltip("Where only players of Level or more may go, this object's space (none: anyone).")]
     public Bounds[] keepOut = new Bounds[0];
-    [Tooltip("The least level let in there.")]
-    public int level;
-    [Tooltip("Where a lower level's sent back to (feet, this object's space), and facing.")]
+    [Tooltip("The least level let in.")]
+    public int level = 20;
+    [Tooltip("Where you're sent back to (feet, this object's space), and facing.")]
     public Vector3 back;
     public Vector3 backFacing = Vector3.forward;
-    [Tooltip("Springs welling up from the bed (this object's space): in one you're lifted to the surface.")]
+    [Tooltip("Springs welling up from the bed (this object's space): one takes you back up.")]
     public Bounds[] springs = new Bounds[0];
     [Header("You in the water")]
-    [Tooltip("How fast it takes your speed away while you're in it up to your body (per second); and more on top while you go faster than Swim Most.")]
-    public float drag = 1.8f;
-    public float dragFast = 4f;
-    [Tooltip("How fast your going up and down settles (per second).")]
-    public float settle = 2.5f;
-    [Tooltip("How much of a stroke you get: a hand going through the water pushes you the other way, this much a second of its speed; strokes slower than Stroke From (m/s) don't count.")]
-    public float stroke = 5f;
-    public float strokeFrom = 0.5f;
+    [Tooltip("How fast it takes your speed away while you're slow (per second, plus this much more a m/s).")]
+    public float glide = 0.5f;
+    public float glideFast = 0.1f;
+    [Tooltip("The same once you're near Swim Most.")]
+    public float drag = 1.7f;
+    public float dragFast = 0.5f;
+    [Tooltip("How fast your going up and down settles near where you float (per second).")]
+    public float settle = 3f;
+    [Tooltip("How much of a stroke you get; strokes slower than Stroke From (m/s) don't count.")]
+    public float stroke = 3f;
+    public float strokeFrom = 0.35f;
     [Tooltip("The fastest you swim (m/s).")]
-    public float swimMost = 3.5f;
-    [Tooltip("Where you float: your eyes this far over the surface (m, at size 1); and how hard it lifts you there (m/s a second a metre).")]
-    public float floatAt = 0.05f;
-    public float lift = 14f;
+    public float swimMost = 4f;
+    [Tooltip("Where you float: your eyes this far over the surface (m); and how much over gravity it lifts you.")]
+    public float floatAt = 0.25f;
+    public float lift = 0.15f;
     [Header("Under it")]
-    public Color murk = new Color(0.05f, 0.16f, 0.18f, 1f);
-    public float murkDensity = 0.45f;
+    public Color murk = new Color(0.004f, 0.014f, 0.04f, 1f);
+    public float murkDensity = 0.3f;
     [Tooltip("Over your view with your head under.")]
-    public Color tint = new Color(0.1f, 0.35f, 0.35f, 0.35f);
+    public Color tint = new Color(0f, 0.025f, 0.08f, 0.55f);
     public Material speckMaterial;
-    public Color speckColour = new Color(0.7f, 0.8f, 0.75f, 0.5f);
-    public Color bubbleColour = new Color(0.85f, 0.95f, 1f, 0.6f);
+    public Color speckColour = new Color(0.55f, 1.2f, 1.25f, 0.9f);
+    public Color bubbleColour = new Color(0.8f, 1.1f, 1.3f, 0.8f);
     [Tooltip("Going in (one at random).")]
     public AudioClip[] splashSounds = new AudioClip[0];
     [Tooltip("A hand going in.")]
     public AudioClip[] dipSounds = new AudioClip[0];
     [Header("Splashes and rings")]
-    [Tooltip("The splash's lumps of water, and its drops (meshes the particles are drawn as; none: flat drops).")]
+    [Tooltip("The splash's lumps of water, and its drops (meshes the particles are drawn as).")]
     public Mesh splashBall;
     public Mesh splashDrop;
     public Material splashMaterial;
@@ -104,17 +154,25 @@ public class GillaCaveWater : MonoBehaviour
     [Tooltip("Where water pours into it (a fall's foot, this object's space): rings and spray there while you're near.")]
     public Vector3[] pours = new Vector3[0];
 
+    public static int Splashed { get; private set; }
+    public static int Rippled { get; private set; }
+    public static int Stroked { get; private set; }
+    public static int Buzzed { get; private set; }
+
     // Apes treated as other players' (tests).
     public static readonly List<NetworkApe> TestOthers = new List<NetworkApe>();
 
-    // Every cave water there is (for Wet and Over).
-    private static readonly List<GillaCaveWater> all = new List<GillaCaveWater>();
+    // When you were last sent back out; when a spring last took you.
+    public static float SentBackAt { get; private set; } = -100f;
+    public static float SprungAt { get; private set; } = -100f;
 
-    private const float OthersWithin = 30f;
-    private const float PourWithin = 30f;
-    private const float WaveWithin = 16f;
+    public bool HeadUnder { get; private set; }
+    public bool Swimming { get; private set; }
 
-    private readonly bool[] wasIn = new bool[2];
+    // The water you're swimming in.
+    private static GillaCaveWater wetIn;
+
+    private readonly bool[] wasIn = new bool[3];
     private readonly Vector3[] lastRel = new Vector3[2];
     private readonly bool[] hadRel = new bool[2];
     private float sentAt = -100f;
@@ -125,7 +183,10 @@ public class GillaCaveWater : MonoBehaviour
     private ParticleSystem specks;
     private ParticleSystem bubbles;
     private GillaAtmosphere.Air under;
+    // RECOVERY: unsure — set in the build's constructor but never read (its desk let-in is compiled out).
+#pragma warning disable CS0414
     private float letInNoted = -100f;
+#pragma warning restore CS0414
     private readonly Vector3[] lastHand = new Vector3[2];
     private readonly bool[] hadHand = new bool[2];
     private readonly float[] lastTop = new float[2];
@@ -133,58 +194,288 @@ public class GillaCaveWater : MonoBehaviour
     private readonly float[] nextBuzz = new float[2];
     private readonly float[] nextSwish = new float[2];
     private readonly float[] nextRing = new float[2];
-    private readonly float[] nextDip = new float[2];
     private float nextWake;
     private float nextPour;
     private ParticleSystem splashBalls;
     private ParticleSystem splashDrops;
     private bool splashTried;
-    private Material splashMade;
-    private bool wasSprung;
     private readonly Dictionary<NetworkApe, Other> others = new Dictionary<NetworkApe, Other>();
-    private readonly List<NetworkApe> gone = new List<NetworkApe>();
-    private float nextForget;
+
+    // Every cave water there is (for Wet and Over).
+    private static readonly List<GillaCaveWater> all = new List<GillaCaveWater>();
+
     private static Texture2D openWater;
 
-    public static int Splashed { get; private set; }
-    public static int Rippled { get; private set; }
-    public static int Stroked { get; private set; }
-    public static int Buzzed { get; private set; }
-    // When you were last sent back out of the kept part.
-    public static float SentBackAt { get; private set; } = -100f;
-    // When a spring last lifted you.
-    public static float SprungAt { get; private set; } = -100f;
-    public bool HeadUnder { get; private set; }
-    public bool Swimming { get; private set; }
-    // You're in a cave's water.
-    public static bool InWater { get; private set; }
-
-    // GillaWaterSim's solid map for a box of cave water: open water inside, its edge a texel of rock all
-    // round (so the box's sides hold the water still and throw the rings back).
-    public static Texture2D OpenWater
+    // How heavy for its size an item is, by its label (water 1; unknown: 2.5).
+    public static float SinksFor(string label)
     {
-        get
+        if (string.IsNullOrEmpty(label)) return 2.5f;
+        string up = label.ToUpperInvariant();
+        for (int i = 0; i < Stuff.Length; i++)
         {
-            if (openWater != null) return openWater;
-            const int n = 32;
-            openWater = new Texture2D(n, n, TextureFormat.RGBA32, false, true);
-            openWater.name = "GillaOpenWater";
-            openWater.wrapMode = TextureWrapMode.Clamp;
-            openWater.filterMode = FilterMode.Bilinear;
-            Color32[] px = new Color32[n * n];
-            for (int y = 0; y < n; y++)
+            if (up.Contains(Stuff[i].Item1)) return Stuff[i].Item2;
+        }
+        return 2.5f;
+    }
+
+    // Items in the water: splashing in, then floating (only the ones this player runs).
+    private void FixedUpdate()
+    {
+        if (water == null || water.Length == 0) return;
+        float dt = Time.fixedDeltaTime;
+        if (dt <= 0f) return;
+        List<GillaItem> items = GillaItem.All;
+        for (int i = 0; i < items.Count; i++)
+        {
+            GillaItem item = items[i];
+            if (item == null || item.Body == null) continue;
+            Vector3 c = item.Body.worldCenterOfMass;
+            int w = WaterAt(c, -1f, out float top);
+            afloat.TryGetValue(item, out Afloat a);
+            if (w < 0)
             {
-                for (int x = 0; x < n; x++)
+                if (a != null)
                 {
-                    bool edge = x == 0 || y == 0 || x == n - 1 || y == n - 1;
-                    byte b = edge ? (byte)0 : (byte)255;
-                    px[y * n + x] = new Color32(b, b, b, 255);
+                    a.wet = false;
+                    a.hadLast = false;
+                    a.calm = 0f;
+                }
+                continue;
+            }
+            if (a == null)
+            {
+                a = Measure(item);
+                afloat[item] = a;
+            }
+            ItemSplash(item, a, c, top, w, dt);
+            if (!item.Mine || item.Body.isKinematic || item.Hand >= 0 || item.Floats || item.Gone || item.Swallowed)
+            {
+                a.calm = 0f;
+                continue;
+            }
+            Float(item, a, top, dt);
+        }
+        if (afloat.Count > 128)
+        {
+            stale.Clear();
+            foreach (KeyValuePair<GillaItem, Afloat> kv in afloat)
+            {
+                if (kv.Key == null) stale.Add(kv.Key);
+            }
+            for (int i = 0; i < stale.Count; i++)
+            {
+                afloat.Remove(stale[i]);
+            }
+        }
+    }
+
+    // An item's colliders as boxes in its body's space: middles, axes (full sizes) and each one's share of
+    // the volume, and the bounds of them all.
+    private static Afloat Measure(GillaItem item)
+    {
+        Afloat a = new Afloat();
+        a.sinks = SinksFor(item.label);
+        Transform bodyT = item.Body.transform;
+        List<Vector3> mids = new List<Vector3>();
+        List<Vector3> axes = new List<Vector3>();
+        List<float> shares = new List<float>();
+        bool any = false;
+        Collider[] cols = item.Colliders;
+        if (cols != null)
+        {
+            for (int i = 0; i < cols.Length; i++)
+            {
+                Collider col = cols[i];
+                if (col == null) continue;
+                Vector3 cc;
+                Vector3 h;
+                float fill;
+                if (col is BoxCollider box)
+                {
+                    cc = box.center;
+                    h = box.size * 0.5f;
+                    fill = 1f;
+                }
+                else if (col is SphereCollider sphere)
+                {
+                    cc = sphere.center;
+                    h = Vector3.one * sphere.radius;
+                    fill = 0.52f;
+                }
+                else if (col is CapsuleCollider capsule)
+                {
+                    cc = capsule.center;
+                    Vector3 ext = Vector3.one * (capsule.radius * 2f);
+                    ext[capsule.direction] = Mathf.Max(capsule.height, capsule.radius * 2f);
+                    h = ext * 0.5f;
+                    fill = 0.7f;
+                }
+                else if (col is MeshCollider mesh)
+                {
+                    if (mesh.sharedMesh == null) continue;
+                    Bounds b = mesh.sharedMesh.bounds;
+                    cc = b.center;
+                    h = b.extents;
+                    fill = 0.6f;
+                }
+                else
+                {
+                    continue;
+                }
+                Transform colT = col.transform;
+                Vector3 ax = colT.TransformVector(new Vector3(h.x * 2f, 0f, 0f));
+                Vector3 ay = colT.TransformVector(new Vector3(0f, h.y * 2f, 0f));
+                Vector3 az = colT.TransformVector(new Vector3(0f, 0f, h.z * 2f));
+                mids.Add(bodyT.InverseTransformPoint(colT.TransformPoint(cc)));
+                axes.Add(bodyT.InverseTransformVector(ax));
+                axes.Add(bodyT.InverseTransformVector(ay));
+                axes.Add(bodyT.InverseTransformVector(az));
+                shares.Add(Mathf.Max(ax.magnitude * ay.magnitude * az.magnitude * fill, 1e-7f));
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 local = cc + new Vector3((k & 1) != 0 ? h.x : -h.x, (k & 2) != 0 ? h.y : -h.y, k < 4 ? -h.z : h.z);
+                    Vector3 p = bodyT.InverseTransformPoint(colT.TransformPoint(local));
+                    if (!any)
+                    {
+                        a.min = p;
+                        a.max = p;
+                        any = true;
+                    }
+                    else
+                    {
+                        a.min = Vector3.Min(a.min, p);
+                        a.max = Vector3.Max(a.max, p);
+                    }
                 }
             }
-            openWater.SetPixels32(px);
-            openWater.Apply(false, true);
-            return openWater;
         }
+        if (!any)
+        {
+            a.min = Vector3.one * -0.05f;
+            a.max = Vector3.one * 0.05f;
+            mids.Add(Vector3.zero);
+            axes.Add(Vector3.right * 0.1f);
+            axes.Add(Vector3.up * 0.1f);
+            axes.Add(Vector3.forward * 0.1f);
+            shares.Add(1f);
+        }
+        float total = 0f;
+        for (int i = 0; i < shares.Count; i++)
+        {
+            total += Mathf.Abs(shares[i]);
+        }
+        int n = mids.Count;
+        a.mid = mids.ToArray();
+        a.ax = new Vector3[n];
+        a.ay = new Vector3[n];
+        a.az = new Vector3[n];
+        a.share = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            a.ax[i] = axes[i * 3];
+            a.ay[i] = axes[i * 3 + 1];
+            a.az[i] = axes[i * 3 + 2];
+            a.share[i] = Mathf.Abs(shares[i]) / total;
+        }
+        return a;
+    }
+
+    // A box's corner k as -1/+1 a side.
+    // RECOVERY: unsure — in the build but not called by anything in it.
+    private static Vector3 Corner(int k)
+    {
+        return new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f);
+    }
+
+    // Lifts each box's corners by how far under the surface they are (all of it under: its weight over how
+    // heavy it is for its size), dragging them through the water; it settles and sleeps once still.
+    private static void Float(GillaItem item, Afloat a, float top, float dt)
+    {
+        Rigidbody rb = item.Body;
+        if (rb.IsSleeping()) return;
+        Transform t = rb.transform;
+        float mass = rb.mass;
+        Vector3 g = Physics.gravity;
+        float up = -g.y * mass / Mathf.Max(a.sinks, 0.05f);
+        float perCorner = up * 0.125f;
+        float dragK = mass * 0.5f;
+        float sum = 0f;
+        for (int i = 0; i < a.mid.Length; i++)
+        {
+            Vector3 axw = t.TransformVector(a.ax[i]);
+            Vector3 ayw = t.TransformVector(a.ay[i]);
+            Vector3 azw = t.TransformVector(a.az[i]);
+            float depth = Mathf.Max((Mathf.Abs(axw.y) + Mathf.Abs(ayw.y) + Mathf.Abs(azw.y)) * 0.5f, 0.03f);
+            Vector3 cw = t.TransformPoint(a.mid[i]);
+            for (int k = 0; k < 8; k++)
+            {
+                float sx = (k & 1) != 0 ? 1f : -1f;
+                float sy = (k & 2) != 0 ? 1f : -1f;
+                float sz = k < 4 ? -1f : 1f;
+                Vector3 p = cw + (axw * sx + ayw * sy + azw * sz) * 0.25f;
+                float sub = Mathf.Clamp01((top - p.y) / depth + 0.5f);
+                float f = sub * a.share[i];
+                if (f > 0f)
+                {
+                    Vector3 v = rb.GetPointVelocity(p);
+                    Vector3 force = Vector3.up * (perCorner * f) - new Vector3(v.x, v.y * 1.6f, v.z) * (dragK * f);
+                    rb.AddForceAtPosition(force, p);
+                    sum += f;
+                }
+            }
+        }
+        float s = sum * 0.125f;
+        if (s <= 0f)
+        {
+            a.calm = 0f;
+            return;
+        }
+        rb.AddTorque(-rb.angularVelocity * (s * 3f), ForceMode.Acceleration);
+        if (rb.linearVelocity.sqrMagnitude < 0.0009f && rb.angularVelocity.sqrMagnitude < 0.01f)
+        {
+            a.calm += dt;
+            if (a.calm >= 0.6f)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.Sleep();
+            }
+        }
+        else
+        {
+            a.calm = 0f;
+        }
+    }
+
+    // An item dropping in (not held) splashes, by how big it is and how hard it fell.
+    private void ItemSplash(GillaItem item, Afloat a, Vector3 c, float top, int w, float dt)
+    {
+        if (c.y < top && a.hadLast && !a.wet && item.Hand < 0)
+        {
+            float fall = (a.last.y - c.y) / dt;
+            if (fall > 0.8f)
+            {
+                Vector3 size = Vector3.Scale(a.max - a.min, item.Body.transform.lossyScale);
+                float big = Mathf.Clamp(size.magnitude * 2f, 0.35f, 1.4f);
+                float s = big * Mathf.Clamp01(fall / 7f);
+                Vector3 at = new Vector3(c.x, top, c.z);
+                Splash(at, Mathf.Clamp01(s + 0.15f), w, false, big);
+                Ripple(at, Mathf.Clamp01(s + 0.2f), false);
+                AudioClip[] clips = big > 0.8f ? splashSounds : dipSounds;
+                Sfx.Play(clips, at, Mathf.Clamp01(s) * 0.55f + 0.25f, 0.9f, 1.15f);
+            }
+        }
+        a.last = c;
+        a.hadLast = true;
+        a.wet = c.y < top;
+    }
+
+    // You're swimming in a cave's water.
+    public static bool InWater => wetIn != null;
+
+    private void OnDisable()
+    {
+        Surface();
     }
 
     private void Awake()
@@ -192,50 +483,45 @@ public class GillaCaveWater : MonoBehaviour
         if (!all.Contains(this)) all.Add(this);
     }
 
-    private void OnDisable()
-    {
-        Surface();
-    }
-
-    // Whether p (world) is in any cave's water, down to `below` under its floor; top is that water's
-    // surface (world height) there.
+    // Whether p (world) is in any cave's water, at least `below` under its surface; top is that
+    // water's surface (world height) there.
     public static bool Wet(Vector3 p, float below, out float top)
     {
         top = 0f;
         for (int i = 0; i < all.Count; i++)
         {
             GillaCaveWater c = all[i];
-            if (c == null || !c.isActiveAndEnabled) continue;
-            if (c.WaterAt(p, below, 0f, out top) >= 0) return true;
+            if (c == null) continue;
+            if (c.WaterAt(p, below, out top) >= 0) return true;
         }
         return false;
     }
 
     public static bool Wet(Vector3 p, float below)
     {
-        float top;
-        return Wet(p, below, out top);
+        return Wet(p, below, out float _);
     }
 
-    // Whether p (world) is over any cave's water: inside its edges, under its surface or no more than
-    // `above` over it (so a step out over the water from a bank counts, as well as one in it).
+    // Whether p (world) is over any cave's water: inside its edges, from its floor to `above` over its surface.
     public static bool Over(Vector3 p, float above)
     {
-        float top;
         for (int i = 0; i < all.Count; i++)
         {
             GillaCaveWater c = all[i];
-            if (c == null || !c.isActiveAndEnabled) continue;
-            if (c.WaterAt(p, 0f, above, out top) >= 0) return true;
+            if (c == null) continue;
+            Vector3 q = c.transform.InverseTransformPoint(p);
+            Water[] boxes = c.water;
+            if (boxes == null) continue;
+            for (int k = 0; k < boxes.Length; k++)
+            {
+                Water w = boxes[k];
+                if (q.x >= w.min.x && q.x <= w.max.x && q.z >= w.min.z && q.z <= w.max.z && q.y >= w.min.y && q.y <= w.max.y + above)
+                {
+                    return true;
+                }
+            }
         }
         return false;
-    }
-
-    // Whether a world point is in this cave's water (its boxes are in this object's space).
-    public bool Holds(Vector3 world)
-    {
-        float top;
-        return WaterAt(world, 0f, out top) >= 0;
     }
 
     // In a spring (where water wells up from the bed).
@@ -253,431 +539,459 @@ public class GillaCaveWater : MonoBehaviour
     // Out of it: everything that goes with being in it, off.
     private void Surface()
     {
-        if (InWater && Swimming) InWater = false;
+        if (HeadUnder) GillaAtmosphere.Underwater = null;
         HeadUnder = false;
         Swimming = false;
-        for (int i = 0; i < 2; i++)
-        {
-            wasIn[i] = false;
-            hadRel[i] = false;
-            hadHand[i] = false;
-            lastIn[i] = -1;
-        }
-        wasSprung = false;
-        Veil(false, null);
-        Specks(false, null);
-        if (muffle != null) muffle.enabled = false;
-        GillaAtmosphere.Underwater = null;   // back in the space's own air
+        if (wetIn == this) wetIn = null;
+        if (veil != null) veil.enabled = false;
+        if (muffle != null) muffle.cutoffFrequency = 22000f;
+        if (specks != null && specks.isPlaying) specks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        if (bubbles != null && bubbles.isPlaying) bubbles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
     private void LateUpdate()
     {
         Player gt = Player.Instance;
-        if (gt == null || water == null || water.Length == 0)
+        if (gt == null || gt.headCollider == null || gt.bodyCollider == null || water == null || water.Length == 0
+            || (KillCam.Local != null && KillCam.Local.Busy))
         {
-            if (Swimming || HeadUnder) Surface();
+            Surface();
             return;
         }
-        Transform head = Head(gt);
-        if (head == null) return;
-        if (body == null) body = gt.GetComponent<Rigidbody>();
-        float size = Mathf.Max(MonsterPlayer.ApeSize, 0.01f);
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
-        float now = Time.time;
-
-        Vector3 eyes = head.position;
-        if (KeptOut(eyes))
+        Vector3 eyes = gt.headCollider.transform.position;
+        CapsuleCollider capsule = gt.bodyCollider;
+        Transform bodyT = capsule.transform;
+        Vector3 feet = bodyT.TransformPoint(capsule.center) - bodyT.up * (capsule.height * 0.5f * capsule.transform.lossyScale.y);
+        int headW = WaterAt(eyes, 0f, out float headTop);
+        int feetW = WaterAt(feet, 0.05f, out float feetTop);
+        bool inWater = headW >= 0 || feetW >= 0;
+        WatchOthers(eyes, dt);
+        bool monster = MonsterPlayer.IsMonster;
+        // (The build's desk let-in, LetInAtTheDesk, is always false there, so it adds nothing here.)
+        bool sendBack = (inWater || KeptOut(eyes)) && (monster || GillaLevel.Level < level);
+        if (sendBack)
         {
-            if (now - sentAt > 1f)
+            if (Time.time < sentAt + 1f) return;
+            float now = Time.time;
+            SentBackAt = now;
+            Vector3 at = feetW >= 0 ? new Vector3(feet.x, feetTop, feet.z) : eyes;
+            sentAt = now;
+            Sfx.Play(splashSounds, at, 0.8f, 0.95f, 1.05f);
+            Surface();
+            GillaTeleport.To(transform.TransformPoint(back), transform.TransformDirection(backFacing));
+            GillaHud hud = GillaHud.Instance;
+            if (monster && hud != null)
             {
-                sentAt = now;
-                SentBackAt = now;
-                Vector3 facing = backFacing.sqrMagnitude > 1e-6f ? transform.TransformDirection(backFacing) : transform.forward;
-                GillaTeleport.To(transform.TransformPoint(back), facing);
-                GillaToast.Show(GillaToast.NearerHand(eyes), "NOT YET", "LEVEL " + level + " TO GO IN THERE", true);
+                hud.Alert("MONSTERS CAN'T SWIM", "BE THE APE TO GO IN", 3f);
             }
-            if (Swimming || HeadUnder) Surface();
+            else if (hud != null)
+            {
+                hud.Alert("LEVEL " + level.ToString() + " REQUIRED", "YOU'RE LEVEL " + GillaLevel.Level.ToString(), 3f);
+            }
+            for (int i = 0; i < wasIn.Length; i++) wasIn[i] = false;
+            hadRel[0] = false;
+            hadRel[1] = false;
+            return;
+        }
+        if (InSpring(eyes) && Time.time >= SprungAt + 2f)
+        {
+            SprungAt = Time.time;
+            Sfx.Play(splashSounds, eyes, 0.9f, 0.85f, 0.95f);
+            Surface();
+            Vector3 to = transform.TransformPoint(back);
+            GillaMineZones.Prepare(to);
+            GillaTeleport.To(to, transform.TransformDirection(backFacing));
+            Sfx.Play(splashSounds, to, 0.7f, 1f, 1.1f);
+            GillaHud hud = GillaHud.Instance;
+            if (hud != null) hud.Show("THE SPRING TOOK YOU UP", "BACK AT THE FIRST POOL");
+            for (int i = 0; i < wasIn.Length; i++) wasIn[i] = false;
+            hadRel[0] = false;
+            hadRel[1] = false;
             return;
         }
 
-        Vector3 middle = gt.bodyCollider != null ? gt.bodyCollider.bounds.center : eyes + Vector3.down * 0.4f * size;
-        float top;
-        int w = WaterAt(middle, 0f, out top);
-        bool inBody = w >= 0;
-        float headTop;
-        int headW = WaterAt(eyes, 0f, out headTop);
-        bool headUnder = headW >= 0 && eyes.y < headTop;
-        Vector3 v = body != null ? body.linearVelocity : Vector3.zero;
-        if (inBody && !Swimming)
-        {
-            // In: a splash as big as you came in hard, its rings, and a jolt in your hands.
-            Vector3 at = new Vector3(middle.x, top, middle.z);
-            float hard = Mathf.Clamp01((-v.y + 0.3f * new Vector2(v.x, v.z).magnitude) / 6f);
-            Sfx.Play(splashSounds, at, 0.8f, 0.9f, 1.1f);
-            Splash(at, Mathf.Max(0.35f, hard), w, true, 1.4f + hard);
-            Ripple(at, 0.6f + 0.4f * hard);
-            Buzz(XRNode.LeftHand, 0.3f + 0.4f * hard, 0.12f);
-            Buzz(XRNode.RightHand, 0.3f + 0.4f * hard, 0.12f);
-        }
-        Swimming = inBody;
-        InWater = inBody;
-        HeadUnder = headUnder;
+        // Your hands.
+        Vector3 left = gt.leftHandFollower.position;
+        Vector3 right = gt.rightHandFollower.position;
+        float leftTop = 0f;
+        float rightTop = 0f;
+        int leftW = gt.leftHandDisabled ? -1 : WaterAt(left, 0f, out leftTop);
+        int rightW = gt.rightHandDisabled ? -1 : WaterAt(right, 0f, out rightTop);
+        Vector3 leftVel = HandVelocity(0, left, dt);
+        Vector3 rightVel = HandVelocity(1, right, dt);
+        if (body == null) body = gt.GetComponent<Rigidbody>();
 
-        bool swim = inBody && body != null && !body.isKinematic;
-        if (swim)
+        // Going in.
+        float hard = body != null ? Mathf.Clamp01(body.linearVelocity.y * -0.25f) : 0f;
+        if (feetW >= 0 && !wasIn[0])
         {
-            float k = drag;
-            float speed = v.magnitude;
-            if (speed > swimMost) k += dragFast;
-            Vector3 flat = new Vector3(v.x, 0f, v.z) * Mathf.Exp(-k * dt);
-            float up = v.y * Mathf.Exp(-(k + settle) * dt);
-            // Floating: held up against gravity, lifted to where the eyes sit at the surface.
-            float deep = (top + floatAt * size) - eyes.y;
-            up += -Physics.gravity.y * Mathf.Clamp01(0.5f + deep * 4f) * dt;
-            up += Mathf.Clamp(deep, -0.5f, 0.5f) * lift * dt;
-            v = new Vector3(flat.x, up, flat.z);
+            Vector3 at = new Vector3(feet.x, feetTop, feet.z);
+            Sfx.Play(splashSounds, at, Mathf.Clamp01(hard) * 0.55f + 0.45f, 0.9f, 1.1f);
+            float s = body != null ? Mathf.Clamp01((-1f - body.linearVelocity.y) / 11f) : 0f;
+            Splash(at, s * 0.7f + 0.3f, feetW, true, s * 0.8f + 1f);
+            Ripple(at, Mathf.Min(s, 1f) * 0.65f + 0.35f);
+            float m = Mathf.Min(s, 1f);
+            Buzz(XRNode.LeftHand, m * 0.6f + 0.2f, m * 0.15f + 0.05f);
+            Buzz(XRNode.RightHand, m * 0.6f + 0.2f, m * 0.15f + 0.05f);
         }
-
-        // Your hands: going in and out of it (splashes), and pulling through it (strokes: they swim you
-        // while you're in it, and are heard and felt whenever they're in it).
-        Vector3 player = gt.transform.position;
-        Vector3 unused = v;
-        for (int i = 0; i < 2; i++)
+        if (leftW >= 0 && !wasIn[1])
         {
-            Vector3 at = Hand(gt, i);
-            bool had = hadHand[i];
-            Vector3 vel = HandVelocity(i, at, dt);
-            float ht;
-            int hw = WaterAt(at, 0f, out ht);
-            bool wet = hw >= 0;
-            if (had)
-            {
-                if (wet && lastIn[i] < 0) HandIn(i, at, vel, ht, hw);
-                else if (!wet && lastIn[i] >= 0) HandOut(i, at, vel);
-            }
-            float pushed = swim ? Stroke(i, at, Palm(gt, i), wet, player, dt, ref v) : Stroke(i, at, Palm(gt, i), wet, player, dt, ref unused);
-            if (pushed > 0f) StrokeFelt(i, at, pushed, wet ? ht : lastTop[i], hw);
-            lastIn[i] = hw;
-            if (wet) lastTop[i] = ht;
+            Sfx.Play(dipSounds, left, 0.5f, 0.9f, 1.15f);
+            HandIn(0, left, leftVel, leftTop, leftW);
         }
-
-        bool sprung = inBody && InSpring(middle);
-        if (swim)
+        if (rightW >= 0 && !wasIn[2])
         {
-            if (sprung)
-            {
-                // A spring: up to the surface, fast.
-                v.y = Mathf.MoveTowards(v.y, 5f, 30f * dt);
-                if (!wasSprung)
-                {
-                    SprungAt = now;
-                    Buzz(XRNode.LeftHand, 0.25f, 0.2f);
-                    Buzz(XRNode.RightHand, 0.25f, 0.2f);
-                }
-            }
-            else if (v.magnitude > swimMost)
-            {
-                v = v.normalized * swimMost;
-            }
-            body.linearVelocity = v;
+            Sfx.Play(dipSounds, right, 0.5f, 0.9f, 1.15f);
+            HandIn(1, right, rightVel, rightTop, rightW);
         }
-        wasSprung = sprung;
-        if (inBody) Wake(eyes, top, v);
+        if (leftW < 0 && wasIn[1]) HandOut(0, left, leftVel);
+        if (rightW < 0 && wasIn[2]) HandOut(1, right, rightVel);
+        if (leftW >= 0)
+        {
+            lastTop[0] = leftTop;
+            lastIn[0] = leftW;
+        }
+        if (rightW >= 0)
+        {
+            lastTop[1] = rightTop;
+            lastIn[1] = rightW;
+        }
+        wasIn[0] = feetW >= 0;
+        wasIn[1] = leftW >= 0;
+        wasIn[2] = rightW >= 0;
         Pour(eyes);
-        WatchOthers(eyes, dt);
 
-        Veil(headUnder, head);
-        Specks(headUnder, head);
-        if (headUnder)
+        if (inWater)
         {
-            if (muffle == null)
-            {
-                AudioListener ears = GillaEars.Listening != null ? GillaEars.Listening : FindAnyObjectByType<AudioListener>();
-                if (ears != null)
-                {
-                    muffle = ears.GetComponent<AudioLowPassFilter>();
-                    if (muffle == null) muffle = ears.gameObject.AddComponent<AudioLowPassFilter>();
-                    muffle.cutoffFrequency = 900f;
-                }
-            }
-            if (muffle != null) muffle.enabled = true;
-            Color own = headW >= 0 ? water[headW].colour : Color.clear;
-            under.name = "Under water";
-            under.fog = own.a > 0f ? Color.Lerp(murk, new Color(own.r * 0.06f, own.g * 0.06f, own.b * 0.06f, 1f), 0.5f) : murk;
-            under.density = murkDensity;
-            if (veilMat != null && own.a > 0f) veilMat.color = Color.Lerp(tint, new Color(own.r * 0.2f, own.g * 0.2f, own.b * 0.2f, tint.a), 0.4f);
-            // the air your head's in: GillaAtmosphere eases its fog into the murk (and back, surfaced)
-            GillaAtmosphere.Underwater = under;
+            Swimming = body != null && !body.isKinematic && !gt.disableMovement;
+            wetIn = this;
         }
         else
         {
-            if (GillaAtmosphere.Underwater.HasValue && GillaAtmosphere.Underwater.Value.name == under.name) GillaAtmosphere.Underwater = null;
-            if (muffle != null && muffle.enabled) muffle.enabled = false;
+            Swimming = false;
+            if (wetIn == this) wetIn = null;
         }
+
+        if (Swimming)
+        {
+            Vector3 v = body.linearVelocity;
+            float top = headW >= 0 ? headTop : feetTop;
+            float d = eyes.y - top;
+            // Held up: gravity taken off (and a little more) while your eyes are under where you float.
+            float sub = Mathf.Clamp01((floatAt + 0.5f - d) * 2f);
+            v -= Physics.gravity * (dt * (sub * (lift + 1f)));
+            float speed = v.magnitude;
+            Vector3 leftPalm = gt.leftHandTransform != null ? gt.leftHandTransform.right : Vector3.zero;
+            Vector3 rightPalm = gt.rightHandTransform != null ? -gt.rightHandTransform.right : Vector3.zero;
+            bool leftWet = leftW >= 0 && !gt.wasLeftHandTouching;
+            float leftPush = Stroke(0, left, leftPalm, leftWet, gt.transform.position, dt, ref v);
+            bool rightWet = rightW >= 0 && !gt.wasRightHandTouching;
+            float rightPush = Stroke(1, right, rightPalm, rightWet, gt.transform.position, dt, ref v);
+            float most = Mathf.Max(speed, swimMost);
+            if (v.magnitude > most) v = v.normalized * most;
+            v *= Mathf.Exp(-Slowing(v.magnitude) * dt);
+            if (Mathf.Abs(d - floatAt) < 0.5f) v.y *= Mathf.Exp(-settle * dt);
+            body.linearVelocity = v;
+            StrokeFelt(0, left, leftPush, leftTop, leftW);
+            StrokeFelt(1, right, rightPush, rightTop, rightW);
+            Wake(eyes, top, v);
+        }
+        else
+        {
+            hadRel[0] = false;
+            hadRel[1] = false;
+        }
+
+        // Your head under: the water's air.
+        if (headW >= 0)
+        {
+            if (!HeadUnder)
+            {
+                under = new GillaAtmosphere.Air
+                {
+                    name = "under the water",
+                    fog = murk,
+                    density = murkDensity,
+                    sky = RenderSettings.ambientSkyColor,
+                    equator = RenderSettings.ambientEquatorColor,
+                    ground = RenderSettings.ambientGroundColor,
+                };
+            }
+            GillaAtmosphere.Underwater = under;
+        }
+        else if (HeadUnder)
+        {
+            GillaAtmosphere.Underwater = null;
+        }
+        HeadUnder = headW >= 0;
+        Veil(HeadUnder, gt.headCollider.transform);
     }
 
-    // A hand swimming: wet, its going through the water (from the body) pushes you the other way, the more
-    // with its palm flat to the stroke. How hard it pulled (m/s over Stroke From), 0 for no stroke.
+    // How much the water takes your speed away (per second): glide while slow, drag from a metre a
+    // second under Swim Most.
+    public float Slowing(float speed)
+    {
+        float s = Mathf.SmoothStep(0f, 1f, (speed - (swimMost - 1f)) * 0.5f);
+        return Mathf.Lerp(glide + glideFast * speed, drag + dragFast * speed, s);
+    }
+
+    // A hand pulled through the water (relative to you), palm first, pushes you the other way; how hard
+    // it pushed (0: no stroke).
     private float Stroke(int i, Vector3 at, Vector3 palm, bool wet, Vector3 player, float dt, ref Vector3 v)
     {
         Vector3 rel = at - player;
-        float pushed = 0f;
-        if (wet && wasIn[i] && hadRel[i])
+        if (!wet || !hadRel[i])
         {
-            Vector3 going = (rel - lastRel[i]) / dt;
-            float speed = going.magnitude;
-            if (speed > strokeFrom && speed < 20f)
-            {
-                float flat = palm.sqrMagnitude > 0.5f ? Mathf.Lerp(0.55f, 1f, Mathf.Abs(Vector3.Dot(palm, going / speed))) : 1f;
-                v -= going * ((speed - strokeFrom) / speed) * stroke * flat * dt;
-                pushed = (speed - strokeFrom) * flat;
-            }
+            lastRel[i] = rel;
+            hadRel[i] = wet;
+            return 0f;
         }
-        wasIn[i] = wet;
+        Vector3 prev = lastRel[i];
         lastRel[i] = rel;
-        hadRel[i] = true;
-        return pushed;
+        Vector3 d = rel - prev;
+        if (d.magnitude > 0.4f) return 0f;
+        if (palm.sqrMagnitude < 0.25f) return 0f;
+        palm = palm.normalized;
+        Vector3 hv = d / dt;
+        if (hv.sqrMagnitude > 36f) hv = hv.normalized * 6f;
+        float push = Vector3.Dot(hv, palm) - strokeFrom;
+        if (push <= 0f) return 0f;
+        float amount = Mathf.Min(push / 1.5f, 1.5f) * (push * stroke) * dt;
+        v -= palm * amount;
+        return push;
     }
 
-    // A hand's speed through the world (m/s), from where it was last frame.
+    // A hand's speed through the world (a jump of 0.4 m or more between frames: none), at most 6 m/s.
     private Vector3 HandVelocity(int i, Vector3 at, float dt)
     {
-        Vector3 vel = hadHand[i] && dt > 0f ? (at - lastHand[i]) / dt : Vector3.zero;
-        if (vel.sqrMagnitude > 400f) vel = Vector3.zero;   // a teleport, not a hand
+        Vector3 vel = Vector3.zero;
+        if (hadHand[i])
+        {
+            Vector3 d = at - lastHand[i];
+            if (d.magnitude < 0.4f) vel = d / dt;
+        }
         lastHand[i] = at;
         hadHand[i] = true;
+        if (vel.sqrMagnitude > 36f) vel = vel.normalized * 6f;
         return vel;
     }
 
-    // Your hand going in: a dip, a splash as big as it came down hard, a ring, and a tap in that hand.
+    // A hand going in: a ring, a splash if it's fast, and a buzz.
     private void HandIn(int i, Vector3 at, Vector3 vel, float top, int w)
     {
+        float speed = vel.magnitude;
+        float s = Mathf.Min(speed / 5f, 1f);
         Vector3 on = new Vector3(at.x, top, at.z);
-        float hard = Mathf.Clamp01((Mathf.Max(0f, -vel.y) + 0.35f * new Vector2(vel.x, vel.z).magnitude) / 3f);
-        float now = Time.time;
-        if (hard < 0.08f || now < nextDip[i])
-        {
-            Ripple(on, 0.15f + hard);
-            return;
-        }
-        nextDip[i] = now + 0.12f;
-        Sfx.Play(dipSounds, on, 0.25f + 0.5f * hard, 0.9f, 1.15f);
-        Splash(on, hard, w, true, 0.5f + 0.6f * hard);
-        Ripple(on, 0.25f + 0.7f * hard);
-        Buzz(i == 0 ? XRNode.LeftHand : XRNode.RightHand, 0.12f + 0.45f * hard, 0.04f + 0.05f * hard);
+        Ripple(on, s * 0.47f + 0.18f);
+        if (speed > 0.8f) Splash(on, s * 0.45f + 0.1f, w, true, 1f);
+        Buzz(i == 0 ? XRNode.LeftHand : XRNode.RightHand, s * 0.4f + 0.1f, 0.04f);
     }
 
-    // Your hand coming out fast: water thrown off it.
+    // A hand coming out fast: a ring and a splash where it left the water.
     private void HandOut(int i, Vector3 at, Vector3 vel)
     {
-        float hard = Mathf.Clamp01((vel.y + 0.3f * new Vector2(vel.x, vel.z).magnitude - 0.6f) / 3f);
-        if (hard <= 0f) return;
-        int w = lastIn[i];
-        Vector3 on = new Vector3(at.x, lastTop[i], at.z);
-        Splash(on, hard * 0.6f, w, false, 0.45f);
-        Ripple(on, 0.2f + 0.4f * hard);
+        float speed = vel.magnitude;
+        if (speed < 1.5f) return;
+        if (lastIn[i] < 0) return;
+        float top = lastTop[i];
+        float s = speed / 5f;
+        Vector3 on = new Vector3(at.x, top, at.z);
+        Ripple(on, s > 1f ? 0.35f : s * 0.25f + 0.1f);
+        Splash(on, s > 1f ? 0.3f : s * 0.22f + 0.08f, lastIn[i], true, 1f);
     }
 
-    // A stroke you pulled: heard (a swish), felt (a buzz in that hand as it pulls) and seen (a ring where
-    // it broke the surface).
+    // A stroke felt (a buzz), heard (a swish) and seen (rings, and spray with the hand near the top).
     private void StrokeFelt(int i, Vector3 at, float push, float top, int w)
     {
-        float now = Time.time;
-        float hard = Mathf.Clamp01(push / 2.5f);
-        XRNode node = i == 0 ? XRNode.LeftHand : XRNode.RightHand;
-        if (now >= nextBuzz[i])
+        if (push <= 0f) return;
+        float s = Mathf.Clamp01(push / 2.5f);
+        if (Time.time >= nextBuzz[i])
         {
-            nextBuzz[i] = now + 0.06f;
-            Buzz(node, 0.06f + 0.3f * hard, 0.05f);
+            Buzz(i == 0 ? XRNode.LeftHand : XRNode.RightHand, Mathf.Clamp01(s) * 0.3f + 0.05f, 0.08f);
+            nextBuzz[i] = Time.time + 0.07f;
         }
-        if (now >= nextSwish[i] && hard > 0.2f)
+        if (push > 0.8f && Time.time >= nextSwish[i] && strokeSounds != null && strokeSounds.Length != 0)
         {
-            nextSwish[i] = now + Mathf.Lerp(0.45f, 0.25f, hard);
-            Sfx.Play(strokeSounds, at, 0.2f + 0.45f * hard, 0.85f, 1.15f);
+            Sfx.Play(strokeSounds, at, Mathf.Clamp01(s) * 0.37f + 0.18f, 0.9f, 1.15f);
             Stroked++;
+            nextSwish[i] = Time.time + 0.32f;
         }
-        if (now >= nextRing[i] && w >= 0 && top - at.y < 0.35f)
+        float depth = top - at.y;
+        if (depth < 0.45f && Time.time >= nextRing[i])
         {
-            nextRing[i] = now + 0.2f;
             Vector3 on = new Vector3(at.x, top, at.z);
-            Ripple(on, 0.15f + 0.4f * hard);
-            if (hard > 0.6f) Splash(on, hard * 0.4f, w, false, 0.4f);
+            Ripple(on, Mathf.Clamp01(s) * 0.32f + 0.18f);
+            if (push > 1.5f && depth < 0.15f) Splash(on, Mathf.Clamp01(s) * 0.2f + 0.1f, w, true, 1f);
+            nextRing[i] = Time.time + 0.1f;
         }
     }
 
-    // Your wake: swimming along the surface, rings spread behind you.
+    // Swimming along at the surface leaves rings ahead of your head.
     private void Wake(Vector3 head, float top, Vector3 v)
     {
-        float now = Time.time;
         float speed = new Vector2(v.x, v.z).magnitude;
-        if (now < nextWake || speed < 0.6f || Mathf.Abs(head.y - top) > 0.6f) return;
-        nextWake = now + Mathf.Lerp(0.45f, 0.2f, Mathf.Clamp01(speed / 3f));
-        Vector3 behind = new Vector3(head.x, top, head.z) - new Vector3(v.x, 0f, v.z).normalized * 0.3f;
-        Ripple(behind, 0.2f + 0.3f * Mathf.Clamp01(speed / 3f));
+        if (speed < 0.6f || head.y - top > 1f || head.y < top - 0.3f) return;
+        if (Time.time < nextWake) return;
+        float s = speed / 3f;
+        Vector3 at = new Vector3(head.x, top, head.z) + new Vector3(v.x, 0f, v.z) / speed * 0.3f;
+        Ripple(at, s > 1f ? 0.45f : s * 0.3f + 0.15f);
+        nextWake = Time.time + 0.22f;
     }
 
-    // The foot of a fall: rings spreading and spray thrown up while you're near.
+    // Where water pours in (within 30 m of you): rings, and now and then spray.
     private void Pour(Vector3 head)
     {
         if (pours == null || pours.Length == 0) return;
-        float now = Time.time;
-        if (now < nextPour) return;
-        nextPour = now + UnityEngine.Random.Range(0.25f, 0.45f);
+        if (Time.time < nextPour) return;
+        nextPour = Time.time + 0.12f;
         for (int i = 0; i < pours.Length; i++)
         {
-            Vector3 at = transform.TransformPoint(pours[i]);
-            if ((at - head).sqrMagnitude > PourWithin * PourWithin) continue;
-            Vector3 hit = at + new Vector3(UnityEngine.Random.Range(-0.6f, 0.6f), 0f, UnityEngine.Random.Range(-0.6f, 0.6f));
-            float top;
-            int w = WaterAt(hit + Vector3.down * 0.05f, 0.5f, out top);
-            Ripple(hit, UnityEngine.Random.Range(0.45f, 0.8f), false);
-            Splash(hit, UnityEngine.Random.Range(0.3f, 0.55f), w, false, 1.1f);
+            Vector3 w = transform.TransformPoint(pours[i]);
+            if ((w - head).sqrMagnitude > 900f) continue;
+            Vector2 c = UnityEngine.Random.insideUnitCircle;
+            float r = UnityEngine.Random.Range(0.3f, 0.5f);
+            Vector3 at = new Vector3(w.x + c.x * 0.7f, w.y, w.z + c.y * 0.7f);
+            Ripple(at, r, false);
+            if (UnityEngine.Random.value < 0.4f)
+            {
+                float size = UnityEngine.Random.Range(0.2f, 0.35f);
+                int into = WaterAt(at + Vector3.down * 0.2f, 0f, out float _);
+                Splash(at, size, into, false, 1f);
+            }
         }
     }
 
+    // Other players' apes in the water (and the test ones); the dead ones forgotten now and then.
     private void WatchOthers(Vector3 you, float dt)
     {
-        List<NetworkApe> all = NetworkApe.All;
-        for (int i = 0; i < all.Count; i++)
+        foreach (NetworkApe a in NetworkApe.All)
         {
-            NetworkApe a = all[i];
-            if (a == null || a.IsLocal || a.head == null) continue;
             Watch(a, you, dt);
         }
-        for (int i = 0; i < TestOthers.Count; i++)
+        foreach (NetworkApe a in TestOthers)
         {
-            NetworkApe a = TestOthers[i];
-            if (a == null || a.head == null) continue;
             Watch(a, you, dt);
         }
-        if (Time.time >= nextForget && others.Count > 0)
+        if (others.Count > 0 && Time.frameCount % 300 == 0)
         {
-            nextForget = Time.time + 5f;
-            gone.Clear();
+            List<NetworkApe> dead = new List<NetworkApe>();
             foreach (KeyValuePair<NetworkApe, Other> kv in others)
             {
-                if (kv.Key == null || (!all.Contains(kv.Key) && !TestOthers.Contains(kv.Key))) gone.Add(kv.Key);
+                if (kv.Key == null) dead.Add(kv.Key);
             }
-            for (int i = 0; i < gone.Count; i++) others.Remove(gone[i]);
+            foreach (NetworkApe a in dead)
+            {
+                others.Remove(a);
+            }
         }
     }
 
-    // Another player's ape near you: their body going in (a splash), their hands going in and pulling
-    // through the water (splashes, swishes, rings), and their wake.
+    // Another player's ape (within 40 m): its body going in, its hands' dips and strokes, its wake.
     private void Watch(NetworkApe a, Vector3 you, float dt)
     {
-        Vector3 head = a.head.position;
-        Other o;
-        if (!others.TryGetValue(a, out o))
+        if (a == null || a.head == null || !a.isActiveAndEnabled || a.IsLocal) return;
+        Vector3 h = a.head.position;
+        if (!others.TryGetValue(a, out Other o))
         {
             o = new Other();
             others[a] = o;
         }
-        if ((head - you).sqrMagnitude > OthersWithin * OthersWithin)
+        if (dt <= 0f || (h - you).sqrMagnitude > 1600f)
         {
             o.had = false;
             return;
         }
-        Vector3 left = a.leftHand != null ? a.leftHand.position : head;
-        Vector3 right = a.rightHand != null ? a.rightHand.position : head;
-        float top;
-        int w = WaterAt(head + Vector3.down * 0.45f, 0f, out top);
-        bool headIn = w >= 0;
-        float lt, rt;
-        int lw = WaterAt(left, 0f, out lt);
-        int rw = WaterAt(right, 0f, out rt);
-        if (o.had && dt > 0f)
+        Vector3 l = a.leftHand != null ? a.leftHand.position : h;
+        Vector3 r = a.rightHand != null ? a.rightHand.position : h;
+        int headW = WaterAt(h + Vector3.down * 0.9f, 0f, out float headTop);
+        int leftW = WaterAt(l, 0f, out float leftTop);
+        int rightW = WaterAt(r, 0f, out float rightTop);
+        if (o.had && (h - o.head).sqrMagnitude < 1f)
         {
-            Vector3 headVel = (head - o.head) / dt;
-            if (headVel.sqrMagnitude > 400f) headVel = Vector3.zero;
-            if (headIn && !o.headIn)
+            Vector3 hv = (h - o.head) / dt;
+            if (headW >= 0 && !o.headIn)
             {
-                Vector3 at = new Vector3(head.x, top, head.z);
-                float hard = Mathf.Clamp01((-headVel.y + 0.3f * new Vector2(headVel.x, headVel.z).magnitude) / 6f);
-                Sfx.Play(splashSounds, at, 0.7f, 0.9f, 1.1f);
-                Splash(at, Mathf.Max(0.35f, hard), w, true, 1.3f + hard);
-                Ripple(at, 0.6f + 0.4f * hard);
+                float s = Mathf.Clamp01((-1f - hv.y) / 11f);
+                Vector3 at = new Vector3(h.x, headTop, h.z);
+                Splash(at, s * 0.7f + 0.3f, headW, true, s * 0.8f + 1f);
+                Ripple(at, Mathf.Min(s, 1f) * 0.65f + 0.35f);
+                Sfx.Play(splashSounds, at, Mathf.Min(s, 1f) * 0.55f + 0.45f, 0.9f, 1.1f);
             }
-            OtherHand(o, left, (left - o.left) / dt, headVel, lw >= 0, o.leftIn, lw >= 0 ? lt : top, lw);
-            OtherHand(o, right, (right - o.right) / dt, headVel, rw >= 0, o.rightIn, rw >= 0 ? rt : top, rw);
-            if (headIn)
+            OtherHand(o, l, (l - o.left) / dt, hv, leftW >= 0, o.leftIn, leftTop, leftW);
+            OtherHand(o, r, (r - o.right) / dt, hv, rightW >= 0, o.rightIn, rightTop, rightW);
+            Vector3 flat = new Vector3(hv.x, 0f, hv.z);
+            if (headW >= 0 && flat.magnitude > 0.6f && h.y - headTop < 1.2f && Time.time >= o.nextWake)
             {
-                float speed = new Vector2(headVel.x, headVel.z).magnitude;
-                float now = Time.time;
-                if (now >= o.nextWake && speed > 0.6f && speed < 20f && Mathf.Abs(head.y - top) < 0.6f)
-                {
-                    o.nextWake = now + 0.35f;
-                    Vector3 behind = new Vector3(head.x, top, head.z) - new Vector3(headVel.x, 0f, headVel.z).normalized * 0.3f;
-                    Ripple(behind, 0.2f + 0.3f * Mathf.Clamp01(speed / 3f));
-                }
+                float s = flat.magnitude / 3f;
+                Ripple(new Vector3(h.x, headTop, h.z), s < 0f ? 0.15f : (s > 1f ? 0.45f : s * 0.3f + 0.15f));
+                o.nextWake = Time.time + 0.25f;
             }
         }
-        o.head = head;
-        o.left = left;
-        o.right = right;
-        o.headIn = headIn;
-        o.leftIn = lw >= 0;
-        o.rightIn = rw >= 0;
+        o.head = h;
+        o.left = l;
+        o.right = r;
+        o.headIn = headW >= 0;
+        o.leftIn = leftW >= 0;
+        o.rightIn = rightW >= 0;
         o.had = true;
     }
 
+    // Another ape's hand: going in (a dip, a ring, a splash if fast), or pulling through the water
+    // (relative to its head: rings near the top, and a swish).
     private void OtherHand(Other o, Vector3 at, Vector3 vel, Vector3 headVel, bool wet, bool wasWet, float top, int w)
     {
-        if (vel.sqrMagnitude > 400f) return;
-        float now = Time.time;
-        if (wet && !wasWet)
+        if (!wet) return;
+        float speed = vel.magnitude;
+        float s = Mathf.Min(speed / 5f, 1f);
+        if (!wasWet)
         {
+            Sfx.Play(dipSounds, at, 0.35f, 0.9f, 1.15f);
             Vector3 on = new Vector3(at.x, top, at.z);
-            float hard = Mathf.Clamp01((Mathf.Max(0f, -vel.y) + 0.35f * new Vector2(vel.x, vel.z).magnitude) / 3f);
-            if (hard >= 0.08f)
-            {
-                Sfx.Play(dipSounds, on, 0.2f + 0.45f * hard, 0.9f, 1.15f);
-                Splash(on, hard, w, true, 0.5f + 0.6f * hard);
-            }
-            Ripple(on, 0.15f + 0.7f * hard);
+            Ripple(on, s * 0.48f + 0.12f);
+            if (speed > 0.8f) Splash(on, s * 0.45f + 0.1f, w, true, 1f);
             return;
         }
-        if (!wet) return;
-        // Pulling through it: relative to their body, as their own strokes are.
-        float pull = (vel - headVel).magnitude - strokeFrom;
-        if (pull <= 0f) return;
-        float hardPull = Mathf.Clamp01(pull / 2.5f);
-        if (now >= o.nextSwish && hardPull > 0.2f)
+        float push = Mathf.Min((vel - headVel).magnitude, 6f) - strokeFrom;
+        if (push <= 0.6f) return;
+        if (top - at.y < 0.45f && Time.time >= o.nextRing)
         {
-            o.nextSwish = now + Mathf.Lerp(0.45f, 0.25f, hardPull);
-            Sfx.Play(strokeSounds, at, 0.15f + 0.35f * hardPull, 0.85f, 1.15f);
+            float t = push / 2.5f;
+            Ripple(new Vector3(at.x, top, at.z), t < 0f ? 0.1f : (t > 1f ? 0.4f : t * 0.3f + 0.1f));
+            o.nextRing = Time.time + 0.15f;
         }
-        if (now >= o.nextRing && top - at.y < 0.35f)
+        if (push > 0.8f && Time.time >= o.nextSwish)
         {
-            o.nextRing = now + 0.2f;
-            Ripple(new Vector3(at.x, top, at.z), 0.15f + 0.4f * hardPull);
+            float t = push / 2.5f;
+            Sfx.Play(strokeSounds, at, t < 0f ? 0.12f : (t > 1f ? 0.35f : t * 0.23f + 0.12f), 0.9f, 1.15f);
+            o.nextSwish = Time.time + 0.45f;
         }
     }
 
-    // Water thrown up here (strength 0..1): lumps and drops in the water's colour, falling back.
+    // A splash: lumps of water and drops (the water's own colour, else Splash Colour).
     private void Splash(Vector3 at, float strength, int w, bool count = true, float size = 1f)
     {
-        if (count) Splashed++;
-        if (!GillaBackroomsSwitch.OnYourSide(at) || !SplashReady()) return;
-        Color colour = splashColour;
-        if (water != null && w >= 0 && w < water.Length && water[w].colour.a > 0f)
-        {
-            Color own = water[w].colour;
-            colour = Color.Lerp(splashColour, new Color(own.r, own.g, own.b, splashColour.a), 0.5f);
-        }
+        if (strength <= 0.05f || !SplashReady()) return;
         float s = Mathf.Clamp01(strength);
-        if (splashBalls != null) Burst(splashBalls, at, s, Mathf.RoundToInt(3f + 9f * s), 0.05f, 0.14f, colour, size);
-        if (splashDrops != null) Burst(splashDrops, at, s, Mathf.RoundToInt(5f + 16f * s), 0.015f, 0.045f, colour, size);
+        Color c = splashColour;
+        if (w >= 0 && w < water.Length && water[w].colour.a > 0f) c = water[w].colour;
+        Burst(splashBalls, at, s, Mathf.RoundToInt((Mathf.Clamp01(s) * 14f + 2f) * size), 0.07f, 0.22f, new Color(c.r, c.g, c.b, 0.75f), size);
+        Color drops = new Color(c.r + (1f - c.r) * 0.35f, c.g + (1f - c.g) * 0.35f, c.b + (1f - c.b) * 0.35f, 1f);
+        Burst(splashDrops, at, s, Mathf.RoundToInt((Mathf.Clamp01(s) * 30f + 4f) * size), 0.03f, 0.1f, drops, size);
+        if (count) Splashed++;
     }
 
+    // The splash's particle systems, made the first time (with no meshes or material: none).
     private bool SplashReady()
     {
-        if (splashTried) return splashBalls != null || splashDrops != null;
+        if (splashBalls != null) return true;
+        if (splashTried) return false;
+        if (splashBall == null || splashDrop == null || splashMaterial == null) return false;
         splashTried = true;
-        splashBalls = SplashSystem("Gilla Splash Balls", splashBall);
-        splashDrops = SplashSystem("Gilla Splash Drops", splashDrop);
-        return splashBalls != null || splashDrops != null;
+        splashBalls = SplashSystem("CaveWaterSplashBalls", splashBall);
+        splashDrops = SplashSystem("CaveWaterSplashDrops", splashDrop);
+        return splashBalls != null;
     }
 
     private ParticleSystem SplashSystem(string name, Mesh mesh)
@@ -689,72 +1003,60 @@ public class GillaCaveWater : MonoBehaviour
         ParticleSystem.MainModule main = ps.main;
         main.loop = false;
         main.playOnAwake = false;
-        main.duration = 1f;
-        main.startLifetime = 0.8f;
-        main.startSpeed = 0f;
-        main.gravityModifier = 1.1f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 256;
-        main.startRotation3D = mesh != null;
+        main.gravityModifier = 1f;
+        main.maxParticles = 120;
+        main.startRotation3D = false;
         ParticleSystem.EmissionModule emission = ps.emission;
         emission.enabled = false;
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = false;
-        ParticleSystem.SizeOverLifetimeModule sol = ps.sizeOverLifetime;
-        sol.enabled = true;
-        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.7f, 0.8f), new Keyframe(1f, 0.1f)));
         ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
-        if (r != null)
-        {
-            if (mesh != null)
-            {
-                r.renderMode = ParticleSystemRenderMode.Mesh;
-                r.mesh = mesh;
-            }
-            else
-            {
-                r.renderMode = ParticleSystemRenderMode.Billboard;
-            }
-            Material m = splashMaterial;
-            if (m == null)
-            {
-                if (splashMade == null)
-                {
-                    Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-                    if (sh == null) sh = Shader.Find("Sprites/Default");
-                    if (sh != null) splashMade = new Material(sh);
-                }
-                m = splashMade;
-            }
-            if (m != null) r.sharedMaterial = m;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-        }
-        ps.Play();
+        r.renderMode = ParticleSystemRenderMode.Mesh;
+        r.mesh = mesh;
+        r.sharedMaterial = splashMaterial;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        r.alignment = ParticleSystemRenderSpace.World;
         return ps;
     }
 
+    // `count` bits of a splash thrown up and out from round `at` (higher and wider the stronger).
     private static void Burst(ParticleSystem ps, Vector3 at, float strength, int count, float small, float big, Color colour, float size = 1f)
     {
-        if (ps == null || count <= 0) return;
-        ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams();
-        float up = 1.2f + 2.6f * strength;
-        float outward = 0.4f + 1.4f * strength;
+        if (ps == null) return;
+        Vector2 speedRange;
+        float m;
+        if (strength < 0f)
+        {
+            speedRange = new Vector2(0.7f, 1.6f) * size;
+            m = 0f;
+        }
+        else
+        {
+            m = Mathf.Min(strength, 1f);
+            speedRange = (new Vector2(1.5f, 3.4f) * m + new Vector2(0.7f, 1.6f)) * size;
+        }
+        if (count < 1) return;
+        float spread = (m * 0.38f + 0.12f) * size;
+        float grow = strength < 0f ? 0.8f : Mathf.Min(strength, 1f) * 0.35f + 0.8f;
         for (int i = 0; i < count; i++)
         {
-            Vector2 d = UnityEngine.Random.insideUnitCircle;
-            ep.position = at + new Vector3(d.x, 0f, d.y) * (0.12f * size);
-            Vector2 o = d.sqrMagnitude > 1e-4f ? d.normalized : UnityEngine.Random.insideUnitCircle.normalized;
-            ep.velocity = Vector3.up * (up * UnityEngine.Random.Range(0.5f, 1.1f) * Mathf.Sqrt(size)) + new Vector3(o.x, 0f, o.y) * (outward * UnityEngine.Random.Range(0.3f, 1f));
-            ep.startSize = UnityEngine.Random.Range(small, big) * size;
-            ep.startLifetime = UnityEngine.Random.Range(0.45f, 0.9f);
-            ep.startColor = colour;
-            ep.rotation3D = new Vector3(UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(0f, 360f));
-            ps.Emit(ep, 1);
+            Vector2 c = UnityEngine.Random.insideUnitCircle;
+            float r = UnityEngine.Random.Range(0.45f, 1f);
+            ParticleSystem.EmitParams e = new ParticleSystem.EmitParams();
+            e.position = new Vector3(at.x + c.x * spread, at.y, at.z + c.y * spread);
+            float up = r * speedRange.y;
+            e.velocity = new Vector3(c.x * speedRange.x, up, c.y * speedRange.x);
+            e.startSize = UnityEngine.Random.Range(small, big) * grow;
+            e.startLifetime = up * 2f / 9.81f;
+            e.rotation3D = new Vector3(0f, UnityEngine.Random.Range(0f, 360f), 0f);
+            e.startColor = colour;
+            ps.Emit(e, 1);
         }
     }
 
-    // A ring on the water here (GillaWaterSim's waves, while they run near you).
+    // A ring on the water (GillaWaterSim's waves).
     private static void Ripple(Vector3 at, float strength, bool count = true)
     {
         GillaWaterSim.Drop(at, strength);
@@ -763,28 +1065,51 @@ public class GillaCaveWater : MonoBehaviour
 
     private static void Buzz(XRNode hand, float strength, float seconds)
     {
-        InputDevice device = InputDevices.GetDeviceAtXRNode(hand);
-        if (!device.isValid) return;
-        device.SendHapticImpulse(0, Mathf.Clamp01(strength), seconds);
+        InputDevices.GetDeviceAtXRNode(hand).SendHapticImpulse(0u, Mathf.Clamp01(strength), seconds);
         Buzzed++;
     }
 
-    // For GillaWaterSim: the box of water at your eye (or near it, within its reach), as its solid map's
-    // rect (its world corner x, z, then 1 / its size), OpenWater mapping onto it.
+    // GillaWaterSim's solid map for a box of cave water: 3x3, open in the middle, rock all round (stretched
+    // over three times the box, so the box's sides hold the water still).
+    public static Texture2D OpenWater
+    {
+        get
+        {
+            if (openWater != null) return openWater;
+            openWater = new Texture2D(3, 3, TextureFormat.RGBA32, false, true);
+            openWater.name = "GillaCaveOpenWater";
+            openWater.filterMode = FilterMode.Point;
+            openWater.wrapMode = TextureWrapMode.Clamp;
+            Color32[] px = new Color32[9];
+            for (int i = 0; i < px.Length; i++)
+            {
+                px[i] = new Color32(0, 0, 0, 255);
+            }
+            px[4] = new Color32(255, 255, 255, 255);
+            openWater.SetPixels32(px);
+            openWater.Apply(false, true);
+            return openWater;
+        }
+    }
+
+    // For GillaWaterSim: the box of water at your eye (or the nearest within 3 m round and 6 m over or
+    // under it), as OpenWater's rect: its corner (x, z) a box out, then 1 / three boxes.
     public bool WaveArea(Vector3 eye, out Vector4 rect)
     {
         rect = Vector4.zero;
-        if (water == null || water.Length == 0) return false;
-        Vector3 p = transform.InverseTransformPoint(eye);
+        if (water == null || water.Length == 0 || !isActiveAndEnabled) return false;
+        Vector3 q = transform.InverseTransformPoint(eye);
         int best = -1;
-        float bestD = WaveWithin * WaveWithin;
+        float bestD = float.MaxValue;
         for (int i = 0; i < water.Length; i++)
         {
             Water box = water[i];
-            if (p.y < box.min.y - 2f || p.y > box.max.y + 8f) continue;
-            float dx = Mathf.Max(0f, Mathf.Max(box.min.x - p.x, p.x - box.max.x));
-            float dz = Mathf.Max(0f, Mathf.Max(box.min.z - p.z, p.z - box.max.z));
-            float d = dx * dx + dz * dz + Mathf.Max(0f, p.y - box.max.y) * 0.25f;
+            if (q.x < box.min.x - 3f || q.x > box.max.x + 3f || q.z < box.min.z - 3f || q.z > box.max.z + 3f) continue;
+            bool inXZ = q.x >= box.min.x && q.x <= box.max.x && q.z >= box.min.z && q.z <= box.max.z;
+            bool inY = q.y > box.min.y && q.y < box.max.y;
+            float dy = Mathf.Abs(q.y - box.max.y);
+            if (dy > 6f && !inY) continue;
+            float d = (inXZ ? 0f : 3f) + (inY ? 0f : dy);
             if (d < bestD)
             {
                 bestD = d;
@@ -794,37 +1119,26 @@ public class GillaCaveWater : MonoBehaviour
         if (best < 0) return false;
         Vector3 a = transform.TransformPoint(water[best].min);
         Vector3 b = transform.TransformPoint(water[best].max);
-        float x0 = Mathf.Min(a.x, b.x);
-        float z0 = Mathf.Min(a.z, b.z);
-        float sx = Mathf.Max(Mathf.Abs(b.x - a.x), 0.01f);
-        float sz = Mathf.Max(Mathf.Abs(b.z - a.z), 0.01f);
-        rect = new Vector4(x0, z0, 1f / sx, 1f / sz);
+        Vector2 lo = new Vector2(Mathf.Min(a.x, b.x), Mathf.Min(a.z, b.z));
+        Vector2 hi = new Vector2(Mathf.Max(a.x, b.x), Mathf.Max(a.z, b.z));
+        Vector2 size = Vector2.Max(hi - lo, new Vector2(0.5f, 0.5f));
+        rect = new Vector4(lo.x - size.x, lo.y - size.y, 1f / (3f * size.x), 1f / (3f * size.y));
         return true;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
-        InWater = false;
-        SentBackAt = -100f;
-        SprungAt = -100f;
         Splashed = 0;
         Rippled = 0;
         Stroked = 0;
         Buzzed = 0;
         TestOthers.Clear();
-        all.Clear();
-        openWater = null;
     }
 
-    // Which water holds p (world; down to `below` under its floor), and its surface (world height); -1 for none.
+    // Which water holds p (world; at least `below` under its surface), and its surface (world height);
+    // -1 for none.
     private int WaterAt(Vector3 p, float below, out float top)
-    {
-        return WaterAt(p, below, 0f, out top);
-    }
-
-    // The same, also counting p up to `above` over the surface.
-    private int WaterAt(Vector3 p, float below, float above, out float top)
     {
         top = 0f;
         if (water == null) return -1;
@@ -832,168 +1146,172 @@ public class GillaCaveWater : MonoBehaviour
         for (int i = 0; i < water.Length; i++)
         {
             Water w = water[i];
-            if (q.x < w.min.x || q.x > w.max.x || q.z < w.min.z || q.z > w.max.z) continue;
-            if (q.y < w.min.y - below || q.y > w.max.y + above) continue;
-            top = transform.TransformPoint(new Vector3(q.x, w.max.y, q.z)).y;
-            return i;
+            if (q.x < w.min.x || q.x > w.max.x || q.z < w.min.z || q.z > w.max.z || q.y < w.min.y) continue;
+            if (q.y <= w.max.y - below)
+            {
+                top = transform.TransformPoint(new Vector3(q.x, w.max.y, q.z)).y;
+                return i;
+            }
         }
         return -1;
     }
 
-    // At the desk (testing without a headset) you're let in anywhere.
+    // RECOVERY: unsure — the build's body is just `return false`; its metadata still holds the editor-only
+    // strings " GATE SKIPPED" and "EDITOR TEST: ON THE HEADSET IT HOLDS", so an editor-only let-in was
+    // compiled out of it. Not made up here.
     private static bool LetInAtTheDesk()
     {
-        return !XRSettings.isDeviceActive;
+        return false;
     }
 
+    // In the kept part (any keepOut box).
     private bool KeptOut(Vector3 p)
     {
-        if (keepOut == null || keepOut.Length == 0 || level <= 0) return false;
+        if (keepOut == null) return false;
         Vector3 q = transform.InverseTransformPoint(p);
-        bool inside = false;
         for (int i = 0; i < keepOut.Length; i++)
         {
-            if (keepOut[i].Contains(q))
-            {
-                inside = true;
-                break;
-            }
+            if (keepOut[i].Contains(q)) return true;
         }
-        if (!inside) return false;
-        if (GillaLevel.Level >= level) return false;
-        if (LetInAtTheDesk())
-        {
-            if (Time.time - letInNoted > 30f)
-            {
-                letInNoted = Time.time;
-                Debug.Log("[GillaCaveWater] let in at the desk (level " + GillaLevel.Level + " of " + level + ")");
-            }
-            return false;
-        }
-        return true;
+        return false;
     }
 
-    // The tint over your view.
+    // With your head under: the tinted veil round it, what you hear muffled, and the specks and bubbles.
     private void Veil(bool on, Transform head)
     {
-        if (!on)
+        if (veil == null && on)
         {
-            if (veil != null && veil.enabled) veil.enabled = false;
-            return;
-        }
-        if (veil == null)
-        {
-            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = "Gilla Water Veil";
-            Collider c = quad.GetComponent<Collider>();
-            if (c != null) Destroy(c);
-            Shader shader = Shader.Find("Sprites/Default");
-            veilMat = new Material(shader != null ? shader : Shader.Find("Hidden/Internal-Colored"));
-            veilMat.color = tint;
-            veilMat.renderQueue = 4000;
-            veil = quad.GetComponent<Renderer>();
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "UnderTheCaveWater";
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(head, false);
+            go.transform.localScale = Vector3.one * 0.32f;
+            go.layer = head.gameObject.layer;
+            Shader shader = Shader.Find("Gilla/Veil");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
+            veilMat = new Material(shader);
+            veilMat.SetFloat("_Surface", 1f);
+            veilMat.SetFloat("_Cull", 0f);
+            veilMat.SetFloat("_ZTest", 8f);
+            veilMat.SetInt("_SrcBlend", 5);
+            veilMat.SetInt("_DstBlend", 10);
+            veilMat.SetInt("_ZWrite", 0);
+            veilMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            veilMat.renderQueue = 4990;
+            veilMat.SetColor("_BaseColor", tint);
+            veil = go.GetComponent<MeshRenderer>();
             veil.sharedMaterial = veilMat;
             veil.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            veil.receiveShadows = false;
         }
-        Transform t = veil.transform;
-        if (t.parent != head)
+        if (veil != null) veil.enabled = on;
+        if (muffle == null && on)
         {
-            t.SetParent(head, false);
-            t.localPosition = new Vector3(0f, 0f, 0.12f);
-            t.localRotation = Quaternion.identity;
-            t.localScale = new Vector3(0.6f, 0.6f, 1f);
+            AudioListener listener = FindAnyObjectByType<AudioListener>();
+            if (listener != null && !listener.TryGetComponent(out muffle))
+            {
+                muffle = listener.gameObject.AddComponent<AudioLowPassFilter>();
+            }
         }
-        if (veilMat != null) veilMat.color = tint;
-        veil.enabled = true;
+        if (muffle != null && (on || muffle.cutoffFrequency < 22000f))
+        {
+            muffle.cutoffFrequency = on ? 900f : 22000f;
+        }
+        Specks(on, head);
     }
 
-    // What drifts in the water round your head, and your bubbles.
+    // The specks drifting round your head under the water, and your bubbles rising.
     private void Specks(bool on, Transform head)
     {
-        if (!on)
+        if (specks == null && on && speckMaterial != null)
         {
-            if (specks != null && specks.isEmitting) specks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            if (bubbles != null && bubbles.isEmitting) bubbles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            return;
+            specks = Drift("UnderTheCaveWaterSpecks", head, speckColour,
+                new ParticleSystem.MinMaxCurve(3f, 5.5f), new ParticleSystem.MinMaxCurve(0f, 0.05f),
+                new ParticleSystem.MinMaxCurve(0.022f, 0.05f), 420, 85f, 2.6f, 0f);
+            bubbles = Drift("UnderTheCaveWaterBubbles", head, bubbleColour,
+                new ParticleSystem.MinMaxCurve(1.8f, 3.2f), new ParticleSystem.MinMaxCurve(0.25f, 0.6f),
+                new ParticleSystem.MinMaxCurve(0.012f, 0.032f), 90, 22f, 1.6f, -0.04f);
+            ParticleSystem.ShapeModule shape = bubbles.shape;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 12f;
+            ParticleSystem.NoiseModule noise = bubbles.noise;
+            noise.enabled = true;
+            noise.strength = 0.15f;
+            noise.frequency = 1.2f;
+            noise.quality = ParticleSystemNoiseQuality.Low;
         }
-        if (specks == null)
+        ParticleSystem[] both = { specks, bubbles };
+        for (int i = 0; i < both.Length; i++)
         {
-            specks = Drift("Gilla Water Specks", head, speckColour, new ParticleSystem.MinMaxCurve(3f, 6f), new ParticleSystem.MinMaxCurve(0.01f, 0.05f), new ParticleSystem.MinMaxCurve(0.004f, 0.012f), 120, 30f, 1.2f, -0.002f);
+            ParticleSystem p = both[i];
+            if (p == null) continue;
+            if (on)
+            {
+                if (!p.isPlaying) p.Play();
+            }
+            else if (p.isPlaying)
+            {
+                p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
         }
-        if (bubbles == null)
-        {
-            bubbles = Drift("Gilla Water Bubbles", head, bubbleColour, new ParticleSystem.MinMaxCurve(1f, 2f), new ParticleSystem.MinMaxCurve(0.2f, 0.4f), new ParticleSystem.MinMaxCurve(0.006f, 0.018f), 40, 6f, 0.08f, -0.08f);
-        }
-        if (specks != null && !specks.isEmitting) specks.Play();
-        if (bubbles != null && !bubbles.isEmitting) bubbles.Play();
     }
 
     private ParticleSystem Drift(string name, Transform head, Color colour, ParticleSystem.MinMaxCurve life, ParticleSystem.MinMaxCurve speed, ParticleSystem.MinMaxCurve size, int most, float rate, float radius, float gravity)
     {
-        if (head == null) return null;
         GameObject go = new GameObject(name);
         go.transform.SetParent(head, false);
+        go.layer = head.gameObject.layer;
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         ParticleSystem.MainModule main = ps.main;
+        main.loop = true;
+        main.playOnAwake = false;
         main.startLifetime = life;
         main.startSpeed = speed;
         main.startSize = size;
         main.startColor = colour;
-        main.maxParticles = most;
         main.gravityModifier = gravity;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.playOnAwake = false;
+        main.maxParticles = most;
         ParticleSystem.EmissionModule emission = ps.emission;
         emission.rateOverTime = rate;
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Sphere;
         shape.radius = radius;
-        ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
-        if (r != null)
+        ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        Gradient g = new Gradient();
+        GradientColorKey[] colours =
         {
-            if (speckMaterial != null) r.sharedMaterial = speckMaterial;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-        }
+            new GradientColorKey(new Color(1f, 1f, 1f, 1f), 0f),
+            new GradientColorKey(new Color(1f, 1f, 1f, 1f), 1f),
+        };
+        GradientAlphaKey[] alphas =
+        {
+            new GradientAlphaKey(0f, 0f),
+            new GradientAlphaKey(1f, 0.2f),
+            new GradientAlphaKey(1f, 0.75f),
+            new GradientAlphaKey(0f, 1f),
+        };
+        g.SetKeys(colours, alphas);
+        fade.color = new ParticleSystem.MinMaxGradient(g);
+        ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = speckMaterial;
+        r.renderMode = ParticleSystemRenderMode.Billboard;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
         return ps;
     }
 
     private void OnDestroy()
     {
-        if (veil != null) Destroy(veil.gameObject);
+        all.Remove(this);
         if (veilMat != null) Destroy(veilMat);
+        if (veil != null) Destroy(veil.gameObject);
         if (specks != null) Destroy(specks.gameObject);
         if (bubbles != null) Destroy(bubbles.gameObject);
         if (splashBalls != null) Destroy(splashBalls.gameObject);
         if (splashDrops != null) Destroy(splashDrops.gameObject);
-        if (splashMade != null) Destroy(splashMade);
-        if (muffle != null) Destroy(muffle);
-        if (Swimming) InWater = false;
-        all.Remove(this);
-    }
-
-    private static Transform Head(Player gt)
-    {
-        NetworkBootstrap boot = NetworkBootstrap.Instance;
-        if (boot != null && boot.head != null) return boot.head;
-        Camera cam = Camera.main;
-        if (cam != null) return cam.transform;
-        return gt.headCollider != null ? gt.headCollider.transform : null;
-    }
-
-    private static Vector3 Hand(Player gt, int h)
-    {
-        Transform t = h == 0 ? gt.leftHandFollower : gt.rightHandFollower;
-        return t != null ? t.position : gt.transform.position;
-    }
-
-    // Which way a hand's palm faces (the controller's: the left's palm to its right, the right's to its left).
-    private static Vector3 Palm(Player gt, int h)
-    {
-        Transform t = h == 0 ? gt.leftHandTransform : gt.rightHandTransform;
-        if (t == null) return Vector3.zero;
-        return t.rotation * (h == 0 ? Vector3.right : Vector3.left);
+        if (wetIn == this) wetIn = null;
     }
 }

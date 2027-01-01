@@ -1,17 +1,19 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the newer build's metadata (no method bodies survived).
+// Rebuilt from the decompiled build.
 // GillaSkinCatalog: every monster skin (Resources/GillaSkinCatalog): its id (also its PlayFab item, and the
 // name of its look, Resources/gillaskins/<id>), the monster it's for (a MonsterCatalog name), the name it's
 // shown by and its rarity. Eight a monster for the Crush, Grinner, Pickaxe, Robot and Rot: four Common, two
 // Rare, an Epic and a Legendary (the Legendary with extra pieces). They come out of the LIMITED room's skin
 // crate (GillaSkinCrate), are kept on the account (GillaMonsterSkins) and are worn by your monster when
 // you're BE THE MONSTER's monster.
+// Skin numbers are 1-based in the build: IndexOf gives 0 for none, Of(0) gives null.
 using System;
 using UnityEngine;
 
@@ -29,7 +31,7 @@ public class GillaSkinCatalog : ScriptableObject
 	[Serializable]
 	public class Skin
 	{
-		[Tooltip("Its id: its look's name in Resources/gillaskins, and its PlayFab item.")]
+		[Tooltip("Its id: its look's name in Resources/GillaSkins, and its PlayFab item.")]
 		public string id;
 
 		[Tooltip("The monster it's for (its MonsterCatalog name).")]
@@ -46,18 +48,19 @@ public class GillaSkinCatalog : ScriptableObject
 		[NonSerialized]
 		private bool looked;
 
-		// Its look (loaded once; null when there's none).
+		// Its look, loaded once (in the editor it's looked for again while it's missing).
 		public GillaSkinLook Look()
 		{
-			if (!looked)
+			if (looked && (look != null || !Application.isEditor))
 			{
-				looked = true;
-				look = string.IsNullOrEmpty(id) ? null : Resources.Load<GillaSkinLook>("gillaskins/" + id);
-				if (look == null && !string.IsNullOrEmpty(id))
-				{
-					Debug.LogWarning("[GillaSkinCatalog] no look for the skin " + id + " (Resources/gillaskins/" + id + ")");
-				}
+				return look;
 			}
+			looked = true;
+			if (string.IsNullOrEmpty(id))
+			{
+				return look;
+			}
+			look = GillaContent.ScaleFogGroup<GillaSkinLook>("GillaSkins/" + id);
 			return look;
 		}
 	}
@@ -66,49 +69,44 @@ public class GillaSkinCatalog : ScriptableObject
 
 	private static GillaSkinCatalog loaded;
 
-	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-	private static void Forget()
-	{
-		loaded = null;
-	}
-
 	public static GillaSkinCatalog Get()
 	{
-		if (loaded == null)
+		if (loaded != null)
 		{
-			loaded = Resources.Load<GillaSkinCatalog>("GillaSkinCatalog");
+			return loaded;
 		}
+		loaded = GillaContent.ScaleFogGroup<GillaSkinCatalog>("GillaSkinCatalog");
 		return loaded;
 	}
 
-	// Its place in the list (-1: no such skin).
+	// The skin's number: its place in the list + 1 (0: no such skin).
 	public static int IndexOf(string id)
 	{
 		GillaSkinCatalog c = Get();
-		if (c == null || c.skins == null || string.IsNullOrEmpty(id))
+		if (c == null || string.IsNullOrEmpty(id))
 		{
-			return -1;
+			return 0;
 		}
 		for (int i = 0; i < c.skins.Length; i++)
 		{
 			Skin s = c.skins[i];
 			if (s != null && s.id == id)
 			{
-				return i;
+				return i + 1;
 			}
 		}
-		return -1;
+		return 0;
 	}
 
-	// The skin at that place in the list (null: none).
+	// The skin with that number (1-based; null: none).
 	public static Skin Of(int index)
 	{
 		GillaSkinCatalog c = Get();
-		if (c == null || c.skins == null || index < 0 || index >= c.skins.Length)
+		if (index < 1 || c == null || index > c.skins.Length)
 		{
 			return null;
 		}
-		return c.skins[index];
+		return c.skins[index - 1];
 	}
 
 	public static Skin Find(string id)
@@ -116,19 +114,19 @@ public class GillaSkinCatalog : ScriptableObject
 		return Of(IndexOf(id));
 	}
 
-	// The colour a rarity is written in: grey, blue, purple, gold.
+	// The colour a rarity is written in.
 	public static Color32 RarityColour(Rarity r)
 	{
 		switch (r)
 		{
 			case Rarity.Rare:
-				return new Color32(72, 156, 255, 255);
+				return new Color32(90, 160, 255, 255);
 			case Rarity.Epic:
-				return new Color32(186, 92, 255, 255);
+				return new Color32(190, 100, 255, 255);
 			case Rarity.Legendary:
-				return new Color32(255, 190, 48, 255);
+				return new Color32(255, 180, 40, 255);
 			default:
-				return new Color32(196, 202, 210, 255);
+				return new Color32(200, 205, 210, 255);
 		}
 	}
 

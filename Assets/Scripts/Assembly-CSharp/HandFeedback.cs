@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
 using UnityEngine;
 using UnityEngine.XR;
 using GorillaLocomotion;
@@ -58,6 +59,7 @@ public class HandFeedback : MonoBehaviour
 			GameObject go = new GameObject("HandStep" + i.ToString());
 			go.transform.SetParent(transform, false);
 			AudioSource src = go.AddComponent<AudioSource>();
+			GillaAudioVolume.Route(src, (GillaAudioVolume.Kind)0);
 			src.playOnAwake = false;
 			src.spatialBlend = 1f;
 			src.minDistance = 0.6f;
@@ -98,7 +100,12 @@ public class HandFeedback : MonoBehaviour
 			if (!was && cool <= 0f && minAirTime <= off && minSpeed <= speed)
 			{
 				float strength = Mathf.Clamp01(speed / hardHitSpeed);
-				Collider surface = Surfaces.Under(at, gt.minimumRaycastDistance + 0.03f, gt.locomotionEnabledLayers.value);
+				// A monster's hands make no surface sound of their own (falls back to the footstep clip).
+				Collider surface = null;
+				if (!MonsterPlayer.IsMonster)
+				{
+					surface = Surfaces.Under(at, gt.minimumRaycastDistance + 0.03f, gt.locomotionEnabledLayers.value);
+				}
 				Play(at, surface, Mathf.Clamp01(strength) * 0.65f + 0.35f);
 				InputDevice device = InputDevices.GetDeviceAtXRNode(node);
 				if (device.isValid)

@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// BlackHoleFlight (rebuilt from the decompiled build): a thrown pocket black hole in the air. It flies
+// with a little gravity and drag, stops on the first thing it hits (or after 0.65 s), and then the
+// thrower opens the field there (over the network if joined, else locally).
 using UnityEngine;
 
 public class BlackHoleFlight : MonoBehaviour
@@ -27,7 +30,7 @@ public class BlackHoleFlight : MonoBehaviour
     {
         velocity = v;
         mine = by == null;
-        Owner = by != null && by.Object != null ? by.Object.InputAuthority.PlayerId : -1; /* ? */
+        Owner = by != null ? by.owner : -1;
         mask = ~LayerMask.GetMask(new string[] { "PlayerRig", "FirstPerson", "MirrorOnly", "Buttons", "Apes", "Ignore Raycast" });
         if (display == null)
         {
@@ -98,7 +101,7 @@ public class BlackHoleFlight : MonoBehaviour
         }
         else if (!mine && t > Waits)
         {
-            Destroy(gameObject, 0f);
+            Destroy(gameObject);
         }
     }
 
@@ -111,7 +114,7 @@ public class BlackHoleFlight : MonoBehaviour
             return;
         }
         NetworkApe local = NetworkApe.Local;
-        if (local != null && local.Object != null && local.Object.Runner && local.Object.HasStateAuthority /* ? */)
+        if (local != null && local.Object != null && local.Object.Runner && local.Object.Runner.Exists(local.Object))
         {
             local.RPC_BlackHoleOpen(transform.position);
             return;

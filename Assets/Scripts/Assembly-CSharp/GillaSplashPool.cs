@@ -1,14 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP / Cpp2IL ISIL); logic follows the shipped code.
 using System;
 using System.Collections.Generic;
-using System.Reflection;
+using System.Threading.Tasks;
 using UnityEngine;
 
 public class GillaSplashPool : MonoBehaviour
@@ -43,16 +44,25 @@ public class GillaSplashPool : MonoBehaviour
     [Tooltip("What your view goes when your head's under it.")]
     public Color murk = new Color(0.02f, 0.2f, 0.24f, 0.88f);
     public static readonly List<GillaSplashPool> All = new List<GillaSplashPool>();
-    public const float BodyRoom = 0.5f;
+    // Set by Shape (the DON'T SPLASH variants): its first height, surface height and depth, and
+    // whether the variant has no pillars.
+    private bool shaped;
+    private bool bare;
+    private float homeY;
+    private float homeSurface;
+    private float homeDepth;
     private readonly List<Footprint> feet = new List<Footprint>();
-    private static readonly int[] StepC = new int[] { 1, -1, 0, 0, 1, 1, -1, -1 } /* ? */;
-    private static readonly int[] StepR = new int[] { 0, 0, 1, -1, 1, -1, 1, -1 } /* ? */;
-    public const float FoamCell = 0.125f;
-    public const float FoamRange = 2.4f;
+    // RECOVERY: unsure — the build fills these from array-initializer data the dump doesn't show; the 4
+    // straight steps first, then the 4 diagonals (Path treats k >= 4 as diagonal).
+    private static readonly int[] StepC = new int[] { 1, -1, 0, 0, 1, 1, -1, -1 };
+    private static readonly int[] StepR = new int[] { 0, 0, 1, -1, 1, -1, 1, -1 };
     private static readonly int FoamTexId = Shader.PropertyToID("_FoamTex");
     private static readonly int FoamRectId = Shader.PropertyToID("_FoamRect");
     private Texture2D foamMap;
     private byte[] foamBytes;
+    // The foam is drawn on a worker thread in play; Update shows it when done.
+    private Task foaming;
+    private bool foamed;
 
     private void OnEnable()
     {
@@ -68,6 +78,42 @@ public class GillaSplashPool : MonoBehaviour
     public float Surface
     {
         get { return transform.position.y; }
+    }
+
+    // How deep you can stand in it (never more than the normal 0.65 m).
+    public float Footing
+    {
+        get { return Mathf.Min(depth, 0.65f); }
+    }
+
+    // Its height before any variant moved it.
+    public float HomeY
+    {
+        get { return shaped ? homeY : transform.localPosition.y; }
+    }
+
+    // Lowers the pool (and its water surface) by drop from where it first was, sets its depth
+    // (deep > 0, else its first depth), and whether its pillars count (noPillars: they don't).
+    public void Shape(float drop, float deep, bool noPillars)
+    {
+        if (!shaped)
+        {
+            shaped = true;
+            homeY = transform.localPosition.y;
+            homeSurface = surface != null ? surface.transform.localPosition.y : 0f;
+            homeDepth = depth;
+        }
+        depth = deep > 0f ? deep : homeDepth;
+        bare = noPillars;
+        Transform t = transform;
+        Vector3 p = t.localPosition;
+        t.localPosition = new Vector3(p.x, homeY - drop, p.z);
+        if (surface != null)
+        {
+            Transform st = surface.transform;
+            Vector3 q = st.localPosition;
+            st.localPosition = new Vector3(q.x, homeSurface - drop, q.z);
+        }
     }
 
     public Vector2 Local(Vector3 world)
@@ -128,7 +174,8 @@ public class GillaSplashPool : MonoBehaviour
     public void Lay(List<Footprint> platforms)
     {
         feet.Clear();
-        feet.AddRange(standing);
+        if (!bare)
+            feet.AddRange(standing);
         feet.AddRange(platforms);
         if (cells == null || rows * cols != cells.Length)
             cells = new byte[rows * cols];
@@ -266,9 +313,7 @@ public class GillaSplashPool : MonoBehaviour
     private bool Clear(Vector2 a, Vector2 b)
     {
         Vector2 d = b - a;
-        int steps = Mathf.FloorToInt(d.magnitude / (cell * 0.5f));
-        if (steps < 0)
-            return true;
+        int steps = Mathf.CeilToInt(d.magnitude / (cell * 0.5f));
         for (int i = 0; i <= steps; i++)
         {
             float t = steps == 0 ? 0f : Mathf.Clamp01((float)i / steps);
@@ -369,24 +414,12 @@ public class GillaSplashPool : MonoBehaviour
 
     public static void Ripple(Vector3 at, float strength)
     {
-        const BindingFlags Flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        FieldInfo instanceField = typeof(GillaWaterSim).GetField("instance", Flags); /* ? */
-        FieldInfo pendingField = typeof(GillaWaterSim).GetField("pending", Flags); /* ? */
-        GillaWaterSim instance = instanceField != null ? instanceField.GetValue(null) as GillaWaterSim : null; /* ? */
-        if (instance == null)
-            return;
-        List<Vector4> pending = pendingField != null ? pendingField.GetValue(null) as List<Vector4> : null; /* ? */
-        if (pending == null)
-            return;
-        if (pending.Count > 15)
-            pending.RemoveAt(0);
-        float s = Mathf.Clamp01(strength);
-        pending.Add(new Vector4(at.x, at.z, s * 0.55f + 0.25f, s * 0.57f + 0.18f));
+        GillaWaterSim.Drop(at, strength);
     }
 
     public Texture2D FoamMap
     {
-        get { return foamMap; }
+        get { return foamed ? foamMap : null; }
     }
 
     public Vector4 FoamRect
@@ -398,80 +431,122 @@ public class GillaSplashPool : MonoBehaviour
         }
     }
 
+    // The foam map: per 1/8 m texel, how far (scaled) to the nearest edge or thing standing in the
+    // water, and which platform that is (so the shader can drop a platform's foam when it sinks).
     public void DrawFoam()
     {
-        int width = Mathf.FloorToInt(area.width * 8f);
-        int height = Mathf.FloorToInt(area.height * 8f);
+        int w = Mathf.CeilToInt(area.width * 8f);
+        int h = Mathf.CeilToInt(area.height * 8f);
         if (foamMap == null)
         {
-            Texture2D tex = new Texture2D(width, height, TextureFormat.RG16, false, true);
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RG16, false, true);
             tex.name = "GillaFoam " + name;
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.hideFlags = HideFlags.HideAndDontSave;
+            tex.hideFlags = HideFlags.DontSave;
             foamMap = tex;
-            foamBytes = new byte[width * height * 2];
+            foamBytes = new byte[w * h * 2];
         }
-        for (int y = 0; y < height; y++)
+        if (foaming != null)
         {
-            for (int x = 0; x < width; x++)
-            {
-                int d = Mathf.Min(Mathf.Min(x, width - 1 - x), Mathf.Min(y, height - 1 - y));
-                float v = Mathf.Min((d / 8f) * 106.24999f, 255f);
-                int i = (y * width + x) * 2;
-                foamBytes[i] = (byte)(int)v;
-                foamBytes[i + 1] = 0;
-            }
+            foaming.Wait();
+            foaming = null;
         }
-        foreach (Footprint f in feet)
-            Stamp(in f, width, height, 106.24999f);
-        foamMap.LoadRawTextureData(foamBytes);
-        foamMap.Apply(false, false);
-        if (surface != null)
+        Footprint[] round = feet.ToArray();
+        Rect box = area;
+        byte[] bytes = foamBytes;
+        if (Application.isPlaying)
         {
-            MaterialPropertyBlock block = new MaterialPropertyBlock();
-            surface.GetPropertyBlock(block);
-            block.SetTexture(FoamTexId, foamMap);
-            block.SetVector(FoamRectId, FoamRect);
-            surface.SetPropertyBlock(block);
+            foaming = Task.Run(() => Foam(bytes, round, box, w, h));
+            return;
         }
+        Foam(bytes, round, box, w, h);
+        ShowFoam();
     }
 
-    private void Stamp(in Footprint f, int w, int h, float scale)
+    private void Update()
+    {
+        if (foaming == null || !foaming.IsCompleted)
+            return;
+        Task done = foaming;
+        foaming = null;
+        if (done.IsFaulted)
+        {
+            Debug.LogException(done.Exception);
+            return;
+        }
+        ShowFoam();
+    }
+
+    private void ShowFoam()
+    {
+        foamed = true;
+        foamMap.LoadRawTextureData(foamBytes);
+        foamMap.Apply(false, false);
+        if (surface == null)
+            return;
+        MaterialPropertyBlock block = new MaterialPropertyBlock();
+        surface.GetPropertyBlock(block);
+        block.SetTexture(FoamTexId, foamMap);
+        block.SetVector(FoamRectId, FoamRect);
+        surface.SetPropertyBlock(block);
+    }
+
+    private static void Foam(byte[] bytes, Footprint[] feet, Rect area, int w, int h)
+    {
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int d = Mathf.Min(Mathf.Min(x, w - 1 - x), Mathf.Min(y, h - 1 - y));
+                float v = Mathf.Min((d / 8f) * 106.25f, 255f);
+                int i = (y * w + x) * 2;
+                bytes[i] = (byte)(int)v;
+                bytes[i + 1] = 0;
+            }
+        }
+        for (int k = 0; k < feet.Length; k++)
+            Stamp(bytes, in feet[k], area, w, h, 106.25f);
+    }
+
+    private static void Stamp(byte[] bytes, in Footprint f, Rect area, int w, int h, float scale)
     {
         float hy = f.half.y;
         float sin = Mathf.Sin(f.yaw * 0.017453292f);
         float cos = Mathf.Cos(f.yaw * 0.017453292f);
         float reach = 0f < hy ? Mathf.Sqrt(f.half.x * f.half.x + f.half.y * f.half.y) : f.half.x;
         reach += 2.4f;
-        int x0 = Mathf.Max(Mathf.FloorToInt((f.at.x - reach - area.xMin) * 8f), 0);
-        int x1 = Mathf.Min(Mathf.FloorToInt((reach + f.at.x - area.xMin) * 8f), w - 1);
+        int x1 = Mathf.Min(Mathf.CeilToInt((reach + f.at.x - area.xMin) * 8f), w - 1);
         int y0 = Mathf.Max(Mathf.FloorToInt((f.at.y - reach - area.yMin) * 8f), 0);
-        int y1 = Mathf.Min(Mathf.FloorToInt((reach + f.at.y - area.yMin) * 8f), h - 1);
-        int which = Mathf.Clamp(f.which, 0, 255);
+        int y1 = Mathf.Min(Mathf.CeilToInt((reach + f.at.y - area.yMin) * 8f), h - 1);
+        int which = Mathf.Max(Mathf.Min(f.which, 255), 0);
+        int x0 = Mathf.Max(Mathf.FloorToInt((f.at.x - reach - area.xMin) * 8f), 0);
         for (int y = y0; y <= y1; y++)
         {
+            float wy = area.yMin + (y + 0.5f) * 0.125f;
             for (int x = x0; x <= x1; x++)
             {
-                float dx = ((x + 0.5f) * 0.125f + area.xMin) - f.at.x;
-                float dy = ((y + 0.5f) * 0.125f + area.yMin) - f.at.y;
+                float dx = (area.xMin + (x + 0.5f) * 0.125f) - f.at.x;
+                float dy = wy - f.at.y;
                 float dist;
                 if (0f < hy)
                 {
-                    float qx = Mathf.Max(Mathf.Abs(dx * cos - dy * sin) - f.half.x, 0f);
-                    float qy = Mathf.Max(Mathf.Abs(dy * cos + dx * sin) - f.half.y, 0f);
+                    float qx = Mathf.Max(Mathf.Abs(cos * dx - sin * dy) - f.half.x, 0f);
+                    float qy = Mathf.Max(Mathf.Abs(sin * dx + cos * dy) - f.half.y, 0f);
                     dist = Mathf.Sqrt(qx * qx + qy * qy);
                 }
                 else
                 {
                     dist = Mathf.Sqrt(dx * dx + dy * dy) - f.half.x;
                 }
-                dist = Mathf.Max(dist, 0f);
+                if (dist < 0f)
+                    dist = 0f;
                 int i = (x + w * y) * 2;
-                if (dist * scale < foamBytes[i])
+                float v = dist * scale;
+                if (v < bytes[i])
                 {
-                    foamBytes[i] = (byte)(int)(dist * scale);
-                    foamBytes[i + 1] = (byte)which;
+                    bytes[i] = (byte)(int)v;
+                    bytes[i + 1] = (byte)which;
                 }
             }
         }

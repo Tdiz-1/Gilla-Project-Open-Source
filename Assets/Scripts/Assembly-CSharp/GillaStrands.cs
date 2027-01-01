@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (ISIL), not the original source.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -83,12 +84,6 @@ public partial class GillaStrands : MonoBehaviour
         public int vertex;
     }
 
-    private const int Points = 9;
-    private const int Rings = 17;
-    private const int MostAtOnce = 6;
-    private const int MostDrops = 14;
-    private const float MostHeld = 14f;
-    private const float Sink = 0.012f;
     public static bool On;
     private static readonly Color32 Dark = new Color32(78, 5, 7, 0);
     private static readonly Color32 Bright = new Color32(156, 24, 19, 0);
@@ -124,7 +119,7 @@ public partial class GillaStrands : MonoBehaviour
     private readonly bool[] dropShown = new bool[14];
     private int dropsOut;
     private static readonly Vector3[] DropRound = new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
-    private static readonly int[] DropTris;
+    private static readonly int[] DropTris = new int[] { 0, 2, 4, 2, 1, 4, 1, 3, 4, 3, 0, 4, 2, 0, 5, 1, 2, 5, 3, 1, 5, 0, 3, 5 };
 
     public int Many
     {
@@ -141,8 +136,8 @@ public partial class GillaStrands : MonoBehaviour
     public void EndsOf(int i, out Vector3 onA, out Vector3 onB, out int kind, out bool whole)
     {
         Fetch();
-        onA = Where(ref strands[i].onA);
-        onB = Where(ref strands[i].onB);
+        onA = Where(in strands[i].onA);
+        onB = Where(in strands[i].onB);
         kind = (int)strands[i].kind;
         whole = !strands[i].snapped;
     }
@@ -153,7 +148,7 @@ public partial class GillaStrands : MonoBehaviour
         {
             if (gore == null)
             {
-                gore = Resources.Load<GillaGoreAssets>("GillaGore");
+                gore = GillaContent.Load<GillaGoreAssets>("GillaGore");
             }
             if (!(gore == null))
             {
@@ -181,7 +176,7 @@ public partial class GillaStrands : MonoBehaviour
     {
         if (gore == null)
         {
-            gore = Resources.Load<GillaGoreAssets>("GillaGore");
+            gore = GillaContent.Load<GillaGoreAssets>("GillaGore");
         }
         GillaStains.LayNoise();
         a = sideA;

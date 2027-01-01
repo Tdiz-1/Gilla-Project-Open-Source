@@ -1,11 +1,18 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (GillaOwned.c.txt), not the original source.
+// What other players' accounts own, as the server published it: each account's PlayFab read-only data holds
+// "Shown" ("v1:" + the item names), and what the moderators put there ("Muted", "Banned", "Kicked") and the
+// Photon user it signed in as ("Photon"). Read at most a few a second, kept a while, read again when old.
+// The build is obfuscated: the bodies carry random names (SpaceArea, PoseBeamPad, FadeRing, SlideSwayArc, ...).
+// The build names hold the bodies; the readable ones (Allows, Known, HasItem, ServerMuted, ...) forward to them
+// for the project's callers.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,298 +27,242 @@ public static partial class GillaOwned
         public bool unpublished;
         public long mutedUntil;      // what the server says about them (ms since 1970; 0: none)
         public long bannedUntil;
-        public string photon;        // the Photon user their account signed in as (null: not read, "": none)
-        public float at;
-        public float asked;
-        public float spread;         // a little extra on Stale, so reads of a room's players don't all fall due at once
+        public long kickedUntil;
+        public string photon;        // the Photon user their account signed in as (null: not known)
+        public float at;             // when the last read came back
+        public float asked;          // when it was last asked for
+        public float of;             // when the read that came back was asked for
+        public float spread = 1f;    // a little off 1, so reads of a room's players don't all fall due at once
         public bool pending;
     }
 
-    public const string Key = "Shown";
-    public const string Tag = "v1:";
-    public static float Again = 15f;
-    public static float Stale = 600f;
-    private static readonly Dictionary<string, Seen> seen = new Dictionary<string, Seen>();
-    private static bool? live;
-    private static bool askingLive;
-    // Reads an account's read-only data: done(what it shows, muted until, banned until), failed(why).
-    public static Action<string, Action<string, string, string>, Action<string>> Read = ReadFromPlayFab;
-    public static Func<bool?> Checking = CheckingNow;
+    // ---- tunables (the build's values) ----
+    // Seconds before an account that couldn't be read (or isn't known) is asked for again.
+    public static float blurDial = 15f;
+    // Seconds what an account owns is trusted before it's read again (times its spread).
+    public static float chunkSize = 600f;
+    // Seconds what the server says about a mute or ban is trusted before it's read again (times its spread).
+    public static float coolLine = 120f;
 
-    public static int Version { get; private set; }
+    // Reads in hand (a token bucket: 20 at most, 2 more a second) and when it was last filled.
+    private static float beatSpan = 20f;
+    private static float hintArea;
 
-    // Your own "Shown" was just published (GillaCloud.AskAdmin): checking other players starts now (it was off
-    // while yours wasn't there), and your own entry is read again.
-    public static void ShownChanged()
-    {
-        live = null;
-        liveAgainAt = 0f;
-        Version = Version + 1;
-    }
+    // Every account read so far.
+    private static readonly Dictionary<string, Seen> cellPanel = new Dictionary<string, Seen>();
+    // What a read brought back for an account that isn't in cellPanel's entry yet: its Photon user, its kick.
+    private static readonly Dictionary<string, string> slotWave = new Dictionary<string, string>();
+    private static readonly Dictionary<string, string> pageDepth = new Dictionary<string, string>();
+
+    // Reads an account's read-only data: done(shown, muted until, banned until), failed(why).
+    public static Action<string, Action<string, string, string>, Action<string>> ringPlane = PushCell;
+    // A one-value read in its place, when set (tests): done(shown), failed(why).
+    public static Action<string, Action<string>, Action<string>> wristBar;
+    // Whether other players' cosmetics are checked against what they own: null while that isn't known yet.
+    public static Func<bool?> beamFrame = FadePulseRope;
+
+    // Whether your own "Shown" is published (then others' are checked): null till read.
+    private static bool? palmPath;
+    private static bool nodeSpot;          // reading your own now
+    private static float beatCorner;       // not before then, after a failed read
+    private static int gapFinger;          // failed reads of your own in a row
+
+    // Bumped whenever anything known about an account changes.
+    public static int CellGlow { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
-        seen.Clear();
-        photonRead.Clear();
-        live = null;
-        askingLive = false;
-        liveAgainAt = 0f;
-        liveFails = 0;
-        askTokens = AskBurst;
-        askTokensAt = 0f;
-        Version = 0;
-        Read = ReadFromPlayFab;
-        ReadAccount = ReadPhotonFromPlayFab;
-        Checking = CheckingNow;
+        cellPanel.Clear();
+        slotWave.Clear();
+        pageDepth.Clear();
+        palmPath = null;
+        beatSpan = 20f;
+        hintArea = 0f;
+        nodeSpot = false;
+        beatCorner = 0f;
+        gapFinger = 0;
+        CellGlow = 0;
+        ringPlane = PushCell;
+        wristBar = null;
+        beamFrame = FadePulseRope;
     }
 
-    public static int Filter(byte[] said, string account, bool trusted, byte[] shown)
+    // The account's entry; a new one is asked for, and one not known is asked for again once Again is up.
+    private static Seen LiftEdge(string cue)
     {
-        bool? checking = Checking();
-        int count = 0;
-        for (int i = 0; i < said.Length; i++)
+        if (string.IsNullOrEmpty(cue))
         {
-            if (i >= shown.Length)
+            return null;
+        }
+        Seen s;
+        if (cellPanel.TryGetValue(cue, out s))
+        {
+            if (s.names != null || s.pending)
             {
-                return count;
+                return s;
             }
-            byte id = said[i];
-            bool allowed = checking != true;
-            if (id == 0)
+            if (Time.unscaledTime - s.asked < blurDial)
             {
-                allowed = true;
-            }
-            if (id != 0 && checking == true && trusted)
-            {
-                allowed = Allows(account, id);
-            }
-            shown[i] = allowed ? id : (byte)0;
-            if (!allowed)
-            {
-                count++;
+                return s;
             }
         }
-        return count;
+        else
+        {
+            s = new Seen();
+            s.of = float.NegativeInfinity;
+            s.spread = 1f;
+            cellPanel[cue] = s;
+        }
+        KeepFog(cue, s);
+        return s;
     }
 
-    public static bool Allows(string account, byte id)
+    // Asks for an account's data (if a read is in hand).
+    private static void KeepFog(string depth, Seen cue)
     {
-        var entry = CosmeticCatalog.Of(id);
-        if (entry == null)
-        {
-            return false;
-        }
-        if (string.IsNullOrEmpty(account))
-        {
-            return false;
-        }
+        Seen s = cue;
+        string account = depth;
         float now = Time.unscaledTime;
-        Seen s;
-        bool ok;
-        if (seen.TryGetValue(account, out s))
+        float tokens = beatSpan + (now - hintArea) * 2f;
+        hintArea = now;
+        if (tokens > 20f)
         {
-            if (s.names != null)
+            tokens = 20f;
+        }
+        beatSpan = tokens;
+        s.asked = now;
+        if (tokens < 1f)
+        {
+            return;      // a room full of new players: the rest are read as reads free up
+        }
+        beatSpan = tokens - 1f;
+        if (cellPanel.Count > 400)
+        {
+            PosePulse();
+        }
+        s.pending = true;
+        Action<string, string, string> got = (shown, muted, banned) =>
+        {
+            s.pending = false;
+            s.at = Time.unscaledTime;
+            s.of = now;
+            s.spread = GillaBackoff.Range(0.8f, 1f);
+            s.unpublished = shown == null;
+            s.names = ThinPath(shown);
+            s.mutedUntil = GillaModeration.MirrorHint(muted);
+            s.bannedUntil = GillaModeration.MirrorHint(banned);
+            string photon;
+            if (slotWave.TryGetValue(account, out photon))
             {
-                if (s.names.Contains(entry.name))
-                {
-                    ok = true;
-                }
-                else if (string.IsNullOrEmpty(entry.comesWith))
-                {
-                    ok = false;
-                }
-                else
-                {
-                    ok = s.names.Contains(entry.comesWith);
-                }
-                if (s.pending)
-                {
-                    return ok;
-                }
-                if (now - s.at < Stale + s.spread)
-                {
-                    if (ok)
-                    {
-                        return true;
-                    }
-                    if (now - s.asked < Again)
-                    {
-                        return false;
-                    }
-                }
-                Ask(account, s);
-                return ok;
+                s.photon = photon;
+                slotWave.Remove(account);
             }
-            if (s.pending)
+            string kicked;
+            if (pageDepth.TryGetValue(account, out kicked))
             {
-                return false;
+                s.kickedUntil = GillaModeration.MirrorHint(kicked);
+                pageDepth.Remove(account);
             }
-            if (now - s.asked < Again)
+            CellGlow = CellGlow + 1;
+        };
+        Action<string> failed = why =>
+        {
+            s.pending = false;
+            Debug.LogWarning("[GillaOwned] couldn't read what " + account + " owns: " + why);
+        };
+        if (wristBar != null)
+        {
+            wristBar(account, shown => got(shown, null, null), failed);
+            return;
+        }
+        ringPlane(account, got, failed);
+    }
+
+    // Keeps the list from growing without end: the 100 read longest ago go (never one on its way).
+    private static void PosePulse()
+    {
+        List<KeyValuePair<string, Seen>> old = new List<KeyValuePair<string, Seen>>(cellPanel);
+        old.RemoveAll(kv => kv.Value.pending);
+        old.Sort((a, b) => Mathf.Max(a.Value.at, a.Value.asked).CompareTo(Mathf.Max(b.Value.at, b.Value.asked)));
+        for (int i = 0; i < old.Count; i++)
+        {
+            cellPanel.Remove(old[i].Key);
+            if (i > 98)
             {
-                return false;
+                break;
             }
         }
-        else
-        {
-            s = Entry(account);
-        }
-        ok = false;
-        Ask(account, s);
-        return ok;
     }
 
-    // Has the account's published list read if it isn't known yet (and isn't being read, or just was).
-    public static void Look(string account)
+    // The names in a published "Shown" ("v1:a,b,c").
+    public static HashSet<string> ThinPath(string cue)
     {
-        if (string.IsNullOrEmpty(account)) return;
-        Seen s;
-        if (seen.TryGetValue(account, out s))
+        HashSet<string> set = new HashSet<string>();
+        if (string.IsNullOrEmpty(cue) || !cue.StartsWith("v1:"))
         {
-            if (s.names != null || s.pending || Time.unscaledTime - s.asked < Again) return;
+            return set;
         }
-        else
+        string[] parts = cue.Substring("v1:".Length).Split(',');
+        for (int i = 0; i < parts.Length; i++)
         {
-            s = Entry(account);
+            string part = parts[i];
+            if (part.Length > 0)
+            {
+                set.Add(part.Trim());
+            }
         }
-        Ask(account, s);
+        return set;
     }
 
-    // Whether that account is the owner or a dev (its published list has their tag; the server alone puts
-    // it there). Null while its list isn't known yet (it's asked for).
-    public static bool? IsStaff(string account)
-    {
-        if (string.IsNullOrEmpty(account)) return null;
-        HashSet<string> known = Known(account);
-        if (known == null)
-        {
-            Look(account);
-            return null;
-        }
-        return known.Contains(NameTitles.Items[NameTitles.Owner - 1]) || known.Contains(NameTitles.Items[NameTitles.Dev - 1]);
-    }
-
-    // Whether that account may use the owner menu: the server publishes "ModMenu" for every account it gives the
-    // menu (owner, dev and admin; owners and devs get their tag too). Null while its list isn't known, or if it
-    // has never been published (that says nothing either way).
-    public static bool? OwnerMenu(string account)
-    {
-        if (string.IsNullOrEmpty(account)) return null;
-        HashSet<string> known = Known(account);
-        if (known == null)
-        {
-            Look(account);
-            return null;
-        }
-        Seen s;
-        if (seen.TryGetValue(account, out s) && s.unpublished) return null;
-        return known.Contains(ModMenuAccess.Item) || known.Contains(NameTitles.Items[NameTitles.Owner - 1]) || known.Contains(NameTitles.Items[NameTitles.Dev - 1]);
-    }
-
-    public static HashSet<string> Known(string account)
+    // What the account owns, if it's known (never asks).
+    public static HashSet<string> PoseBeamPad(string range)
     {
         Seen s;
-        if (seen.TryGetValue(account, out s))
+        if (cellPanel.TryGetValue(range, out s))
         {
             return s.names;
         }
         return null;
     }
 
-    private static void Ask(string account, Seen s)
+    // Whether others' cosmetics are checked: only once your own "Shown" is published (null till that's read).
+    // Not signed in to PlayFab: not checked (false), so nobody's cosmetics are hidden.
+    private static bool? FadePulseRope()
     {
-        if (!TakeAsk())
+        if (!GillaCloud.BeatStyle)
         {
-            return;      // a room full of new players: the rest are read as reads free up
+            return false;
         }
-        s.asked = Time.unscaledTime;
-        s.pending = true;
-        Action<string, string, string> got = (value, muted, banned) =>
+        if (!palmPath.HasValue && !nodeSpot && Time.unscaledTime >= beatCorner)
         {
-            s.pending = false;
-            s.at = Time.unscaledTime;
-            s.unpublished = value == null;
-            s.names = Parse(value);
-            s.mutedUntil = GillaModeration.UntilOf(muted);
-            s.bannedUntil = GillaModeration.UntilOf(banned);
-            Version = Version + 1;
-        };
-        Read(account, got,
-            error =>
-            {
-                s.pending = false;
-                Debug.LogWarning("[GillaOwned] couldn't read what " + account + " owns: " + error);
-            });
-        if (s.photon == null && ReadAccount != null && photonRead.Add(account))
-        {
-            ReadAccount(account,
-                value =>
+            nodeSpot = true;
+            PushCell(null,
+                (shown, muted, banned) =>
                 {
-                    s.photon = value ?? "";
-                    Version = Version + 1;
+                    palmPath = shown != null;
+                    nodeSpot = false;
+                    gapFinger = 0;
+                    CellGlow = CellGlow + 1;
                 },
-                error => photonRead.Remove(account));
-        }
-    }
-
-    public static HashSet<string> Parse(string value)
-    {
-        HashSet<string> set = new HashSet<string>();
-        if (!string.IsNullOrEmpty(value))
-        {
-            if (value.StartsWith(Tag))
-            {
-                string[] parts = value.Substring(Tag.Length).Split(',', StringSplitOptions.None);
-                for (int i = 0; i < parts.Length; i++)
+                why =>
                 {
-                    string part = parts[i];
-                    if (part.Length > 0)
-                    {
-                        set.Add(part.Trim());
-                    }
-                }
-            }
-        }
-        return set;
-    }
-
-    private static bool? CheckingNow()
-    {
-        if (!GillaCloud.SignedIn)
-        {
-            return new bool?(false);
-        }
-        if (!live.HasValue && !askingLive && liveAgainAt <= Time.unscaledTime)
-        {
-            askingLive = true;
-            ReadFromPlayFab(null,
-                (value, muted, banned) =>
-                {
-                    live = new bool?(value != null);
-                    askingLive = false;
-                    liveFails = 0;
-                    Version = Version + 1;
-                },
-                error =>
-                {
-                    askingLive = false;
-                    liveFails++;
-                    liveAgainAt = Time.unscaledTime + Mathf.Min(300f, 10f * Mathf.Pow(2f, Mathf.Min(liveFails, 5)));
+                    nodeSpot = false;
+                    gapFinger++;
+                    beatCorner = Time.unscaledTime + GillaBackoff.Retry(gapFinger, 2f, 30f);
                 });
         }
-        return live;
+        return palmPath;
     }
 
-    // What an account shows (Key), and what the server has on it (MutedKey, BannedKey), from its
-    // read-only data (only the server writes it). A null account is your own.
-    private static void ReadFromPlayFab(string account, Action<string, string, string> done, Action<string> failed)
+    // Reads an account's read-only data (only the server writes it). A null account is your own.
+    private static void PushCell(string depth, Action<string, string, string> cue, Action<string> tile)
     {
+        string account = depth;
+        Action<string, string, string> done = cue;
+        Action<string> failed = tile;
         GetUserDataRequest request = new GetUserDataRequest();
-        List<string> keys = new List<string>();
-        keys.Add(Key);
-        keys.Add(MutedKey);
-        keys.Add(BannedKey);
-        request.Keys = keys;
+        request.Keys = new List<string> { "Shown", "Muted", "Banned", "Photon", "Kicked" };
         if (account != null)
         {
             request.PlayFabId = account;
@@ -319,16 +270,195 @@ public static partial class GillaOwned
         PlayFabClientAPI.GetUserReadOnlyData(request,
             result =>
             {
-                done(ValueOf(result, Key), ValueOf(result, MutedKey), ValueOf(result, BannedKey));
+                if (account != null)
+                {
+                    string photon = PullBeam(result, "Photon");
+                    // RECOVERY: unsure — the build strips a "v1:" in front of the Photon user when there is one.
+                    if (photon != null && photon.StartsWith("v1:") && photon.Length > "v1:".Length)
+                    {
+                        photon = photon.Substring("v1:".Length);
+                    }
+                    slotWave[account] = photon;
+                    pageDepth[account] = PullBeam(result, "Kicked");
+                }
+                done(PullBeam(result, "Shown"), PullBeam(result, "Muted"), PullBeam(result, "Banned"));
             },
             error => failed(error.GenerateErrorReport()),
             null, null);
     }
 
-    private static string ValueOf(GetUserDataResult result, string key)
+    // Hides what a player wears that their account doesn't own: "shown" gets the worn ids it may show (0 for the
+    // rest); returns how many were hidden. Only while others are checked (FadePulseRope) and only for a player whose
+    // account is trusted to be theirs ("page"); a checked player whose account isn't trusted shows none.
+    public static int PushGrainPad(byte[] gap, string cell, bool page, byte[] hint)
+    {
+        bool checking = beamFrame().GetValueOrDefault();
+        int hidden = 0;
+        for (int i = 0; i < gap.Length; i++)
+        {
+            if (i >= hint.Length)
+            {
+                break;
+            }
+            byte id = gap[i];
+            bool allowed;
+            if (id == 0 || !(checking && page))
+            {
+                allowed = id == 0 || !checking;
+            }
+            else
+            {
+                allowed = SpaceArea(cell, id);
+            }
+            hint[i] = allowed ? id : (byte)0;
+            if (!allowed)
+            {
+                hidden++;
+            }
+        }
+        return hidden;
+    }
+
+    // Whether the account owns the cosmetic (or what it comes with). Not known yet: no (it's asked for). Read again
+    // when old; one it doesn't own is asked again after Again (they may just have bought it).
+    public static bool SpaceArea(string rows, byte step)
+    {
+        CosmeticCatalog.Entry entry = CosmeticCatalog.Of(step);
+        if (entry == null)
+        {
+            return false;
+        }
+        if (string.IsNullOrEmpty(rows))
+        {
+            return false;
+        }
+        float now = Time.unscaledTime;
+        Seen s;
+        if (!cellPanel.TryGetValue(rows, out s))
+        {
+            s = new Seen();
+            s.of = float.NegativeInfinity;
+            s.spread = 1f;
+            cellPanel[rows] = s;
+            KeepFog(rows, s);
+            return false;
+        }
+        if (s.names == null)
+        {
+            if (!s.pending && now - s.asked >= blurDial)
+            {
+                KeepFog(rows, s);
+            }
+            return false;
+        }
+        bool ok;
+        if (s.names.Contains(entry.name))
+        {
+            ok = true;
+        }
+        else if (string.IsNullOrEmpty(entry.comesWith))
+        {
+            ok = false;
+        }
+        else
+        {
+            ok = s.names.Contains(entry.comesWith);
+        }
+        if (s.pending)
+        {
+            return ok;
+        }
+        if (now - s.at >= chunkSize * s.spread)
+        {
+            KeepFog(rows, s);
+            return ok;
+        }
+        if (ok)
+        {
+            return true;
+        }
+        if (now - s.asked >= blurDial)
+        {
+            KeepFog(rows, s);
+        }
+        return false;
+    }
+
+    // Whether the account's published list has the item (asks for it when not known).
+    public static bool FadeRing(string arc, string weight)
+    {
+        Seen s = LiftEdge(arc);
+        return s != null && s.names != null && s.names.Contains(weight);
+    }
+
+    // The same, but one it doesn't have is asked again after Again (they may just have got it).
+    public static bool EaseSwing(string ring, string depth)
+    {
+        Seen s = LiftEdge(ring);
+        if (s == null || s.names == null)
+        {
+            return false;
+        }
+        if (s.names.Contains(depth))
+        {
+            return true;
+        }
+        if (!s.pending && Time.unscaledTime - s.asked >= blurDial)
+        {
+            KeepFog(ring, s);
+        }
+        return false;
+    }
+
+    // Whether the account's list was read from a read asked for at "rows" or later (else it's asked again).
+    public static bool FitHint(string index, float rows)
+    {
+        Seen s = LiftEdge(index);
+        if (s == null || s.names == null)
+        {
+            return false;
+        }
+        if (s.of >= rows)
+        {
+            return true;
+        }
+        if (!s.pending && Time.unscaledTime - s.asked >= blurDial)
+        {
+            KeepFog(index, s);
+        }
+        return false;
+    }
+
+    // The Photon user the account signed in as (null while not known). Read again now and then (a known one every
+    // tenth of Stale, an unknown one every Again).
+    public static string MoveTempo(string beat)
+    {
+        Seen s = LiftEdge(beat);
+        if (s == null || s.names == null)
+        {
+            return null;
+        }
+        float now = Time.unscaledTime;
+        float again = s.photon != null ? chunkSize * 0.1f : blurDial;
+        if (!s.pending && now - s.asked >= again)
+        {
+            KeepFog(beat, s);
+        }
+        return s.photon;
+    }
+
+    // Whether the account's published list has "~2" (S(1066)).
+    public static bool WrapLean(string edge)
+    {
+        return FadeRing(edge, "~2");
+    }
+
+    // RECOVERY: stand-in for the build's GillaModeration.PullBeam (private in the project's GillaModeration):
+    // a read-only data value by key, null if none.
+    private static string PullBeam(GetUserDataResult rows, string layer)
     {
         UserDataRecord record;
-        if (result != null && result.Data != null && result.Data.TryGetValue(key, out record) && record != null)
+        if (rows != null && rows.Data != null && rows.Data.TryGetValue(layer, out record) && record != null)
         {
             return record.Value;
         }

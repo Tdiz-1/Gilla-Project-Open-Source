@@ -1,22 +1,21 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt from the decompiled build (IL2CPP / ISIL + ARM64).
 // The sandbox room (the SANDBOX lobby's map, NetworkBootstrap.Lobby.Sandbox): a place to try things.
-// Players can't hurt each other there but in its PvP area (PlayersSafe, InPvp, SafeAt, MayHurt; you're
-// told as you walk in and out of it). Its prop spots are stocked with props (GillaSandboxProp, one of
-// the kind each spot's named for) by the room's master once it's joined, and a spot that's stayed
-// empty a while gets a new one. Its buttons (GillaSandboxButton) turn you into a monster (Be), drop
-// you a dummy on a pad (SpawnDummy, at most a few each: ClearMine takes yours away), drop a prop
-// (SpawnProp: an "extra", gone when its spawner leaves) and bring the press down for everyone (Use ->
-// NetworkApe.SandboxUse -> Used). Offline it does the same, locally.
-// The shipped build had no MonoScript for it in its scenes: the room came with content this project
-// doesn't have (no sandbox map, no prop prefabs: GillaSpawnables.sandboxProps is empty), so there's
-// no sandbox here and Current stays null; everything below is safe without it.
+// Players can't hurt each other there but in its PvP area (PlayersSafe, InPvp, Crossed, SafeAt, MayHurt;
+// you're told by your hand as you cross into it and out). Every 2 s the room's master (offline: you)
+// keeps its prop spots stocked: each spot's named for the kind of prop it wants, and a kind that has
+// fewer props than spots gets one on a free spot after it's been short for 10 s (straight away the
+// first time). Its buttons (GillaSandboxButton) turn you into a monster (Be), drop you a dummy on a pad
+// (SpawnDummy, 3 of yours at most, 12 in all), drop a prop (SpawnProp, an "extra": 5 of yours, 40 in
+// all), bring the press down for everyone (Use(1) -> NetworkApe.SandboxUse -> Used -> press.Go) and
+// start the sandbox's machines (Use(machine.Code) -> Used -> GillaSandboxMachine.Used).
 using System;
 using System.Collections.Generic;
 using Fusion;
@@ -34,22 +33,28 @@ public class GillaSandbox : MonoBehaviour
     [Tooltip("The press the press button brings down.")]
     public GillaSandboxPress press;
 
-    private const float StockAfter = 2f;        // s after joining before the master stocks the spots
-    private const float RestockEvery = 3f;
-    private const float EmptyFor = 20f;         // a spot empty this long gets a new prop
-    private const float SpotReach = 0.75f;      // a prop this near a spot is on it (m)
-    private const int MostDummies = 4;          // yours at once
-    private const int MostProps = 6;            // your extras at once
+    // Tunables (the build's values).
+    private const float StockEvery = 2f;        // s between looks at the prop spots
+    private const float StockAfter = 3f;        // s after joining before the master stocks them
+    private const float ShortFor = 10f;         // s a kind's been short before a spot gets a new one
+    private const float SpotTaken = 0.9f;       // a prop this near a spot is on it (m)
+    private const float DefaultReach = 0.45f;   // a prop's reach with no mesh to measure
+    private const int MostDummiesEach = 3;
+    private const int MostDummies = 12;
+    private const int MostPropsEach = 5;
+    private const int MostExtras = 40;
+    private const byte PressCode = 1;
 
     private float nextProps;
     private float joinedAt;
     private NetworkRunner joined;
     private bool stocked;
-    private readonly Dictionary<Transform, float> emptySince = new Dictionary<Transform, float>();
+    private readonly Dictionary<string, float> emptySince = new Dictionary<string, float>();
     private static readonly List<GameObject> offlineProps = new List<GameObject>();
     private bool wasInPvp;
     private static readonly List<GillaDummy> mine = new List<GillaDummy>();
     private static bool quitting;
+    private static readonly Dictionary<GameObject, float> reaches = new Dictionary<GameObject, float>();
     private static readonly List<GillaSandboxProp> mineProps = new List<GillaSandboxProp>();
 
     public static GillaSandbox Current { get; private set; }
@@ -57,47 +62,14 @@ public class GillaSandbox : MonoBehaviour
     // Players can't hurt each other here (but in the PvP area).
     public static bool PlayersSafe
     {
-        get { return Current != null && InSandboxRoom; }
-    }
-
-    // In the PvP area (the far half of the warehouse, where the props and the press are). Its box is in the
-    // map's own space: it was being compared with world positions, and the map stands 140 m from the
-    // world's middle, so there was no PvP area at all.
-    public static bool InPvp(Vector3 at, float slack)
-    {
-        GillaSandbox s = Current;
-        if (s == null) return false;
-        Vector3 half = s.pvpSize * 0.5f + Vector3.one * Mathf.Max(0f, slack);
-        Vector3 d = s.transform.InverseTransformPoint(at) - s.pvpCentre;
-        return Mathf.Abs(d.x) <= half.x && Mathf.Abs(d.y) <= half.y && Mathf.Abs(d.z) <= half.z;
-    }
-
-    // Nobody can hurt a player here.
-    public static bool SafeAt(Vector3 at)
-    {
-        return PlayersSafe && !InPvp(at, 0f);
-    }
-
-    // Whether a hit from `from` on someone at `to` may hurt them: anywhere outside the sandbox, and in
-    // it only with both in the PvP area.
-    public static bool MayHurt(Vector3 from, Vector3 to, float slack)
-    {
-        if (!PlayersSafe) return true;
-        return InPvp(from, slack) && InPvp(to, slack);
-    }
-
-    // Leaving the Sandbox: only as a normal ape, never as a monster, while being killed, or while held. Every way
-    // out asks (its lobby buttons, a code typed at the computer, a friend's room); say: tell the player why not.
-    public static bool MayLeave(bool say)
-    {
-        if (!InSandboxRoom) return true;
-        string why = null;
-        if (MonsterPlayer.IsMonster) why = "TURN BACK INTO AN APE FIRST";
-        else if (KillCam.Local != null && KillCam.Local.Busy) why = "NOT WHILE YOU'RE BEING KILLED";
-        else if (NetworkApe.Local != null && NetworkApe.Local.Busy) why = "NOT WHILE YOU'RE BEING HELD";
-        if (why == null) return true;
-        if (say) GillaToast.Show(1, "CAN'T LEAVE THE SANDBOX", why, true);
-        return false;
+        get
+        {
+            if (Current == null) return false;
+            string place = GillaPlaces.CurrentName;
+            if (place != null) return place == "SANDBOX";
+            NetworkBootstrap boot = NetworkBootstrap.Instance;
+            return boot != null && boot.Kind == NetworkBootstrap.Lobby.Sandbox;
+        }
     }
 
     // In the sandbox lobby's room.
@@ -110,15 +82,116 @@ public class GillaSandbox : MonoBehaviour
         }
     }
 
-    private void Awake()
+    // You're in the PvP area and someone who's the other kind (a monster to your ape, or an ape to your
+    // monster) is in it too, or near it.
+    public static bool Chased
     {
-        Application.quitting -= Quitting;
-        Application.quitting += Quitting;
+        get
+        {
+            GillaSandbox s = Current;
+            if (s == null || !s.wasInPvp) return false;
+            foreach (NetworkApe a in NetworkApe.All)
+            {
+                if (a == null || a.IsLocal || a.head == null) continue;
+                // RECOVERY: unsure — the build checks the ape's Object and its runner (op_Implicit + a runner
+                // call on the object); read as Object.IsValid.
+                if (a.Object == null || !a.Object.IsValid) continue;
+                if (a.IsMonster == MonsterPlayer.IsMonster) continue;
+                if (InPvp(a.head.position, 4f)) return true;
+            }
+            return false;
+        }
     }
 
-    private static void Quitting()
+    // How many of your dummies are standing about.
+    public static int MineNow
     {
-        quitting = true;
+        get
+        {
+            mine.RemoveAll(d => d == null || !d.Alive);
+            return mine.Count;
+        }
+    }
+
+    // In the PvP area: its box is in the map's own space, `slack` metres bigger all round.
+    public static bool InPvp(Vector3 at, float slack = 0f)
+    {
+        GillaSandbox s = Current;
+        if (s == null) return false;
+        if (s.pvpSize == Vector3.zero) return false;
+        Vector3 local = s.transform.InverseTransformPoint(at);
+        Vector3 half = s.pvpSize * 0.5f + Vector3.one * slack;
+        if (Mathf.Abs(local.x - s.pvpCentre.x) > half.x) return false;
+        if (Mathf.Abs(local.y - s.pvpCentre.y) > half.y) return false;
+        return Mathf.Abs(local.z - s.pvpCentre.z) <= half.z;
+    }
+
+    // Someone with their eyes at `eyes` and their middle at `middle` is in the PvP area: either, with a
+    // little slack for their size.
+    private static bool Crossed(Vector3 eyes, Vector3 middle, float size, float slack)
+    {
+        if (InPvp(eyes, size * 0.08f + 0.1f + slack)) return true;
+        return InPvp(middle, size * 0.15f + 0.1f + slack);
+    }
+
+    public static bool Crossed(NetworkApe a, float slack = 0f)
+    {
+        if (a == null || a.head == null) return false;
+        Vector3 eyes = a.head.position;
+        return Crossed(eyes, a.head.position + a.MiddleFromEyes, a.SizeNow, slack);
+    }
+
+    // You (your eyes and your middle: under your eyes and a little behind them) are in it.
+    private static bool YouCrossed(KillCam kc, float slack)
+    {
+        Vector3 ahead = Vector3.ProjectOnPlane(kc.head.forward, Vector3.up);
+        float length = ahead.magnitude;
+        ahead = length > 1e-5f ? ahead / length : Vector3.zero;
+        Vector3 eyes = kc.head.position;
+        float size = MonsterPlayer.ApeSize;
+        Vector3 middle = eyes + (Vector3.down * kc.heldEyesOver + ahead * -0.14f) * size;
+        return Crossed(eyes, middle, size, slack);
+    }
+
+    // Nobody can hurt a player here.
+    public static bool SafeAt(Vector3 at)
+    {
+        return PlayersSafe && !InPvp(at, 0.18f);
+    }
+
+    // Whether `a` may be hurt: anywhere outside the sandbox, and in it only in the PvP area.
+    public static bool MayHurt(NetworkApe a)
+    {
+        if (!PlayersSafe) return true;
+        return Crossed(a, 0f);
+    }
+
+    // RECOVERY: kept for project callers (not in build) — the old two-point form (MonsterPlayer.Wiring,
+    // NetworkApe.Guard): a hit from `from` on someone at `to` hurts outside the sandbox, and in it only
+    // with both in the PvP area.
+    public static bool MayHurt(Vector3 from, Vector3 to, float slack)
+    {
+        if (!PlayersSafe) return true;
+        return InPvp(from, slack) && InPvp(to, slack);
+    }
+
+    // RECOVERY: kept for project callers (not in build) — leaving the Sandbox only as a normal ape, never
+    // as a monster, while being killed, or while held (GillaFriends, GillaModeButton, NetworkBootstrap).
+    public static bool MayLeave(bool say)
+    {
+        if (!InSandboxRoom) return true;
+        string why = null;
+        if (MonsterPlayer.IsMonster) why = "TURN BACK INTO AN APE FIRST";
+        else if (KillCam.Local != null && KillCam.Local.Busy) why = "NOT WHILE YOU'RE BEING KILLED";
+        else if (NetworkApe.Local != null && NetworkApe.Local.Busy) why = "NOT WHILE YOU'RE BEING HELD";
+        if (why == null) return true;
+        if (say) GillaToast.Show(1, "CAN'T LEAVE THE SANDBOX", why, true);
+        return false;
+    }
+
+    private void Awake()
+    {
+        Application.quitting += () => quitting = true;
     }
 
     private void OnEnable()
@@ -129,77 +202,141 @@ public class GillaSandbox : MonoBehaviour
     private void OnDisable()
     {
         if (Current == this) Current = null;
-        if (quitting) return;
-        ClearOfflineProps();
+        if (!Application.isPlaying || quitting) return;
+        // Leaving the sandbox: back to an ape, and what you made there goes.
+        if (MonsterPlayer.IsMonster && MonsterPlayer.Local != null) MonsterPlayer.Local.Become(0);
         ClearMine();
+        GillaCorpse.ClearAll();
+        ClearOfflineProps();
     }
 
     private void Update()
     {
         PvpNotice();
+        if (propSpots == null || Time.time < nextProps) return;
+        nextProps = Time.time + StockEvery;
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         NetworkRunner runner = boot != null ? boot.Runner : null;
         bool online = runner != null && runner.IsRunning;
-        if (online != (joined != null) || (online && runner != joined))
-        {
-            joined = online ? runner : null;
-            joinedAt = Time.time;
-            stocked = false;
-            emptySince.Clear();
-            if (online) ClearOfflineProps();
-        }
         offlineProps.RemoveAll(g => g == null);
-        if (online && (boot.Joining || !InSandboxRoom)) return;
-        // Online the master stocks the spots (the props are theirs); offline you do, locally.
-        bool stocks = !online || GillaNetGuard.IsMaster(runner, runner.LocalPlayer);
-        if (!stocks) return;
-        if (!stocked)
+        if (online)
         {
+            ClearOfflineProps();
+            if (boot.Joining || boot.Kind != NetworkBootstrap.Lobby.Sandbox)
+            {
+                joined = null;
+                return;
+            }
+            if (runner != joined)
+            {
+                joined = runner;
+                joinedAt = Time.time;
+                stocked = false;
+                emptySince.Clear();
+            }
+            // Online the master stocks the spots (the props are theirs).
+            if (!runner.IsSharedModeMasterClient) return;
             if (Time.time - joinedAt < StockAfter) return;
-            stocked = true;
-            Stock(online ? runner : null);
-            nextProps = Time.time + RestockEvery;
+            Stock(runner);
             return;
         }
-        if (Time.time < nextProps) return;
-        nextProps = Time.time + RestockEvery;
-        if (propSpots == null) return;
-        for (int i = 0; i < propSpots.childCount; i++)
+        if (boot != null && boot.Joining) return;
+        if (joined != null)
         {
-            Transform spot = propSpots.GetChild(i);
-            if (PropOn(spot.position))
-            {
-                emptySince.Remove(spot);
-                continue;
-            }
-            float since;
-            if (!emptySince.TryGetValue(spot, out since))
-            {
-                emptySince[spot] = Time.time;
-                continue;
-            }
-            if (Time.time - since < EmptyFor) continue;
-            emptySince.Remove(spot);
-            MakeProp(online ? runner : null, PrefabFor(spot), spot);
+            joined = null;
+            stocked = false;
+            emptySince.Clear();
         }
+        Stock(null);
     }
 
-    // A prop on every spot that hasn't one.
+    // Each kind gets as many props as it has spots: a short kind gets one on a free spot of its, once
+    // it's been short for a while (at once the first time, with none about).
     private void Stock(NetworkRunner runner)
     {
-        if (propSpots == null) return;
-        for (int i = 0; i < propSpots.childCount; i++)
+        GillaSpawnables spawnables = GillaSpawnables.Get();
+        if (spawnables == null) return;
+        bool online = runner != null;
+        Dictionary<string, int> have = new Dictionary<string, int>();
+        foreach (GillaSandboxProp p in GillaSandboxProp.All)
         {
-            Transform spot = propSpots.GetChild(i);
+            if (p == null || p.Broken || p.IsExtra) continue;
+            bool counts = online ? p.Live : offlineProps.Contains(p.gameObject);
+            if (!counts) continue;
+            int n;
+            have.TryGetValue(p.kind, out n);
+            have[p.kind] = n + 1;
+        }
+        bool fresh = !stocked && have.Count == 0;
+        stocked = true;
+        Dictionary<string, int> want = new Dictionary<string, int>();
+        foreach (Transform spot in propSpots)
+        {
+            if (Blocked(spot, spawnables)) continue;
+            int n;
+            want.TryGetValue(spot.name, out n);
+            want[spot.name] = n + 1;
+        }
+        foreach (Transform spot in propSpots)
+        {
+            string kind = spot.name;
+            if (!want.ContainsKey(kind)) continue;
+            if (Blocked(spot, spawnables)) continue;
+            int count;
+            if (!have.TryGetValue(kind, out count)) count = 0;
+            if (count >= want[kind])
+            {
+                emptySince.Remove(kind);
+                continue;
+            }
+            if (!fresh)
+            {
+                float since;
+                if (!emptySince.TryGetValue(kind, out since))
+                {
+                    emptySince[kind] = Time.time;
+                    continue;
+                }
+                if (Time.time - since < ShortFor) continue;
+            }
             if (PropOn(spot.position)) continue;
-            MakeProp(runner, PrefabFor(spot), spot);
+            GameObject prefab = spawnables.SandboxProp(kind);
+            if (prefab == null) continue;
+            MakeProp(runner, prefab, spot);
+            have[kind] = count + 1;
+            if (!fresh) emptySince[kind] = Time.time;
         }
     }
 
-    private static GameObject PrefabFor(Transform spot)
+    // A spot under the shredder or a sander isn't stocked.
+    private static bool Blocked(Transform spot, GillaSpawnables spawnables)
     {
-        GillaSpawnables s = GillaSpawnables.Get();
-        return s != null ? s.SandboxProp(spot.name) : null;
+        if (GillaSandboxShredder.Instance == null && GillaSandboxSander.All.Count == 0) return false;
+        GameObject prefab = spawnables.SandboxProp(spot.name);
+        float reach = prefab != null ? Reach(prefab) : DefaultReach;
+        GillaSandboxShredder shredder = GillaSandboxShredder.Instance;
+        if (shredder != null && shredder.Covers(spot.position, reach)) return true;
+        return GillaSandboxSander.Covers(spot.position, reach);
+    }
+
+    // How far a prop reaches from its middle: the biggest of its mesh's half sizes (scaled).
+    private static float Reach(GameObject prefab)
+    {
+        float reach;
+        if (reaches.TryGetValue(prefab, out reach)) return reach;
+        MeshFilter mf = prefab.GetComponentInChildren<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null)
+        {
+            reach = DefaultReach;
+        }
+        else
+        {
+            Vector3 extents = mf.sharedMesh.bounds.extents;
+            Vector3 scale = mf.transform.lossyScale;
+            reach = Mathf.Max(Mathf.Abs(extents.x * scale.x), Mathf.Abs(extents.y * scale.y), Mathf.Abs(extents.z * scale.z));
+        }
+        reaches[prefab] = reach;
+        return reach;
     }
 
     private static bool PropOn(Vector3 spot)
@@ -207,28 +344,33 @@ public class GillaSandbox : MonoBehaviour
         foreach (GillaSandboxProp p in GillaSandboxProp.All)
         {
             if (p == null || p.Broken) continue;
-            if ((p.Middle - spot).sqrMagnitude <= SpotReach * SpotReach) return true;
+            if ((p.transform.position - spot).sqrMagnitude < SpotTaken * SpotTaken) return true;
         }
         return false;
     }
 
     private static void MakeProp(NetworkRunner runner, GameObject prefab, Transform spot)
     {
-        if (prefab == null || spot == null) return;
-        if (runner != null)
+        try
         {
+            if (runner == null)
+            {
+                GameObject made = Instantiate(prefab, spot.position, spot.rotation);
+                offlineProps.Add(made);
+                return;
+            }
             NetworkObject net;
             if (!prefab.TryGetComponent<NetworkObject>(out net))
             {
-                Debug.LogWarning("[GillaSandbox] " + prefab.name + " has no NetworkObject");
+                Debug.LogError("[GillaSandbox] " + prefab.name + " has no NetworkObject");
                 return;
             }
             runner.Spawn(net, spot.position, spot.rotation);
-            return;
         }
-        GameObject made = Instantiate(prefab, spot.position, spot.rotation);
-        made.name = prefab.name;
-        offlineProps.Add(made);
+        catch (Exception e)
+        {
+            Debug.LogError("[GillaSandbox] couldn't make a " + prefab.name + ": " + e.Message);
+        }
     }
 
     private static void ClearOfflineProps()
@@ -238,150 +380,116 @@ public class GillaSandbox : MonoBehaviour
             if (g != null) Destroy(g);
         }
         offlineProps.Clear();
+        mineProps.Clear();
     }
 
-    // Told as you go into and out of the PvP area.
-    // Told by your hand (GillaToast, as the shipped game did) as you go in and out of the PvP area, and when
-    // you turn into a monster or back while you're in it: PVP ZONE in red, SAFE ZONE in green.
-    private bool wasMonster;
-
+    // Told by your hand (GillaToast) as you go into the PvP area and out: PVP ZONE in red, SAFE ZONE in green.
+    // A little slack once you're in, so it doesn't flicker on the edge.
     private void PvpNotice()
     {
-        Camera cam = Camera.main;
-        if (cam == null || !PlayersSafe)
-        {
-            wasInPvp = false;
-            return;
-        }
-        Vector3 head = cam.transform.position;
-        bool inPvp = InPvp(head, 0f);
-        bool monster = MonsterPlayer.IsMonster;
-        if (inPvp == wasInPvp && (monster == wasMonster || !inPvp))
-        {
-            wasMonster = monster;
-            return;
-        }
+        KillCam kc = KillCam.Local;
+        if (kc == null || kc.head == null || kc.Busy) return;
+        bool inPvp = YouCrossed(kc, wasInPvp ? 0.15f : 0f);
+        if (inPvp == wasInPvp) return;
         wasInPvp = inPvp;
-        wasMonster = monster;
-        if (inPvp) Say(head, "PVP ZONE", monster ? "YOU CAN KILL APES HERE" : "MONSTERS CAN KILL YOU HERE", true);
-        else Say(head, "SAFE ZONE", monster ? "YOU CAN'T KILL APES HERE" : "NO ONE CAN HURT YOU HERE", false);
-    }
-
-    // The PvP area's edge drawn on the floor: a red line round it, so you can see where it starts.
-    private GameObject border;
-
-    private void Start()
-    {
-        MakeBorder();
-    }
-
-    private void MakeBorder()
-    {
-        if (border != null || pvpSize.x <= 0f || pvpSize.z <= 0f)
-        {
-            return;
-        }
-        Shader glow = Shader.Find("Gilla/GlowUnlit");
-        if (glow == null) glow = Shader.Find("Universal Render Pipeline/Unlit");
-        if (glow == null) return;
-        const float Inset = 0.25f;   // in from the walls, so it shows
-        const float Width = 0.14f;
-        const float Lift = 0.025f;
-        float x0 = pvpCentre.x - pvpSize.x * 0.5f + Inset, x1 = pvpCentre.x + pvpSize.x * 0.5f - Inset;
-        float z0 = pvpCentre.z - pvpSize.z * 0.5f + Inset, z1 = pvpCentre.z + pvpSize.z * 0.5f - Inset;
-        List<Vector3> v = new List<Vector3>();
-        List<int> t = new List<int>();
-        void Strip(Vector3 a, Vector3 b)
-        {
-            Vector3 side = Vector3.Cross(Vector3.up, (b - a).normalized) * (Width * 0.5f);
-            int i = v.Count;
-            v.Add(a - side); v.Add(a + side); v.Add(b + side); v.Add(b - side);
-            t.Add(i); t.Add(i + 1); t.Add(i + 2);
-            t.Add(i); t.Add(i + 2); t.Add(i + 3);
-        }
-        Strip(new Vector3(x0, Lift, z0), new Vector3(x1, Lift, z0));   // the edge across the warehouse: where it starts
-        Strip(new Vector3(x1, Lift, z0), new Vector3(x1, Lift, z1));
-        Strip(new Vector3(x1, Lift, z1), new Vector3(x0, Lift, z1));
-        Strip(new Vector3(x0, Lift, z1), new Vector3(x0, Lift, z0));
-        Mesh mesh = new Mesh();
-        mesh.name = "SandboxPvpBorder";
-        mesh.SetVertices(v);
-        mesh.SetTriangles(t, 0);
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        border = new GameObject("PvpBorder");
-        border.transform.SetParent(transform, false);
-        border.AddComponent<MeshFilter>().sharedMesh = mesh;
-        MeshRenderer r = border.AddComponent<MeshRenderer>();
-        Material m = new Material(glow);
-        m.name = "SandboxPvpBorder";
-        Color red = new Color(1f, 0.16f, 0.12f, 1f);
-        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", red);
-        if (m.HasProperty("_Glow")) m.SetFloat("_Glow", 2f);
-        r.sharedMaterial = m;
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        r.receiveShadows = false;
+        Vector3 at = kc.head.position + kc.head.forward * 0.5f;
+        Say(at, inPvp ? "PVP ZONE" : "SAFE ZONE", inPvp ? "MONSTERS CAN KILL YOU HERE" : "NO ONE CAN HURT YOU HERE", inPvp);
     }
 
     // An extra prop of `kind` dropped on `drop` (a prop button), yours.
     public static void SpawnProp(string kind, Transform drop)
     {
         if (drop == null) return;
+        mineProps.RemoveAll(p => p == null || p.Broken);
+        int extras = 0;
+        foreach (GillaSandboxProp p in GillaSandboxProp.All)
+        {
+            if (p == null || p.Broken) continue;
+            if (p.IsExtra) extras++;
+        }
+        if (mineProps.Count >= MostPropsEach)
+        {
+            // Your oldest goes to make room.
+            GoneProp(mineProps[0]);
+            mineProps.RemoveAt(0);
+            extras--;
+        }
+        if (extras >= MostExtras)
+        {
+            Say(drop.position, "TOO MANY PROPS", "WAIT FOR SOME TO GO", true);
+            return;
+        }
         GillaSpawnables s = GillaSpawnables.Get();
         GameObject prefab = s != null ? s.SandboxProp(kind) : null;
         if (prefab == null)
         {
-            Say(drop.position, "NO " + (string.IsNullOrEmpty(kind) ? "PROP" : kind.ToUpperInvariant()), "THERE'S NONE OF THOSE IN THIS BUILD", true);
+            Say(drop.position, "NO PROP", "THIS BUILD HAS NO " + kind.ToUpperInvariant() + " IN IT", true);
             return;
         }
-        mineProps.RemoveAll(p => p == null || p.Broken);
-        if (mineProps.Count >= MostProps)
-        {
-            GillaSandboxProp oldest = mineProps[0];
-            mineProps.RemoveAt(0);
-            if (oldest != null) oldest.Crushed();
-        }
-        Vector3 at = drop.position + Vector3.up * 0.3f;
+        Vector3 at = drop.position + new Vector3(UnityEngine.Random.Range(-0.15f, 0.15f), 0f, UnityEngine.Random.Range(-0.15f, 0.15f));
         Quaternion turn = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         NetworkRunner runner = boot != null ? boot.Runner : null;
-        if (runner != null && runner.IsRunning)
+        GillaSandboxProp prop = null;
+        try
         {
-            if (boot.Joining)
+            if (runner != null && runner.IsRunning)
             {
-                Say(drop.position, "STILL JOINING", "TRY AGAIN IN A MOMENT", true);
-                return;
+                if (boot.Joining)
+                {
+                    Say(drop.position, "STILL JOINING", "TRY AGAIN IN A MOMENT", true);
+                    return;
+                }
+                NetworkObject net;
+                if (!prefab.TryGetComponent<NetworkObject>(out net)) return;
+                NetworkObject made = runner.Spawn(net, at, turn, null, (r, o) =>
+                {
+                    GillaSandboxProp p = o.GetComponent<GillaSandboxProp>();
+                    if (p == null) return;
+                    p.Extra = true;
+                    p.Spawner = r.LocalPlayer;
+                }, NetworkSpawnFlags.SharedModeStateAuthLocalPlayer);
+                prop = made != null ? made.GetComponent<GillaSandboxProp>() : null;
             }
-            NetworkObject net;
-            if (!prefab.TryGetComponent<NetworkObject>(out net)) return;
-            NetworkObject made = runner.Spawn(net, at, turn, runner.LocalPlayer, (r, o) =>
+            else
             {
-                GillaSandboxProp p = o.GetComponent<GillaSandboxProp>();
-                if (p == null) return;
-                p.Extra = true;
-                p.Spawner = r.LocalPlayer;
-            });
-            GillaSandboxProp prop = made != null ? made.GetComponent<GillaSandboxProp>() : null;
-            if (prop != null) mineProps.Add(prop);
+                GameObject go = Instantiate(prefab, at, turn);
+                offlineProps.Add(go);
+                prop = go.GetComponent<GillaSandboxProp>();
+                if (prop != null) prop.MarkExtraHere();
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[GillaSandbox] couldn't drop a " + kind + ": " + e.Message);
             return;
         }
-        GameObject go = Instantiate(prefab, at, turn);
-        go.name = prefab.name;
-        offlineProps.Add(go);
-        GillaSandboxProp here = go.GetComponent<GillaSandboxProp>();
-        if (here != null)
+        if (prop != null) mineProps.Add(prop);
+    }
+
+    // One of your extras goes: despawned online (unless someone's holding it), destroyed offline.
+    // RECOVERY: kept internal (build: private) — the project's GillaSandboxProp used to call it.
+    internal static void GoneProp(GillaSandboxProp p)
+    {
+        if (p == null || p.Broken) return;
+        try
         {
-            here.MarkExtraHere();
-            mineProps.Add(here);
+            if (p.Live)
+            {
+                if (p.Object == null || !p.Object.HasStateAuthority) return;
+                if (p.item != null && p.item.Hand >= 0) return;
+                if (p.Runner != null && p.Runner.IsRunning) p.Runner.Despawn(p.Object);
+                return;
+            }
+            Destroy(p.gameObject);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[GillaSandbox] a prop didn't go: " + e.Message);
         }
     }
 
-    internal static void GoneProp(GillaSandboxProp p)
-    {
-        mineProps.Remove(p);
-    }
-
-    // Something everyone in the room has to see (GillaSandboxButton.Does: the press): sent through your ape.
+    // Something everyone in the room has to see (the press, the machines): sent through your ape.
     public static void Use(byte what)
     {
         NetworkApe local = NetworkApe.Local;
@@ -398,77 +506,102 @@ public class GillaSandbox : MonoBehaviour
     {
         GillaSandbox s = Current;
         if (s == null) return;
-        if (by != null && by != NetworkApe.Local && by.head != null && s.press != null)
+        if (what != PressCode)
         {
-            // Only from someone in the room's sandbox, near the press's button.
-            if ((by.head.position - s.press.transform.position).sqrMagnitude > 15f * 15f) return;
+            GillaSandboxMachine.Used(what, by);
+            return;
         }
-        switch ((GillaSandboxButton.Does)what)
+        if (s.press == null) return;
+        if (by != null && !by.IsLocal)
         {
-            case GillaSandboxButton.Does.Press:
-                if (s.press != null) s.press.Go();
-                break;
-            case GillaSandboxButton.Does.ClearProps:
-                // Each clears the extras that are theirs.
-                foreach (GillaSandboxProp p in GillaSandboxProp.All.ToArray())
-                {
-                    if (p != null && p.IsExtra && p.Mine) p.Crushed();
-                }
-                break;
+            // Only from someone near the press's button.
+            if (by.head == null || s.press.button == null) return;
+            if ((by.head.position - s.press.button.position).sqrMagnitude > 16f) return;
         }
+        s.press.Go();
     }
 
-    // Turns you into monster `number` (0: back to an ape), from a button at `from`.
+    // Turns you into monster `number` (0, or the one you are: back to an ape), from a button at `from`;
+    // one you haven't got yet tells you how to get it.
     public static void Be(int number, Vector3 from)
     {
         MonsterPlayer me = MonsterPlayer.Local;
         if (me == null) return;
-        if (number != 0 && MonsterCatalog.Of(number) == null)
+        if (number == 0 || MonsterPlayer.Current == number)
         {
-            Say(from, "NO SUCH MONSTER", "IT ISN'T IN THIS BUILD", true);
+            me.Become(0);
             return;
         }
-        if (MonsterPlayer.Current == number) number = 0;
-        me.Become(number);
+        MonsterCatalog.Entry entry = MonsterCatalog.Of(number);
+        if (entry == null || MonsterChoice.MayPlay(entry.name))
+        {
+            me.Become(number);
+            return;
+        }
+        string label = MonsterChoice.LockLabel(number);
+        int hand = GillaToast.NearerHand(from);
+        string line = label.StartsWith("LEVEL") ? "REACH " + label + " TO PLAY AS IT" : "GET IT IN THE BUNDLE SHOP TO PLAY AS IT";
+        // RECOVERY: the build's GillaToast.Show has a fifth argument (passed null); the project's has four.
+        GillaToast.Show(hand, label, line, true);
     }
 
-    // A dummy of yours on the pad.
+    // A dummy of yours on the pad (your oldest goes if you've 3 already).
     public static void SpawnDummy(Transform pad, float padRadius)
     {
-        if (pad == null) return;
         mine.RemoveAll(d => d == null || !d.Alive);
-        if (mine.Count >= MostDummies)
+        if (mine.Count >= MostDummiesEach)
         {
-            Say(pad.position, "TOO MANY DUMMIES", "CLEAR YOURS FIRST (" + MostDummies + " AT MOST)", true);
+            Gone(mine[0]);
+            mine.RemoveAt(0);
+        }
+        int alive = 0;
+        foreach (GillaDummy d in GillaDummy.All)
+        {
+            if (d != null && d.Alive) alive++;
+        }
+        if (alive >= MostDummies)
+        {
+            Say(pad.position, "TOO MANY DUMMIES", "WAIT FOR SOME TO GO, OR CLEAR YOURS", true);
             return;
         }
         GillaSpawnables s = GillaSpawnables.Get();
         GameObject prefab = s != null ? s.dummy : null;
         if (prefab == null)
         {
-            Say(pad.position, "NO DUMMY", "THERE'S NONE IN THIS BUILD", true);
+            Say(pad.position, "NO DUMMY", "THIS BUILD HAS NO DUMMY IN IT", true);
             return;
         }
         Vector3 at = FreeSpot(pad, padRadius);
-        Vector3 facing = Flat(-pad.forward);
-        if (facing.sqrMagnitude < 1e-6f) facing = Vector3.forward;
-        Quaternion turn = Quaternion.LookRotation(facing.normalized, Vector3.up);
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         NetworkRunner runner = boot != null ? boot.Runner : null;
         GillaDummy dummy = null;
-        if (runner != null && runner.IsRunning)
+        try
         {
-            if (boot.Joining) return;
-            NetworkObject net;
-            if (!prefab.TryGetComponent<NetworkObject>(out net)) return;
-            NetworkObject made = runner.Spawn(net, at, turn, runner.LocalPlayer);
-            if (made != null) dummy = made.GetComponent<GillaDummy>();
+            if (runner != null && runner.IsRunning)
+            {
+                if (boot.Joining)
+                {
+                    Say(pad.position, "STILL JOINING", "TRY AGAIN IN A MOMENT", true);
+                    return;
+                }
+                NetworkObject net;
+                if (!prefab.TryGetComponent<NetworkObject>(out net))
+                {
+                    Debug.LogError("[GillaSandbox] " + prefab.name + " has no NetworkObject");
+                    return;
+                }
+                NetworkObject made = runner.Spawn(net, at, pad.rotation, null, null, NetworkSpawnFlags.SharedModeStateAuthLocalPlayer);
+                dummy = made != null ? made.GetComponent<GillaDummy>() : null;
+            }
+            else
+            {
+                dummy = Instantiate(prefab, at, pad.rotation).GetComponent<GillaDummy>();
+            }
         }
-        else
+        catch (Exception e)
         {
-            GameObject go = Instantiate(prefab, at, turn);
-            go.name = prefab.name;
-            dummy = go.GetComponent<GillaDummy>();
+            Debug.LogError("[GillaSandbox] couldn't spawn a dummy: " + e.Message);
+            return;
         }
         if (dummy != null) mine.Add(dummy);
     }
@@ -476,52 +609,40 @@ public class GillaSandbox : MonoBehaviour
     // Takes your dummies away.
     public static void ClearMine()
     {
-        foreach (GillaDummy d in mine)
-        {
-            if (d == null) continue;
-            Gone(d);
-        }
+        foreach (GillaDummy d in mine) Gone(d);
         mine.Clear();
     }
 
-    // How many of yours are standing about.
-    public static int MineNow
-    {
-        get
-        {
-            int n = 0;
-            foreach (GillaDummy d in mine)
-            {
-                if (d != null && d.Alive) n++;
-            }
-            return n;
-        }
-    }
-
-    // A spot on the pad clear of the dummies already on it.
+    // A spot on the pad clear of the dummies standing on it: its middle, then rings of 6 and 12 round it
+    // (out to radius * 0.8); the middle if they're all taken.
     private static Vector3 FreeSpot(Transform pad, float radius)
     {
         Vector3 centre = pad.position;
-        Vector3 best = centre;
-        float bestClear = -1f;
-        for (int tries = 0; tries < 12; tries++)
+        for (int ring = 0; ring < 3; ring++)
         {
-            Vector2 r = UnityEngine.Random.insideUnitCircle * Mathf.Max(0f, radius);
-            Vector3 p = centre + new Vector3(r.x, 0f, r.y);
-            float clear = float.MaxValue;
-            foreach (GillaDummy d in GillaDummy.All)
+            int count = ring == 0 ? 1 : ring * 6;
+            float far = ring * radius / 2.5f;
+            for (int i = 0; i < count; i++)
             {
-                if (d == null || !d.Alive) continue;
-                clear = Mathf.Min(clear, Flat(d.transform.position - p).magnitude);
-            }
-            if (clear > 0.9f) return GillaTeleport.FloorUnder(p + Vector3.up, 3f);
-            if (clear > bestClear)
-            {
-                bestClear = clear;
-                best = p;
+                float angle = (i + ring * 0.5f) * Mathf.PI * 2f / count;
+                Vector3 offset = pad.rotation * new Vector3(Mathf.Cos(angle) * far, 0f, Mathf.Sin(angle) * far);
+                Vector3 at = centre + offset;
+                bool taken = false;
+                foreach (GillaDummy d in GillaDummy.All)
+                {
+                    if (d == null || !d.Alive) continue;
+                    Vector3 p = d.transform.position;
+                    float dx = p.x - at.x, dz = p.z - at.z;
+                    if (Mathf.Sqrt(dx * dx + dz * dz) < 0.7f)
+                    {
+                        taken = true;
+                        break;
+                    }
+                }
+                if (!taken) return at;
             }
         }
-        return GillaTeleport.FloorUnder(best + Vector3.up, 3f);
+        return centre;
     }
 
     private static Vector3 Flat(Vector3 v)
@@ -529,29 +650,29 @@ public class GillaSandbox : MonoBehaviour
         return new Vector3(v.x, 0f, v.z);
     }
 
-    private static void Gone(GillaDummy d)
+    // A dummy goes: despawned online by whoever has its state, destroyed offline.
+    public static void Gone(GillaDummy d)
     {
         if (d == null) return;
-        if (d.Object != null && d.Object.IsValid && d.Runner != null && d.Runner.IsRunning)
+        try
         {
-            if (d.Object.HasStateAuthority) d.Runner.Despawn(d.Object);
-            return;
+            // RECOVERY: unsure — the build tests the object's runner and a runner call on the object (read
+            // as Object.IsValid) and a runtime flag before HasStateAuthority.
+            if (d.Object != null && d.Object.IsValid)
+            {
+                if (d.Object.HasStateAuthority && d.Runner != null && d.Runner.IsRunning) d.Runner.Despawn(d.Object);
+                return;
+            }
+            Destroy(d.gameObject);
         }
-        Destroy(d.gameObject);
+        catch (Exception e)
+        {
+            Debug.LogWarning("[GillaSandbox] a dummy didn't go: " + e.Message);
+        }
     }
 
     private static void Say(Vector3 at, string title, string line, bool error)
     {
         GillaToast.Show(GillaToast.NearerHand(at), title, line, error);
-    }
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ForgetSandbox()
-    {
-        Current = null;
-        quitting = false;
-        mine.Clear();
-        mineProps.Clear();
-        offlineProps.Clear();
     }
 }

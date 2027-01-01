@@ -1,309 +1,320 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The computer's PARTY page, as the newer build lays it out (its PartyLine, PartyLines, partyRow, partyTop,
-// PartyShowsGroup, FriendsKey, GroupKey, DrawFriends, DrawGroup, PartyStatus): parties are made from your
-// FRIENDS (the people you've added in game: GillaFriends), never from whoever's standing near you.
-//  - Friends (the page as it opens): every friend, A-Z, ONLINE or OFFLINE (or IN PARTY / ASKED), four at
-//    a time with ^ / v when there are more. ENTER picks the next, [<] the one before; OPTION 1 asks the
-//    picked friend into your party (GillaParty.Invite: one in your room is asked there and then; one online
-//    elsewhere sees it through your presence within about a minute, from a public room). 0 shows the group.
-//  - Group (0 again: back to your friends): your party's members (LEADER, MEMBER, YOU) and who's been asked.
-//    OPTION 1 leaves the party; the leader takes the picked member out with [<].
-//  - On both: an invite to you shows on the status line; OPTION 2 / OPTION 3 say yes / no to it (yes to a
-//    friend in another room takes you to their room first: GillaParty).
-// (Wired into GillaComputer's pages by: "PARTY" in PageNames, page == PartyPage -> PartyKey / DrawParty,
-// and PartyState() in Redraw's state.)
+// Reconstructed from the IL2CPP build (decompiled, not the original source): rebuilt method by method
+// from the build's code. GillaComputer's PARTY page, two views (0 switches):
+//  - Friends: who asks you in, your party, who you asked, then your friends (GillaFriends), online first,
+//    A-Z; four at a time with ^ / v. ENTER / RIGHT pick the next, LEFT the one before; OPTION 1 invites
+//    (or says yes), OPTION 2 kicks / cancels (or says no), OPTION 3 twice leaves (or ends) the party.
+//  - Group: a lobby to go to with whoever stands at this computer (GillaGroupJoin). LEFT / RIGHT or 1-5
+//    pick it, ENTER goes.
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using UnityEngine;
 
 public partial class GillaComputer
 {
-    public const int PartyPage = 3;
-    private const int PartyShown = 4;
-    private const int PartyFirstY = 72;
-    private const int PartyGap = 14;
-    private static int partyRow;
-    private static int partyTop;
-    private static string partyPickId;
-    private static bool partyGroup;
-
-    // One line of the PARTY page's list. kind: 0 a friend, 1 a member of your party, 2 asked into it.
     public struct PartyLine
     {
-        public int kind;
+        public int kind;   // 0 asks you, 1 in your party, 2 asked by you, 3 a friend
         public string id;
         public string name;
         public string value;
         public bool dim;
     }
 
-    // The picked line, and whether the page shows your group (else your friends).
-    public int PartyRowAt { get { return partyRow; } }
+    public static readonly NetworkBootstrap.Lobby[] PartyModes = new[]
+    {
+        NetworkBootstrap.Lobby.Splash, NetworkBootstrap.Lobby.Regular, NetworkBootstrap.Lobby.Monster,
+        NetworkBootstrap.Lobby.Sandbox, NetworkBootstrap.Lobby.Pvp
+    };
+    private static int partyRow;
+    private static int partyTop;
+    private static int modeRow;
+    private static bool groupView;
+    private static float leaveArmedAt = -100f;
 
-    public bool PartyShowsGroup { get { return partyGroup; } }
+    private static readonly Comparison<GillaFriends.Friend> ByName = (x, y) =>
+    {
+        if (x.on != y.on) return x.on ? -1 : 1;
+        return string.Compare(x.name, y.name, StringComparison.OrdinalIgnoreCase);
+    };
+
+    public static int PartyRowAt
+    {
+        get { return partyRow; }
+    }
+
+    public static int PartyModeAt
+    {
+        get { return modeRow; }
+    }
+
+    public static bool PartyShowsGroup
+    {
+        get { return groupView; }
+    }
 
     public static List<PartyLine> PartyLines()
     {
         List<PartyLine> lines = new List<PartyLine>();
-        if (partyGroup)
+        GillaParty.State s = GillaParty.Now;
+        string you = GillaParty.You;
+        foreach (GillaParty.Ask a in s.asks)
         {
-            GillaParty.State s = GillaParty.Now;
-            if (s.members != null)
-            {
-                foreach (GillaParty.Member m in s.members)
-                {
-                    if (m == null || string.IsNullOrEmpty(m.id)) continue;
-                    bool me = m.id == GillaParty.You;
-                    lines.Add(new PartyLine { kind = 1, id = m.id, name = string.IsNullOrEmpty(m.name) ? "?" : m.name, value = m.lead ? "LEADER" : (me ? "YOU" : "MEMBER"), dim = false });
-                }
-            }
-            if (s.invited != null)
-            {
-                foreach (GillaParty.Ask a in s.invited)
-                {
-                    if (a == null || string.IsNullOrEmpty(a.id)) continue;
-                    lines.Add(new PartyLine { kind = 2, id = a.id, name = string.IsNullOrEmpty(a.name) ? "?" : a.name, value = "ASKED", dim = true });
-                }
-            }
-            return lines;
+            lines.Add(new PartyLine { kind = 0, id = a.id, name = a.name, value = "ASKS YOU" });
         }
-        List<GillaFriends.Friend> friends = GillaFriends.Now.friends;
-        if (friends == null) return lines;
-        foreach (GillaFriends.Friend f in friends.Where(x => x != null && !string.IsNullOrEmpty(x.id)).OrderBy(x => x.name ?? "", StringComparer.OrdinalIgnoreCase))
+        foreach (GillaParty.Member m in s.members)
         {
-            bool here = InYourRoom(f.id);
-            bool on = f.on || here;
-            string value;
-            if (GillaParty.IsMember(f.id)) value = "IN PARTY";
-            else if (GillaParty.IsInvited(f.id)) value = "ASKED";
-            else value = on ? "ONLINE" : "OFFLINE";
-            lines.Add(new PartyLine { kind = 0, id = f.id, name = string.IsNullOrEmpty(f.name) ? "?" : f.name, value = value, dim = !on });
+            bool me = string.Equals(m.id, you, StringComparison.OrdinalIgnoreCase);
+            string value = m.lead ? (me ? "YOU, LEADER" : "LEADER") : (me ? "YOU" : "IN PARTY");
+            lines.Add(new PartyLine { kind = 1, id = m.id, name = m.name, value = value });
+        }
+        foreach (GillaParty.Ask a in s.invited)
+        {
+            lines.Add(new PartyLine { kind = 2, id = a.id, name = a.name, value = "ASKED", dim = true });
+        }
+        if (GillaParty.InParty && !GillaParty.Leading) return lines;
+        List<GillaFriends.Friend> friends = new List<GillaFriends.Friend>(GillaFriends.Now.friends);
+        friends.Sort(ByName);
+        foreach (GillaFriends.Friend f in friends)
+        {
+            if (GillaParty.IsMember(f.id) || GillaParty.IsInvited(f.id)) continue;
+            string value = f.on ? "ONLINE" : (f.known ? "OFFLINE" : "FRIEND");
+            lines.Add(new PartyLine { kind = 3, id = f.id, name = f.name, value = value, dim = !f.on });
         }
         return lines;
     }
 
-    private static bool InYourRoom(string id)
-    {
-        if (string.IsNullOrEmpty(id)) return false;
-        foreach (NetworkApe a in NetworkApe.All)
-        {
-            if (a != null && !a.IsLocal && a.AccountId == id) return true;
-        }
-        return false;
-    }
-
-    // The newest invite to you (null: none).
-    private static GillaParty.Ask NewestAsk()
-    {
-        List<GillaParty.Ask> asks = GillaParty.Now.asks;
-        return asks != null && asks.Count > 0 ? asks[asks.Count - 1] : null;
-    }
-
-    // Keeps the pick on the same person while the list changes under it, and the pick in sight.
-    private static void KeepPick(List<PartyLine> lines)
-    {
-        if (lines.Count == 0)
-        {
-            partyRow = 0;
-            partyTop = 0;
-            partyPickId = null;
-            return;
-        }
-        int at = partyPickId != null ? lines.FindIndex(l => l.id == partyPickId) : -1;
-        partyRow = at >= 0 ? at : Mathf.Clamp(partyRow, 0, lines.Count - 1);
-        partyPickId = lines[partyRow].id;
-        if (partyRow < partyTop) partyTop = partyRow;
-        if (partyRow >= partyTop + PartyShown) partyTop = partyRow - PartyShown + 1;
-        partyTop = Mathf.Clamp(partyTop, 0, Mathf.Max(0, lines.Count - PartyShown));
-    }
-
+    // The page opens on the group view when there's no one to list.
     private static void OpenParty()
     {
-        GillaParty.Watched();
-        GillaFriends.Watched();
+        groupView = PartyLines().Count == 0;
     }
 
-    private static void PartyKey(string id, bool digit)
+    private void PartyKey(string id, bool digit)
     {
-        OpenParty();
-        GillaParty.Ask newest = NewestAsk();
-        if (id == "OPTION 2" || id == "OPTION 3")
-        {
-            if (newest != null) GillaParty.Answer(newest.id, newest.name, id == "OPTION 2");
-            return;
-        }
         if (id == "0")
         {
-            partyGroup = !partyGroup;
-            partyRow = 0;
-            partyTop = 0;
-            partyPickId = null;
+            groupView = !groupView;
             return;
         }
+        if (groupView) GroupKey(id, digit);
+        else FriendsKey(id);
+    }
+
+    private static void FriendsKey(string id)
+    {
         List<PartyLine> lines = PartyLines();
-        KeepPick(lines);
-        if (partyGroup) GroupKey(id, lines);
-        else FriendsKey(id, lines);
-        KeepPick(lines);
-    }
-
-    private static void Pick(List<PartyLine> lines, int by)
-    {
-        if (lines.Count == 0) return;
-        partyRow = ((partyRow + by) % lines.Count + lines.Count) % lines.Count;
-        partyPickId = lines[partyRow].id;
-    }
-
-    private static void FriendsKey(string id, List<PartyLine> lines)
-    {
-        switch (id)
+        int n = lines.Count;
+        if (id == "ENTER" || id == "RIGHT")
         {
-            case "ENTER": Pick(lines, 1); break;
-            case "BACK": Pick(lines, -1); break;
-            case "OPTION 1":
-                if (lines.Count > 0)
-                {
-                    PartyLine l = lines[partyRow];
-                    GillaParty.Invite(l.id, l.name);
-                }
-                break;
+            if (n >= 1) partyRow = (partyRow + 1) % n;
+            return;
+        }
+        if (id == "LEFT")
+        {
+            if (n >= 1) partyRow = (partyRow + n - 1) % n;
+            return;
+        }
+        if (id == "OPTION 3")
+        {
+            if (!GillaParty.InParty) return;
+            if (Time.unscaledTime - leaveArmedAt >= 3f)
+            {
+                leaveArmedAt = Time.unscaledTime;
+                return;
+            }
+            leaveArmedAt = -100f;
+            GillaParty.Leave();
+            return;
+        }
+        if (n == 0) return;
+        partyRow = Mathf.Clamp(partyRow, 0, n - 1);
+        PartyLine line = lines[partyRow];
+        bool me = string.Equals(line.id, GillaParty.You, StringComparison.OrdinalIgnoreCase);
+        if (id == "OPTION 1")
+        {
+            if (line.kind == 3) GillaParty.Invite(line.id, line.name);
+            else if (line.kind == 0) GillaParty.Answer(line.id, line.name, true);
+        }
+        else if (id == "OPTION 2")
+        {
+            if (line.kind == 1 || line.kind == 2)
+            {
+                if (!me && GillaParty.Leading) GillaParty.Kick(line.id, line.name);
+            }
+            else if (line.kind == 0)
+            {
+                GillaParty.Answer(line.id, line.name, false);
+            }
         }
     }
 
-    private static void GroupKey(string id, List<PartyLine> lines)
+    private void GroupKey(string id, bool digit)
     {
-        switch (id)
-        {
-            case "ENTER": Pick(lines, 1); break;
-            case "OPTION 1": GillaParty.Leave(); break;
-            case "BACK":
-                if (GillaParty.Leading && lines.Count > 0)
-                {
-                    PartyLine l = lines[partyRow];
-                    if (l.kind == 1 && l.id != GillaParty.You) GillaParty.Kick(l.id, l.name);
-                }
-                break;
-        }
-    }
-
-    // The line under the title: an invite to you, else where you stand.
-    private static string PartyStatus()
-    {
-        GillaParty.Ask newest = NewestAsk();
-        if (newest != null) return Short(newest.name, 14) + " ASKS YOU IN";
-        if (!GillaParty.InParty) return "NOT IN A PARTY";
-        int n = GillaParty.Now.members != null ? GillaParty.Now.members.Count : 0;
-        return (GillaParty.Leading ? "YOU LEAD: " : "IN A PARTY: ") + n + "/" + GillaParty.MostMembers;
-    }
-
-    private static string PartySaid()
-    {
-        float t = Time.unscaledTime;
-        bool party = t - GillaParty.SaidAt < 6f && !string.IsNullOrEmpty(GillaParty.Said);
-        bool friends = t - GillaFriends.SaidAt < 6f && !string.IsNullOrEmpty(GillaFriends.Said);
-        if (party && (!friends || GillaParty.SaidAt >= GillaFriends.SaidAt)) return GillaParty.Said;
-        return friends ? GillaFriends.Said : "";
-    }
-
-    // What the page shows, for Redraw's state (a change redraws it).
-    private static string PartyState()
-    {
-        if (page != PartyPage) return "";
-        List<PartyLine> lines = PartyLines();
-        KeepPick(lines);
-        StringBuilder b = new StringBuilder();
-        b.Append(partyGroup ? "G" : "F").Append(partyRow).Append(',').Append(partyTop).Append('|').Append(GillaParty.Version).Append('|');
-        b.Append(GillaFriends.Heard ? 'h' : '-').Append('|').Append(PartyStatus()).Append('|').Append(PartySaid()).Append('|');
-        foreach (PartyLine l in lines) b.Append(l.id).Append(l.value).Append(';');
-        return b.ToString();
-    }
-
-    private static string Short(string name, int most)
-    {
-        if (string.IsNullOrEmpty(name)) return "?";
-        name = name.ToUpperInvariant();
-        return name.Length > most ? name.Substring(0, most) : name;
+        int n = PartyModes.Length;
+        if (id == "RIGHT") modeRow = (modeRow + 1) % n;
+        else if (id == "LEFT") modeRow = (modeRow + n - 1) % n;
+        else if (digit && id[0] >= '1' && id[0] < '1' + n) modeRow = id[0] - '1';
+        else if (id == "ENTER") GillaGroupJoin.Start(this, PartyModes[Mathf.Clamp(modeRow, 0, n - 1)]);
     }
 
     private void DrawParty(ScreenFont.Style hint)
     {
-        OpenParty();
-        Line(text, 198, 40, "PARTY", new ScreenFont.Style { scale = 2, slant = 0f, colours = Heading, along = true }, true);
-        string corner = partyGroup ? "0: FRIENDS" : "0: GROUP";
-        Line(text, 306 - Measure(corner), 40, corner, new ScreenFont.Style { scale = 1, slant = 0f, colours = Milk }, false);
-        bool asked = NewestAsk() != null;
-        Line(text, 198, 57, PartyStatus(), new ScreenFont.Style { bold = true, scale = 1, slant = 0f, colours = asked ? Orange : Lime }, true);
-        List<PartyLine> lines = PartyLines();
-        KeepPick(lines);
-        if (partyGroup) DrawGroup(lines, hint, asked);
-        else DrawFriends(lines, hint, asked);
-        string said = PartySaid();
-        if (said.Length > 0) Line(text, 198, 130, Fit(said.ToUpperInvariant(), 226), new ScreenFont.Style { scale = 1, slant = 0f, colours = Orange }, true);
+        Line(text, 198, 40, "PARTY", new ScreenFont.Style { scale = 2, colours = Heading, along = true });
+        Line(text, 284, 44, groupView ? "0: FRIENDS" : "0: GROUP", new ScreenFont.Style { scale = 1, colours = Grey });
+        if (groupView) DrawGroup(hint);
+        else DrawFriends(hint);
     }
 
-    private void DrawFriends(List<PartyLine> lines, ScreenFont.Style hint, bool asked)
+    // The group view: who goes from this computer, and the lobbies to pick from.
+    private void DrawGroup(ScreenFont.Style hint)
     {
-        ScreenFont.Style dim = new ScreenFont.Style { scale = 1, slant = 0f, colours = Dim };
-        if (lines.Count == 0)
-        {
-            Line(text, 198, 86, GillaFriends.Heard ? "NO FRIENDS YET" : "LOOKING FOR YOUR FRIENDS...", dim, true);
-            if (GillaFriends.Heard) Line(text, 198, 98, "ADD FRIENDS IN GAME TO PARTY UP", dim, true);
-        }
-        else
-        {
-            DrawLines(lines);
-        }
-        Line(text, 160, 172, asked ? "OPTION 2] Yes   OPTION 3] No" : "OPTION 1] Ask them into your party", hint, true);
-        Line(text, 160, 181, "ENTER: next", hint, true);
-    }
+        modeRow = Mathf.Clamp(modeRow, 0, PartyModes.Length - 1);
+        bool inCode = Application.isPlaying && GillaGroupJoin.InCode;
+        int going = Application.isPlaying ? GillaGroupJoin.Going(this) : 1;
+        int asks = GillaParty.Now.asks.Count;
+        string status;
+        if (GillaGroupJoin.Saying) status = GillaGroupJoin.Said;
+        else if (asks != 0) status = "NEW INVITE - PRESS 0";
+        else if (inCode) status = going > 1 ? going.ToString() + " HERE WILL GO TOGETHER" : "ONLY YOU ARE AT THIS COMPUTER";
+        else status = Application.isPlaying && InRoom ? "ONLY YOU GO FROM A PUBLIC LOBBY" : "JUST YOU";
+        status = Fit(status, 234);
+        bool loud = asks != 0 || GillaGroupJoin.Saying;
+        Line(text, 198, 62, status, new ScreenFont.Style { scale = 1, bold = true, colours = loud ? Orange : Lime });
 
-    private void DrawGroup(List<PartyLine> lines, ScreenFont.Style hint, bool asked)
-    {
-        ScreenFont.Style dim = new ScreenFont.Style { scale = 1, slant = 0f, colours = Dim };
-        if (lines.Count == 0)
+        for (int i = 0, y = 76; i < PartyModes.Length; i++, y += 18)
         {
-            Line(text, 198, 86, "NOBODY IN YOUR PARTY YET", dim, true);
-            Line(text, 198, 98, "0: PICK FRIENDS TO ASK", dim, true);
-        }
-        else
-        {
-            DrawLines(lines);
-        }
-        if (asked) Line(text, 160, 172, "OPTION 2] Yes   OPTION 3] No", hint, true);
-        else Line(text, 160, 172, GillaParty.InParty ? "OPTION 1] Leave the party" : "0: back to your friends", hint, true);
-        Line(text, 160, 181, GillaParty.Leading ? "ENTER: next   [<] Take them out" : "ENTER: next", hint, true);
-    }
-
-    // The list, PartyShown lines from partyTop: the picked one over the bar, the value on the right, and
-    // ^ / v when there's more above / below.
-    private void DrawLines(List<PartyLine> lines)
-    {
-        int end = Mathf.Min(lines.Count, partyTop + PartyShown);
-        ScreenFont.Style mark = new ScreenFont.Style { bold = true, scale = 1, slant = 0f, colours = Milk };
-        for (int i = partyTop; i < end; i++)
-        {
-            PartyLine l = lines[i];
-            int y = PartyFirstY + (i - partyTop) * PartyGap;
-            bool picked = i == partyRow;
-            if (picked)
+            bool selected = i == modeRow;
+            if (selected)
             {
-                Fill(84, y - 2, 228, 11, Bar);
-                Line(text, 87, y, ">", mark, false);
+                Fill(82, y, 234, 15, Bar);
+                Line(text, 86, y + 4, ">", new ScreenFont.Style { scale = 1, bold = true, colours = Milk }, false);
             }
-            Color32[] valueColours = l.value == "ONLINE" || l.value == "LEADER" ? Lime : (l.value == "OFFLINE" || l.dim ? Dim : (l.value == "YOU" || l.value == "MEMBER" ? Milk : Orange));
-            int w = Measure(l.value);
-            Line(text, ValueRight - w, y, l.value, new ScreenFont.Style { bold = picked, scale = 1, slant = 0f, colours = valueColours }, false);
-            Line(text, 96, y, Fit(l.name, ValueRight - w - 12 - 96), new ScreenFont.Style { bold = picked, scale = 1, slant = 0f, colours = picked ? Milk : (l.dim ? Grey : Milk) }, false);
-            if (i == partyTop && partyTop > 0) Line(text, 300, y, "^", mark, false);
-            if (i == end - 1 && end < lines.Count) Line(text, 300, y, "v", mark, false);
+            // RECOVERY: the build names the lobby with an obfuscated NetworkBootstrap call (CenterArmBuffer): taken as LabelOf.
+            string label = (i + 1).ToString() + "  " + NetworkBootstrap.LabelOf(PartyModes[i]);
+            Line(text, 96, y + 4, label, new ScreenFont.Style { scale = 1, bold = selected, colours = selected ? Milk : Orange }, false);
         }
+        ArrowsLine(160, 175, " or 1-5: pick a mode", hint);
+        Line(text, 160, 185, going > 1 ? "ENTER: go there together" : "ENTER: go there", hint);
+    }
+
+    // The friends view: four lines at a time, the party's state above them, what the keys do below.
+    private void DrawFriends(ScreenFont.Style hint)
+    {
+        List<PartyLine> lines = PartyLines();
+        int n = lines.Count;
+        partyRow = n >= 1 ? Mathf.Clamp(partyRow, 0, n - 1) : 0;
+        if (partyRow < partyTop) partyTop = partyRow;
+        if (partyRow >= partyTop + 4) partyTop = partyRow - 3;
+        partyTop = Mathf.Clamp(partyTop, 0, Mathf.Max(n - 4, 0));
+
+        float armed = Time.unscaledTime - leaveArmedAt;
+        bool loud = false;
+        string status;
+        if (Time.unscaledTime - GillaParty.SaidAt < 4f)
+        {
+            bool said = !string.IsNullOrEmpty(GillaParty.Said);
+            if (armed < 3f)
+            {
+                loud = said;
+                status = GillaParty.Leading ? "OPTION 3 AGAIN ENDS YOUR PARTY" : "OPTION 3 AGAIN TO LEAVE";
+            }
+            else if (said)
+            {
+                loud = true;
+                status = GillaParty.Said;
+            }
+            else
+            {
+                status = PartyStatus();
+            }
+        }
+        else if (armed < 3f)
+        {
+            status = GillaParty.Leading ? "OPTION 3 AGAIN ENDS YOUR PARTY" : "OPTION 3 AGAIN TO LEAVE";
+        }
+        else
+        {
+            status = PartyStatus();
+        }
+        status = Fit(status, 234);
+        Line(text, 198, 62, status, new ScreenFont.Style { scale = 1, bold = true, colours = armed < 3f || loud ? Orange : Lime });
+
+        for (int i = 0, y = 76; i < 4; i++, y += 18)
+        {
+            if (partyTop + i >= n) break;
+            PartyLine line = lines[partyTop + i];
+            bool selected = partyTop + i == partyRow;
+            if (selected)
+            {
+                Fill(82, y, 234, 15, Bar);
+                Line(text, 86, y + 4, ">", new ScreenFont.Style { scale = 1, bold = true, colours = Milk }, false);
+            }
+            string name = Fit(string.IsNullOrEmpty(line.name) ? "..." : line.name, 150);
+            Line(text, 96, y + 4, name, new ScreenFont.Style { scale = 1, bold = selected, colours = line.dim ? Dim : Orange }, false);
+            Color32[] valueColours = line.kind == 0 ? Lime : (line.dim ? Dim : Milk);
+            Line(text, 284, y + 4, line.value, new ScreenFont.Style { scale = 1, bold = selected, colours = valueColours });
+        }
+        if (n == 0)
+        {
+            ScreenFont.Style dim = new ScreenFont.Style { scale = 1, colours = Dim };
+            Line(text, 198, 98, "NO FRIENDS YET", dim);
+            Line(text, 198, 110, "ADD THEM ON THE LEADERBOARD", dim);
+        }
+        if (partyTop >= 1) Line(text, 312, 80, "^", new ScreenFont.Style { scale = 1, colours = Grey });
+        if (partyTop + 4 < n) Line(text, 312, 134, "v", new ScreenFont.Style { scale = 1, colours = Grey });
+
+        string keysLine = "";
+        if (n >= 1)
+        {
+            PartyLine line = lines[partyRow];
+            bool me = string.Equals(line.id, GillaParty.You, StringComparison.OrdinalIgnoreCase);
+            switch (line.kind)
+            {
+                case 0: keysLine = "[OPTION 1] Yes   [OPTION 2] No"; break;
+                case 1: keysLine = me || !GillaParty.Leading ? "" : "[OPTION 2] KICK"; break;
+                case 2: keysLine = GillaParty.Leading ? "[OPTION 2] CANCEL INVITE" : ""; break;
+                case 3: keysLine = "[OPTION 1] INVITE"; break;
+            }
+        }
+        int at = 175;
+        if (keysLine.Length >= 1)
+        {
+            Line(text, 160, 175, keysLine, hint);
+            at = 185;
+        }
+        string leave = GillaParty.InParty ? (GillaParty.Leading ? "   [OPTION 3] End party" : "   [OPTION 3] Leave") : "";
+        Line(text, 160, at, "ENTER: next" + leave, hint);
+    }
+
+    // The party's state in a line.
+    private static string PartyStatus()
+    {
+        // As in the build: the line says so while you have no cloud sign-in and no preview. Shown only:
+        // nothing here keeps anyone out (OWNER: no sign-in (kept off on purpose)).
+        // RECOVERY: the build reads one of GillaCloud's own fields (the first static bool): taken as SignedIn.
+        if (!GillaCloud.SignedIn && GillaParty.Preview == null) return "NOT SIGNED IN";
+        GillaParty.State s = GillaParty.Now;
+        if (!GillaParty.InParty)
+        {
+            return s.asks.Count != 0 ? "SOMEONE ASKED YOU IN" : "NOT IN A PARTY";
+        }
+        if (GillaParty.Leading)
+        {
+            return "YOUR PARTY: " + s.members.Count.ToString() + " OF " + 5.ToString();
+        }
+        string whose = string.IsNullOrEmpty(GillaParty.LeaderName) ? "THEIR" : GillaParty.LeaderName + "'S";
+        string where;
+        if (GillaParty.WithLeader) where = "WITH THEM";
+        else if (s.at.on) where = string.IsNullOrEmpty(s.at.code) ? "LEADER AWAY" : "FOLLOWING";
+        else where = "LEADER AWAY";
+        return whose + " PARTY: " + where;
     }
 }

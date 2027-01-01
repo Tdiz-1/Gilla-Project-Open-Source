@@ -1,18 +1,19 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL), not the original source.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 public partial class MonsterWounds : MonoBehaviour
 {
-    private void Show(float dt)
+    public void Show(float dt)
     {
         clock += dt;
         float snare = brain.SnareLeft;
@@ -493,42 +494,5 @@ public partial class MonsterWounds : MonoBehaviour
         filter.sharedMesh = warmMesh;
         MeshRenderer mr = piece.AddComponent<MeshRenderer>();
         mr.sharedMaterial = mat;
-    }
-
-    public MonsterWounds()
-    {
-        slowest = 0.32f;
-        pieceLife = 9f;
-        tearReach = 1.2f;
-        tearAgainReach = 2.4f;
-        pieceShrink = 0.5f;
-        throwSpeed = 6f;
-        bleedPulses = 6;
-        gushDroplets = 110;
-        bleedSeconds = 4f;
-        Pace = 1f;
-        perUnit = 1f;
-        height = 1.8f;
-        named = new Dictionary<string, Transform>();
-        waiting = new List<(Vector4 said, bool loud)>();
-        waitingCalls = new List<Action>();
-        pickFrom = new List<MonsterGore.Limb>();
-        pickWeights = new List<float>();
-        armState = new int[2];
-        hangs = new bool[2];
-        legHits = new int[2];
-        brokeFirst = -1;
-        trappedSide = -1;
-        arms = new Chain[2];
-        legs = new Chain[2];
-        spiderLegs = new Transform[8];
-        hanging = new float[2];
-        elbow = new Vector3[2];
-        elbowWas = new Vector3[2];
-        wrist = new Vector3[2];
-        wristWas = new Vector3[2];
-        swinging = new bool[2];
-        armClear = new float[2];
-        lurch = 1f;
     }
 }

@@ -1,5 +1,13 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Discord "Playing" status while this project is open in the editor: the title is your Discord application's name
-// (make one called "Gilla V82" at discord.com/developers/applications), then the details line ("working on gilla v82
+// (make one called "Gilla V93" at discord.com/developers/applications), then the details line ("working on gilla v93
 // project") and a timer from when the editor opened. It doesn't change for Play mode, and it has no party or join
 // secrets, so Discord shows no "Ask to Join" button. The picture is an Art Asset uploaded to that application
 // (Rich Presence > Art Assets) under the key set here ("gilla"): DiscordPresence/gilla_icon.png in the project
@@ -31,8 +39,8 @@ public static class GillaDiscordPresence
     public static bool On { get { return EditorPrefs.GetBool(OnKey, true); } set { EditorPrefs.SetBool(OnKey, value); Restart(); } }
     public static string AppId { get { return EditorPrefs.GetString(AppIdKey, ""); } set { EditorPrefs.SetString(AppIdKey, (value ?? "").Trim()); } }
     public static string Image { get { return EditorPrefs.GetString(ImageKey, "gilla"); } set { EditorPrefs.SetString(ImageKey, (value ?? "").Trim()); } }
-    public static string Details { get { return EditorPrefs.GetString(DetailsKey, "working on gilla v82 project"); } set { EditorPrefs.SetString(DetailsKey, value ?? ""); } }
-    public static string Hover { get { return EditorPrefs.GetString(HoverKey, "Gilla V82"); } set { EditorPrefs.SetString(HoverKey, value ?? ""); } }
+    public static string Details { get { return EditorPrefs.GetString(DetailsKey, "working on gilla v93 project"); } set { EditorPrefs.SetString(DetailsKey, value ?? ""); } }
+    public static string Hover { get { return EditorPrefs.GetString(HoverKey, "Gilla V93"); } set { EditorPrefs.SetString(HoverKey, value ?? ""); } }
 
     public static string Status { get; private set; } = "off";
 
@@ -340,7 +348,7 @@ public class GillaDiscordPresenceWindow : EditorWindow
     private void OnGUI()
     {
         if (appId == null) Load();
-        EditorGUILayout.HelpBox("The title Discord shows (\"Gilla V82\") is your Discord application's name. Make one at "
+        EditorGUILayout.HelpBox("The title Discord shows (\"Gilla V93\") is your Discord application's name. Make one at "
             + "discord.com/developers/applications, copy its Application ID here, and upload DiscordPresence/gilla_icon.png "
             + "(in the project folder) under Rich Presence > Art Assets with the key below.", MessageType.Info);
         bool on = EditorGUILayout.Toggle("Show on Discord", GillaDiscordPresence.On);

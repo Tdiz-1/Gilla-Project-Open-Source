@@ -1,50 +1,44 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the newer build's metadata (no method bodies survived).
+// Rebuilt from the decompiled newest build (ISIL + ARM64 disassembly of MonsterPick).
 // The Pickaxe monster's own pick, as a thing in the world (Gilla_Item_MonsterPick: a GillaItem, a
-// GillaPickaxe and this). While you play the Pickaxe (For), MonsterPlayer keeps one in its right hand
-// (Keep, every frame): made on the network for you (GillaSpawnables.monsterPick) and held, fitted to the
-// pick the monster's model holds (Fit: its spike along the model's spike, SpikeTip/SpikeBase in the
-// hand bone's own space, measured off the model: the pick of Monster_Pickaxe_Pick, skinned to hand_R), so
-// the pickaxe's stabs, scratches and holes land where the pick you see is. It's fierce (Fierce: deep
-// in an ape's head it kills them; deep anywhere else it holds them on the pick, to pry or tear out). It's never seen itself: the model shows the pick. Let go of, or once
-// you're not the Pickaxe (Disarm), it's taken out of the room; one left lying (yours or another's) goes a
-// moment after.
+// GillaPickaxe and this). While you play the Pickaxe (For), MonsterPlayer keeps one bound to its right
+// hand (Keep, every frame): made on the network for you (GillaSpawnables.monsterPick), bound to hand 1
+// with the hand bone to follow (GillaItem.Follow: GillaPickaxe sits itself there), and its spike, edge
+// and balance put in the hand bone's own space (Fit), so the pickaxe's stabs, scratches and holes land
+// where the pick the model holds is. It's fierce (Fierce). It's never seen or touched itself (Awake: no
+// renderers, no colliders, kinematic): the model shows the pick. The build has no throw: the pick never
+// leaves the hand. Let go of, or once you're not the Pickaxe (Disarm), it's taken out of the room; one
+// left lying (not bound to a hand) goes 1.5 s after.
 using Fusion;
 using UnityEngine;
 
 public class MonsterPick : MonoBehaviour
 {
-	// The model's pick in its hand bone's space (hand_R of Monster_Pickaxe; the pick mesh's own space).
-	internal static readonly Vector3 SpikeTip = new Vector3(0.0448f, 0.4263f, 0.4321f);
+	// The model's pick in its hand bone's space (hand_R of Monster_Pickaxe), at a hand scale of 1.
+	internal static readonly Vector3 SpikeTip = new Vector3(-0.058f, 0.389f, -0.519f);
 
-	internal static readonly Vector3 SpikeBase = new Vector3(0f, 0.465f, 0.06f);
+	internal static readonly Vector3 SpikeBase = new Vector3(-0.025f, 0.455f, -0.09f);
 
-	private static readonly Vector3 EdgeTip = new Vector3(-0.0585f, 0.3889f, -0.5186f);
+	internal static readonly Vector3 EdgeTip = new Vector3(0.04f, 0.4f, 0.432f);
 
-	private static readonly Vector3 EdgeBase = new Vector3(0f, 0.465f, -0.06f);
+	internal static readonly Vector3 EdgeBase = new Vector3(0f, 0.46f, 0.09f);
 
-	private static readonly Vector3 Balance = new Vector3(-0.005f, 0.335f, -0.036f);
-
-	private const float LetLieFor = 1.5f;     // s a monster pick lies loose before it's taken away
-	private const float MakeAgainAfter = 2f;  // s before another is made, when one couldn't be
+	internal static readonly Vector3 Balance = new Vector3(0f, 0.43f, 0f);
 
 	private GillaItem item;
 
 	private GillaPickaxe pick;
 
-	private float fitted;
+	private float fitted;   // the hand scale it was last fitted at
 
 	private float unheldSince = -1f;
-
-	private Renderer[] looks;
-
-	private bool removing;
 
 	private static MonsterPick yours;
 
@@ -64,34 +58,47 @@ public class MonsterPick : MonoBehaviour
 		return e != null && e.name == "Pickaxe";
 	}
 
-	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-	private static void ResetStatics()
-	{
-		yours = null;
-		yourHand = null;
-		tryAgainAt = 0f;
-		handOn = null;
-		handFound = null;
-	}
-
 	private void Awake()
 	{
 		item = GetComponent<GillaItem>();
 		pick = GetComponent<GillaPickaxe>();
-		looks = GetComponentsInChildren<Renderer>(true);
-		if (item != null)
-		{
-			item.ForMonsters = true;
-			item.recycles = false;
-		}
 		if (pick != null)
 		{
+			pick.wet = null;
 			Fierce(pick);
 		}
-		Hide();
+		// never seen, never touched: the model's pick is what's seen
+		Renderer[] looks = GetComponentsInChildren<Renderer>(true);
+		for (int i = 0; i < looks.Length; i++)
+		{
+			if (looks[i] != null)
+			{
+				looks[i].enabled = false;
+			}
+		}
+		Collider[] solid = GetComponentsInChildren<Collider>(true);
+		for (int i = 0; i < solid.Length; i++)
+		{
+			if (solid[i] != null)
+			{
+				solid[i].enabled = false;
+			}
+		}
+		Rigidbody body = GetComponent<Rigidbody>();
+		if (body != null)
+		{
+			body.isKinematic = true;
+			body.useGravity = false;
+			body.interpolation = RigidbodyInterpolation.None;
+		}
+		if (item != null)
+		{
+			item.recycles = false;
+			item.enabled = false;
+		}
 	}
 
-	// The monster's pick is fierce: deep in an ape's head it's their end, deep elsewhere it holds them (GillaPickaxe.Fierce), and it flings bodies off it.
+	// The monster's pick is fierce (GillaPickaxe.Fierce): it goes in easily, far and holds hard.
 	private static void Fierce(GillaPickaxe p)
 	{
 		if (p == null)
@@ -99,256 +106,201 @@ public class MonsterPick : MonoBehaviour
 			return;
 		}
 		p.fierce = true;
-		p.fierceKillsAt = Mathf.Clamp01(p.fierceKillsAt > 0f ? p.fierceKillsAt : 0.45f);
+		p.stabSpeed = 1f;
+		p.inLine = 0.3f;
+		p.hardSpeed = 4.5f;
+		p.knockSpeed = 1.8f;
+		p.reach = 0.06f;
+		p.firstIn = new Vector2(0.04f, 0.22f);
+		p.countsAt = 0.025f;
+		p.holeRadius = 0.04f;
+		p.chiselRadius = 0.045f;
+		// RECOVERY: the build also sets two GillaPickaxe floats the project lacks (offsets 0x154 and 0x158,
+		// defaults 0.4 and 0.3, between chiselRadius and pushRate) to 0.12 each.
+		p.pushRate = 0.6f;
+		p.pullRate = 3f;
+		p.leverMost = 35f;
+		p.bodyLeverMost = 60f;
+		p.yanksAt = 0.35f;
+		p.bodyYanksAt = 0.6f;
+		p.monsterHarm = 70f;
+		p.monsterHeadHarm = 200f;
+		p.loudness = 0.85f;
 	}
 
-	// Lines it up with the model's pick in the hand: its spike on the model's spike (its tip on the
-	// model's tip, its handle along the model's), as big as the model's spike.
+	// Its spike, edge and balance put where the model's are, in the hand bone's space at the hand's scale
+	// (it sits on the hand bone itself, at a scale of 1). Only when the hand's scale has changed.
 	private void Fit(Transform hand)
 	{
-		if (hand == null || pick == null)
+		float s = 1f;
+		if (hand != null)
 		{
-			return;
-		}
-		Vector3 tipW = hand.TransformPoint(SpikeTip);
-		Vector3 baseW = hand.TransformPoint(SpikeBase);
-		Vector3 spikeW = tipW - baseW;
-		Vector3 upW = hand.TransformDirection(Vector3.up);
-		Vector3 spikeL = pick.spikeTip - pick.spikeBase;
-		if (spikeW.sqrMagnitude < 1e-8f || spikeL.sqrMagnitude < 1e-8f || upW.sqrMagnitude < 1e-8f)
-		{
-			return;
-		}
-		Quaternion model = Quaternion.LookRotation(spikeW.normalized, upW.normalized);
-		Quaternion own = Quaternion.LookRotation(spikeL.normalized, Vector3.up);
-		Quaternion turn = model * Quaternion.Inverse(own);
-		float scale = Mathf.Clamp(spikeW.magnitude / spikeL.magnitude, 0.25f, 4f);
-		Transform t = transform;
-		if (Mathf.Abs(t.localScale.x - scale) > 0.001f)
-		{
-			t.localScale = Vector3.one * scale;
-		}
-		// in someone too: the pickaxe pins itself there after, where the hand is saying how it's levered
-		Vector3 at = tipW - turn * (pick.spikeTip * scale);
-		t.SetPositionAndRotation(at, turn);
-		fitted = Time.time;
-	}
-
-	private static MonsterAvatar handOn;
-	private static Transform handFound;
-
-	// The monster's right hand bone (hand_R) on that body: where its pick is held.
-	public static Transform HandOf(MonsterAvatar worn)
-	{
-		if (worn == null)
-		{
-			return null;
-		}
-		if (worn == handOn && handFound != null)
-		{
-			return handFound;
-		}
-		handOn = worn;
-		handFound = null;
-		foreach (Transform t in worn.GetComponentsInChildren<Transform>(true))
-		{
-			if (t.name == "hand_R")
+			s = hand.lossyScale.x;
+			if (s <= 0f)
 			{
-				handFound = t;
-				break;
+				return;
 			}
 		}
-		return handFound;
-	}
-
-	// Where its head balances, in the world (for the throw's spin: MonsterPickThrow).
-	internal static Vector3 BalanceIn(Transform hand)
-	{
-		return hand != null ? hand.TransformPoint(Balance) : Vector3.zero;
-	}
-
-	// The model's chisel edge, in the world.
-	internal static Vector3 EdgeIn(Transform hand, out Vector3 edgeBase)
-	{
-		edgeBase = hand != null ? hand.TransformPoint(EdgeBase) : Vector3.zero;
-		return hand != null ? hand.TransformPoint(EdgeTip) : Vector3.zero;
+		if (Mathf.Abs(fitted - s) < 0.005f)
+		{
+			return;
+		}
+		fitted = s;
+		pick.spikeTip = SpikeTip * s;
+		pick.spikeBase = SpikeBase * s;
+		pick.edgeTip = EdgeTip * s;
+		pick.edgeBase = EdgeBase * s;
+		pick.balance = Balance * s;
+		transform.localScale = Vector3.one;
 	}
 
 	private void Update()
 	{
-		Hide();
-		if (item == null)
+		if (item == null || !item.Mine)
 		{
 			return;
 		}
-		if (this == yours)
-		{
-			if (yourHand == null)
-			{
-				return;
-			}
-			if (item.Hand < 0 && item.Mine && !item.Gone)
-			{
-				item.Take(1);
-			}
-			if (MonsterPickThrow.Busy && pick != null)
-			{
-				// it's flying (the model's pick is the one thrown): nothing it lands on
-				pick.Rest(0.15f);
-			}
-			Fit(yourHand);
-			unheldSince = -1f;
-			return;
-		}
-		// Not in the monster's hand (let go, or another player's): taken away once it's lain a moment.
-		if (item.Hand >= 0 && !item.Mine)
+		if (item.Hand >= 0 && item.Bound)
 		{
 			unheldSince = -1f;
 			return;
 		}
+		// yours, but not bound to a hand: taken away once it's lain a moment
+		float now = Time.time;
 		if (unheldSince < 0f)
 		{
-			unheldSince = Time.time;
+			unheldSince = now;
+			return;
 		}
-		if (item.Mine && Time.time - unheldSince > LetLieFor)
+		if (now - unheldSince > 1.5f)
 		{
 			Remove(this);
 		}
 	}
 
-	// Never seen: the monster's model shows its pick.
-	private void Hide()
-	{
-		if (looks == null)
-		{
-			return;
-		}
-		for (int i = 0; i < looks.Length; i++)
-		{
-			Renderer r = looks[i];
-			if (r != null && r.enabled)
-			{
-				r.enabled = false;
-			}
-		}
-	}
-
 	private static void Remove(MonsterPick p)
 	{
-		if (p == null || p.removing)
+		if (p == null)
 		{
 			return;
 		}
-		if (p == yours)
+		GillaItemNet net = p.item != null ? p.item.Net : null;
+		if (net != null && net.Live)
 		{
-			yours = null;
-		}
-		p.transform.localScale = Vector3.one;
-		GillaItem gi = p.item;
-		if (gi != null && gi.Net != null && gi.Net.Live)
-		{
-			if (gi.Mine)
+			// on the network: despawned by whoever has it (no one else's is destroyed here)
+			NetworkObject o = net.Object;
+			// RECOVERY: unsure — the build checks a NetworkObject flag and one more bool before despawning; read as valid and state authority.
+			if (o != null && o.IsValid && o.HasStateAuthority && net.Runner != null)
 			{
-				p.removing = true;
-				gi.Net.RemoveFromRoom();
+				net.Runner.Despawn(o);
 			}
 			return;
 		}
-		p.removing = true;
 		Destroy(p.gameObject);
 	}
 
-	// Kept in the monster's right hand: made if there's none (on the network, as yours), fitted to it.
+	// Kept bound to the monster's right hand: made if there's none, or if yours isn't in that hand.
 	public static void Keep(Transform hand)
 	{
-		yourHand = hand;
 		if (hand == null)
 		{
 			return;
 		}
-		if (yours != null && (yours.item == null || yours.item.Gone || yours.item.Swallowed))
+		if (yours != null && yours.item != null && !yours.item.Gone && yourHand == hand)
 		{
-			Remove(yours);
-			yours = null;
-		}
-		if (yours != null)
-		{
-			return;
+			if (GillaHands.Holding(1) == yours.item)
+			{
+				yours.Fit(hand);
+				return;
+			}
 		}
 		if (Time.time < tryAgainAt)
 		{
 			return;
 		}
-		tryAgainAt = Time.time + MakeAgainAfter;
+		tryAgainAt = Time.time + 1f;
+		Disarm();
 		GillaSpawnables sp = GillaSpawnables.Get();
 		GameObject prefab = sp != null ? sp.monsterPick : null;
 		if (prefab == null)
 		{
 			return;
 		}
-		Vector3 at = hand.position;
-		Quaternion turn = hand.rotation;
 		GameObject made = null;
 		NetworkBootstrap boot = NetworkBootstrap.Instance;
 		NetworkRunner runner = boot != null ? boot.Runner : null;
-		NetworkObject net;
-		if (runner != null && runner.IsRunning && prefab.TryGetComponent<NetworkObject>(out net))
+		if (runner != null && runner.IsRunning)
 		{
 			if (boot.Joining)
 			{
 				return;
 			}
-			NetworkObject o = null;
-			try
+			NetworkObject net;
+			if (!prefab.TryGetComponent<NetworkObject>(out net))
 			{
-				o = runner.Spawn(net, at, turn, null, (r, s) =>
-				{
-					Rigidbody b = s.GetComponent<Rigidbody>();
-					if (b != null) b.isKinematic = true;
-				});
+				return;
 			}
-			catch (System.Exception e)
+			NetworkObject o = runner.Spawn(net, hand.position, hand.rotation, null, GillaItemNet.Made(GillaItemNet.Maker.Game, null));
+			if (o != null)
 			{
-				Debug.LogWarning("[MonsterPick] couldn't make the pick: " + e.Message);
+				made = o.gameObject;
 			}
-			made = o != null ? o.gameObject : null;
 		}
 		else
 		{
-			made = Instantiate(prefab, at, turn);
-			made.name = prefab.name;
+			made = Instantiate(prefab, hand.position, hand.rotation);
 		}
-		MonsterPick p = made != null ? made.GetComponent<MonsterPick>() : null;
-		if (p == null)
+		if (made == null)
 		{
 			return;
 		}
-		yours = p;
-		Fierce(p.pick);
-		if (p.item != null)
+		MonsterPick p = made.GetComponent<MonsterPick>();
+		if (p == null)
 		{
-			p.item.Take(1);
-		}
-		if (p.pick != null)
-		{
-			p.pick.Rest(0.3f);
+			Destroy(made);
+			return;
 		}
 		p.Fit(hand);
+		p.item.Follow = hand;
+		if (GillaHands.Bind(1, p.item))
+		{
+			yours = p;
+			yourHand = hand;
+			return;
+		}
+		Remove(p);
 	}
 
-	// You're not the Pickaxe now: your pick's taken away.
+	// You're not the Pickaxe now: your pick's let go of and taken away.
 	public static void Disarm()
 	{
-		yourHand = null;
-		if (yours != null)
+		if (yours == null)
 		{
-			MonsterPick p = yours;
-			yours = null;
-			if (p.item != null && p.item.Hand >= 0 && p.item.Mine)
-			{
-				p.item.Release(Vector3.zero, Vector3.zero);
-			}
-			Remove(p);
+			return;
 		}
+		if (yours.item != null)
+		{
+			GillaHands.Unbind(yours.item);
+		}
+		Remove(yours);
+		yours = null;
+		yourHand = null;
+	}
+
+	// RECOVERY: kept for project callers (not in build) — MonsterPlayer.part2 finds the hand bone with it.
+	public static Transform HandOf(MonsterAvatar worn)
+	{
+		if (worn == null)
+		{
+			return null;
+		}
+		foreach (Transform t in worn.GetComponentsInChildren<Transform>(true))
+		{
+			if (t.name == "hand_R")
+			{
+				return t;
+			}
+		}
+		return null;
 	}
 }

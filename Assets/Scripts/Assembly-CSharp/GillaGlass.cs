@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (round 3).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -24,8 +25,29 @@ public partial class GillaGlass : MonoBehaviour
         public MeshRenderer r;
         public Rigidbody body;
         public BoxCollider box;
+        // One printed decal (frost / snowflake) per Print, as children of the shard.
+        public Mesh[] pm;
+        public MeshRenderer[] pr;
 
         public Shard()
+        {
+        }
+    }
+
+    // A flat dressing (GillaGlassDressing part) lying on the pane, mapped into the pane's own frame so it
+    // can be cut along with the glass: uv = o + a * x + b * y, x/y along the pane's right/up.
+    private class Print
+    {
+        public Renderer src;
+        public Material mat;
+        public Color color;
+        public bool front;
+        public bool flip;
+        public Vector2 o;
+        public Vector2 a;
+        public Vector2 b;
+
+        public Print()
         {
         }
     }
@@ -38,33 +60,33 @@ public partial class GillaGlass : MonoBehaviour
     }
 
     [Tooltip("How fast (m/s) you yourself, your body and not just a hand, have to be going into the glass to break it: a run, not a tap (whichever of you meets it first, head, body or a hand).")]
-    public float runSpeed = 2.5f;
+    public float runSpeed;
     [Tooltip("Seconds until a broken pane is back.")]
-    public float regrow = 10f;
+    public float regrow;
     [Tooltip("How many shards burst from where it was hit (two for each spoke of the crack, so an even number).")]
-    public int shardCount = 10;
+    public int shardCount;
     [Tooltip("How far out from the hit the shards reach, as a share of the way to the pane's edge.")]
     [Range(0.1f, 1f)]
-    public float shardReach = 0.3f;
+    public float shardReach;
     [Tooltip("How see-through the shards are next to the pane: 0.35 is about a third as solid as the glass they came from.")]
     [Range(0f, 2f)]
-    public float shardOpacity = 0.35f;
+    public float shardOpacity;
     [Tooltip("How much of your speed you keep, crashing through it.")]
     [Range(0.3f, 1f)]
-    public float slowTo = 0.75f;
+    public float slowTo;
     [Tooltip("Played where it breaks (one of them, at a random pitch).")]
     public AudioClip[] breakSounds;
     private const float ShardLife = 3.5f;
     private const float ShardFade = 0.5f;
     private const float BreakFade = 0.3f;
     private const float FadeSeconds = 0.4f;
-    private static readonly int FadeId = Shader.PropertyToID("_Fade");
+    private static readonly int FadeId;
     private const int ShardLayer = 2;
     private const float Teleport = 25f;
     private const float Lift = 0.003f;
-    private static readonly Dictionary<int, GillaGlass> panes = new Dictionary<int, GillaGlass>();
-    private static readonly Dictionary<ValueTuple<Material, float>, Material> shardMats = new Dictionary<ValueTuple<Material, float>, Material>();
-    private static int notShards = -1;
+    private static readonly Dictionary<int, GillaGlass> panes;
+    private static readonly Dictionary<ValueTuple<Material, float>, Material> shardMats;
+    private static int notShards;
     private BoxCollider solid;
     private MeshRenderer glass;
     private MaterialPropertyBlock block;
@@ -72,17 +94,21 @@ public partial class GillaGlass : MonoBehaviour
     private bool broken;
     private bool tracking;
     private float brokenAt;
-    private float fade = -1f;
+    private float fade;
     private Track head;
     private Track body;
     private Track handL;
     private Track handR;
     private Shard[] shards;
+    private readonly List<GillaGlassDressing> dressings;
+    private List<Print> prints;
+    private Print[] built;
+    private static readonly int ColorId;
     private const float Smooth = 0.05f;
     private const float ClearGap = 0.06f;
     private const float ClearFor = 0.3f;
 
-    public string LastBreak { get; private set; } = "";
+    public string LastBreak { get; private set; }
 
     public bool IsBroken
     {
@@ -145,9 +171,139 @@ public partial class GillaGlass : MonoBehaviour
         {
             Shard s = shards[i];
             if (s.mesh != null) Destroy(s.mesh);
+            if (s.pm != null)
+            {
+                for (int j = 0; j < s.pm.Length; j++)
+                {
+                    if (s.pm[j] != null) Destroy(s.pm[j]);
+                }
+            }
             if (s.t != null) Destroy(s.t.gameObject);
         }
         shards = null;
+    }
+
+    public void Dress(GillaGlassDressing d)
+    {
+        if (d != null && !dressings.Contains(d))
+        {
+            dressings.Add(d);
+            prints = null;
+        }
+    }
+
+    public void Undress(GillaGlassDressing d)
+    {
+        if (dressings.Remove(d))
+        {
+            prints = null;
+        }
+    }
+
+    // Is this dressing part one of the ones printed onto the shards (so it goes the moment the pane breaks)?
+    public bool Printed(Renderer r)
+    {
+        foreach (Print p in Prints())
+        {
+            if (p.src == r) return true;
+        }
+        return false;
+    }
+
+    private List<Print> Prints()
+    {
+        if (prints != null) return prints;
+        prints = new List<Print>();
+        if (solid == null) return prints;
+        Vector3 c, u, w, n;
+        float hw, hh, ht;
+        Frame(out c, out u, out w, out n, out hw, out hh, out ht);
+        if (dressings == null) return prints;
+        foreach (GillaGlassDressing d in dressings)
+        {
+            if (d == null) continue;
+            Renderer[] parts = d.Parts;
+            if (parts == null) continue;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                Print p = Printable(parts[i], c, u, w, n);
+                if (p != null) prints.Add(p);
+            }
+        }
+        return prints;
+    }
+
+    // A dressing part can be printed when it is a flat, readable mesh lying on the pane whose uvs are a plain
+    // linear map of the pane's x/y (so the same map works for any piece cut out of it).
+    private static Print Printable(Renderer r, Vector3 c, Vector3 u, Vector3 w, Vector3 n)
+    {
+        if (r == null) return null;
+        MeshFilter mf = r.GetComponent<MeshFilter>();
+        if (mf == null) return null;
+        Mesh mesh = mf.sharedMesh;
+        if (mesh == null || !mesh.isReadable) return null;
+        Material mat = r.sharedMaterial;
+        if (mat == null) return null;
+        Vector3[] verts = mesh.vertices;
+        Vector2[] uv = mesh.uv;
+        int[] tris = mesh.triangles;
+        if (verts.Length < 3 || uv.Length != verts.Length || tris.Length < 3) return null;
+        int count = verts.Length;
+        Vector3[] world = new Vector3[count];
+        Transform tr = r.transform;
+        float meanX = 0f, meanY = 0f, meanZ = 0f;
+        Vector2 meanUV = Vector2.zero;
+        for (int i = 0; i < count; i++)
+        {
+            world[i] = tr.TransformPoint(verts[i]);
+            Vector3 d = world[i] - c;
+            meanX += Vector3.Dot(u, d);
+            meanY += Vector3.Dot(w, d);
+            meanZ += Vector3.Dot(n, d);
+            meanUV += uv[i];
+        }
+        meanX /= count;
+        meanY /= count;
+        meanZ /= count;
+        meanUV /= count;
+        if (Mathf.Abs(meanZ) > 0.1f) return null;
+        float sxx = 0f, sxy = 0f, syy = 0f;
+        Vector2 sxu = Vector2.zero, syu = Vector2.zero;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 d = world[i] - c;
+            if (Mathf.Abs(Vector3.Dot(n, d) - meanZ) > 0.02f) return null;
+            float dx = Vector3.Dot(u, d) - meanX;
+            float dy = Vector3.Dot(w, d) - meanY;
+            Vector2 du = uv[i] - meanUV;
+            sxx += dx * dx;
+            sxy += dx * dy;
+            syy += dy * dy;
+            sxu += du * dx;
+            syu += du * dy;
+        }
+        float det = sxx * syy - sxy * sxy;
+        if (Mathf.Abs(det) < 1e-8f) return null;
+        Vector2 a = (sxu * syy - syu * sxy) / det;
+        Vector2 b = (syu * sxx - sxu * sxy) / det;
+        Vector2 o = meanUV - a * meanX - b * meanY;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 d = world[i] - c;
+            Vector2 fit = o + a * Vector3.Dot(u, d) + b * Vector3.Dot(w, d);
+            if ((fit - uv[i]).magnitude > 0.01f) return null;
+        }
+        Vector3 cr = Vector3.Cross(world[tris[1]] - world[tris[0]], world[tris[2]] - world[tris[0]]);
+        Print p = new Print();
+        p.src = r;
+        p.mat = r.sharedMaterial;
+        p.front = meanZ >= 0f;
+        p.flip = Vector3.Dot(n, cr) < 0f;
+        p.o = o;
+        p.a = a;
+        p.b = b;
+        p.color = p.mat.HasProperty(ColorId) ? p.mat.GetColor(ColorId) : Color.white;
+        return p;
     }
 
     private int StableId()
@@ -223,8 +379,8 @@ public partial class GillaGlass : MonoBehaviour
         bool hitHead = Meets(ref head, headR, ahead, now, out atHead);
         float bodyR = bodyCol.radius * Biggest(bodyCol.transform);
         bool hitBody = Meets(ref body, bodyR, ahead, now, out atBody);
-        bool hitL = Meets(ref handL, handR0, ahead, now, out atL);
-        bool hitR = Meets(ref handR, handR0, ahead, now, out atR);
+        bool hitL = Meets(ref handL, handR0, ahead, now, out atL) && !player.HandOff(false);
+        bool hitR = Meets(ref handR, handR0, ahead, now, out atR) && !player.HandOff(true);
         float speed = Into(body);
         if (speed < runSpeed) return;
         if (hitHead)
@@ -458,6 +614,16 @@ public partial class GillaGlass : MonoBehaviour
                         if (shardF < 1f)
                         {
                             SetFade(s.r, shardF);
+                            if (s.pr != null)
+                            {
+                                for (int j = 0; j < s.pr.Length; j++)
+                                {
+                                    if (built != null && j < built.Length && built[j] != null)
+                                    {
+                                        Tint(s.pr[j], built[j].color, shardF);
+                                    }
+                                }
+                            }
                         }
                         continue;
                     }
@@ -486,6 +652,18 @@ public partial class GillaGlass : MonoBehaviour
         }
         block.Clear();
         block.SetFloat(FadeId, f);
+        r.SetPropertyBlock(block);
+    }
+
+    private void Tint(Renderer r, Color c, float k)
+    {
+        if (block == null)
+        {
+            block = new MaterialPropertyBlock();
+        }
+        block.Clear();
+        c.a *= k;
+        block.SetColor(ColorId, c);
         r.SetPropertyBlock(block);
     }
 
@@ -554,23 +732,33 @@ public partial class GillaGlass : MonoBehaviour
         float px = Mathf.Clamp(Vector3.Dot(d, u), hw * -0.8f, hw * 0.8f);
         float py = Mathf.Clamp(Vector3.Dot(d, w), hh * -0.8f, hh * 0.8f);
         Vector2 hit = new Vector2(px, py);
+        int spokes = shardCount / 2 > 3 ? shardCount / 2 : 3;
+        int printCount = Prints().Count;
         float depth = Mathf.Abs(scale.z) * 0.5f;
-        int spokes = shardCount / 2;
-        if (spokes < 4) spokes = 3;
-        float turn = Random.value;
+        float turn = Random.value * Mathf.PI * 2f;
+        // Each spoke of the crack: inner ring, middle ring (the reach), a third ring part way out to the edge,
+        // and where it meets the edge. With prints on the pane all of it comes out (out to the frame), so the
+        // frost goes with the glass; without, only the two rings round the hit, as before.
         Vector2[] inner = new Vector2[spokes];
-        Vector2[] outer = new Vector2[spokes];
+        Vector2[] mid = new Vector2[spokes];
+        Vector2[] third = new Vector2[spokes];
+        Vector2[] edge = new Vector2[spokes];
+        float[] ang = new float[spokes];
         for (int i = 0; i < spokes; i++)
         {
-            float a = (Random.Range(-0.3f, 0.3f) + i) * Mathf.PI;
-            float angle = turn * Mathf.PI + turn * Mathf.PI + (a + a) / spokes;
-            Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            float reach = ToEdge(hit, dir, hw, hh) * shardReach;
-            Vector2 ray = dir * reach;
+            ang[i] = turn + (Random.Range(-0.3f, 0.3f) + i) * Mathf.PI * 2f / spokes;
+            Vector2 dir = new Vector2(Mathf.Cos(ang[i]), Mathf.Sin(ang[i]));
+            float toEdge = ToEdge(hit, dir, hw, hh);
+            Vector2 ray = dir * (toEdge * shardReach);
             inner[i] = hit + ray * Random.Range(0.35f, 0.55f);
-            outer[i] = hit + ray * Random.Range(0.85f, 1.15f);
+            mid[i] = hit + ray * Random.Range(0.85f, 1.15f);
+            float m = (mid[i] - hit).magnitude;
+            float k = Mathf.Clamp01(Random.Range(0.4f, 0.6f));
+            third[i] = hit + dir * (m + (toEdge - m) * k);
+            edge[i] = hit + dir * toEdge;
         }
-        EnsureShards(spokes * 2);
+        int per = printCount > 0 ? 4 : 2;
+        EnsureShards(spokes << (printCount > 0 ? 2 : 1));
         Vector3 dirPush = push;
         if (push.magnitude <= 0.01f)
         {
@@ -580,9 +768,44 @@ public partial class GillaGlass : MonoBehaviour
         for (int i = 0; i < spokes; i++)
         {
             int next = (i == spokes - 1) ? 0 : i + 1;
-            Piece(shards[i * 2], new Vector2[] { hit, inner[i], inner[next] }, c, u, w, depth /* ? */, hit, push, side /* ? */);
-            Piece(shards[i * 2 + 1], new Vector2[] { inner[i], outer[i], outer[next], inner[next] }, c, u, w, depth /* ? */, hit, push, side /* ? */);
+            int at0 = i * per;
+            Piece(shards[at0], new Vector2[] { hit, inner[i], inner[next] }, c, u, w, depth, hit, push, side);
+            Piece(shards[at0 + 1], new Vector2[] { inner[i], mid[i], mid[next], inner[next] }, c, u, w, depth, hit, push, side);
+            if (printCount > 0)
+            {
+                Piece(shards[at0 + 2], new Vector2[] { mid[i], third[i], third[next], mid[next] }, c, u, w, depth, hit, push, side);
+                Piece(shards[at0 + 3], Rim(hit, third[i], edge[i], ang[i], third[next], edge[next], ang[next], hw, hh), c, u, w, depth, hit, push, side);
+            }
         }
+    }
+
+    // The outer piece of a spoke: from its third-ring points out to the edge, round any pane corners that
+    // fall between the two spoke angles, and back in.
+    private static Vector2[] Rim(Vector2 hit, Vector2 inI, Vector2 edgeI, float angI, Vector2 inJ, Vector2 edgeJ, float angJ, float hw, float hh)
+    {
+        float span = Mathf.Repeat(angJ - angI, Mathf.PI * 2f);
+        List<(float, Vector2)> corners = new List<(float, Vector2)>(4);
+        Vector2[] all = new Vector2[] { new Vector2(hw, hh), new Vector2(-hw, hh), new Vector2(-hw, -hh), new Vector2(hw, -hh) };
+        for (int i = 0; i < all.Length; i++)
+        {
+            Vector2 k = all[i];
+            float rel = Mathf.Repeat(Mathf.Atan2(k.y - hit.y, k.x - hit.x) - angI, Mathf.PI * 2f);
+            if (rel > 0.0001f && rel < span - 0.0001f)
+            {
+                corners.Add((rel, k));
+            }
+        }
+        corners.Sort((x, y) => x.Item1.CompareTo(y.Item1));
+        List<Vector2> pts = new List<Vector2>(corners.Count + 4);
+        pts.Add(inI);
+        pts.Add(edgeI);
+        for (int i = 0; i < corners.Count; i++)
+        {
+            pts.Add(corners[i].Item2);
+        }
+        pts.Add(edgeJ);
+        pts.Add(inJ);
+        return pts.ToArray();
     }
 
     private static float ToEdge(Vector2 p, Vector2 d, float hw, float hh)

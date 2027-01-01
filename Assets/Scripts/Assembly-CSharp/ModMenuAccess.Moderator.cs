@@ -1,55 +1,53 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Shipped-build additions to ModMenuAccess: the moderators' menu.
-// A moderator is an account the server has given the "Moderator" item (it comes in with the rest of
-// the account's items, ModMenuAccess.Adopt), or an owner account the server granted ("ModMenu").
-// Nothing here is on by default: without that server data nobody is a moderator, the moderators'
-// stand is never built and the moderator menu never attaches.
-using System;
-using UnityEngine;
-
+// Rebuilt from the decompiled build (round 3).
+// ModMenuAccess: the moderator's menu. A moderator is an account whose owned list (the server's account answer) has
+// the "Moderator" item; the owner (RowRing) is a moderator too. The owner adds a moderator by giving that account the
+// "Moderator" item; with no server answering, by listing its PlayFab id in ModeratorIds below.
 public static partial class ModMenuAccess
 {
+    // RECOVERY: kept for project callers (not in build): the item name the build writes inline.
     public const string ModeratorItem = "Moderator";
 
-    // Whether the server says this account is a moderator.
-    public static bool HasModerator { get; private set; }
+    // The server's list has "Moderator" (NudgeDial).
+    public static bool LeanZone { get; private set; }
 
-    // A moderator, or an owner the server granted (never the editor or a name on its own).
-    public static bool IsModerator
+    // IsModerator: a moderator, or the owner.
+    // RECOVERY: unsure — ListedModerator (ModeratorIds / the project's server staff list) added, see SlotShape.
+    public static bool TileSpark
     {
-        get { return HasModerator || Granted || ServerStaff || ServerAdmin; }
+        get { return LeanZone || RowRing || ListedModerator; }
     }
 
-    private static bool ModeratorHere
+    // ModeratorHere: the moderator's menu is had.
+    // RECOVERY: unsure — the build's is LeanZone alone; ListedModerator added for a title with no server answering.
+    private static bool SlotShape
     {
-        get { return IsModerator; }
+        get { return LeanZone || ListedModerator; }
     }
 
-    // Once the account's menus are known: punching back as it was, while the punch menu is worn
-    // and works here (off when the account doesn't own it).
-    private static void RestorePunching()
+    // RECOVERY: kept for project callers (not in build). Moderators' PlayFab ids, for when no server answers with an
+    // owned list. The owner adds a moderator here (or, with the server, by giving the account the "Moderator" item).
+    public static readonly string[] ModeratorIds = new string[0];
+
+    // This account is a listed moderator: its PlayFab id in ModeratorIds, or the server's staff list says staff.
+    public static bool ListedModerator
     {
-        if (!GillaMenuPunching.Owned || (Worn(PunchItem) && !OffHere(ModMenu.Kind.Punch)))
-        {
-            GillaMenuPunching.Restore();
-        }
+        get { return ServerStaff || Lists(ModeratorIds, MyId); }
     }
 
-    private static void AdoptModerator(string[] owned)
+    // A PlayFab id listed as a moderator (another player's too).
+    public static bool ListsModerator(string playFabId)
     {
-        bool moderator = Has(owned, ModeratorItem);
-        if (moderator == HasModerator)
-        {
-            return;
-        }
-        HasModerator = moderator;
-        Debug.Log("[ModMenu] the server says your account " + (moderator ? "is" : "is no longer") + " a moderator");
-        ModMenu.AttachIfOwner();      // the menu, the moderators' stand and the title follow
+        return Lists(ModeratorIds, playFabId);
     }
+
+    public static bool HasModerator { get { return LeanZone; } }
+    public static bool IsModerator { get { return TileSpark; } }
 }

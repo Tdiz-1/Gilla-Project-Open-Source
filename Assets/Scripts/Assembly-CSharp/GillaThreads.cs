@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt from the decompiled build (ISIL).
 // Background work with a ceiling: at most Most jobs run at once on the thread pool (the Quest has few
 // cores and the render/XR threads need them), the rest wait in line. Counts what ran and how long it
 // took, for the debug pages. Work given here must not touch Unity objects.
@@ -17,8 +18,8 @@ using System.Threading.Tasks;
 
 public static class GillaThreads
 {
-    // Leave the main, render and XR threads their cores; one job at a time on small devices.
-    public static readonly int Most = Math.Max(1, Math.Min(3, Environment.ProcessorCount - 3));
+    // A third of the cores, 1 to 3 (the main, render and XR threads keep theirs).
+    public static readonly int Most = Math.Max(1, Math.Min(3, Environment.ProcessorCount / 3));
     private static readonly Limited scheduler = new Limited(Most);
     private static readonly TaskFactory factory = new TaskFactory(CancellationToken.None,
         TaskCreationOptions.DenyChildAttach, TaskContinuationOptions.None, scheduler);
@@ -51,7 +52,13 @@ public static class GillaThreads
         }
     }
 
-    public static int MostWaiting { get { return Volatile.Read(ref scheduler.mostWaiting); } }
+    public static int MostWaiting
+    {
+        get
+        {
+            lock (scheduler.queue) return scheduler.mostWaiting;
+        }
+    }
 
     // How many jobs finished, their total and their longest time in milliseconds.
     public static (int count, double ms, double longest) Done
@@ -69,7 +76,8 @@ public static class GillaThreads
             scheduler.done = 0;
             scheduler.ms = 0;
             scheduler.longest = 0;
-            scheduler.mostWaiting = 0;
+            // The most waiting starts again from what's waiting now.
+            scheduler.mostWaiting = scheduler.queue.Count;
         }
     }
 
@@ -77,7 +85,7 @@ public static class GillaThreads
     {
         internal readonly LinkedList<Task> queue = new LinkedList<Task>();
         private readonly int most;
-        internal int draining;
+        private int draining;
         internal int busy;
         internal int done;
         internal int mostWaiting;
@@ -122,30 +130,20 @@ public static class GillaThreads
                 }
                 Interlocked.Increment(ref busy);
                 watch.Restart();
-                try
+                TryExecuteTask(next);
+                double took = watch.Elapsed.TotalMilliseconds;
+                Interlocked.Decrement(ref busy);
+                lock (queue)
                 {
-                    TryExecuteTask(next);
-                }
-                finally
-                {
-                    watch.Stop();
-                    Interlocked.Decrement(ref busy);
-                    double took = watch.Elapsed.TotalMilliseconds;
-                    lock (queue)
-                    {
-                        done++;
-                        ms += took;
-                        if (took > longest) longest = took;
-                    }
+                    done++;
+                    ms += took;
+                    if (took > longest) longest = took;
                 }
             }
         }
 
-        // Only run inline on a thread that's already one of ours (so the ceiling holds).
         protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued)
         {
-            if (Thread.CurrentThread.IsThreadPoolThread == false) return false;
-            if (Volatile.Read(ref busy) == 0) return false;
             if (taskWasPreviouslyQueued && !TryDequeue(task)) return false;
             return TryExecuteTask(task);
         }

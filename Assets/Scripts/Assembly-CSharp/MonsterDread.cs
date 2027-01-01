@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (checked method by method against the build ISIL).
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -37,80 +38,15 @@ public class MonsterDread : MonoBehaviour
 	private UniversalAdditionalCameraData camData;
 	private bool camLooked;
 
-	// You're shut away from it: it's on the other side of the backrooms' switch from you, or a shut
-	// door that no monster forces or tries (the locked room's keycard door, the dig site's fuse door,
-	// BE THE MONSTER's map's doors) stands between you. No dread from one that can't get at you.
+	// You're shut away from it: you're inside the dynamite spawn room and it isn't. No dread from one that
+	// can't get at you. (The other side of the backrooms' switch is checked in Update.)
 	public static bool ShutOut(Vector3 you, Vector3 monster)
 	{
-		if (!GillaBackroomsSwitch.SameSide(you, monster))
-		{
-			return true;
-		}
-		var doors = GillaDoor.All;
-		if (doors == null)
-		{
-			return false;
-		}
-		for (int i = 0; i < doors.Count; i++)
-		{
-			GillaDoor d = doors[i];
-			if (d == null || !d.isActiveAndEnabled)
-			{
-				continue;
-			}
-			if (!d.keycardOnly && !d.modeMap)
-			{
-				continue;
-			}
-			if (d.Gap > 0.25f)
-			{
-				continue;
-			}
-			if (Between(d, you, monster))
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	// Whether the way from a to b goes through the door's frame (across its face, within its width,
-	// at its height).
-	private static bool Between(GillaDoor d, Vector3 a, Vector3 b)
-	{
-		Vector3 foot = d.Foot;
-		Vector3 n = d.Through;
-		n.y = 0f;
-		if (n.sqrMagnitude < 1e-06f)
-		{
-			return false;
-		}
-		n.Normalize();
-		Vector3 fa = a - foot;
-		Vector3 fb = b - foot;
-		fa.y = 0f;
-		fb.y = 0f;
-		float sa = Vector3.Dot(fa, n);
-		float sb = Vector3.Dot(fb, n);
-		if (sa == sb || sa * sb > 0f)
-		{
-			return false;
-		}
-		float t = Mathf.Clamp01(sa / (sa - sb));
-		Vector3 p = Vector3.LerpUnclamped(a, b, t);
-		Vector3 side = Vector3.Cross(n, Vector3.up);
-		Vector3 fp = p - foot;
-		float across = Mathf.Abs(Vector3.Dot(new Vector3(fp.x, 0f, fp.z), side));
-		if (across > d.Width * 0.5f + 0.3f)
-		{
-			return false;
-		}
-		return p.y > foot.y - 1f && p.y < foot.y + 4f;
+		return GillaDynamite.InSpawn(you) && !GillaDynamite.InSpawn(monster);
 	}
 
 	private void OnEnable()
 	{
-
 		Application.onBeforeRender += Shake;
 	}
 
@@ -122,7 +58,7 @@ public class MonsterDread : MonoBehaviour
 
 	private void Start()
 	{
-		VolumeProfile profile = Resources.Load<VolumeProfile>("DreadPost");
+		VolumeProfile profile = GillaContent.ScaleFogGroup<VolumeProfile>("DreadPost");
 		if (profile != null)
 		{
 			GameObject go = new GameObject("DreadPost");
@@ -134,7 +70,7 @@ public class MonsterDread : MonoBehaviour
 			post.weight = 0f;
 			post.enabled = false;
 		}
-		Material source = Resources.Load<Material>("DreadOverlay");
+		Material source = GillaContent.ScaleFogGroup<Material>("DreadOverlay");
 		if (source == null)
 		{
 			return;
@@ -164,25 +100,25 @@ public class MonsterDread : MonoBehaviour
 	private void Update()
 	{
 		Undo();
-		float nearest;
-		if (MonsterPlayer.IsMonster)
+		float nearest = float.MaxValue;
+		if (!MonsterPlayer.IsMonster)
 		{
-			nearest = float.MaxValue;
-		}
-		else
-		{
-			nearest = float.MaxValue;
 			foreach (MonsterBrain brain in MonsterBrain.All)
 			{
-				if (brain != null && brain.isActiveAndEnabled)
+				if (brain == null || !brain.isActiveAndEnabled)
 				{
-					float d = Vector3.Distance(brain.transform.position, transform.position);
-					if (d < nearest && d < Mathf.Max(far, overlayFar)
-						&& !ShutOut(transform.position, brain.transform.position))
-					{
-						nearest = d;
-					}
+					continue;
 				}
+				if (!GillaBackroomsSwitch.SameSide(brain.transform.position, transform.position))
+				{
+					continue;
+				}
+				if (ShutOut(transform.position, brain.transform.position))
+				{
+					continue;
+				}
+				float d = Vector3.Distance(brain.transform.position, transform.position);
+				nearest = nearest < d ? nearest : d;
 			}
 		}
 		float t = Mathf.InverseLerp(near, far, nearest);
@@ -196,7 +132,7 @@ public class MonsterDread : MonoBehaviour
 			post.enabled = border > 0.001f;
 			post.weight = border;
 		}
-		PostProcessing(post != null ? post.enabled : false);
+		PostProcessing(post != null && post.enabled);
 		if (overlay == null)
 		{
 			return;

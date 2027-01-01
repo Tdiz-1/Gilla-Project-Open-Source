@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: CrushGranite
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 99eca2908f1d62240bbbfd02fabb535c, type: 3}
+  albedo: {fileID: 2800000, guid: 9b38b26acc825e646841f6c1d2a4961d, type: 3}
   emission: {fileID: 0}
   emissionColor: {r: 0, g: 0, b: 0, a: 1}
   parts: {fileID: 0}
-

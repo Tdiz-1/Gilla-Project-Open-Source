@@ -30,6 +30,7 @@ Material:
     m_Ints: {}
     m_Floats:
       _Smoothness: 0.2
+      _StainUV2: 0
     m_Colors: {}
   m_BuildTextureStacks: []
   m_AllowLocking: 0

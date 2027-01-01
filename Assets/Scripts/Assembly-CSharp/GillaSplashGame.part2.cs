@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, Cpp2IL ISIL + ARM64).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,10 +17,10 @@ public partial class GillaSplashGame : NetworkBehaviour
 {
     static GillaSplashGame()
     {
-        ResultsSeconds = 6f;
-        OverSeconds = 8f;
         VoteSeconds = 20f;
         StartSeconds = 6f;
+        ResultsSeconds = 6f;
+        OverSeconds = 8f;
         FirstRaceSeconds = 90f;
         RaceSecondsLess = 10f;
         LeastRaceSeconds = 40f;
@@ -28,9 +29,10 @@ public partial class GillaSplashGame : NetworkBehaviour
 
     public override void FixedUpdateNetwork()
     {
-        if (Object == null) return;
-        if (!HasStateAuthority) return;
-
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority)
+        {
+            return;
+        }
         byte phase = Phase;
         if (phase == Vote)
         {
@@ -48,28 +50,23 @@ public partial class GillaSplashGame : NetworkBehaviour
         }
         if (phase == Race)
         {
-            var times = GillaSinkPlatform.Times(Round);
-            int count = PlatformCount;
-            if (0 < count)
+            // A sunk platform comes back up after its whole cycle.
+            float cycle = SinkCycle(Round, Map == 2);
+            if (PlatformCount >= 1)
             {
                 for (int i = 0; ; )
                 {
-                    if (0f < SinkAt[i])
+                    if (SinkAt[i] > 0f && Now - SinkAt[i] > cycle)
                     {
-                        float now = Now;
-                        if (times.Item4 + 0.8f < now - SinkAt[i])
-                        {
-                            SinkAt.Set(i, 0f);
-                        }
+                        SinkAt.Set(i, 0f);
                     }
-                    count = PlatformCount;
-                    if (i >= 127) break;
+                    int count = PlatformCount;
+                    if (i > 126) break;
                     i++;
                     if (i >= count) break;
                 }
             }
-            int racing = Count(Racing);
-            if (racing == 0 && !RaceToTheClock)
+            if (Count(Racing) == 0 && !RaceToTheClock)
             {
                 EndRace();
                 return;
@@ -95,32 +92,38 @@ public partial class GillaSplashGame : NetworkBehaviour
         }
     }
 
+    private static float SinkCycle(int round, bool deep)
+    {
+        return GillaSinkPlatform.Cycle(round, deep);
+    }
+
     private void BeginGame()
     {
         List<PlayerRef> active = Runner.ActivePlayers.ToList();
         int[] counts = new int[3];
-        foreach (var kv in Votes)
+        foreach (KeyValuePair<PlayerRef, byte> kv in Votes)
         {
-            if (kv.Value < 3 && active.Contains(kv.Key))
+            if (kv.Value <= 2 && active.Contains(kv.Key))
             {
                 counts[kv.Value]++;
             }
         }
         Votes.Clear();
         VoteEnds = 0f;
-        if (active.Count != 0)
+        if (active.Count == 0)
         {
-            int most = counts.Max();
-            List<int> best = Enumerable.Range(0, 3).Where(m => counts[m] == most).ToList();
-            Map = (byte)best[UnityEngine.Random.Range(0, best.Count)];
-            Players.Clear();
-            foreach (PlayerRef player in active)
-            {
-                Players.Set(player, Racing);
-            }
-            Round = 0;
-            StartRound();
+            return;
         }
+        int most = counts.Max();
+        List<int> best = Enumerable.Range(0, 3).Where(i => counts[i] == most).ToList();
+        Map = (byte)best[UnityEngine.Random.Range(0, best.Count)];
+        Players.Clear();
+        foreach (PlayerRef player in active)
+        {
+            Players.Set(player, Racing);
+        }
+        Round = 0;
+        StartRound();
     }
 
     private void StartRound()
@@ -147,45 +150,42 @@ public partial class GillaSplashGame : NetworkBehaviour
         List<GillaSplashLayout.Spot> spots;
         if (director != null)
         {
-            spots = GillaSplashLayout.Make(director.Halls, Map, Round, new System.Random());
+            // Only the kinds this map variant has laid out (GillaSplashModes' shells).
+            spots = GillaSplashLayout.Make(director.Halls, Map, Round, new System.Random(), k => director.Laid(Map, k));
         }
         else
         {
             spots = new List<GillaSplashLayout.Spot>();
         }
-        int total = spots.Count;
-        int n = total > 127 ? 128 : total;
-        if (0 < total)
+        int n = spots.Count >= 128 ? 128 : spots.Count;
+        for (int i = 0; i < n; i++)
         {
-            for (int i = 0; i != n; i++)
-            {
-                GillaSplashLayout.Spot spot = spots[i];
-                Platforms.Set(i, GillaSplashLayout.Pack(spot)); /* ? */
-            }
+            GillaSplashLayout.Spot spot = spots[i];
+            Platforms.Set(i, GillaSplashLayout.Pack(spot));
         }
         PlatformCount = n;
         Layouts = Layouts + 1;
         LayoutCheck = CheckNow();
     }
 
+    // A hash (FNV) of the layout everyone builds, to see a stale one.
     public int CheckNow()
     {
         unchecked
         {
-            uint hash = (uint)(Layouts * 16777619) ^ (uint)PlatformCount;
-            int count = PlatformCount;
-            if (0 < count)
+            int hash = ((Layouts * 16777619) ^ PlatformCount) * 16777619 ^ Map;
+            if (PlatformCount >= 1)
             {
-                int i = 0;
-                do
+                for (int i = 0; ; )
                 {
-                    hash = ((uint)Platforms[i] ^ hash) * 16777619u;
-                    count = PlatformCount;
-                    if (i > 126) return (int)hash;
+                    hash = (Platforms[i] ^ hash) * 16777619;
+                    int count = PlatformCount;
+                    if (i > 126) break;
                     i++;
-                } while (i < count);
+                    if (i >= count) break;
+                }
             }
-            return (int)hash;
+            return hash;
         }
     }
 
@@ -205,10 +205,19 @@ public partial class GillaSplashGame : NetworkBehaviour
     private void NextRound()
     {
         int through = Count(Through);
-        if (through != 0 && Round < MaxRounds && (through != 1 || KeepGoing))
+        if (through != 0)
         {
-            StartRound();
-            return;
+            // Playing alone, it goes on till you fail.
+            if (Solo)
+            {
+                StartRound();
+                return;
+            }
+            if (Round <= 6 && (through != 1 || KeepGoing))
+            {
+                StartRound();
+                return;
+            }
         }
         Phase = Over;
         PhaseEnds = Now + OverSeconds;
@@ -218,7 +227,7 @@ public partial class GillaSplashGame : NetworkBehaviour
     {
         for (int i = 0; i != MaxPlatforms; i++)
         {
-            if (0f < SinkAt[i])
+            if (SinkAt[i] > 0f)
             {
                 SinkAt.Set(i, 0f);
             }

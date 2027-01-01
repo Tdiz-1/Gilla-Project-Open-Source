@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL), not the original source.
 using System;
 using UnityEngine;
 
@@ -31,6 +32,8 @@ public class GillaGoreAssets : ScriptableObject
     [Tooltip("The bits that fly out of a punch.")]
     public Mesh chunk;
     public Material chunkMaterial;
+    [Tooltip("The raw flesh of what's torn open.")]
+    public Material freshMeat;
     [Tooltip("The chips of bone that fly out with them.")]
     public Material chipMaterial;
     [Tooltip("Gilla/GoreCrater, the flesh photo: a wound's walls.")]
@@ -46,28 +49,10 @@ public class GillaGoreAssets : ScriptableObject
     [Tooltip("The sound of a punch landing, one at random (Tools/gilla_punch_sounds.py).")]
     public AudioClip[] punchSounds;
 
-    // The later build's bite, chew and rip sounds. This project's gore asset (Resources/GillaGore) has
-    // only the punch sounds in its layout, so these aren't serialized: set from code if ever, else
-    // they're the punch sounds (a wet crunch either way).
-    [NonSerialized] private AudioClip[] ownBite;
-    [NonSerialized] private AudioClip[] ownChew;
-    [NonSerialized] private AudioClip[] ownRip;
-
-    public AudioClip[] biteSounds
-    {
-        get { return ownBite != null && ownBite.Length > 0 ? ownBite : punchSounds; }
-        set { ownBite = value; }
-    }
-
-    public AudioClip[] chewSounds
-    {
-        get { return ownChew != null && ownChew.Length > 0 ? ownChew : punchSounds; }
-        set { ownChew = value; }
-    }
-
-    public AudioClip[] ripSounds
-    {
-        get { return ownRip != null && ownRip.Length > 0 ? ownRip : punchSounds; }
-        set { ownRip = value; }
-    }
+    [Tooltip("The sound of a bite into someone, one at random.")]
+    public AudioClip[] biteSounds;
+    [Tooltip("The sound of chewing on what's bitten.")]
+    public AudioClip[] chewSounds;
+    [Tooltip("The sound of something tearing off.")]
+    public AudioClip[] ripSounds;
 }

@@ -1,3 +1,11 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Runs GillaSlideTest (a VR-style run, then hands planted / lifted: does the ape slide like on ice? "[SlideTest] ...")
 // in Play mode, then quits. Batch: Unity.exe -batchmode -projectPath P -executeMethod GillaSlide.Run -logFile L
 // (no -quit: it quits by itself). Audio muted; the editor stays offline.

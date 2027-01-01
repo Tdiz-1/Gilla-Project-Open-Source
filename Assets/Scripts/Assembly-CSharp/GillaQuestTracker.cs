@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
 using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -30,24 +31,14 @@ public class GillaQuestTracker : MonoBehaviour
 
 	private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
 	{
-		GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance /* ? */ != null
-			? GorillaLocomotion.Player.Instance /* ? */
-			: UnityEngine.Object.FindAnyObjectByType<GorillaLocomotion.Player>();
-		if (player == null)
-		{
-			return;
-		}
-		if (player.GetComponent<GillaQuestTracker>() != null)
-		{
-			return;
-		}
-		player.gameObject.AddComponent<GillaQuestTracker>();
+		Attach();
 	}
 
+	// On the local player's rig, once.
 	private static void Attach()
 	{
-		GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance /* ? */ != null
-			? GorillaLocomotion.Player.Instance /* ? */
+		GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance != null
+			? GorillaLocomotion.Player.Instance
 			: UnityEngine.Object.FindAnyObjectByType<GorillaLocomotion.Player>();
 		if (player == null)
 		{
@@ -86,9 +77,9 @@ public class GillaQuestTracker : MonoBehaviour
 		GorillaLocomotion.Player player = GetComponent<GorillaLocomotion.Player>();
 		if (player != null)
 		{
-			if (player.headCollider /* ? */ != null)
+			if (player.headCollider != null)
 			{
-				source = player.headCollider /* ? */;
+				source = player.headCollider;
 			}
 		}
 		head = source.transform;

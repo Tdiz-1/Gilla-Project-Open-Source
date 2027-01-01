@@ -12,8 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0861efe3bae05c53755dde3f0ce9e8a, type: 3}
   m_Name: RotMummy
   m_EditorClassIdentifier:
-  albedo: {fileID: 2800000, guid: 0f39ceaac31635f42870d918f94568c0, type: 3}
+  albedo: {fileID: 2800000, guid: c16376ad83af5e4419a096b897042341, type: 3}
   emission: {fileID: 0}
   emissionColor: {r: 0, g: 0, b: 0, a: 1}
   parts: {fileID: 0}
-

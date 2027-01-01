@@ -1,16 +1,18 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (NameTitles.c.txt), not the original source.
 using System;
 using UnityEngine;
 
 public static partial class NameTitles
 {
+    // RECOVERY: kept for project callers (not in build) - the title ids.
     public const int None = 0;
     public const int Owner = 1;
     public const int Creator = 2;
@@ -20,32 +22,10 @@ public static partial class NameTitles
     public const int Moderator = 6;
     public const int Admin = 7;
 
-    // The account items that give each title (the last two: the server's moderator item and its owner-menu grant).
-    public static readonly string[] Items = new string[] { "OwnerTag", "CreatorTag", "BetaTag", "VipTag", "DevTag", "Moderator", "ModMenu" };
+    // The account items that give each title.
+    public static readonly string[] Items = new string[] { "OwnerTag", "CreatorTag", "BetaTag", "VipTag", "DevTag", "ModeratorTag", "AdminTag" };
     private static readonly bool[] given = new bool[Items.Length];
-    // The staff titles the server's roles give (GillaCloud.AskAdmin -> SetRoles): OWNER, DEV, MODERATOR, ADMIN.
-    private static readonly bool[] roleGiven = new bool[Items.Length];
-
-    public static bool IsStaff(int id)
-    {
-        return id == Owner || id == Dev || id == Moderator || id == Admin;
-    }
-
-    // An owner may wear every staff title; a dev DEV, an admin ADMIN, a moderator MODERATOR.
-    public static void SetRoles(string[] roles)
-    {
-        bool owner = roles != null && Array.IndexOf(roles, "owner") >= 0;
-        bool dev = roles != null && Array.IndexOf(roles, "dev") >= 0;
-        bool admin = roles != null && Array.IndexOf(roles, "admin") >= 0;
-        bool mod = roles != null && Array.IndexOf(roles, "moderator") >= 0;
-        Array.Clear(roleGiven, 0, roleGiven.Length);
-        roleGiven[Owner - 1] = owner;
-        roleGiven[Dev - 1] = owner || dev;
-        roleGiven[Admin - 1] = owner || admin;
-        roleGiven[Moderator - 1] = owner || mod;
-        GiveModerator();
-        GiveAdmin();
-    }
+    // Wear every title as an ordinary player would (the editor otherwise may wear them all).
     public static bool TestAsPlayer;
     public static readonly (string label, Color32 colour)[] All = new (string label, Color32 colour)[]
     {
@@ -54,10 +34,9 @@ public static partial class NameTitles
         ("BETA", new Color32(0xbe, 0x8c, 0xff, 0xff)),
         ("VIP", new Color32(0xff, 0xc8, 0x14, 0xff)),
         ("DEV", new Color32(0x6e, 0xc3, 0xff, 0xff)),
-        ("MODERATOR", new Color32(0x3c, 0xdc, 0x6e, 0xff)),
-        ("ADMIN", new Color32(0xff, 0x50, 0x1e, 0xff)),
+        ("MODERATOR", new Color32(0x0d, 0xff, 0xc3, 0xff)),
+        ("ADMIN", new Color32(0x8e, 0x08, 0x08, 0xff)),
     };
-    public static readonly string[] Creators = new string[0];
     private const string Key = "Gilla.Title";
     private static int worn = -1;
     public const string VipKey = "Gilla.TitleVipGiven";
@@ -66,19 +45,20 @@ public static partial class NameTitles
     {
         for (int i = 0; i < given.Length; i++)
         {
-            // staff titles come from the server's roles only (SetRoles), never from an item
-            given[i] = !IsStaff(i + 1) && owned != null && Array.IndexOf(owned, Items[i]) >= 0;
+            given[i] = owned != null && Array.IndexOf(owned, Items[i]) >= 0;
         }
         GiveVip();
+        GiveModerator();
+        GiveAdmin();
     }
 
     public static bool Given(int id)
     {
-        if (0 < id && id <= given.Length)
+        if (id < 1 || given.Length < id)
         {
-            return given[id - 1] || roleGiven[id - 1];
+            return false;
         }
-        return false;
+        return given[id - 1];
     }
 
     public static int Count
@@ -88,20 +68,20 @@ public static partial class NameTitles
 
     public static string Label(int id)
     {
-        if (0 < id && id <= All.Length)
+        if (id < 1 || All.Length < id)
         {
-            return All[id - 1].label;
+            return "";
         }
-        return "";
+        return All[id - 1].label;
     }
 
     public static Color32 Colour(int id)
     {
-        if (0 < id && id <= All.Length)
+        if (id < 1 || All.Length < id)
         {
-            return All[id - 1].colour;
+            return new Color32(255, 255, 255, 255);
         }
-        return new Color32(255, 255, 255, 255);
+        return All[id - 1].colour;
     }
 
     public static Color32 Light(int id)
@@ -152,78 +132,80 @@ public static partial class NameTitles
 
     public static bool MayWear(int id)
     {
-        if (id <= 0 || All.Length < id)
+        if (id < 1 || All.Length < id)
         {
             return false;
         }
-        // Only what the account really has (no editor shortcut): owned tag items, VIP's bundle, the server's
-        // staff roles. Other players' games check the same on the server's published list.
+        // The editor may wear every title, unless testing as an ordinary player.
+        if (Application.isEditor && !TestAsPlayer)
+        {
+            return true;
+        }
         if (Given(id))
         {
             return true;
         }
-
-        if (id == Creator)
+        if (OwnersWear(id))
         {
-            return Array.Exists(Creators, n =>
-            {
-                if (string.IsNullOrEmpty(n))
-                {
-                    return false;
-                }
-                return string.Equals(n.Trim(), (ModMenuAccess.MetaUserName ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
-            });
+            return OwnerMenuOn() && !TestAsPlayer;
         }
         if (id == Vip)
         {
             CosmeticCatalog.Bundle b = CosmeticCatalog.BundleNamed("VIP");
-            if (b != null)
+            if (b == null)
             {
-                return Coins.OwnsAll(b);
+                return false;
             }
-            return false;
+            return Coins.TurnCurve(b);
         }
+        // OPEN SOURCE: the build also let listed Meta user names wear CREATOR; here it's only given by the server.
         return false;
+    }
+
+    // The build's ModMenuAccess.WaveKnob: the owner menu's on (the server's list says owner) or this is the editor.
+    private static bool OwnerMenuOn()
+    {
+        return ModMenuAccess.WaveKnob;
     }
 
     public static bool OwnsVip
     {
         get
         {
-            if (Given(4))
+            if (Given(Vip))
             {
                 return true;
             }
             CosmeticCatalog.Bundle b = CosmeticCatalog.BundleNamed("VIP");
-            if (b != null)
+            if (b == null)
             {
-                return Coins.OwnsAll(b);
+                return false;
             }
-            return false;
+            return Coins.TurnCurve(b);
         }
     }
 
+    // The first time the account has VIP, its title goes on (unless one you may wear already is).
     public static void GiveVip()
     {
-        if (PlayerPrefs.GetInt(VipKey, 0) != 1)
+        if (PlayerPrefs.GetInt(VipKey, 0) == 1)
         {
-            if (OwnsVip)
-            {
-                PlayerPrefs.SetInt(VipKey, 1);
-                if (Worn != 0)
-                {
-                    if (MayWear(Worn))
-                    {
-                        PlayerPrefs.Save();
-                        return;
-                    }
-                }
-                Wear(4);
-            }
+            return;
         }
+        if (!OwnsVip)
+        {
+            return;
+        }
+        PlayerPrefs.SetInt(VipKey, 1);
+        if (Worn != 0 && MayWear(Worn))
+        {
+            PlayerPrefs.Save();
+            return;
+        }
+        Wear(Vip);
     }
 
-    [RuntimeInitializeOnLoadMethod((RuntimeInitializeLoadType)0)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void WatchForVip()
     {
         Coins.Changed -= GiveVip;
@@ -231,7 +213,7 @@ public static partial class NameTitles
         GiveVip();
     }
 
-    [RuntimeInitializeOnLoadMethod((RuntimeInitializeLoadType)4)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
         worn = -1;

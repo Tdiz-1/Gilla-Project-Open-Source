@@ -1,11 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, Cpp2IL ISIL + ARM64).
+// DON'T SPLASH's game on the network: the vote for a mode, then rounds of a race over the pools (start,
+// race, results) until one is left or no one makes it. The room's master client holds it; everyone else
+// sends what they did (finished, died, stood on a platform) by RPC.
 using System.Linq;
 using System.Collections.Generic;
 using UnityEngine;
@@ -13,11 +17,13 @@ using Fusion;
 
 public partial class GillaSplashGame : NetworkBehaviour
 {
+    // Phases.
     public const byte Vote = 0;
     public const byte Start = 1;
     public const byte Race = 2;
     public const byte Results = 3;
     public const byte Over = 4;
+    // What a player is in the game.
     public const byte Racing = 1;
     public const byte Through = 2;
     public const byte Out = 3;
@@ -66,45 +72,18 @@ public partial class GillaSplashGame : NetworkBehaviour
     [Networked]
     public int LayoutCheck { get; set; }
 
-    // Every game spawned on this headset (a room's one; two at once only for a moment while rooms change).
-    private static readonly List<GillaSplashGame> games = new List<GillaSplashGame>();
+    // Every game spawned on this headset; the one in charge is the master's.
+    private static readonly GillaRoomMaster.Single<GillaSplashGame> games = new GillaRoomMaster.Single<GillaSplashGame>();
 
-    // The game now: the newest one still on the network.
     public static GillaSplashGame Current
     {
-        get
-        {
-            for (int i = games.Count - 1; i >= 0; i--)
-            {
-                GillaSplashGame g = games[i];
-                if (g == null)
-                {
-                    games.RemoveAt(i);
-                    continue;
-                }
-                if (g.Live)
-                {
-                    return g;
-                }
-            }
-            return games.Count > 0 ? games[games.Count - 1] : null;
-        }
+        get { return games.Current; }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
         games.Clear();
-        VoteSeconds = 20f;
-        StartSeconds = 6f;
-        ResultsSeconds = 6f;
-        OverSeconds = 8f;
-        FirstRaceSeconds = 90f;
-        RaceSecondsLess = 10f;
-        LeastRaceSeconds = 40f;
-        DarkFromRound = 4;
-        KeepGoing = false;
-        RaceToTheClock = false;
     }
 
     public bool Live
@@ -114,7 +93,7 @@ public partial class GillaSplashGame : NetworkBehaviour
             if (Object == null) return false;
             NetworkObject obj = Object;
             if (!obj.Runner) return false;
-            return obj.Runner.Exists(obj) /* ? */;
+            return obj.Runner.Exists(obj);
         }
     }
 
@@ -130,6 +109,7 @@ public partial class GillaSplashGame : NetworkBehaviour
         }
     }
 
+    // The level (0..2) a round is on: the course goes round the three again and again.
     public static int LevelOf(int round)
     {
         if (round < 2) round = 1;
@@ -138,38 +118,34 @@ public partial class GillaSplashGame : NetworkBehaviour
 
     public int Level
     {
-        get
-        {
-            int r = Round;
-            if (r < 2) r = 1;
-            return (r - 1) % 3;
-        }
+        get { return LevelOf(Round); }
     }
 
+    // How dark a round is: up to 0.3 before the dark rounds, then from 0.55 to 1 by the last round.
     public static float Dimness(int round)
     {
         int dark = DarkFromRound;
         if (round < dark)
         {
-            if (dark - 1 == 1) return 0f;
-            float t = ((float)round - 1f) / ((float)(dark - 1) - 1f);
+            int last = dark - 1;
+            if (last == 1) return 0f;
+            float t = ((float)round - 1f) / ((float)last - 1f);
             if (t < 0f) return 0f;
-            if (1f < t) return 0.3f;
-            return t * 0.3f + 0f;
+            if (t > 1f) return 0.3f;
+            return t * 0.3f;
         }
-        else
-        {
-            if (dark == 7) return 0.55f;
-            float t = ((float)round - (float)dark) / (7f - (float)dark);
-            if (t < 0f) return 0.55f;
-            if (1f < t) return 1f;
-            return t * 0.45f + 0.55f;
-        }
+        if (dark == 7) return 0.55f;
+        float u = (float)(round - dark) / (float)(7 - dark);
+        if (u < 0f) u = 0f;
+        else if (u > 1f) u = 1f;
+        return u * 0.45f + 0.55f;
     }
 
     public static float RaceSeconds(int round)
     {
-        float s = FirstRaceSeconds - RaceSecondsLess * (float)Mathf.Max(round - 1, 0);
+        int less = round - 1;
+        if (less < 0) less = 0;
+        float s = FirstRaceSeconds - RaceSecondsLess * (float)less;
         return Mathf.Max(LeastRaceSeconds, s);
     }
 
@@ -178,7 +154,8 @@ public partial class GillaSplashGame : NetworkBehaviour
         get
         {
             if (Round < DarkFromRound) return false;
-            return Phase == 1 || Phase == 2 || Phase == 3;
+            byte phase = Phase;
+            return phase == 1 || phase == 2 || phase == 3;
         }
     }
 
@@ -186,17 +163,19 @@ public partial class GillaSplashGame : NetworkBehaviour
     {
         get
         {
-            if (Phase == 4)
-            {
-                return 1 < Count(2) + Count(1);
-            }
-            return false;
+            if (Phase != 4) return false;
+            return Count(1) + Count(2) > 1;
         }
+    }
+
+    // Only one player in the game.
+    public bool Solo
+    {
+        get { return Players.Count == 1; }
     }
 
     public override void Spawned()
     {
-        games.Remove(this);
         games.Add(this);
     }
 
@@ -208,191 +187,81 @@ public partial class GillaSplashGame : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     public void RPC_Vote(byte map, RpcInfo info = default)
     {
-        if (!From(info.Source))
+        if (map > 2 || Phase != 0)
         {
             return;
         }
-        if (map < 3 && Phase == 0)
+        Votes.Set(info.Source, map);
+        if (VoteEnds > 0f)
         {
-            Votes.Set(info.Source, map);
-            if (VoteEnds <= 0f)
-            {
-                VoteEnds = Now + VoteSeconds;
-            }
+            return;
         }
+        VoteEnds = Now + VoteSeconds;
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     public void RPC_Finished(RpcInfo info = default)
     {
-        if (!From(info.Source))
+        if (Phase != 2)
         {
             return;
         }
-        if (Phase == 2)
+        byte state;
+        if (Players.TryGet(info.Source, out state) && state == 1)
         {
-            byte state;
-            if (Players.TryGet(info.Source, out state) && state == 1)
-            {
-                Players.Set(info.Source, 2);
-            }
+            Players.Set(info.Source, 2);
         }
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     public void RPC_Died(RpcInfo info = default)
     {
-        if (!From(info.Source))
+        if (Phase != 2)
         {
             return;
         }
-        if (Phase == 2)
+        byte state;
+        if (Players.TryGet(info.Source, out state) && state == 1)
         {
-            byte state;
-            if (Players.TryGet(info.Source, out state) && state == 1)
-            {
-                Players.Set(info.Source, 4);
-            }
+            Players.Set(info.Source, 4);
         }
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     public void RPC_Stood(int platform, RpcInfo info = default)
     {
-        if (Phase == 2)
+        if (Phase != 2 || !Sinking)
         {
-            bool sinking = Sinking;
-            if ((uint)platform < 128 && sinking)
-            {
-                if (SinkAt[platform] <= 0f)
-                {
-                    PlayerRef who = info.Source;
-                    if (!who.IsNone && !GillaNetGuard.Spend(who, GillaNetGuard.Kind.Stood, 8f, 16f))
-                    {
-                        return;
-                    }
-                    if (!StoodOn(who, platform))
-                    {
-                        GillaNetGuard.Ignore(this, "a platform stood on from afar", 3);
-                        return;
-                    }
-                    SinkAt.Set(platform, Now);
-                }
-            }
+            return;
         }
-    }
-
-    // Whether the player could be on that platform: in the race, and their ape (head or a hand) over it
-    // or at its edge, give or take the lag. A platform not laid out here yet, or a player with no ape
-    // here yet, gets the benefit of the doubt.
-    private bool StoodOn(PlayerRef p, int platform)
-    {
-        if (p.IsNone)
+        bool racing = InRace(info.Source);
+        if ((uint)platform > 127u || !racing)
         {
-            return true;
+            return;
         }
-        if (!InRace(p))
+        if (SinkAt[platform] > 0f)
         {
-            return false;
+            return;
         }
-        GillaSplashDirector director = GillaSplashDirector.Instance;
-        if (director == null)
+        if (platform >= PlatformCount)
         {
-            return true;
+            return;
         }
-        GillaSinkPlatform found = null;
-        var sinkers = director.Sinkers;
-        if (sinkers != null)
-        {
-            for (int i = 0; i < sinkers.Count; i++)
-            {
-                GillaSinkPlatform s = sinkers[i];
-                if (s != null && s.index == platform)
-                {
-                    found = s;
-                    break;
-                }
-            }
-        }
-        if (found == null)
-        {
-            return true;
-        }
-        NetworkApe ape = NetworkApe.Find(p);
-        if (ape == null)
-        {
-            return true;
-        }
-        Bounds b = new Bounds(found.transform.position, Vector3.zero);
-        bool any = false;
-        Collider[] cs = found.GetComponentsInChildren<Collider>(true);
-        for (int i = 0; i < cs.Length; i++)
-        {
-            if (cs[i] == null)
-            {
-                continue;
-            }
-            if (!any)
-            {
-                b = cs[i].bounds;
-                any = true;
-            }
-            else
-            {
-                b.Encapsulate(cs[i].bounds);
-            }
-        }
-        if (!any)
-        {
-            b = new Bounds(found.transform.position, new Vector3(4f, 1f, 4f));
-        }
-        b.Expand(new Vector3(4f, 6f, 4f));
-        bool seen = false;
-        if (ape.head != null)
-        {
-            seen = true;
-            if (b.Contains(ape.head.position)) return true;
-        }
-        if (ape.leftHand != null)
-        {
-            seen = true;
-            if (b.Contains(ape.leftHand.position)) return true;
-        }
-        if (ape.rightHand != null)
-        {
-            seen = true;
-            if (b.Contains(ape.rightHand.position)) return true;
-        }
-        return !seen;
-    }
-
-    // Something sent by a player who's in the room (each of these only ever sets their own part, so
-    // sending it again does nothing more).
-    private bool From(PlayerRef p)
-    {
-        if (p.IsNone)
-        {
-            return true;
-        }
-        return InRoom(p);
+        SinkAt.Set(platform, Now);
     }
 
     public bool InRace(PlayerRef p)
     {
-        bool result = false;
-        if (Phase == 2)
+        if (Phase != 2)
         {
-            byte state;
-            if (Players.TryGet(p, out state))
-            {
-                result = state == 1;
-            }
-            else
-            {
-                result = false;
-            }
+            return false;
         }
-        return result;
+        byte state;
+        if (!Players.TryGet(p, out state))
+        {
+            return false;
+        }
+        return state == 1;
     }
 
     public int Count(byte part)

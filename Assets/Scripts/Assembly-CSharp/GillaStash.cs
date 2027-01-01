@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt from the decompiled build (GillaStash's method bodies, read back from the shipped game).
 // A stash (the recycler's cousin, GillaSetup.Stash builds it): drop a thing of yours in its hopper and it's
 // kept for you (GillaStashSave: every stash is the same stash, yours, kept between rooms); a backpack goes
 // in with what's in it. Its screen (poked with your index fingertips) shows what you've kept, a tile
@@ -15,12 +16,15 @@
 // (back in if it couldn't be made).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.XR;
+using InputDevice = UnityEngine.XR.InputDevice;
 
+[ExecuteAlways]
 public class GillaStash : MonoBehaviour
 {
     private class Coming
@@ -43,6 +47,7 @@ public class GillaStash : MonoBehaviour
         public List<string> labels;
         public PlayerRef me;
         public int eats;
+        public List<int> proofs;
     }
 
     private class Owed
@@ -54,15 +59,17 @@ public class GillaStash : MonoBehaviour
         public NetworkId id;
         public PlayerRef me;
         public int eats;
+        public List<int> proofs;
         public int goneTick = -1;
-        public float since;
     }
 
+    // Keeps the owed list watched after every stash has gone (a scene change, say).
     private class OwedWatcher : MonoBehaviour
     {
         private void Update()
         {
             Confirm();
+            GillaStashSave.Tick();
         }
     }
 
@@ -72,35 +79,23 @@ public class GillaStash : MonoBehaviour
         public GameObject model;
         public string label;
         public float pop;
-        public float k;
+        public float k = 1f;
         public float kV;
         public Vector2 lean;
         public Vector2 leanV;
     }
 
-    [Header("Parts (GillaSetup.Stash builds them)")]
-    [Tooltip("The screen: a quad, its front -Z, scaled to the screen's size.")]
     public Renderer screen;
-    [Tooltip("The space in its hopper that takes what's dropped in: a box, this transform's scale its size.")]
     public Transform hopper;
-    [Tooltip("Where what goes in is drawn down to.")]
     public Transform chute;
-    [Tooltip("Where what's ejected comes from: the bay low on its front (it's pushed out of it, onto the floor in front).")]
     public Transform tray;
-    [Tooltip("Its body, and which of its materials is its lamp's.")]
     public Renderer body;
-    public int lampSlot = 6;
-    [Tooltip("The points that poke its screen (the first-person ape's index fingertips).")]
+    public int lampSlot = -1;
     public Transform[] fingertips = new Transform[0];
-    [Tooltip("Assets/Gilla/Fonts: the title's (PixelOperatorHB8), everything else's (GillaLCD).")]
     public TextAsset titleFont;
-    [Tooltip("Assets/Gilla/Fonts: the title's (PixelOperatorHB8), everything else's (GillaLCD).")]
     public TextAsset textFont;
-    [Tooltip("It boots when your head comes this close (m) in front of it, and goes dark past WakeRange + 1.")]
     public float wakeRange = 2.6f;
-    [Tooltip("Between one eject and the next (s).")]
     public float ejectEvery = 0.9f;
-    [Header("Sounds")]
     public AudioClip[] putInSounds;
     public AudioClip storedSound;
     public AudioClip ejectSound;
@@ -111,66 +106,38 @@ public class GillaStash : MonoBehaviour
     public AudioClip bootSound;
     public AudioClip offSound;
 
-    // The screen's pixels (its quad is 0.6 x 0.29 m), laid out as the other Gilla boards are (GillaBoardLook):
-    // the title and what's kept at the top, the tiles on the left, what's picked and EJECT on the right.
     private const int W = 512;
-    private const int H = 248;
-    private const int Cols = 4;
-    private const int Rows = 2;
-    private const int PerPage = Cols * Rows;
-    private const int TileW = 78;
-    private const int TileH = 96;
-    private const int GapX = 6;
-    private const int GapY = 6;
-    private const int GridX = 12;
-    private const int GridY = 42;
-    private const int ModelH = 56;
-    private const float GoesDownFor = 0.6f;
-    private const float ComesOutFor = 0.55f;
-    private const float HoldFor = 0.6f;
-    private const float TouchDepth = 0.012f;
-    private const float HoverDepth = 0.06f;
-    // A desktop hand (GorillaSim's click mode) is put a little past what's clicked.
-    private const float DeskDepth = 0.12f;
-    private const int EatsFrom = 200;
-    private const float OwedGiveUp = 15f;
-    private const int TrayHolds = 3;
+    private const int H = 288;
+    private const int PerPage = 6;
 
-    private static readonly RectInt PrevRect = new RectInt(332, 9, 20, 18);
-    private static readonly RectInt PageRect = new RectInt(354, 9, 48, 18);
-    private static readonly RectInt NextRect = new RectInt(404, 9, 20, 18);
-    private static readonly RectInt InfoRect = new RectInt(352, 42, 148, 118);
-    private static readonly RectInt BarRect = new RectInt(352, 166, 148, 5);
-    private static readonly RectInt ButtonRect = new RectInt(352, 175, 148, 54);
-    private static readonly RectInt BannerRect = new RectInt(352, 231, 148, 12);
+    private static readonly RectInt InfoRect = new RectInt(318, 30, 184, 104);
+    private static readonly RectInt PageRect = new RectInt(318, 140, 184, 30);
+    private static readonly RectInt ButtonRect = new RectInt(318, 176, 184, 100);
+    private static readonly RectInt PrevRect = new RectInt(318, 140, 44, 30);
+    private static readonly RectInt NextRect = new RectInt(458, 140, 44, 30);
     private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    private static readonly int MainTex = Shader.PropertyToID("_MainTex");
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-    private static readonly Color32 Black = new Color32(6, 6, 6, 255);
-    private static readonly Color32 Scan = new Color32(13, 13, 13, 255);
+    private static readonly Color32 Black = C(6, 6, 6);
+    private static readonly Color32 Scan = C(13, 13, 13);
     private static readonly Color32 Line = GillaBoardLook.Solid;
-    private static readonly Color32 Dim = new Color32(96, 96, 96, 255);
-    private static readonly Color32 Dark = new Color32(40, 40, 40, 255);
-    private static readonly Color32 Bright = new Color32(255, 255, 255, 255);
-    private static readonly Color32 Warn = new Color32(220, 70, 60, 255);
-    private static readonly Color32 Grey = new Color32(70, 70, 70, 255);
+    private static readonly Color32 Dim = C(96, 96, 96);
+    private static readonly Color32 Dark = C(40, 40, 40);
+    private static readonly Color32 Bright = C(255, 255, 255);
+    private static readonly Color32 Warn = C(150, 150, 150);
     private static readonly Color32[] Plain = GillaBoardLook.Soft;
     private static readonly Color32[] Picked = GillaBoardLook.White;
     private static readonly Color32[] DimText = GillaBoardLook.Dim;
-    private static readonly Color32[] Warning = { new Color32(255, 150, 140, 255), new Color32(220, 70, 60, 255) };
-    private static readonly Color32[] DarkText = { new Color32(70, 70, 70, 255), new Color32(70, 70, 70, 255) };
-    private static readonly Color32[] BoltText = { new Color32(250, 252, 255, 255), new Color32(200, 210, 222, 255) };
-    private static readonly Color32 CountTag = new Color32(120, 120, 120, 255);
-    private static readonly Color32 CountTagPicked = GillaBoardLook.Solid;
+    private static readonly Color32[] Warning = GillaBoardLook.Dim;
+    private static readonly Color32[] DarkText = new Color32[] { C(6, 6, 6), C(6, 6, 6) };
+    private static readonly Color32[] BoltText = new Color32[] { C(240, 246, 252), C(160, 182, 205) };
+    private static readonly Color32 CountTag = C(196, 210, 222);
+    private static readonly Color32 CountTagPicked = C(236, 244, 250);
 
     private static readonly List<Owed> owed = new List<Owed>();
+    private int shownOwed = -1;
     private static OwedWatcher watcher;
-    private static readonly List<GillaStash> All = new List<GillaStash>();
-    private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
-    private static float prefabsAt = -100f;
-    private static GillaItemDirector prefabsFrom;
-    public static bool OfflineForTest;
+
+    public static readonly List<GillaStash> All = new List<GillaStash>();
 
     private readonly List<Going> going = new List<Going>();
     private readonly List<Coming> coming = new List<Coming>();
@@ -194,31 +161,96 @@ public class GillaStash : MonoBehaviour
     private float bannerUntil;
     private float work;
     private float flash;
-    private float clunkedAt = -100f;
-    private float deniedAt = -100f;
+    private float clunkedAt = -9f;
+    private float deniedAt = -9f;
     private bool wanted;
     private bool mouseDown;
     private bool dirty = true;
     private string banner;
-    private string hovered;
-    private string pressedThing;
+    private string hovered = "";
+    private string pressedThing = "";
     private bool bannerBad;
     private Vector3 overAt;
-    private bool[] down = new bool[0];
-    private string[] downOn = new string[0];
-    private Color lampColour = Color.black;
-    private float drawnAt = -100f;
+    private readonly bool[] down = new bool[2];
+    private readonly string[] downOn = new string[] { "", "" };
+    private Color lampColour = new Color(0.12f, 0.55f, 0.2f, 1f);
+
+    private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
+    private static float prefabsAt = -1f;
+
+    private readonly Dictionary<GillaItem, float> letGoOver = new Dictionary<GillaItem, float>();
+    private readonly List<GillaItem> letGoDone = new List<GillaItem>();
+    private string ejecting;
+
+    public static bool OfflineForTest;
+
+    private static int OwedCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < owed.Count; i++)
+            {
+                n += owed[i].labels.Count;
+            }
+            return n;
+        }
+    }
+
+    // Things put in that aren't kept yet (still waiting to be sure they've gone from the room).
+    public static int Saving => OwedCount;
+
+    private int Pages => Mathf.Max(1, (Kinds().Count + PerPage - 1) / PerPage);
+
+    private Vector2 Size
+    {
+        get
+        {
+            if (screen != null)
+            {
+                Vector3 s = screen.transform.lossyScale;
+                return new Vector2(s.x, s.y);
+            }
+            return Vector2.one;
+        }
+    }
+
+    public string Selected => selected;
+
+    public string Banner => Time.time - bannerUntil < 0f ? banner : null;
+
+    public bool IsOn => awake >= 1f;
+
+    public int Page => page;
+
+    public int TileCount => tiles.Count;
+
+    public Vector3 ButtonAt
+    {
+        get
+        {
+            if (tileRoot != null)
+            {
+                // RECOVERY: unsure — the build's centre sum is cut short in the decompile; the button's middle is used.
+                Vector2 p = new Vector2(ButtonRect.x + ButtonRect.width * 0.5f, ButtonRect.y + ButtonRect.height * 0.5f);
+                return tileRoot.TransformPoint(ToLocal(p));
+            }
+            return transform.position;
+        }
+    }
+
+    public int GoingIn => going.Count;
+
+    public int ComingOut => coming.Count;
+
+    public Vector3 OutOfItsFront => Ahead();
 
     private static Color32 C(byte r, byte g, byte b)
     {
         return new Color32(r, g, b, 255);
     }
 
-    // Things kept but not yet counted (their network objects aren't gone yet).
-    public static int OwedCount
-    {
-        get { return owed.Count; }
-    }
+    // ---------------------------------------------------------------- owed (networked things going in)
 
     private static void Owe(Owed o)
     {
@@ -237,188 +269,257 @@ public class GillaStash : MonoBehaviour
     {
         owed.Clear();
         watcher = null;
-        All.Clear();
-        prefabs.Clear();
-        prefabsAt = -100f;
-        prefabsFrom = null;
-        OfflineForTest = false;
     }
 
-    // What's owed is kept once its thing is gone from the room.
     private static void Confirm()
     {
         for (int i = owed.Count - 1; i >= 0; i--)
         {
             Owed o = owed[i];
-            bool gone;
-            NetworkObject obj = null;
             if (o.runner == null || !o.runner.IsRunning)
             {
-                gone = true;
-            }
-            else
-            {
-                gone = !o.runner.TryFindObject(o.id, out obj) || obj == null;
-            }
-            // the room has it going into a stash for you: kept (and it's taken off the room)
-            bool stashed = !gone && o.net != null && o.net.StashedFor(o.me, o.eats);
-            if (gone || stashed)
-            {
-                if (o.goneTick < 0 && o.runner != null && o.runner.IsRunning) o.goneTick = o.runner.Tick;
+                Debug.LogWarning("[GillaStash] " + string.Join(", ", o.labels) + " not put on: its room went before it was sure they'd gone from it");
                 owed.RemoveAt(i);
-                Keep(o.labels);
-                if (stashed && obj != null && obj.HasStateAuthority)
-                {
-                    try
-                    {
-                        o.net.RemoveFromRoom();
-                    }
-                    catch (Exception e)
-                    {
-                        Debug.LogWarning("[GillaStash] couldn't take a kept thing off the room: " + e.Message);
-                    }
-                }
                 continue;
             }
-            if (Time.unscaledTime - o.since > OwedGiveUp && obj != null && obj.HasStateAuthority)
+            if (o.net != null && o.net.Live && !o.net.StashedFor(o.me, o.eats))
             {
-                // It should have gone by now: take it off the room ourselves (counted next time round).
-                try
-                {
-                    o.runner.Despawn(obj);
-                }
-                catch (Exception)
-                {
-                    owed.RemoveAt(i);
-                }
-            }
-            else if (Time.unscaledTime - o.since > OwedGiveUp * 2f)
-            {
-                owed.RemoveAt(i);
-                // never taken as the stash's: turned away, it's back in the world (out of a stash's front)
+                Debug.LogWarning("[GillaStash] " + string.Join(", ", o.labels) + " not put on: another player took it over before it was out of the room");
                 if (o.item != null)
                 {
-                    GillaStash near = NearestTo(o.item.transform.position);
-                    if (near != null) o.item.transform.position = near.Ahead() + Vector3.up * 0.1f;
                     o.item.Unstashed();
-                    if (o.net != null) o.net.ThrownHere();
                 }
-                Debug.LogWarning("[GillaStash] a thing put in never left the room: not kept, given back");
+                owed.RemoveAt(i);
+                continue;
+            }
+            int tick = o.runner.LatestServerTick.Raw;
+            if (o.goneTick < 0)
+            {
+                o.goneTick = tick;
+                continue;
+            }
+            if (RoomWord.CameBack(o.runner))
+            {
+                o.goneTick = tick;
+                continue;
+            }
+            if ((tick - o.goneTick) * o.runner.DeltaTime < RoomWord.Sure(o.runner))
+            {
+                continue;
+            }
+            owed.RemoveAt(i);
+            if (o.runner.TryFindObject(o.id, out NetworkObject obj) && obj != null)
+            {
+                Debug.LogWarning("[GillaStash] " + string.Join(", ", o.labels) + " not put on: it's still in the room");
+                continue;
+            }
+            foreach (string label in o.labels)
+            {
+                GillaStashSave.Add(label);
+            }
+            if (o.proofs != null)
+            {
+                foreach (int proof in o.proofs)
+                {
+                    GillaCloud.SeekWaveMargin(proof);
+                }
             }
         }
     }
 
-    private static void Keep(List<string> labels)
-    {
-        if (labels == null) return;
-        int kept = 0;
-        for (int i = 0; i < labels.Count; i++)
-        {
-            if (GillaStashSave.Add(labels[i])) kept++;
-        }
-        if (kept < labels.Count) Debug.LogWarning("[GillaStash] " + (labels.Count - kept) + " of " + labels.Count + " things didn't fit");
-        foreach (GillaStash s in All)
-        {
-            if (s != null) s.Stored();
-        }
-    }
+    // ---------------------------------------------------------------- what can be made
 
-    // A thing's prefab by its label (what the director makes, what the shops sell).
     public static GameObject PrefabOf(string label)
     {
-        if (string.IsNullOrEmpty(label)) return null;
-        Learn();
-        GameObject p;
-        return prefabs.TryGetValue(label, out p) && p != null ? p : null;
+        if (string.IsNullOrEmpty(label))
+        {
+            return null;
+        }
+        if (prefabs.Count == 0 || (!prefabs.ContainsKey(label) && Time.unscaledTime - prefabsAt > 5f))
+        {
+            Learn();
+        }
+        return prefabs.TryGetValue(label, out GameObject p) ? p : null;
     }
 
     private static void Learn()
     {
-        GillaItemDirector director = GillaItemDirector.Instance;
-        if (director == prefabsFrom && Time.unscaledTime - prefabsAt < 10f && prefabs.Count > 0) return;
-        prefabsFrom = director;
         prefabsAt = Time.unscaledTime;
-        prefabs.Clear();
-        void Add(GameObject p)
+        GillaItemDirector director = GillaItemDirector.Instance;
+        if (director != null)
         {
-            if (p == null) return;
-            GillaItem gi = p.GetComponent<GillaItem>();
-            if (gi == null || string.IsNullOrEmpty(gi.label) || prefabs.ContainsKey(gi.label)) return;
-            prefabs[gi.label] = p;
-        }
-        if (director != null && director.kinds != null)
-        {
-            foreach (GillaItemDirector.Kind k in director.kinds)
+            if (director.kinds != null)
             {
-                if (k != null) Add(k.prefab);
+                for (int i = 0; i < director.kinds.Length; i++)
+                {
+                    if (director.kinds[i] != null)
+                    {
+                        Add(director.kinds[i].prefab);
+                    }
+                }
+            }
+            if (director.spots != null)
+            {
+                for (int i = 0; i < director.spots.Length; i++)
+                {
+                    if (director.spots[i] != null && director.spots[i].kind != null)
+                    {
+                        Add(director.spots[i].kind.prefab);
+                    }
+                }
             }
         }
-        GillaSpawnables sp = GillaSpawnables.Get();
-        if (sp != null)
+        GillaSpawnables made = GillaSpawnables.Get();
+        if (made != null)
         {
-            Add(sp.dynamite);
-            Add(sp.egg);
-            Add(sp.bearTrap);
-            Add(sp.pickaxe);
-            Add(sp.tablet);
-            Add(sp.woodPickaxe);
-            Add(sp.metalPickaxe);
-            Add(sp.backpack);
-            Add(sp.obsidianPickaxe);
-            Add(sp.tacticalBackpack);
+            Add(made.egg);
+            Add(made.bearTrap);
+            Add(made.dynamite);
+            Add(made.woodPickaxe);
+            Add(made.metalPickaxe);
+            Add(made.backpack);
+            Add(made.obsidianPickaxe);
+            Add(made.emberPickaxe);
+            Add(made.tacticalBackpack);
+            Add(made.tablet);
+        }
+
+        static void Add(GameObject p)
+        {
+            if (p == null || !p.TryGetComponent(out GillaItem item) || item.keeps || string.IsNullOrEmpty(item.label))
+            {
+                return;
+            }
+            if (!prefabs.ContainsKey(item.label))
+            {
+                prefabs[item.label] = p;
+            }
         }
     }
 
-    // It keeps this: a thing a recycler would take, that it can make again, and all that's in it.
     public static bool Takes(GillaItem item)
     {
-        if (item == null || item.keeps || !item.recycles || item.Gone || item.Swallowed) return false;
-        if (PrefabOf(item.label) == null) return false;
-        List<string> all = Contents(item);
-        for (int i = 1; i < all.Count; i++)
+        if (item == null || item.keeps || item.Floats || item.StaffOnly || item.Gone)
         {
-            if (PrefabOf(all[i]) == null) return false;
+            return false;
+        }
+        if (PrefabOf(item.label) == null)
+        {
+            return false;
+        }
+        if (item.TryGetComponent(out GillaDynamite d) && (d.IsLit || d.IsBlown))
+        {
+            return false;
+        }
+        if (item.TryGetComponent(out GillaBearTrap trap) && trap.Spent)
+        {
+            return false;
         }
         return true;
     }
 
     private static bool OnNetwork(GillaItem item)
     {
-        return item != null && item.Net != null && item.Net.Live;
+        if (OfflineForTest)
+        {
+            return false;
+        }
+        return item.Net != null && item.Net.Live;
     }
 
-    // The thing's label, and those of what's in it (a backpack's).
+    // What's in a backpack going in (not the backpack itself).
     private static List<string> Contents(GillaItem item)
     {
-        List<string> labels = new List<string>();
-        if (item == null) return labels;
-        labels.Add(item.label);
-        GillaBackpack bag = item.GetComponent<GillaBackpack>();
-        if (bag != null)
+        List<string> list = new List<string>();
+        if (item != null && item.TryGetComponent(out GillaBackpack pack) && pack != null)
         {
-            for (int i = 0; i < bag.Count; i++)
+            for (int i = 0; i < pack.Count; i++)
             {
-                string l = bag.LabelAt(i);
-                if (!string.IsNullOrEmpty(l)) labels.Add(l);
+                string label = pack.LabelAt(i);
+                if (!string.IsNullOrEmpty(label) && PrefabOf(label) != null)
+                {
+                    list.Add(label);
+                }
             }
         }
-        return labels;
+        return list;
     }
+
+    private static string WhyNotInside(GillaBackpack pack)
+    {
+        if (pack.LitInside)
+        {
+            return "LIT DYNAMITE IN IT";
+        }
+        return null;
+    }
+
+    private static List<int> ProofsOf(GillaItem item, GillaBackpack pack)
+    {
+        List<int> proofs = null;
+        if (item.Net != null && item.Net.Live && item != null && GillaBoltShop.NumberedKindOf(item.label) != null && OwnProof(item))
+        {
+            proofs = new List<int> { item.Net.ProofNumberNow };
+        }
+        if (pack != null && pack.Count >= 1)
+        {
+            string me = GillaCloud.CornerArm;
+            proofs ??= new List<int>();
+            pack.NumbersOf(me, proofs);
+        }
+        return proofs;
+    }
+
+    private void Refuse(GillaItem item, string why)
+    {
+        refused.Add(item);
+        banner = why;
+        bannerBad = true;
+        dirty = true;
+        bannerUntil = Time.time + 2.5f;
+        if (Time.time - deniedAt >= 0.5f)
+        {
+            deniedAt = Time.time;
+            Play(denySound, 0.7f);
+        }
+    }
+
+    // ---------------------------------------------------------------- life
 
     private void OnEnable()
     {
-        if (!All.Contains(this)) All.Add(this);
+        if (!All.Contains(this))
+        {
+            All.Add(this);
+        }
+        title = titleFont != null ? new ScreenFont(titleFont.text) : null;
+        text = textFont != null ? new ScreenFont(textFont.text) : null;
+        if (screen == null)
+        {
+            return;
+        }
+        tex = new Texture2D(W, H, TextureFormat.RGBA32, true);
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.name = "GillaStash";
+        tex.hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave;
+        px = new Color32[W * H];
+        awake = 0f;
+        Draw();
+        if (!Application.isPlaying)
+        {
+            return;
+        }
         GillaStashSave.Changed += OnChanged;
-        dirty = true;
     }
 
     private void OnDisable()
     {
         All.Remove(this);
         GillaStashSave.Changed -= OnChanged;
-        for (int i = 0; i < coming.Count; i++)
+        foreach (Coming c in coming)
         {
-            if (coming[i].item != null) LetGo(coming[i], false);
+            LetGo(c, false);
         }
         coming.Clear();
     }
@@ -426,339 +527,698 @@ public class GillaStash : MonoBehaviour
     private void OnChanged()
     {
         dirty = true;
-        if (selected != null && GillaStashSave.CountOf(selected) <= 0)
-        {
-            selected = null;
-        }
     }
 
     private void Start()
     {
-        title = titleFont != null ? new ScreenFont(titleFont.text) : null;
-        text = textFont != null ? new ScreenFont(textFont.text) : null;
-        tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Point;
-        tex.wrapMode = TextureWrapMode.Clamp;
-        tex.name = "GillaStash";
-        px = new Color32[W * H];
-        block = new MaterialPropertyBlock();
-        lampBlock = new MaterialPropertyBlock();
-        int n = fingertips != null ? fingertips.Length : 0;
-        down = new bool[n];
-        downOn = new string[n];
-        if (screen != null)
+        if (!Application.isPlaying || screen == null)
         {
-            GameObject root = new GameObject("StashTiles");
-            tileRoot = root.transform;
-            tileRoot.SetParent(transform, false);
+            return;
         }
+        if (fingertips == null || fingertips.Length == 0)
+        {
+            PressKey[] keys = FindObjectsByType<PressKey>(FindObjectsSortMode.InstanceID);
+            foreach (PressKey k in keys)
+            {
+                if (k.fingertips != null && k.fingertips.Length != 0)
+                {
+                    fingertips = k.fingertips;
+                    break;
+                }
+            }
+        }
+        if (body != null && lampSlot >= 0 && lampSlot < body.sharedMaterials.Length && body.sharedMaterials[lampSlot] != null)
+        {
+            lampColour = body.sharedMaterials[lampSlot].GetColor(BaseColor);
+        }
+        tileRoot = new GameObject("StashTiles").transform;
+        tileRoot.SetParent(transform, false);
+        tileRoot.SetPositionAndRotation(screen.transform.position, screen.transform.rotation);
+        Vector3 s = transform.lossyScale;
+        tileRoot.localScale = new Vector3(1f / Mathf.Max(Mathf.Abs(s.x), 1e-4f), 1f / Mathf.Max(Mathf.Abs(s.y), 1e-4f), 1f / Mathf.Max(Mathf.Abs(s.z), 1e-4f));
         Draw();
-    }
-
-    private void OnDestroy()
-    {
-        if (tex != null) Destroy(tex);
     }
 
     private void Update()
     {
+        if (!Application.isPlaying || px == null)
+        {
+            return;
+        }
         float dt = Time.deltaTime;
-        if (dt <= 0f) return;
         GillaStashSave.Tick();
         Wake(dt);
         Take();
         GoDown(dt);
         PushOut(dt);
-        if (awake > 0.01f)
+        if (awake >= 1f)
         {
-            Fix();
             Touch(dt);
         }
-        ShowTiles(dt);
-        Lamps(dt);
-        pressFlash = Mathf.Max(0f, pressFlash - dt * 4f);
-        flash = Mathf.Max(0f, flash - dt * 2f);
-        if (banner != null && Time.time > bannerUntil)
+        if (pressFlash > 0f)
+        {
+            pressFlash -= dt;
+            dirty = true;
+        }
+        if (banner != null && Time.time >= bannerUntil)
         {
             banner = null;
             dirty = true;
         }
-        bool moving = holdFill > 0f || pressFlash > 0f || flash > 0f || (awake > 0f && awake < 1f);
-        if (dirty || (moving && Time.time - drawnAt > 0.05f)) Draw();
+        if (GillaStashSave.Count != shownCount)
+        {
+            shownCount = GillaStashSave.Count;
+            Fix();
+            dirty = true;
+        }
+        if (OwedCount != shownOwed)
+        {
+            shownOwed = OwedCount;
+            dirty = true;
+        }
+        ShowTiles(dt);
+        Lamps(dt);
+        if (dirty)
+        {
+            Draw();
+        }
     }
 
-    // It boots as your head comes near its front, and goes dark once you're well away.
+    // On when someone's in front of it, close.
     private void Wake(float dt)
     {
-        Camera cam = Camera.main;
-        bool near = false;
-        bool far = true;
-        if (cam != null)
+        Transform head = Camera.main != null ? Camera.main.transform : null;
+        bool want = false;
+        if (head != null && screen != null)
         {
-            Vector3 head = cam.transform.position;
-            Vector3 at = screen != null ? screen.transform.position : transform.position;
-            Vector3 d = head - at;
-            Vector3 frontWay = screen != null ? -screen.transform.forward : transform.forward;
-            float dist = d.magnitude;
-            near = dist <= wakeRange && Vector3.Dot(d, frontWay) > -0.2f;
-            far = dist > wakeRange + 1f;
+            Vector3 d = head.position - screen.transform.position;
+            float front = -Vector3.Dot(d, screen.transform.forward);
+            if (front > 0.1f)
+            {
+                float dist = d.magnitude;
+                want = dist < wakeRange || (wanted && dist < wakeRange + 1f) || going.Count > 0;
+            }
+            else
+            {
+                want = going.Count > 0;
+            }
         }
-        if (near && !wanted)
+        if (wanted != want)
         {
-            wanted = true;
-            Play(bootSound, 0.5f);
-            dirty = true;
-        }
-        else if (far && wanted)
-        {
-            wanted = false;
-            Play(offSound, 0.4f);
-            dirty = true;
-            holdFill = 0f;
-            pressedThing = null;
+            wanted = want;
+            Play(want ? bootSound : offSound, 0.5f);
+            if (want)
+            {
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    tiles[i].pop = i * -0.12f;
+                }
+            }
+            else
+            {
+                holdFill = 0f;
+            }
         }
         float was = awake;
-        awake = Mathf.MoveTowards(awake, wanted ? 1f : 0f, dt * (wanted ? 2.5f : 1.5f));
-        if (was != awake) dirty = true;
-    }
-
-    // Things of yours in the hopper go down into it.
-    private void Take()
-    {
-        if (hopper == null) return;
-        refused.RemoveWhere(i => i == null || !InHopper(i));
-        for (int n = GillaItem.All.Count - 1; n >= 0; n--)
+        awake = Mathf.MoveTowards(awake, wanted ? 1f : 0f, dt / (wanted ? 0.7f : 0.25f));
+        if (awake != was)
         {
-            if (n >= GillaItem.All.Count) continue;
-            GillaItem i = GillaItem.All[n];
-            if (i == null || i.Hand >= 0 || i.Gone || i.Swallowed || i.Pinned || !i.Mine || refused.Contains(i)) continue;
-            if (!InHopper(i)) continue;
-            GillaBackpack bag = i.GetComponent<GillaBackpack>();
-            if (bag != null && bag.OnABack) continue;
-            if (!Takes(i))
-            {
-                refused.Add(i);
-                Say("IT CAN'T KEEP THAT", true);
-                Play(denySound, 0.7f);
-                Push(i);
-                continue;
-            }
-            List<string> labels = Contents(i);
-            if (!GillaStashSave.Fits(labels.Count + Owing()) || !RoomForEach(labels))
-            {
-                refused.Add(i);
-                Say("YOUR STASH IS FULL", true);
-                Play(denySound, 0.7f);
-                Push(i);
-                continue;
-            }
-            Going g = new Going();
-            g.item = i;
-            g.t = 0f;
-            g.from = i.transform.position;
-            g.size = i.transform.localScale;
-            g.turn = i.transform.rotation;
-            g.spin = UnityEngine.Random.onUnitSphere * UnityEngine.Random.Range(200f, 380f);
-            g.labels = labels;
-            g.me = NetworkApe.Local != null && NetworkApe.Local.Object != null ? NetworkApe.Local.Object.StateAuthority : PlayerRef.None;
-            // how many times it had been eaten as it went in: the room has it as a stash's, paid to you,
-            // once it's been eaten once more by a stash (GillaItemNet.StashedFor)
-            g.eats = i.Net != null ? i.Net.Swallows : 0;
-            i.Swallow(GillaItemNet.InStash);
-            going.Add(g);
-            Sfx.Play(putInSounds, i.transform.position, 0.75f, 0.94f, 1.06f);
-            work = 1f;
             dirty = true;
         }
     }
 
-    private int Owing()
-    {
-        int n = 0;
-        for (int i = 0; i < owed.Count; i++) n += owed[i].labels != null ? owed[i].labels.Count : 0;
-        foreach (GillaStash s in All)
-        {
-            if (s == null) continue;
-            for (int i = 0; i < s.going.Count; i++) n += s.going[i].labels != null ? s.going[i].labels.Count : 0;
-        }
-        return n;
-    }
+    // ---------------------------------------------------------------- going in
 
-    // No more of any one thing than the stash keeps of one (counting what's on its way in).
-    private static bool RoomForEach(List<string> labels)
+    private void Take()
     {
-        Dictionary<string, int> n = new Dictionary<string, int>();
-        void Count(List<string> ls)
+        if (hopper == null)
         {
-            if (ls == null) return;
-            for (int i = 0; i < ls.Count; i++)
+            return;
+        }
+        if (refused.Count > 0)
+        {
+            refused.RemoveWhere(i => i == null || i.Hand >= 0 || (!InHopper(i) && !OverMouth(i.transform.position)));
+        }
+        ForgetLetGo();
+        foreach (GillaItem i in GillaItem.All)
+        {
+            if (i == null || i.Swallowed || i.Gone || i.Hand >= 0 || i.Worn || !i.Mine || !i.HeldLastByMe || refused.Contains(i))
             {
-                int c;
-                n.TryGetValue(ls[i], out c);
-                n[ls[i]] = c + 1;
+                continue;
             }
+            if (!letGoOver.ContainsKey(i) && !InHopper(i))
+            {
+                continue;
+            }
+            if (!Takes(i))
+            {
+                Refuse(i, "CAN'T STASH THAT");
+                continue;
+            }
+            if (!OnNetwork(i))
+            {
+                refused.Add(i);
+                Say("ONLY IN A ROOM", true);
+                if (Time.time - deniedAt >= 0.5f)
+                {
+                    deniedAt = Time.time;
+                    Play(denySound, 0.7f);
+                }
+                continue;
+            }
+            if (i.TryGetComponent(out GillaBackpack pack) && pack != null)
+            {
+                if (pack.Settling)
+                {
+                    continue;
+                }
+                string why = WhyNotInside(pack);
+                if (why != null)
+                {
+                    Refuse(i, why);
+                    continue;
+                }
+            }
+            List<string> contents = Contents(i);
+            if (!GillaStashSave.Fits(contents.Count + OwedCount + 1))
+            {
+                refused.Add(i);
+                Say(contents.Count > 0 ? "STASH FULL" : "YOUR STASH IS FULL", true);
+                if (Time.time - deniedAt >= 0.5f)
+                {
+                    deniedAt = Time.time;
+                    Play(denySound, 0.7f);
+                }
+                continue;
+            }
+            List<string> labels = new List<string>(contents);
+            labels.Add(i.label);
+            List<int> proofs = ProofsOf(i, pack);
+            letGoOver.Remove(i);
+            i.Swallow(-1);
+            GillaItemNet net = i.Net;
+            bool live = net != null && net.Live;
+            Going g = new Going
+            {
+                item = i,
+                from = i.transform.position,
+                turn = i.transform.rotation,
+                size = i.transform.localScale,
+                spin = UnityEngine.Random.onUnitSphere * UnityEngine.Random.Range(90f, 200f),
+                labels = labels,
+                me = live ? net.Runner.LocalPlayer : PlayerRef.None,
+                eats = live ? net.Swallows : 0,
+                proofs = proofs
+            };
+            going.Add(g);
+            selected = i.label;
+            page = Mathf.Max(0, Kinds().IndexOf(i.label)) / PerPage;
+            Say(contents.Count > 0 ? i.label + " AND " + contents.Count + " IN IT STASHED" : i.label + " STASHED", false);
+            if (Time.time - clunkedAt >= 0.25f)
+            {
+                clunkedAt = Time.time;
+                if (putInSounds != null && putInSounds.Length != 0)
+                {
+                    Sfx.Play(putInSounds, hopper.position, 0.7f, 0.9f, 1.1f);
+                }
+                Play(storedSound, 0.55f);
+            }
+            flash = 1f;
+            dirty = true;
         }
-        Count(labels);
-        for (int i = 0; i < owed.Count; i++) Count(owed[i].labels);
-        foreach (GillaStash s in All)
-        {
-            if (s == null) continue;
-            for (int i = 0; i < s.going.Count; i++) Count(s.going[i].labels);
-        }
-        foreach (KeyValuePair<string, int> kv in n)
-        {
-            if (GillaStashSave.CountOf(kv.Key) + kv.Value > GillaStashSave.MostOfOne) return false;
-        }
-        return true;
     }
 
     private bool InHopper(GillaItem item)
     {
-        return item != null && InSpace(item.transform.position);
+        if (hopper == null || item == null)
+        {
+            return false;
+        }
+        Vector3 p = item.transform.position;
+        if ((p - hopper.position).sqrMagnitude > 2.25f)
+        {
+            return false;
+        }
+        if (InSpace(p))
+        {
+            return true;
+        }
+        bool any = false;
+        Bounds b = default;
+        if (item.Colliders != null)
+        {
+            foreach (Collider c in item.Colliders)
+            {
+                if (c == null || !c.enabled)
+                {
+                    continue;
+                }
+                if (!any)
+                {
+                    b = c.bounds;
+                    any = true;
+                }
+                else
+                {
+                    b.Encapsulate(c.bounds);
+                }
+            }
+        }
+        if (!any)
+        {
+            return false;
+        }
+        if (InSpace(b.center))
+        {
+            return true;
+        }
+        return TouchesMouth(item);
+    }
+
+    // A thing let go of over a stash's mouth (from a hand, slowly): it's taken even if it bounces off the rim.
+    public static bool LetGoOver(GillaItem item, Vector3 hand, Vector3 velocity)
+    {
+        if (item == null || item.Bound || item.Floats)
+        {
+            return false;
+        }
+        if (velocity.sqrMagnitude > 9f)
+        {
+            return false;
+        }
+        foreach (GillaStash s in All)
+        {
+            if (s != null && s.OverMouth(hand))
+            {
+                s.refused.Remove(item);
+                s.letGoOver[item] = Time.time;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void ForgetLetGo()
+    {
+        if (letGoOver.Count == 0)
+        {
+            return;
+        }
+        letGoDone.Clear();
+        foreach (KeyValuePair<GillaItem, float> kv in letGoOver)
+        {
+            GillaItem i = kv.Key;
+            if (i == null || i.Hand >= 0 || i.Swallowed || i.Gone || refused.Contains(i) || Time.time - kv.Value > 4f)
+            {
+                letGoDone.Add(i);
+            }
+        }
+        foreach (GillaItem i in letGoDone)
+        {
+            letGoOver.Remove(i);
+        }
+    }
+
+    private bool OverMouth(Vector3 p)
+    {
+        if (hopper == null)
+        {
+            return false;
+        }
+        Vector3 l = hopper.InverseTransformPoint(p);
+        Vector3 s = hopper.lossyScale;
+        float sx = Mathf.Max(Mathf.Abs(s.x), 1e-4f);
+        float sy = Mathf.Max(Mathf.Abs(s.y), 1e-4f);
+        float sz = Mathf.Max(Mathf.Abs(s.z), 1e-4f);
+        return Mathf.Abs(l.x) <= 0.03f / sx + 0.5f && Mathf.Abs(l.z) <= 0.03f / sz + 0.5f
+            && l.y <= 0.45f / sy + 0.5f && l.y >= -0.12f / sy - 0.5f;
+    }
+
+    private bool TouchesMouth(GillaItem item)
+    {
+        if (item.Colliders == null)
+        {
+            return false;
+        }
+        Vector3 mouth = hopper.TransformPoint(0f, 0.5f, 0f);
+        foreach (Collider c in item.Colliders)
+        {
+            if (c == null || !c.enabled)
+            {
+                continue;
+            }
+            if (c is MeshCollider mc && !mc.convex)
+            {
+                continue;
+            }
+            Vector3 q = c.ClosestPoint(mouth);
+            if (InSpace(q) && hopper.InverseTransformPoint(q).y >= 0f)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private bool InSpace(Vector3 p)
     {
-        if (hopper == null) return false;
         Vector3 l = hopper.InverseTransformPoint(p);
-        return Mathf.Abs(l.x) <= 0.5f && Mathf.Abs(l.y) <= 0.5f && Mathf.Abs(l.z) <= 0.5f;
+        float sy = Mathf.Max(Mathf.Abs(hopper.lossyScale.y), 1e-4f);
+        return Mathf.Abs(l.x) <= 0.5f && Mathf.Abs(l.z) <= 0.5f && l.y <= 0.5f + 0.2f / sy && l.y >= -0.5f - 0.12f / sy;
     }
 
     private void GoDown(float dt)
     {
-        for (int n = going.Count - 1; n >= 0; n--)
+        for (int i = going.Count - 1; i >= 0; i--)
         {
-            Going g = going[n];
+            Going g = going[i];
             if (g.item == null)
             {
-                going.RemoveAt(n);
+                going.RemoveAt(i);
                 continue;
             }
-            g.t += dt / GoesDownFor;
-            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(g.t));
-            Vector3 to = chute != null ? chute.position : transform.position;
-            Transform t = g.item.transform;
-            t.position = Vector3.Lerp(g.from, to, k);
-            t.rotation = Quaternion.Euler(g.spin * g.t) * g.turn;
-            t.localScale = g.size * (1f - 0.85f * k * k);
-            if (g.t < 1f) continue;
-            going.RemoveAt(n);
-            GillaItem item = g.item;
-            if (OnNetwork(item) && !OfflineForTest)
+            GillaItemNet net = g.item.Net;
+            if (!OfflineForTest && net != null && net.Live && !net.StashedFor(g.me, g.eats))
             {
-                Owed o = new Owed();
-                o.labels = g.labels;
-                o.runner = item.Net.Runner;
-                o.item = item;
-                o.net = item.Net;
-                o.id = item.Net.Object.Id;
-                o.me = g.me;
-                o.eats = g.eats;
-                o.since = Time.unscaledTime;
-                item.Stashed();   // out of sight here (the room has it as a stash's already)
-                Owe(o);
+                g.item.Unstashed();
+                going.RemoveAt(i);
+                continue;
             }
-            else
+            g.t += dt * 2f;
+            float k = Mathf.Clamp01(g.t);
+            Vector3 to = chute != null ? chute.position : hopper.position + Vector3.down * 0.3f;
+            float e = Mathf.SmoothStep(0f, 1f, k);
+            Transform t = g.item.transform;
+            t.position = Vector3.Lerp(g.from, to, e);
+            t.rotation = Quaternion.Euler(g.spin * g.t) * g.turn;
+            t.localScale = g.size * (1f - 0.8f * Mathf.Min(1f, e * e));
+            if (g.t < 1f)
             {
-                item.Recycle();
-                Destroy(item.gameObject);
-                Keep(g.labels);
+                continue;
+            }
+            going.RemoveAt(i);
+            if (OfflineForTest || (net != null && net.Live))
+            {
+                g.item.Recycle();
+                if (OfflineForTest || net == null)
+                {
+                    foreach (string label in g.labels)
+                    {
+                        GillaStashSave.Add(label);
+                    }
+                }
+                else
+                {
+                    Owe(new Owed
+                    {
+                        labels = g.labels,
+                        runner = net.Runner,
+                        item = g.item,
+                        net = net,
+                        id = net.Object.Id,
+                        me = g.me,
+                        eats = g.eats,
+                        proofs = g.proofs
+                    });
+                }
             }
         }
-        work = Mathf.MoveTowards(work, going.Count > 0 ? 1f : 0f, dt * 2f);
+        work = Mathf.MoveTowards(work, going.Count > 0 ? 1f : 0f, (going.Count > 0 ? 4f : 1.5f) * dt);
     }
 
-    private void Stored()
-    {
-        flash = 1f;
-        clunkedAt = Time.time;
-        Play(storedSound, 0.7f);
-        dirty = true;
-    }
+    // ---------------------------------------------------------------- coming out
 
-    // Takes one of what's picked out of the stash and out of the bay. False when it can't.
     public bool Eject()
     {
-        if (Time.time < nextEject) return false;
-        if (string.IsNullOrEmpty(selected) || GillaStashSave.CountOf(selected) <= 0)
+        if (Time.time < nextEject || string.IsNullOrEmpty(selected) || ejecting != null)
         {
-            Say("PICK SOMETHING FIRST", true);
-            Play(denySound, 0.7f);
+            return false;
+        }
+        nextEject = Time.time + ejectEvery;
+        string label = selected;
+        if (GillaStashSave.CountOf(label) <= 0)
+        {
+            Fix();
             return false;
         }
         if (TrayFull())
         {
-            Say("TAKE WHAT'S OUT FIRST", true);
+            banner = "PICK UP WHAT CAME OUT FIRST";
+            bannerBad = true;
+            dirty = true;
+            bannerUntil = Time.time + 2.5f;
             Play(denySound, 0.7f);
             return false;
         }
-        string label = selected;
-        if (!GillaStashSave.Take(label))
+        if (!CanMake(label, out string why))
         {
-            Play(denySound, 0.7f);
-            return false;
-        }
-        string why;
-        if (!Spawn(label, out why))
-        {
-            GillaStashSave.Add(label);
             Say(why, true);
             Play(denySound, 0.7f);
             return false;
         }
-        nextEject = Time.time + ejectEvery;
-        Play(ejectSound, 0.8f);
-        Say(label + " OUT", false);
-        if (GillaStashSave.CountOf(label) <= 0) selected = null;
-        dirty = true;
-        return true;
+        string notReady = GillaStashSave.NotReady;
+        if (notReady != null)
+        {
+            Say(notReady, true);
+            Play(denySound, 0.7f);
+            return false;
+        }
+        ejecting = label;
+        Say("EJECTING " + label + "...", false);
+        if (!OfflineForTest)
+        {
+            string kind = GillaBoltShop.NumberedKindOf(label);
+            // RECOVERY: unsure — the build tests an unnamed GillaCloud getter here; taken as BeatStyle (signed in).
+            // OWNER: no sign-in (kept off on purpose) — not signed in just takes the local stash path below.
+            if (kind != null && GillaCloud.BeatStyle)
+            {
+                if (GillaCloud.SlideCurve(kind, (refusedWhy, number) => Numbered(label, refusedWhy, number)))
+                {
+                    return true;
+                }
+                ejecting = null;
+                Say("CAN'T REACH YOUR ACCOUNT", true);
+                Play(denySound, 0.7f);
+                return false;
+            }
+        }
+        if (GillaStashSave.TakeConfirmed(label, ok => Ejected(label, ok, 0)))
+        {
+            return true;
+        }
+        ejecting = null;
+        Fix();
+        return false;
     }
 
+    private static bool OwnProof(GillaItem item)
+    {
+        return item != null && item.Net != null && item.Net.ProofNumberNow >= 1
+            && string.Equals(item.Net.ProofBuyerNow, GillaCloud.CornerArm, StringComparison.Ordinal);
+    }
+
+    // The server's answer to taking a bought thing out of the stash.
+    private void Numbered(string label, string refused, int number)
+    {
+        if (this == null)
+        {
+            if (string.IsNullOrEmpty(refused) && number >= 1)
+            {
+                GillaCloud.SeekWaveMargin(number);
+            }
+            return;
+        }
+        if (string.IsNullOrEmpty(refused))
+        {
+            if (GillaStashSave.TakeConfirmed(label, ok => Ejected(label, ok, number)))
+            {
+                return;
+            }
+            GillaCloud.SeekWaveMargin(number);
+            ejecting = null;
+            Fix();
+            return;
+        }
+        ejecting = null;
+        if (refused == "none-stashed")
+        {
+            GillaStashSave.Take(label);
+            banner = "THAT " + label + " CAN'T COME OUT";
+        }
+        else
+        {
+            banner = "CAN'T REACH YOUR ACCOUNT";
+        }
+        bannerBad = true;
+        bannerUntil = Time.time + 2.5f;
+        dirty = true;
+        Play(denySound, 0.7f);
+        Fix();
+    }
+
+    private void Ejected(string label, bool ok, int number)
+    {
+        ejecting = null;
+        if (this == null)
+        {
+            if (ok)
+            {
+                GillaStashSave.Add(label);
+            }
+            if (number >= 1)
+            {
+                GillaCloud.SeekWaveMargin(number);
+            }
+            return;
+        }
+        if (!ok)
+        {
+            if (number >= 1)
+            {
+                GillaCloud.SeekWaveMargin(number);
+            }
+            banner = "CAN'T REACH YOUR ACCOUNT";
+            bannerBad = true;
+            bannerUntil = Time.time + 2.5f;
+            dirty = true;
+            Play(denySound, 0.7f);
+            Fix();
+            return;
+        }
+        if (Spawn(label, number, out string why))
+        {
+            banner = label + " EJECTED";
+            bannerBad = false;
+            bannerUntil = Time.time + 2.5f;
+            dirty = true;
+            Play(ejectSound, 0.8f);
+            Tile tile = tiles.FirstOrDefault(x => x.label == label);
+            if (tile != null)
+            {
+                tile.kV += 12f;
+            }
+            flash = 1f;
+            Fix();
+            return;
+        }
+        GillaStashSave.Add(label);
+        if (number >= 1)
+        {
+            GillaCloud.SeekWaveMargin(number);
+        }
+        banner = why;
+        bannerBad = true;
+        bannerUntil = Time.time + 2.5f;
+        dirty = true;
+        Play(denySound, 0.7f);
+        Fix();
+    }
+
+    private bool CanMake(string label, out string why)
+    {
+        why = null;
+        if (PrefabOf(label) == null)
+        {
+            why = "CAN'T MAKE THAT HERE";
+            return false;
+        }
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        NetworkRunner runner = boot != null ? boot.Runner : null;
+        if (runner != null && runner.IsRunning && !OfflineForTest)
+        {
+            // RECOVERY: unsure — the build reads a private NetworkBootstrap flag (PadPalm); taken as Joining.
+            if (boot.Joining)
+            {
+                why = "STILL JOINING - TRY AGAIN";
+            }
+            else if (GillaItem.NoItemsForYou)
+            {
+                why = "NO ITEMS IN " + LobbyText(boot.Kind);
+            }
+            else if (RoomWord.CutOff(runner))
+            {
+                why = "CONNECTION LOST - TRY AGAIN";
+            }
+        }
+        else if (!OfflineForTest)
+        {
+            why = "ONLY IN A ROOM";
+        }
+        return why == null;
+    }
+
+    // Three or more of yours lying in the bay already.
     private bool TrayFull()
     {
-        if (tray == null) return false;
-        int n = coming.Count;
-        Vector3 at = Ahead();
-        for (int i = 0; i < GillaItem.All.Count; i++)
+        if (tray == null)
         {
-            GillaItem item = GillaItem.All[i];
-            if (item == null || item.Gone || item.Swallowed || item.Hand >= 0) continue;
-            if (coming.Exists(c => c.item == item)) continue;
-            Vector3 p = item.transform.position;
-            if ((p - at).sqrMagnitude < 0.3f * 0.3f || (p - tray.position).sqrMagnitude < 0.25f * 0.25f) n++;
+            return false;
         }
-        return n >= TrayHolds;
+        float s = Mathf.Abs(transform.lossyScale.x);
+        Vector3 fwd = Ahead();
+        Vector3 side = Vector3.Cross(Vector3.up, fwd);
+        int n = coming.Count;
+        foreach (GillaItem i in GillaItem.All)
+        {
+            if (i == null || i.Gone || i.Swallowed || i.Hand >= 0)
+            {
+                continue;
+            }
+            if (coming.Exists(c => c.item == i))
+            {
+                continue;
+            }
+            Vector3 d = i.transform.position - tray.position;
+            // RECOVERY: unsure — the height test reads oddly in the decompile; taken as within a metre of the bay.
+            if (Mathf.Abs(d.y) >= 1f)
+            {
+                continue;
+            }
+            float along = Vector3.Dot(fwd, d);
+            if (along <= 0f || along >= 1.6f * s)
+            {
+                continue;
+            }
+            if (Mathf.Abs(Vector3.Dot(side, d)) >= 0.75f * s)
+            {
+                continue;
+            }
+            n++;
+        }
+        return n > 2;
     }
 
-    // Where what comes out ends up: on the floor out of its front.
+    // Out of the bay: away from the tray's back, flat.
     private Vector3 Ahead()
     {
-        Vector3 from = tray != null ? tray.position : transform.position;
-        Vector3 way = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        if (way.sqrMagnitude < 1e-6f) way = Vector3.forward;
-        return from + way.normalized * 0.3f;
+        Vector3 f = tray != null ? -tray.forward : transform.forward;
+        f = Vector3.ProjectOnPlane(f, Vector3.up);
+        if (f.sqrMagnitude > 1e-6f)
+        {
+            return f.normalized;
+        }
+        return transform.forward;
     }
 
-    public Vector3 OutOfItsFront
-    {
-        get { return Ahead(); }
-    }
-
-    private bool Spawn(string label, out string why)
+    private bool Spawn(string label, int number, out string why)
     {
         why = null;
         GameObject prefab = PrefabOf(label);
         if (prefab == null)
         {
-            why = "IT CAN'T MAKE THAT HERE";
+            why = "CAN'T MAKE THAT HERE";
             return false;
         }
-        Vector3 at = chute != null ? chute.position : (tray != null ? tray.position : transform.position + Vector3.up);
-        if (tray != null) at = Vector3.Lerp(at, tray.position, 0.5f);
-        Quaternion turn = Quaternion.LookRotation(transform.right, Vector3.up);
-        GillaItem made = null;
+        Vector3 at = tray != null ? tray.position : transform.position + Vector3.up;
+        Vector3 fwd = Ahead();
+        Quaternion turn = Quaternion.LookRotation(Vector3.Cross(Vector3.up, fwd), Vector3.up);
+        if (label.EndsWith("BACKPACK"))
+        {
+            turn = Quaternion.LookRotation(fwd, Vector3.up);
+        }
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         NetworkRunner runner = boot != null ? boot.Runner : null;
+        GameObject made;
         if (runner != null && runner.IsRunning && !OfflineForTest)
         {
             if (boot.Joining)
@@ -766,1023 +1226,1161 @@ public class GillaStash : MonoBehaviour
                 why = "STILL JOINING - TRY AGAIN";
                 return false;
             }
-            NetworkObject net;
-            if (!prefab.TryGetComponent<NetworkObject>(out net))
+            if (!prefab.TryGetComponent(out NetworkObject no))
             {
                 why = "THAT DIDN'T WORK";
                 return false;
             }
-            NetworkObject o = null;
-            try
+            NetworkRunner.OnBeforeSpawned before = null;
+            if (number >= 1)
             {
-                o = runner.Spawn(net, at, turn, null, (r, s) =>
+                before = (r, o) =>
                 {
-                    Rigidbody b = s.GetComponent<Rigidbody>();
-                    if (b != null) b.isKinematic = true;
-                });
+                    if (o.TryGetComponent(out GillaItemNet n))
+                    {
+                        n.SetProof(number, GillaCloud.CornerArm);
+                    }
+                };
             }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[GillaStash] couldn't make " + label + ": " + e.Message);
-            }
-            if (o == null)
+            NetworkObject spawned = runner.Spawn(no, at, turn, null, GillaItemNet.MadeOre(-1, before), NetworkSpawnFlags.SharedModeStateAuthLocalPlayer);
+            if (spawned == null)
             {
                 why = "THAT DIDN'T WORK";
                 return false;
             }
-            made = o.GetComponent<GillaItem>();
+            made = spawned.gameObject;
+        }
+        else if (OfflineForTest)
+        {
+            made = Instantiate(prefab, at, turn);
+            made.name = prefab.name;
         }
         else
         {
-            GameObject go = Instantiate(prefab, at, turn);
-            go.name = prefab.name;
-            made = go.GetComponent<GillaItem>();
+            why = "ONLY IN A ROOM";
+            return false;
         }
-        if (made != null)
+        if (made != null && made.TryGetComponent(out GillaItem item))
         {
-            Coming c = new Coming();
-            c.item = made;
-            c.from = at;
-            c.to = Ahead() + Vector3.up * 0.05f;
-            c.t = 0f;
-            c.seconds = ComesOutFor;
-            made.Pinned = true;
-            if (made.Body != null) made.Body.isKinematic = true;
-            coming.Add(c);
+            Push(item);
         }
         return true;
     }
 
-    // A thing it won't take is nudged back out of the hopper.
+    // Sits a made thing in the bay (turned side on if it's too wide) and starts it sliding out.
     private void Push(GillaItem item)
     {
-        if (item == null || item.Body == null || item.Body.isKinematic) return;
-        Vector3 way = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized + Vector3.up * 1.2f;
-        item.Body.linearVelocity = way * 1.6f;
+        if (item == null || item.Body == null || tray == null)
+        {
+            return;
+        }
+        float s = Mathf.Abs(transform.lossyScale.x);
+        Vector3 fwd = Ahead();
+        Vector3 side = Vector3.Cross(Vector3.up, fwd);
+        Vector3 at = tray.position;
+        Physics.SyncTransforms();
+        Bounds b = WholeOf(item);
+        float across = Reach(b, side);
+        if (across * 2f > 0.46f * s && Reach(b, fwd) < across)
+        {
+            item.transform.rotation = Quaternion.AngleAxis(90f, Vector3.up) * item.transform.rotation;
+            Physics.SyncTransforms();
+            b = WholeOf(item);
+        }
+        // RECOVERY: unsure — the placement sums are partly lost in the decompile; this keeps the build's
+        // numbers (bay from 0.06 behind the tray to 0.2 ahead, a 0.01 margin, centred if it doesn't fit).
+        float depth = Reach(b, fwd);
+        float back = Vector3.Dot(at, fwd) - 0.06f * s;
+        float front = Vector3.Dot(at, fwd) + 0.2f * s;
+        float want = depth * 2f + 0.01f * s > front - back ? (front + back) * 0.5f : back + 0.01f * s + depth;
+        Vector3 move = fwd * (want - Vector3.Dot(b.center, fwd))
+            + side * (Vector3.Dot(at, side) - Vector3.Dot(b.center, side))
+            + Vector3.up * (at.y - b.min.y);
+        item.transform.position += move;
+        float lead = Vector3.Dot(b.center + move - at, fwd) + depth;
+        float dist = Mathf.Max(0.05f * s, 0.26f * s - lead);
+        item.Pinned = true;
+        item.Body.isKinematic = true;
+        item.Body.interpolation = RigidbodyInterpolation.None;
+        Vector3 from = item.transform.position;
+        coming.Add(new Coming
+        {
+            item = item,
+            from = from,
+            to = from + fwd * dist,
+            seconds = dist / 1.2f
+        });
     }
 
     private static Bounds WholeOf(GillaItem item)
     {
+        Bounds whole = new Bounds(item.transform.position, Vector3.zero);
         bool any = false;
-        Bounds b = new Bounds(item.transform.position, Vector3.zero);
-        void Add(Bounds x)
+        if (item.Colliders != null)
         {
-            if (!any)
+            foreach (Collider c in item.Colliders)
             {
-                b = x;
-                any = true;
-            }
-            else
-            {
-                b.Encapsulate(x);
+                if (c != null && c.enabled)
+                {
+                    Add(c.bounds);
+                }
             }
         }
         foreach (Renderer r in item.GetComponentsInChildren<Renderer>())
         {
-            if (r != null && r.enabled) Add(r.bounds);
+            if (r != null && r.enabled && !(r is ParticleSystemRenderer))
+            {
+                Add(r.bounds);
+            }
         }
-        return b;
+        return whole;
+
+        void Add(Bounds x)
+        {
+            if (!any)
+            {
+                whole = x;
+                any = true;
+            }
+            else
+            {
+                whole.Encapsulate(x);
+            }
+        }
     }
 
     private static float Reach(Bounds b, Vector3 dir)
     {
-        Vector3 e = b.extents;
-        return Mathf.Abs(dir.x) * e.x + Mathf.Abs(dir.y) * e.y + Mathf.Abs(dir.z) * e.z;
+        return Mathf.Abs(dir.x) * b.extents.x + Mathf.Abs(dir.y) * b.extents.y + Mathf.Abs(dir.z) * b.extents.z;
     }
 
     private void PushOut(float dt)
     {
-        for (int n = coming.Count - 1; n >= 0; n--)
+        for (int i = coming.Count - 1; i >= 0; i--)
         {
-            Coming c = coming[n];
-            if (c.item == null || c.item.Gone || c.item.Swallowed)
+            Coming c = coming[i];
+            GillaItem it = c.item;
+            if (it == null)
             {
-                coming.RemoveAt(n);
+                coming.RemoveAt(i);
                 continue;
             }
-            if (c.item.Hand >= 0)
+            if (it.Gone || it.Swallowed || it.Hand >= 0 || !it.Mine)
             {
-                // Taken from the bay before it was all the way out.
-                coming.RemoveAt(n);
-                c.item.Pinned = false;
+                LetGo(c, false);
+                coming.RemoveAt(i);
                 continue;
             }
-            c.t += dt / Mathf.Max(0.05f, c.seconds);
-            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(c.t));
-            Vector3 way = (c.to - c.from);
-            Bounds b = WholeOf(c.item);
-            float lift = way.sqrMagnitude > 1e-6f ? Reach(b, Vector3.up) * 0.5f : 0f;
-            c.item.transform.position = Vector3.Lerp(c.from, c.to + Vector3.up * lift, k);
-            if (c.t < 1f) continue;
-            coming.RemoveAt(n);
+            c.t += dt / Mathf.Max(c.seconds, 0.02f);
+            it.transform.position = c.from + (c.to - c.from) * Mathf.Clamp01(c.t);
+            if (c.t < 1f)
+            {
+                continue;
+            }
             LetGo(c, true);
+            coming.RemoveAt(i);
         }
-    }
-
-    // The stash nearest a point (null: none).
-    private static GillaStash NearestTo(Vector3 at)
-    {
-        GillaStash best = null;
-        float bestD = float.MaxValue;
-        foreach (GillaStash s in All)
-        {
-            if (s == null) continue;
-            float d = (s.transform.position - at).sqrMagnitude;
-            if (d < bestD)
-            {
-                bestD = d;
-                best = s;
-            }
-        }
-        return best;
     }
 
     private void LetGo(Coming c, bool pop)
     {
-        GillaItem item = c.item;
-        if (item == null) return;
-        item.Pinned = false;
-        // out of the bay: it's fresh from here (lost from here, lying untouched from now)
-        if (item.Net != null) item.Net.ThrownHere();
-        if (item.Body != null && item.Mine)
+        GillaItem it = c.item;
+        if (it == null)
         {
-            item.Body.isKinematic = false;
-            item.Body.WakeUp();
-            if (pop)
-            {
-                Vector3 way = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
-                item.Body.linearVelocity = way * 0.5f + Vector3.down * 0.2f;
-            }
+            return;
         }
+        it.Pinned = false;
+        if (it.Hand >= 0 || it.Gone || it.Swallowed || !it.Mine)
+        {
+            return;
+        }
+        Vector3 flat = new Vector3(c.to.x - c.from.x, 0f, c.to.z - c.from.z).normalized;
+        Vector3 velocity;
+        Vector3 spin;
+        if (pop)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, flat);
+            velocity = flat + Vector3.up * 0.8f + side * UnityEngine.Random.Range(-0.12f, 0.12f);
+            spin = UnityEngine.Random.insideUnitSphere * 2f;
+        }
+        else
+        {
+            velocity = Vector3.zero;
+            spin = Vector3.zero;
+        }
+        it.Release(velocity, spin);
     }
 
-    // What's kept, by label, in the order it was first kept.
+    // ---------------------------------------------------------------- tiles
+
     private static List<string> Kinds()
     {
-        List<string> labels = new List<string>();
-        IReadOnlyList<(string label, int count)> items = GillaStashSave.Items;
-        for (int i = 0; i < items.Count; i++)
-        {
-            if (items[i].count > 0) labels.Add(items[i].label);
-        }
-        return labels;
+        return GillaStashSave.Items.Select(x => x.label).ToList();
     }
 
-    private int Pages
-    {
-        get { return Mathf.Max(1, (Kinds().Count + PerPage - 1) / PerPage); }
-    }
-
-    // Keeps the page and the pick to what there is; remakes the tiles when that's changed.
     private void Fix()
     {
         List<string> kinds = Kinds();
-        int pages = Mathf.Max(1, (kinds.Count + PerPage - 1) / PerPage);
-        if (page >= pages) page = pages - 1;
-        if (page < 0) page = 0;
-        if (selected != null && !kinds.Contains(selected)) selected = null;
-        if (page != shownPage || kinds.Count != shownCount || TilesWrong(kinds))
+        if (selected != null && !kinds.Contains(selected))
         {
-            shownPage = page;
-            shownCount = kinds.Count;
-            MakeTiles();
-            dirty = true;
+            selected = null;
         }
-    }
-
-    private bool TilesWrong(List<string> kinds)
-    {
-        int first = page * PerPage;
-        int n = Mathf.Clamp(kinds.Count - first, 0, PerPage);
-        if (tiles.Count != n) return true;
-        for (int i = 0; i < n; i++)
+        page = Mathf.Clamp(page, 0, Pages - 1);
+        if (selected == null && kinds.Count > 0)
         {
-            if (tiles[i].label != kinds[first + i]) return true;
+            // RECOVERY: unsure — the build picks the page's first kind; past the end it falls back to the last.
+            selected = kinds[Mathf.Min(page * PerPage, kinds.Count - 1)];
         }
-        return false;
+        MakeTiles();
+        dirty = true;
     }
 
     private void MakeTiles()
     {
-        for (int i = 0; i < tiles.Count; i++)
+        if (tileRoot == null)
         {
-            if (tiles[i].root != null) Destroy(tiles[i].root);
+            return;
+        }
+        List<string> want = Kinds().Skip(page * PerPage).Take(PerPage).ToList();
+        if (shownPage == page && tiles.Count == want.Count && tiles.Select(t => t.label).SequenceEqual(want))
+        {
+            return;
+        }
+        shownPage = page;
+        foreach (Tile t in tiles)
+        {
+            if (t.root != null)
+            {
+                Destroy(t.root);
+            }
         }
         tiles.Clear();
-        List<string> kinds = Kinds();
-        int first = page * PerPage;
-        for (int i = 0; i < PerPage && first + i < kinds.Count; i++)
+        for (int i = 0; i < want.Count; i++)
         {
-            tiles.Add(MakeTile(i, kinds[first + i]));
+            tiles.Add(MakeTile(i, want[i]));
         }
     }
 
     private Tile MakeTile(int i, string label)
     {
         Tile t = new Tile();
+        t.root = new GameObject("Tile" + i);
         t.label = label;
-        t.pop = 0f;
-        t.k = 0f;
-        if (tileRoot == null || screen == null) return t;
-        t.root = new GameObject("Tile " + label);
+        t.pop = awake < 1f ? i * -0.12f : 1f;
         t.root.transform.SetParent(tileRoot, false);
+        t.root.transform.localPosition = ModelAt(i);
         GameObject prefab = PrefabOf(label);
         if (prefab != null)
         {
-            t.model = Looks(prefab);
-            if (t.model != null)
+            GameObject look = Looks(prefab);
+            if (look != null)
             {
-                // Made at the origin, unturned: its renderers' bounds are its own. Scaled to sit in its
-                // tile, its middle on the tile's.
-                Bounds b = new Bounds(Vector3.zero, Vector3.zero);
-                bool any = false;
-                foreach (Renderer r in t.model.GetComponentsInChildren<Renderer>())
+                Renderer[] rs = look.GetComponentsInChildren<Renderer>();
+                float scale = 1f;
+                Vector3 offset = Vector3.zero;
+                if (rs.Length != 0 && rs[0] != null)
                 {
-                    if (!any)
+                    Bounds b = rs[0].bounds;
+                    for (int r = 1; r < rs.Length; r++)
                     {
-                        b = r.bounds;
-                        any = true;
+                        if (rs[r] != null)
+                        {
+                            b.Encapsulate(rs[r].bounds);
+                        }
                     }
-                    else
-                    {
-                        b.Encapsulate(r.bounds);
-                    }
+                    Vector3 size = b.size;
+                    float most = new float[] { size.x, size.y, size.z, 0.01f }.Max();
+                    scale = 0.08f / most;
+                    offset = look.transform.position - b.center;
                 }
-                Vector2 size = Size;
-                float room = Mathf.Min(size.x * (TileW - 16) / W, size.y * (ModelH - 6) / H);
-                float biggest = any ? Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)) : 0.1f;
-                float s = biggest > 1e-4f ? room / biggest : 1f;
-                GameObject holder = new GameObject("Model");
-                holder.transform.SetParent(t.root.transform, false);
-                t.model.transform.SetParent(holder.transform, false);
-                t.model.transform.localPosition = any ? -b.center : Vector3.zero;
-                holder.transform.localScale = Vector3.one * s;
+                GameObject spinner = new GameObject("Spin");
+                spinner.transform.SetParent(t.root.transform, false);
+                GameObject model = new GameObject("Model");
+                model.transform.SetParent(spinner.transform, false);
+                look.transform.SetParent(model.transform, false);
+                look.transform.localRotation = Quaternion.identity;
+                look.transform.localScale = Vector3.one * scale;
+                look.transform.localPosition = offset * scale;
+                if (label.EndsWith("PICKAXE"))
+                {
+                    model.transform.localRotation = Quaternion.Euler(0f, 0f, -35f);
+                }
+                t.model = spinner;
             }
         }
-        t.root.transform.position = ModelAt(i);
+        t.root.SetActive(awake >= 1f);
         return t;
     }
 
-    // A thing's look, for its tile: its meshes and materials, nothing else of it.
+    // A copy of how a thing looks (its meshes only: nothing that does anything).
     private static GameObject Looks(GameObject prefab)
     {
-        GameObject root = new GameObject(prefab.name + " (look)");
-        Transform top = prefab.transform;
-        void Copy(Transform from, Mesh mesh, Material[] mats, Transform under)
+        if (prefab == null)
         {
-            GameObject go = new GameObject(from.name);
-            go.transform.SetParent(under, false);
-            Matrix4x4 m = top.worldToLocalMatrix * from.localToWorldMatrix;
-            go.transform.localPosition = m.MultiplyPoint3x4(Vector3.zero);
-            go.transform.localRotation = Quaternion.Inverse(top.rotation) * from.rotation;
-            go.transform.localScale = Vector3.Scale(from.lossyScale, new Vector3(1f / Mathf.Max(1e-4f, top.lossyScale.x), 1f / Mathf.Max(1e-4f, top.lossyScale.y), 1f / Mathf.Max(1e-4f, top.lossyScale.z)));
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            MeshRenderer r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = mats;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            r.receiveShadows = false;
+            return null;
         }
-        foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
+        GameObject root = new GameObject(prefab.name + " (looks)");
+        Transform top = prefab.transform;
+        foreach (MeshFilter f in prefab.GetComponentsInChildren<MeshFilter>(true))
         {
-            MeshRenderer mr = mf.GetComponent<MeshRenderer>();
-            if (mf.sharedMesh == null || mr == null) continue;
-            Copy(mf.transform, mf.sharedMesh, mr.sharedMaterials, root.transform);
+            MeshRenderer r = f.GetComponent<MeshRenderer>();
+            if (r == null || f.sharedMesh == null || !r.enabled || !r.gameObject.activeSelf || r.gameObject.name == "Wet")
+            {
+                continue;
+            }
+            Copy(f.transform, f.sharedMesh, r.sharedMaterials);
+        }
+        foreach (SkinnedMeshRenderer s in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (s.sharedMesh != null && s.enabled)
+            {
+                Copy(s.transform, s.sharedMesh, s.sharedMaterials);
+            }
         }
         return root;
+
+        void Copy(Transform from, Mesh mesh, Material[] mats)
+        {
+            GameObject go = new GameObject(from.name);
+            go.transform.SetParent(root.transform, false);
+            go.transform.localPosition = top.InverseTransformPoint(from.position);
+            go.transform.localRotation = Quaternion.Inverse(top.rotation) * from.rotation;
+            Vector3 scale = Vector3.one;
+            for (Transform t = from; t != null && t != top; t = t.parent)
+            {
+                scale = Vector3.Scale(scale, t.localScale);
+            }
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = mats;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+        }
     }
 
     private void ShowTiles(float dt)
     {
-        bool on = awake > 0.5f;
+        float step = Mathf.Min(dt, 0.05f);
         for (int i = 0; i < tiles.Count; i++)
         {
             Tile t = tiles[i];
-            if (t.root == null) continue;
-            if (t.root.activeSelf != on) t.root.SetActive(on);
-            if (!on) continue;
-            bool sel = t.label == selected;
-            bool hov = hovered == "tile:" + i;
-            Spring(ref t.k, ref t.kV, sel ? 1f : (hov ? 0.4f : 0f), 18f, 0.55f, dt);
-            Vector2 leanTo = hov ? new Vector2(Mathf.Sin(Time.time * 2f), Mathf.Cos(Time.time * 1.7f)) * 6f : Vector2.zero;
-            Spring2(ref t.lean, ref t.leanV, leanTo, 9f, 0.6f, dt);
-            if (t.pop < 1f) dirty = true;   // its box grows in with it
-            t.pop = Mathf.Min(1f, t.pop + dt * 3f);
-            float grow = Elastic(t.pop) * (1f + 0.25f * t.k);
-            t.root.transform.position = ModelAt(i) - (screen != null ? screen.transform.forward : Vector3.zero) * (0.02f * t.k);
-            Quaternion face = screen != null ? Quaternion.LookRotation(-screen.transform.forward, screen.transform.up) : Quaternion.identity;
-            t.root.transform.rotation = face * Quaternion.Euler(t.lean.y, Time.time * (sel ? 60f : 20f) + i * 37f, t.lean.x);
-            t.root.transform.localScale = Vector3.one * Mathf.Max(0.001f, grow);
+            bool on = awake >= 1f;
+            if (t.root.activeSelf != on)
+            {
+                t.root.SetActive(on);
+            }
+            if (!on)
+            {
+                continue;
+            }
+            if (t.pop < 1f)
+            {
+                dirty = true;
+            }
+            t.pop = Mathf.Min(1f, t.pop + dt / 1.2f);
+            bool hov = hovered == "tile" + i;
+            bool sel = selected == t.label;
+            float target = sel ? 1.18f : (hov ? 1.1f : 1f);
+            // the build's Spring, inlined (w 13, z 0.45)
+            t.kV += step * ((t.k - target) * -169f + t.kV * -11.7f);
+            t.k += step * t.kV;
+            Vector2 lean = Vector2.zero;
+            if (hov)
+            {
+                Vector3 at = ModelAt(i);
+                Vector2 size = Size;
+                lean = new Vector2(Mathf.Clamp((overAt.x - at.x) / (size.x * 0.08f), -1f, 1f), Mathf.Clamp((overAt.y - at.y) / (size.y * 0.15f), -1f, 1f));
+            }
+            Spring2(ref t.lean, ref t.leanV, lean, 11f, 0.5f, dt);
+            float bob = sel ? Mathf.Sin(Time.time * 3f + i) * 0.004f : 0f;
+            t.root.transform.localPosition = ModelAt(i) + new Vector3(0f, bob, 0f);
+            t.root.transform.localRotation = Quaternion.Euler(t.lean.y * 18f - 22f, 0f, t.lean.x * -18f);
+            t.root.transform.localScale = Vector3.one * Elastic(t.pop) * t.k;
+            if (t.model != null)
+            {
+                t.model.transform.Rotate(0f, (hov ? 140f : (sel ? 80f : 40f)) * dt, 0f, Space.Self);
+            }
         }
     }
 
-    // A tile's model's place: over its tile, above its name, out from the screen.
     private Vector3 ModelAt(int i)
     {
-        RectInt r = TileRect(i);
-        Vector2 middle = new Vector2(r.x + r.width * 0.5f, r.y + 4 + ModelH * 0.5f);
-        Vector3 local = ToLocal(middle);
-        if (screen == null) return transform.position;
-        return screen.transform.TransformPoint(local) - screen.transform.forward * 0.035f;
+        Vector3 p = ToLocal(new Vector2((i % 3) * 102 + 10 + 48, (i / 3) * 126 + 30 + 44));
+        p.z = -0.035f;
+        return p;
     }
 
-    // What pokes its screen: your index fingertips (VR); with no headset, also your hands (GorillaSim's click
-    // mode puts the nearer one on what's clicked) and the mouse, as GillaBoltShop has it. A tile or a page
-    // arrow acts as it's poked; the button acts while it's held.
+    // ---------------------------------------------------------------- touch
+
     private void Touch(float dt)
     {
-        if (screen == null) return;
-        int tips = fingertips != null ? fingertips.Length : 0;
-        int deskL = tips;
-        int deskR = tips + 1;
-        int mouse = tips + 2;
-        if (down.Length != tips + 3)
+        string over = "";
+        for (int f = 0; f < fingertips.Length && f < 2; f++)
         {
-            down = new bool[tips + 3];
-            downOn = new string[tips + 3];
-        }
-        string hover = null;
-        bool holding = false;
-        bool desk = !XRSettings.isDeviceActive;
-        bool mouseOn = desk && Mouse.current != null && Camera.main != null && !GillaFreecam.On;
-
-        // The mouse first: while it's down on the screen, the desktop hands it moves there don't count twice.
-        bool mouseOnScreen = false;
-        if (mouseOn)
-        {
-            Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
-            Plane plane = new Plane(-screen.transform.forward, screen.transform.position);
-            bool pressed = Mouse.current.leftButton.isPressed;
-            float enter;
-            string thing = null;
-            if (plane.Raycast(ray, out enter) && enter < 6f)
+            Transform tip = fingertips[f];
+            if (tip == null || tileRoot == null)
             {
-                Vector3 point = ray.GetPoint(enter);
-                Vector3 local = screen.transform.InverseTransformPoint(point);
-                if (Mathf.Abs(local.x) <= 0.5f && Mathf.Abs(local.y) <= 0.5f)
+                continue;
+            }
+            Vector3 l = tileRoot.InverseTransformPoint(tip.position);
+            string thing = Hit(ToPixel(l));
+            bool touching = l.z > -0.015f && thing.Length > 0 && l.z < 0.03f;
+            if (l.z > -0.08f && l.z < 0.03f && thing.Length >= 1)
+            {
+                over = thing;
+                overAt = l;
+            }
+            if (touching)
+            {
+                if (!down[f] || (thing != downOn[f] && thing != "eject"))
                 {
-                    mouseOnScreen = true;
-                    thing = Hit(ToPixel(local));
-                    if (thing != null)
+                    Press(thing, f);
+                }
+                if (thing == "eject")
+                {
+                    Hold(dt, f);
+                }
+            }
+            down[f] = touching;
+            downOn[f] = touching ? thing : "";
+        }
+        if (!XRSettings.isDeviceActive && Mouse.current != null && Camera.main != null && tileRoot != null)
+        {
+            Camera cam = Camera.main;
+            Ray ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+            Vector3 n = -tileRoot.forward.normalized;
+            Vector3 p0 = tileRoot.position;
+            bool pressed = Mouse.current.leftButton.isPressed;
+            float denom = Vector3.Dot(ray.direction, n);
+            if (!Mathf.Approximately(denom, 0f))
+            {
+                float t = (Vector3.Dot(p0, n) - Vector3.Dot(ray.origin, n)) / denom;
+                if (t > 0f && t < 6f)
+                {
+                    Vector3 l = tileRoot.InverseTransformPoint(ray.origin + ray.direction * t);
+                    string thing = Hit(ToPixel(l));
+                    if (thing.Length >= 1)
                     {
-                        hover = thing;
-                        overAt = point;
+                        over = thing;
+                        overAt = l;
+                    }
+                    if (pressed)
+                    {
+                        if (!mouseDown && thing.Length >= 1)
+                        {
+                            Press(thing, -1);
+                        }
+                        if (thing == "eject")
+                        {
+                            Hold(dt, -1);
+                        }
                     }
                 }
             }
-            Poke(mouse, pressed && mouseOnScreen, pressed && !mouseDown, thing, dt, ref holding);
             mouseDown = pressed;
         }
-        else
-        {
-            mouseDown = false;
-            Poke(mouse, false, false, null, dt, ref holding);
-        }
-
-        for (int f = 0; f < tips + 2; f++)
-        {
-            Transform tipT = null;
-            float deepest = 0.05f;
-            if (f < tips)
-            {
-                tipT = fingertips[f];
-                if (tipT != null && !tipT.gameObject.activeInHierarchy) tipT = null;
-            }
-            else if (desk && !(mouseOnScreen && mouseDown))
-            {
-                GorillaLocomotion.Player gt = GorillaLocomotion.Player.Instance;
-                if (gt != null) tipT = f == deskL ? gt.leftHandTransform : gt.rightHandTransform;
-                deepest = DeskDepth;
-            }
-            if (tipT == null)
-            {
-                Poke(f, false, false, null, dt, ref holding);
-                continue;
-            }
-            Vector3 local = screen.transform.InverseTransformPoint(tipT.position);
-            float front = -local.z * Mathf.Abs(screen.transform.lossyScale.z);
-            bool over = Mathf.Abs(local.x) <= 0.5f && Mathf.Abs(local.y) <= 0.5f;
-            bool touching = over && front <= TouchDepth && front > -deepest;
-            bool near = over && front <= HoverDepth && front > -deepest;
-            string thing = over ? Hit(ToPixel(local)) : null;
-            if (near && thing != null && hover == null)
-            {
-                hover = thing;
-                overAt = tipT.position;
-            }
-            Poke(f, touching, touching && !down[f], thing, dt, ref holding);
-        }
-        if (!holding && holdFill > 0f)
+        if (!down[0] && !down[1] && !mouseDown && holdFill > 0f)
         {
             holdFill = Mathf.MoveTowards(holdFill, 0f, dt * 3f);
-            if (holdFill <= 0f) pressedThing = null;
             dirty = true;
         }
-        if (hover != hovered)
+        if (over != hovered)
         {
-            if (hover != null && hover.StartsWith("tile:", StringComparison.Ordinal)) Play(hoverSound, 0.25f);
-            hovered = hover;
-            dirty = true;
-        }
-    }
-
-    // One poker (a fingertip, a desktop hand, the mouse): touching now or not, just come down or not, on what.
-    private void Poke(int p, bool touching, bool came, string thing, float dt, ref bool holding)
-    {
-        if (p < 0 || p >= down.Length) return;
-        if (!touching)
-        {
-            down[p] = false;
-            downOn[p] = null;
-            return;
-        }
-        if (came || !down[p])
-        {
-            down[p] = true;
-            downOn[p] = thing;
-            // Something else already pressing it (the mouse and the hand it moves there): once.
-            bool already = false;
-            for (int q = 0; q < down.Length; q++)
+            if (over.StartsWith("tile"))
             {
-                if (q != p && down[q] && downOn[q] == thing) already = true;
+                Play(hoverSound, 0.25f);
             }
-            if (thing != null && !already) Press(thing, Finger(p));
+            hovered = over;
+            dirty = true;
         }
-        if (down[p] && downOn[p] == "button" && thing == "button" && !holding)
-        {
-            holding = true;
-            Hold(dt, Finger(p));
-        }
-    }
-
-    // A fingertip's hand for its buzz (0 left, 1 right); the desktop's pokers have none.
-    private int Finger(int p)
-    {
-        int tips = fingertips != null ? fingertips.Length : 0;
-        return p < tips ? p : -1;
     }
 
     private string Hit(Vector2Int at)
     {
         for (int i = 0; i < tiles.Count; i++)
         {
-            if (Inside(TileRect(i), at)) return "tile:" + i;
+            if (Inside(TileRect(i), at))
+            {
+                return "tile" + i;
+            }
         }
-        if (Pages > 1)
+        if (Pages >= 2 && Inside(PrevRect, at))
         {
-            if (Inside(PrevRect, at)) return "prev";
-            if (Inside(NextRect, at)) return "next";
+            return "prev";
         }
-        if (Inside(ButtonRect, at) || Inside(BarRect, at)) return "button";
-        return null;
+        if (Pages >= 2 && Inside(NextRect, at))
+        {
+            return "next";
+        }
+        if (Inside(ButtonRect, at))
+        {
+            return "eject";
+        }
+        return "";
     }
 
     private void Press(string thing, int finger)
     {
-        pressFlash = 1f;
+        pressedThing = thing;
         dirty = true;
-        Buzz(finger, 0.3f, 0.04f);
-        if (thing.StartsWith("tile:", StringComparison.Ordinal))
+        pressFlash = 0.15f;
+        if (finger >= 0)
         {
-            int i;
-            if (int.TryParse(thing.Substring(5), out i)) Pick(page * PerPage + i);
-            Play(clickSound, 0.5f);
+            InputDevice hand = InputDevices.GetDeviceAtXRNode(finger == 0 ? XRNode.LeftHand : XRNode.RightHand);
+            hand.SendHapticImpulse(0u, 0.35f, 0.04f);
+        }
+        if (thing == "eject")
+        {
             return;
         }
-        if (thing == "prev")
+        Play(clickSound, 0.8f);
+        if (thing.StartsWith("tile"))
+        {
+            Pick(int.Parse(thing.Substring(4)));
+        }
+        else if (thing == "prev")
         {
             Turn(-1);
-            Play(clickSound, 0.5f);
-            return;
         }
-        if (thing == "next")
+        else if (thing == "next")
         {
             Turn(1);
-            Play(clickSound, 0.5f);
-            return;
-        }
-        if (thing == "button")
-        {
-            pressedThing = thing;
-            if (string.IsNullOrEmpty(selected))
-            {
-                Say("PICK SOMETHING FIRST", true);
-                Play(denySound, 0.6f);
-                return;
-            }
-            Play(fillSound, 0.5f);
         }
     }
 
-    // Picks the i-th kind of thing kept (over all pages).
     public void Pick(int i)
     {
-        List<string> kinds = Kinds();
-        if (i < 0 || i >= kinds.Count) return;
-        selected = kinds[i];
-        page = i / PerPage;
+        if (i < 0 || i >= tiles.Count)
+        {
+            return;
+        }
+        tiles[i].kV += 9f;
+        if (selected != tiles[i].label)
+        {
+            holdFill = 0f;
+        }
+        selected = tiles[i].label;
         banner = null;
         dirty = true;
-    }
-
-    public void PickLabel(string label)
-    {
-        List<string> kinds = Kinds();
-        int i = kinds.IndexOf(label);
-        if (i >= 0) Pick(i);
     }
 
     public void Turn(int by)
     {
         int pages = Pages;
         page = ((page + by) % pages + pages) % pages;
+        List<string> kinds = Kinds();
+        if (page * PerPage < kinds.Count)
+        {
+            selected = kinds[page * PerPage];
+        }
+        holdFill = 0f;
+        MakeTiles();
         dirty = true;
     }
 
-    // The button held: it fills, then takes one out (and another every ejectEvery while it's held).
+    // Holding the button fills it; full, one comes out.
     private void Hold(float dt, int finger)
     {
-        if (string.IsNullOrEmpty(selected)) return;
-        if (holdFill < 1f)
+        if (string.IsNullOrEmpty(selected) || GillaStashSave.CountOf(selected) < 1 || Time.time < nextEject)
         {
-            holdFill = Mathf.Min(1f, holdFill + dt / HoldFor);
-            dirty = true;
-            if (holdFill >= 1f)
-            {
-                if (Eject()) Buzz(finger, 0.6f, 0.08f);
-                else holdFill = 0f;
-            }
             return;
         }
-        if (Time.time >= nextEject)
+        float was = holdFill;
+        holdFill = Mathf.Min(1f, holdFill + dt / 0.6f);
+        if (was == 0f)
         {
-            if (Eject()) Buzz(finger, 0.6f, 0.08f);
-            else holdFill = 0f;
+            Play(fillSound, 0.5f);
         }
+        if (finger >= 0)
+        {
+            InputDevice hand = InputDevices.GetDeviceAtXRNode(finger == 0 ? XRNode.LeftHand : XRNode.RightHand);
+            hand.SendHapticImpulse(0u, 0.1f + holdFill * 0.3f, dt * 1.5f);
+        }
+        dirty = true;
+        if (was >= 1f || holdFill < 1f)
+        {
+            return;
+        }
+        Eject();
+        holdFill = 0f;
     }
 
     private void Say(string s, bool bad)
     {
         banner = s;
         bannerBad = bad;
-        bannerUntil = Time.time + 2.5f;
-        if (bad) deniedAt = Time.time;
         dirty = true;
+        bannerUntil = Time.time + 2.5f;
     }
 
     private void Play(AudioClip clip, float volume)
     {
-        if (clip == null) return;
-        Vector3 at = screen != null ? screen.transform.position : transform.position;
-        Sfx.Play(new AudioClip[] { clip }, at, volume, 0.97f, 1.03f);
+        if (clip == null || screen == null)
+        {
+            return;
+        }
+        Sfx.Play(new AudioClip[] { clip }, screen.transform.position, volume, 0.97f, 1.03f);
     }
 
-    private static void Buzz(int finger, float strength, float seconds)
-    {
-        if (finger < 0) return;
-        UnityEngine.XR.InputDevice d = InputDevices.GetDeviceAtXRNode(finger == 0 ? XRNode.LeftHand : XRNode.RightHand);
-        if (d.isValid) d.SendHapticImpulse(0, strength, seconds);
-    }
-
-    // Its lamp: dim while it's on, bright as it keeps something, red as it says no, amber as one comes out.
+    // The lamp glows slow when idle, blinks while something's going down, flashes when one's taken.
     private void Lamps(float dt)
     {
-        if (body == null || lampBlock == null) return;
-        Material[] mats = body.sharedMaterials;
-        if (lampSlot < 0 || mats == null || lampSlot >= mats.Length) return;
-        Color target;
-        if (Time.time - deniedAt < 0.6f) target = new Color(1f, 0.15f, 0.1f);
-        else if (Time.time - clunkedAt < 0.6f || work > 0.5f) target = new Color(0.3f, 1f, 0.6f);
-        else if (coming.Count > 0 || holdFill > 0f) target = new Color(1f, 0.7f, 0.2f);
-        else target = awake > 0.5f ? new Color(0.1f, 0.45f, 0.25f) : new Color(0.03f, 0.08f, 0.05f);
-        Color was = lampColour;
-        lampColour = Color.Lerp(lampColour, target, 1f - Mathf.Exp(-dt * 10f));
-        if ((was - lampColour).maxColorComponent < 0.002f) return;
+        flash = Mathf.MoveTowards(flash, 0f, dt * 1.5f);
+        if (body == null || lampSlot < 0)
+        {
+            return;
+        }
+        float idle = 0.7f + Mathf.Sin(Time.time * 1.6f) * 0.3f;
+        float f = Time.time * 6f;
+        float blink = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Clamp(f - Mathf.Floor(f * 0.5f) * 2f, 0f, 2f) - 1f));
+        float busy = 0.9f + blink * 2.3f;
+        float k = idle + (busy - idle) * Mathf.Clamp01(work) + flash * 3f;
+        lampBlock ??= new MaterialPropertyBlock();
         body.GetPropertyBlock(lampBlock, lampSlot);
-        lampBlock.SetColor(BaseColor, lampColour);
-        lampBlock.SetColor(ColorId, lampColour);
+        lampBlock.SetColor(BaseColor, lampColour * k);
         body.SetPropertyBlock(lampBlock, lampSlot);
     }
 
     private static void Spring(ref float p, ref float v, float target, float w, float z, float dt)
     {
-        float a = w * w * (target - p) - 2f * z * w * v;
-        v += a * dt;
-        p += v * dt;
+        float step = Mathf.Min(dt, 0.05f);
+        v += step * (-2f * z * w * v - w * w * (p - target));
+        p += step * v;
     }
 
     private static void Spring2(ref Vector2 p, ref Vector2 v, Vector2 target, float w, float z, float dt)
     {
-        Vector2 a = w * w * (target - p) - 2f * z * w * v;
-        v += a * dt;
-        p += v * dt;
+        float step = Mathf.Min(dt, 0.05f);
+        v += step * (-2f * z * w * v - w * w * (p - target));
+        p += step * v;
     }
 
     private static float Elastic(float k)
     {
-        k = Mathf.Clamp01(k);
-        if (k >= 1f) return 1f;
-        return Mathf.Pow(2f, -10f * k) * Mathf.Sin((k * 10f - 0.75f) * (2f * Mathf.PI / 3f)) + 1f;
+        if (k <= 0f)
+        {
+            return 0f;
+        }
+        if (k >= 1f)
+        {
+            return 1f;
+        }
+        return Mathf.Pow(2f, -10f * k) * Mathf.Sin((k * 10f - 0.75f) * 2.094395f) + 1f;
     }
+
+    // ---------------------------------------------------------------- screen
 
     private void Draw()
     {
         dirty = false;
-        drawnAt = Time.time;
-        if (px == null || tex == null) return;
-        GillaBoardLook.Clear(px, W, H);
-        if (awake >= 1f)
+        if (px == null || tex == null || screen == null)
         {
-            DrawUi();
+            return;
         }
-        else
+        GillaBoardLook.Clear(px, W, H);
+        if (awake < 1f)
         {
-            // Asleep: its name, dark; booting, the board wipes down over it.
-            Text(title, W / 2, H / 2 - 12, "STASH", new Color32[] { Dark, Dark }, 3, true);
+            Text(title, 256, 132, "STASH", new Color32[] { Dark, Dark }, 3, true);
             if (awake > 0f)
             {
-                int top = Mathf.RoundToInt(Mathf.SmoothStep(0f, 1f, awake) * H);
+                float a = Mathf.Clamp01(awake);
+                float e = a * a * (3f - 2f * a);
+                // RECOVERY: unsure — the build rounds through an unnamed helper; taken as RoundToInt.
+                int edge = Mathf.RoundToInt(e * H);
                 DrawUi();
-                for (int y = top; y < H; y++)
+                for (int y = edge; y < H; y++)
                 {
                     Color32 c = (y & 1) == 0 ? Black : Scan;
                     int row = (H - 1 - y) * W;
-                    for (int x = 0; x < W; x++) px[row + x] = c;
+                    for (int x = 0; x < W; x++)
+                    {
+                        px[row + x] = c;
+                    }
                 }
-                FillRect(new RectInt(0, Mathf.Min(top, H - 2), W, 2), Line);
+                FillRect(new RectInt(0, Mathf.Min(edge, H - 2), W, 2), Line);
             }
         }
-        tex.SetPixels32(px);
-        tex.Apply(false);
-        if (screen != null)
+        else
         {
-            if (block == null) block = new MaterialPropertyBlock();   // also after a script reload during Play
-            screen.GetPropertyBlock(block);
-            block.SetTexture(BaseMap, tex);
-            block.SetTexture(MainTex, tex);
-            block.SetColor(BaseColor, Color.white);
-            block.SetColor(ColorId, Color.white);
-            screen.SetPropertyBlock(block);
+            DrawUi();
         }
+        tex.SetPixels32(px);
+        tex.Apply(true);
+        block ??= new MaterialPropertyBlock();
+        screen.GetPropertyBlock(block);
+        block.SetTexture(BaseMap, tex);
+        screen.SetPropertyBlock(block);
     }
 
     private void DrawUi()
     {
         GillaBoardLook.Frame(px, W, H, 3);
-
-        // The top: STASH, whose it is, the pages (when there's more than one), and how full it is.
-        Text(title, 12, 10, "STASH", Picked, 2, false);
-        int tw = Measure(title, "STASH", 2);
-        Text(text, 12 + tw + 10, 16, "YOURS ALONE, KEPT FOR NEXT TIME", DimText, 1, false);
-        int pages = Pages;
-        if (pages > 1)
+        Text(title, 10, 6, "STASH", Plain, 2);
+        int tw = title != null ? title.Measure("STASH", 2) : 80;
+        Text(text, tw + 22, 11, "SAVES BETWEEN GAMES", DimText, 1);
+        int count = GillaStashSave.Count;
+        string have = count + "/" + 40;
+        int cw = text != null ? text.Measure(have, 2) : 40;
+        Text(text, 502 - cw, 7, have, count > 39 ? Warning : Plain, 2);
+        int owing = OwedCount;
+        if (owing >= 1)
         {
-            bool prevHot = hovered == "prev";
-            bool nextHot = hovered == "next";
-            if (pressFlash > 0f && pressedThing == "prev") FillRect(PrevRect, Dim);
-            else if (prevHot) FillRect(PrevRect, Dark);
-            if (pressFlash > 0f && pressedThing == "next") FillRect(NextRect, Dim);
-            else if (nextHot) FillRect(NextRect, Dark);
-            Outline(PrevRect, prevHot ? Bright : Line);
-            Outline(NextRect, nextHot ? Bright : Line);
-            Text(text, PrevRect.x + PrevRect.width / 2, PrevRect.y + 5, "<", prevHot ? Picked : Plain, 1, true);
-            Text(text, NextRect.x + NextRect.width / 2, NextRect.y + 5, ">", nextHot ? Picked : Plain, 1, true);
-            Text(text, PageRect.x + PageRect.width / 2, PageRect.y + 5, (page + 1) + " OF " + pages, Plain, 1, true);
+            string saving = "+" + owing + " SAVING";
+            int sw = text != null ? text.Measure(saving, 1) : 60;
+            Text(text, 492 - (cw + sw), 11, saving, DimText, 1);
         }
-        string count = GillaStashSave.Count + "/" + GillaStashSave.Most;
-        int cw = Measure(text, count, 2);
-        Text(text, W - 12 - cw, 10, count, GillaStashSave.Fits(1) ? Picked : Warning, 2, false);
-        GillaBoardLook.Rule(px, W, H, 10, W - 11, 34);
 
-        // The tiles: one for each kind of thing kept.
-        List<string> kinds = Kinds();
-        if (kinds.Count == 0)
+        if (Kinds().Count == 0)
         {
-            int cx = GridX + (Cols * (TileW + GapX) - GapX) / 2;
-            Text(text, cx, 120, OwedCount > 0 || going.Count > 0 ? "KEEPING..." : "NOTHING KEPT YET", Plain, 1, true);
-            Text(text, cx, 134, "DROP THINGS IN THE TOP", DimText, 1, true);
-        }
-        for (int i = 0; i < tiles.Count; i++) DrawTile(i);
-
-        // What's picked: its name, how many you have, what a recycler pays for one.
-        Outline(InfoRect, Line);
-        int ix = InfoRect.x + 7;
-        int iy = InfoRect.y + 7;
-        int iw = InfoRect.width - 14;
-        bool picked = !string.IsNullOrEmpty(selected) && GillaStashSave.CountOf(selected) > 0;
-        if (picked)
-        {
-            foreach (string l in WrapAll(selected, iw, title, 2, 2))
-            {
-                Text(title, ix, iy, l, Picked, 2, false);
-                iy += 18;
-            }
-            iy += 3;
-            Text(text, ix, iy, "YOU HAVE " + GillaStashSave.CountOf(selected), Plain, 1, false);
-            iy += 22;
-            Text(text, ix, iy, "RECYCLES FOR", DimText, 1, false);
-            iy += 13;
-            BoltIcon(ix, iy + 1, 2);
-            Text(text, ix + 20, iy, RecyclesFor(selected).ToString("N0"), BoltText, 2, false);
+            Outline(new RectInt(10, 30, 300, 246), Dark);
+            Text(title, 160, 119, "EMPTY", Plain, 2, true);
+            Text(text, 160, 155, "DROP THINGS IN THE TOP", Plain, 1, true);
+            Text(text, 160, 169, "TO KEEP THEM HERE", DimText, 1, true);
         }
         else
         {
-            Text(title, ix, iy, "PICK ONE", DimText, 2, false);
-            iy += 24;
-            string help = kinds.Count > 0 ? "POKE A TILE TO PICK WHAT COMES OUT" : "WHAT YOU DROP IN THE TOP IS KEPT HERE FOR YOU";
-            foreach (string l in WrapAll(help, iw, text, 1, 4))
+            for (int i = 0; i < tiles.Count; i++)
             {
-                Text(text, ix, iy, l, DimText, 1, false);
-                iy += 11;
+                DrawTile(i);
             }
         }
 
-        // The hold bar, and EJECT.
-        Outline(BarRect, picked ? Dim : Dark);
-        if (picked && holdFill > 0f)
+        Outline(InfoRect, Dim);
+        Outline(new RectInt(InfoRect.x + 3, InfoRect.y + 3, InfoRect.width, InfoRect.height), Dark);
+        int many = 0;
+        if (selected != null)
         {
-            FillRect(new RectInt(BarRect.x + 1, BarRect.y + 1, Mathf.RoundToInt(Mathf.Clamp01(holdFill) * (BarRect.width - 2)), BarRect.height - 2), Bright);
+            many = GillaStashSave.CountOf(selected);
         }
-        bool hot = hovered == "button";
-        if (picked && (hot || holdFill > 0f)) FillRect(new RectInt(ButtonRect.x + 1, ButtonRect.y + 1, ButtonRect.width - 2, ButtonRect.height - 2), Dark);
-        Outline(ButtonRect, picked ? (hot ? Bright : Line) : Grey);
-        Outline(new RectInt(ButtonRect.x + 2, ButtonRect.y + 2, ButtonRect.width - 4, ButtonRect.height - 4), picked ? Dim : Dark);
-        int bx = ButtonRect.x + ButtonRect.width / 2;
-        Text(title, bx, ButtonRect.y + 6, "EJECT", picked ? Picked : DarkText, 3, true);
-        Text(text, bx, ButtonRect.y + 33, "HOLD", picked ? Plain : DarkText, 1, true);
-        Text(text, bx, ButtonRect.y + 43, "PUTS IT OUT FRONT", picked ? DimText : DarkText, 1, true);
+        if (selected != null && many >= 1)
+        {
+            Text(text, InfoRect.x + 8, InfoRect.y + 8, Fit(selected, InfoRect.width - 16, 2), Picked, 2);
+            Text(text, InfoRect.x + 8, InfoRect.y + 32, "YOU HAVE " + many, Plain, 1);
+            (string line1, string line2, int bolts) = About(selected);
+            if (line1 != null)
+            {
+                Text(text, InfoRect.x + 8, InfoRect.y + 46, line1, Plain, 1);
+            }
+            if (line2 != null)
+            {
+                Text(text, InfoRect.x + 8, InfoRect.y + 58, line2, Plain, 1);
+            }
+            if (bolts >= 1)
+            {
+                Text(text, InfoRect.x + 8, InfoRect.y + 76, "RECYCLES FOR", DimText, 1);
+                BoltIcon(InfoRect.x + 8, InfoRect.y + 88, 1);
+                Text(text, InfoRect.x + 20, InfoRect.y + 88, bolts.ToString("N0"), BoltText, 1);
+            }
+            else
+            {
+                Text(text, InfoRect.x + 8, InfoRect.y + 80, "POPS OUT OF THE BAY", DimText, 1);
+            }
+        }
+        else
+        {
+            many = 0;
+            Text(text, InfoRect.x + 8, InfoRect.y + 10, "PUT THINGS IN", Picked, 1);
+            Text(text, InfoRect.x + 8, InfoRect.y + 24, "THROUGH THE TOP.", Plain, 1);
+            Text(text, InfoRect.x + 8, InfoRect.y + 44, "PICK ONE HERE AND", Plain, 1);
+            Text(text, InfoRect.x + 8, InfoRect.y + 58, "HOLD EJECT TO TAKE", Plain, 1);
+            Text(text, InfoRect.x + 8, InfoRect.y + 72, "IT OUT AGAIN.", Plain, 1);
+        }
 
-        // What it says.
+        if (Pages >= 2)
+        {
+            Outline(PageRect, Dark);
+            (RectInt r, string label, string id)[] buttons = new (RectInt, string, string)[]
+            {
+                (PrevRect, "<", "prev"),
+                (NextRect, ">", "next")
+            };
+            for (int b = 0; b < buttons.Length; b++)
+            {
+                (RectInt r, string label, string id) = buttons[b];
+                bool hov = hovered == id;
+                if (pressFlash > 0f && pressedThing == id)
+                {
+                    FillRect(new RectInt(r.x + 1, r.y + 1, r.width - 2, r.height - 2), Dark);
+                }
+                Outline(r, hov ? Bright : Line);
+                Text(title, r.x + r.width / 2, r.y + 7, label, hov ? Picked : Plain, 2, true);
+            }
+            Text(text, PageRect.x + PageRect.width / 2, PageRect.y + 11, "PAGE " + (page + 1) + "/" + Pages, Plain, 1, true);
+        }
+
+        bool can = selected != null && many > 0;
+        bool pressing = (down[0] && downOn[0] == "eject") || (down[1] && downOn[1] == "eject") || (mouseDown && hovered == "eject");
+        RectInt button = pressing ? new RectInt(ButtonRect.x + 2, ButtonRect.y + 2, ButtonRect.width - 2, ButtonRect.height - 2) : ButtonRect;
+        if (can)
+        {
+            if (holdFill > 0f)
+            {
+                FillRect(new RectInt(button.x, button.y, Mathf.RoundToInt(holdFill * button.width), button.height), Dim);
+            }
+            Outline(button, Line);
+        }
+        else
+        {
+            Outline(button, Warn);
+        }
+        Outline(new RectInt(button.x + 2, button.y + 2, button.width - 4, button.height - 4), can ? Dim : Dark);
+        int mid = button.x + button.width / 2;
+        Text(title, mid, button.y + 24, "EJECT", can ? Plain : Warning, 2, true);
+        if (can)
+        {
+            Text(text, mid, button.y + 56, "HOLD", Plain, 1, true);
+            Text(text, mid, button.y + 72, "POPS OUT OF THE BAY", DimText, 1, true);
+        }
+        else
+        {
+            Text(text, mid, button.y + 56, count == 0 ? "NOTHING STASHED" : "PICK SOMETHING", Warning, 1, true);
+        }
+
         if (banner != null)
         {
-            Text(text, BannerRect.x + BannerRect.width / 2, BannerRect.y + 2, Fit(banner, BannerRect.width, 1), bannerBad ? Warning : Plain, 1, true);
+            RectInt r = new RectInt(20, 142, 280, 24);
+            FillRect(r, Black);
+            Outline(r, bannerBad ? Warn : Line);
+            Text(text, 160, 148, Fit(banner, 270, 1), bannerBad ? Warning : Picked, 1, true);
         }
     }
 
-    // What a recycler pays for one of these (its item's bolts).
-    private static int RecyclesFor(string label)
+    // What the bolt shop says about a kind of thing, and what it recycles for.
+    private static (string, string, int) About(string label)
     {
-        GameObject p = PrefabOf(label);
-        GillaItem gi = p != null ? p.GetComponent<GillaItem>() : null;
-        return gi != null && gi.recycles ? Mathf.Max(0, gi.coins) : 0;
-    }
-
-    private static Color32[] About(string label)
-    {
-        GameObject p = PrefabOf(label);
-        return p != null ? Plain : DimText;
+        int bolts = 0;
+        GameObject prefab = PrefabOf(label);
+        if (prefab != null && prefab.TryGetComponent(out GillaItem item) && item != null && item.recycles && !item.keeps)
+        {
+            bolts = item.coins;
+        }
+        foreach (GillaBoltShop.Item i in GillaBoltShop.Known)
+        {
+            if (i != null && i.label == label)
+            {
+                return (i.line1, i.line2, bolts);
+            }
+        }
+        return (null, null, bolts);
     }
 
     private void DrawTile(int i)
     {
         Tile t = tiles[i];
-        RectInt r = TileRect(i);
-        bool sel = t.label == selected;
-        bool hov = hovered == "tile:" + i;
-        if (pressFlash > 0f && pressedThing == "tile:" + i) FillRect(new RectInt(r.x + 1, r.y + 1, r.width - 2, r.height - 2), Dark);
-        TileOutline(r, Elastic(t.pop), sel, hov);
-        int cx = r.x + r.width / 2;
-        if (t.model == null) Text(text, cx, r.y + 4 + ModelH / 2 - 3, "?", DimText, 1, true);
-        // Its name, and how many are kept.
-        Text(text, cx, r.y + ModelH + 8, Fit(t.label, r.width - 6, 1), sel ? Picked : About(t.label), 1, true);
-        string n = "x" + GillaStashSave.CountOf(t.label);
-        int tagW = Measure(text, n, 1) + 10;
-        RectInt tag = new RectInt(cx - tagW / 2, r.y + ModelH + 20, tagW, 13);
-        Outline(tag, sel ? CountTagPicked : CountTag);
-        Text(text, cx, tag.y + 3, n, sel ? Picked : Plain, 1, true);
+        int x0 = (i % 3) * 102;
+        int y0 = (i / 3) * 126;
+        float e = Elastic(t.pop);
+        bool sel = selected == t.label;
+        bool hov = hovered == "tile" + i;
+        if (pressFlash > 0f && pressedThing == "tile" + i)
+        {
+            FillRect(new RectInt(x0 + 11, y0 + 31, 94, 118), Dark);
+        }
+        TileOutline(new RectInt(x0 + 10, y0 + 30, 96, 120), e, sel, hov);
+        if (e < 0.5f)
+        {
+            return;
+        }
+        string[] lines = Wrap(t.label, 90);
+        int cx = x0 + 58;
+        for (int j = 0; j < lines.Length; j++)
+        {
+            Text(text, cx, (y0 + 128) - (lines.Length - 1 - j) * 9, lines[j], sel ? Picked : Plain, 1, true);
+        }
+        string many = "X" + GillaStashSave.CountOf(t.label);
+        int w = text != null ? text.Measure(many, 1) + 8 : 30;
+        int left = cx - w / 2;
+        FillRect(new RectInt(left, y0 + 138, w, 10), sel ? CountTagPicked : CountTag);
+        Text(text, left + 4, y0 + 140, many, DarkText, 1);
     }
 
+    // A tile's frame, grown from its middle as it pops in, with corner marks.
     private void TileOutline(RectInt r, float k, bool sel, bool hover)
     {
         Color32 c = sel ? Bright : (hover ? Line : Dim);
         int hw = Mathf.RoundToInt(r.width * 0.5f * Mathf.Clamp01(k));
         int hh = Mathf.RoundToInt(r.height * 0.5f * Mathf.Clamp01(k));
-        int bw = hw * 2;
-        int bh = hh * 2;
-        if (bw <= 1 || bh <= 1) return;
-        RectInt box = new RectInt(r.x + r.width / 2 - hw, r.y + r.height / 2 - hh, bw, bh);
-        Outline(box, c);
+        int w = hw * 2;
+        int h = hh * 2;
+        if (w - 2 < 0 || h - 2 < 0)
+        {
+            return;
+        }
+        int x = r.x + r.width / 2 - hw;
+        int y = r.y + r.height / 2 - hh;
+        Outline(new RectInt(x, y, w, h), c);
         if (sel)
         {
-            // The picked one's outline is thicker and brighter.
-            Outline(new RectInt(box.x + 1, box.y + 1, box.width - 2, box.height - 2), Bright);
-            Outline(new RectInt(box.x + 2, box.y + 2, box.width - 4, box.height - 4), Line);
+            Outline(new RectInt(x + 1, y + 1, w - 2, h - 2), Bright);
         }
-    }
-
-    // Word-wrapped to this width (at most this many lines; the last cut to fit).
-    private List<string> WrapAll(string s, int width, ScreenFont font, int scale, int most)
-    {
-        List<string> lines = new List<string>();
-        if (string.IsNullOrEmpty(s)) return lines;
-        string cur = "";
-        foreach (string w in s.Split(' '))
+        int x2 = Mathf.Max(x, x + w) - 1;
+        int y2 = Mathf.Max(y, y + h) - 1;
+        (int, int, int, int)[] corners = new (int, int, int, int)[]
         {
-            string tryLine = cur.Length == 0 ? w : cur + " " + w;
-            if (cur.Length > 0 && Measure(font, tryLine, scale) > width)
+            (x, y, 1, 1),
+            (x2, y, -1, 1),
+            (x, y2, 1, -1),
+            (x2, y2, -1, -1)
+        };
+        Color32 mark = sel ? Bright : Line;
+        foreach ((int cx, int cy, int dx, int dy) in corners)
+        {
+            for (int n = 0; n < 5; n++)
             {
-                lines.Add(cur);
-                cur = w;
-            }
-            else
-            {
-                cur = tryLine;
+                Set(cx + n * dx, cy, mark);
+                Set(cx, cy + n * dy, mark);
             }
         }
-        if (cur.Length > 0) lines.Add(cur);
-        if (lines.Count > most) lines.RemoveRange(most, lines.Count - most);
-        for (int i = 0; i < lines.Count; i++)
+    }
+
+    private string[] Wrap(string s, int width)
+    {
+        if (text == null || text.Measure(s, 1) <= width)
         {
-            while (lines[i].Length >= 2 && Measure(font, lines[i], scale) > width) lines[i] = lines[i].Substring(0, lines[i].Length - 1);
+            return new string[] { s };
         }
-        return lines;
-    }
-
-    private static int Measure(ScreenFont font, string s, int scale)
-    {
-        if (string.IsNullOrEmpty(s)) return 0;
-        if (font != null) return font.Measure(s, scale);
-        return PixelFont.Measure(s, scale);
-    }
-
-    private List<string> Wrap(string s, int width)
-    {
         List<string> lines = new List<string>();
-        if (string.IsNullOrEmpty(s)) return lines;
-        string[] words = s.Split(' ');
         string line = "";
-        for (int i = 0; i < words.Length; i++)
+        foreach (string word in s.Split(' '))
         {
-            string tryLine = line.Length == 0 ? words[i] : line + " " + words[i];
-            int w = Measure(text, tryLine, 1);
-            if (w > width && line.Length > 0)
+            string test = line.Length == 0 ? word : line + " " + word;
+            if (line.Length >= 1 && text.Measure(test, 1) > width)
             {
                 lines.Add(line);
-                line = words[i];
+                line = word;
             }
             else
             {
-                line = tryLine;
+                line = test;
             }
         }
-        if (line.Length > 0) lines.Add(line);
-        return lines;
+        if (line.Length >= 1)
+        {
+            lines.Add(line);
+        }
+        return lines.ToArray();
     }
 
     private string Fit(string s, int width, int scale)
     {
-        if (string.IsNullOrEmpty(s)) return s;
-        if (Measure(text, s, scale) <= width) return s;
-        string t = s;
-        while (t.Length > 1 && Measure(text, t + ".", scale) > width) t = t.Substring(0, t.Length - 1);
-        return t + ".";
+        if (text == null || string.IsNullOrEmpty(s))
+        {
+            return s;
+        }
+        while (s.Length >= 2 && text.Measure(s, scale) > width)
+        {
+            s = s.Substring(0, s.Length - 1);
+        }
+        return s;
     }
 
     private void BoltIcon(int x, int y, int scale)
     {
-        string[] rows = { "..###..", ".#####.", "##LLL##", "#LL.LL#", "##LLL##", ".#####.", "..###.." };
-        Color32 edge = C(150, 160, 170);
-        Color32 face = C(215, 225, 232);
-        for (int row = 0; row < rows.Length; row++)
+        string[] rows = new string[]
         {
-            for (int i = 0; i < rows[row].Length; i++)
+            "..###..",
+            ".#####.",
+            "##LLL##",
+            "#LL.LL#",
+            "##LLL##",
+            ".#####.",
+            "..###.."
+        };
+        Color32 edge = new Color32(150, 160, 170, 255);
+        Color32 face = new Color32(215, 225, 232, 255);
+        for (int r = 0; r < 7; r++)
+        {
+            for (int c = 0; c < 7; c++)
             {
-                char ch = rows[row][i];
-                if (ch == '.') continue;
-                FillRect(new RectInt(x + i * scale, y + row * scale, scale, scale), ch == '#' ? edge : face);
+                char ch = rows[r][c];
+                if (ch == '.')
+                {
+                    continue;
+                }
+                FillRect(new RectInt(x + c * scale, y + r * scale, scale, scale), ch == '#' ? edge : face);
             }
         }
     }
 
-    private void Text(ScreenFont font, int x, int y, string s, Color32[] colours, int scale, bool centred)
+    private void Text(ScreenFont font, int x, int y, string s, Color32[] colours, int scale, bool centred = false)
     {
-        if (string.IsNullOrEmpty(s) || px == null) return;
-        if (font == null)
+        if (font == null || string.IsNullOrEmpty(s))
         {
-            int w = PixelFont.Measure(s, scale);
-            PixelFont.Draw(px, W, H, centred ? x - w / 2 : x, y, s, colours[0], scale);
             return;
         }
         ScreenFont.Style style = new ScreenFont.Style { scale = scale, colours = colours };
-        if (centred) font.DrawCentred(px, W, H, x, y, s, style);
-        else font.Draw(px, W, H, x, y, s, style);
+        if (centred)
+        {
+            font.DrawCentred(px, W, H, x, y, s, style);
+        }
+        else
+        {
+            font.Draw(px, W, H, x, y, s, style);
+        }
     }
 
+    // Screen pixels count down from the top.
     private void Set(int x, int y, Color32 c)
     {
-        if (x < 0 || y < 0 || x >= W || y >= H) return;
-        px[x + (H - 1 - y) * W] = c;
+        if (x < 0 || y < 0 || x > W - 1 || y > H - 1 || px == null)
+        {
+            return;
+        }
+        px[(H - 1 - y) * W + x] = c;
     }
 
     private void FillRect(RectInt r, Color32 c)
     {
-        for (int y = r.yMin; y < r.yMax; y++)
+        for (int y = r.y; y < r.y + r.height; y++)
         {
-            for (int x = r.xMin; x < r.xMax; x++) Set(x, y, c);
+            for (int x = r.x; x < r.x + r.width; x++)
+            {
+                Set(x, y, c);
+            }
         }
     }
 
     private void Outline(RectInt r, Color32 c)
     {
-        for (int x = r.xMin; x < r.xMax; x++)
+        for (int x = r.x; x < r.x + r.width; x++)
         {
-            Set(x, r.yMin, c);
-            Set(x, r.yMax - 1, c);
+            Set(x, r.y, c);
+            Set(x, r.y + r.height - 1, c);
         }
-        for (int y = r.yMin; y < r.yMax; y++)
+        for (int y = r.y; y < r.y + r.height; y++)
         {
-            Set(r.xMin, y, c);
-            Set(r.xMax - 1, y, c);
+            Set(r.x, y, c);
+            Set(r.x + r.width - 1, y, c);
         }
     }
 
-    // A tile's box, by its place on the page (left to right, top row first).
     private static RectInt TileRect(int i)
     {
-        int slot = i % PerPage;
-        return new RectInt(GridX + (slot % Cols) * (TileW + GapX), GridY + (slot / Cols) * (TileH + GapY), TileW, TileH);
+        return new RectInt(10 + (i % 3) * 102, 30 + (i / 3) * 126, 96, 120);
     }
 
     private static bool Inside(RectInt r, Vector2Int p)
     {
-        return p.x >= r.xMin && p.x < r.xMax && p.y >= r.yMin && p.y < r.yMax;
+        return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
     }
 
-    // The screen's size (m).
-    private Vector2 Size
-    {
-        get
-        {
-            if (screen == null) return new Vector2(0.6f, 0.29f);
-            Vector3 s = screen.transform.lossyScale;
-            return new Vector2(Mathf.Abs(s.x), Mathf.Abs(s.y));
-        }
-    }
-
-    // Quad space (x, y in -0.5..0.5, front -Z) to the screen's pixels (from its top left), and back.
     private Vector2Int ToPixel(Vector3 local)
     {
-        return new Vector2Int(Mathf.FloorToInt((local.x + 0.5f) * W), Mathf.FloorToInt((0.5f - local.y) * H));
+        Vector2 s = Size;
+        return new Vector2Int(Mathf.FloorToInt((local.x / s.x + 0.5f) * W), Mathf.FloorToInt((0.5f - local.y / s.y) * H));
     }
 
     private Vector3 ToLocal(Vector2 p)
     {
-        return new Vector3(p.x / W - 0.5f, 0.5f - p.y / H, 0f);
+        Vector2 s = Size;
+        return new Vector3(((p.x + 0.5f) / W - 0.5f) * s.x, ((p.y + 0.5f) / -H + 0.5f) * s.y, 0f);
     }
 
-    public string Selected
-    {
-        get { return selected; }
-    }
-
-    public string Banner
-    {
-        get { return banner; }
-    }
-
-    public bool IsOn
-    {
-        get { return awake > 0.5f; }
-    }
-
-    public int Page
-    {
-        get { return page; }
-    }
-
-    public int TileCount
-    {
-        get { return tiles.Count; }
-    }
-
-    // Where a tile's middle is on the screen (world), for a finger to poke.
+    // Where a tile's thing sits, in the world (for hands and tests).
     public Vector3 TileAt(int i)
     {
-        RectInt r = TileRect(i);
-        Vector3 local = ToLocal(new Vector2(r.x + r.width * 0.5f, r.y + r.height * 0.5f));
-        return screen != null ? screen.transform.TransformPoint(local) : transform.position;
-    }
-
-    public Vector3 ButtonAt
-    {
-        get
+        if (tileRoot != null)
         {
-            Vector3 local = ToLocal(new Vector2(ButtonRect.x + ButtonRect.width * 0.5f, ButtonRect.y + ButtonRect.height * 0.5f));
-            return screen != null ? screen.transform.TransformPoint(local) : transform.position;
+            return tileRoot.TransformPoint(ToLocal(new Vector2((i % 3) * 102 + 10 + 48, (i / 3) * 126 + 30 + 60)));
         }
-    }
-
-    public int GoingIn
-    {
-        get { return going.Count; }
-    }
-
-    public int ComingOut
-    {
-        get { return coming.Count; }
+        return transform.position;
     }
 
     public GameObject ModelOf(int i)
     {
-        return i >= 0 && i < tiles.Count ? tiles[i].model : null;
+        if (i < 0 || i >= tiles.Count)
+        {
+            return null;
+        }
+        return tiles[i].model;
+    }
+
+    public void PickLabel(string label)
+    {
+        int at = Kinds().IndexOf(label);
+        if (at < 0)
+        {
+            return;
+        }
+        selected = label;
+        page = at / PerPage;
+        MakeTiles();
+        dirty = true;
+    }
+
+    // STAND-IN for NetworkBootstrap.CenterArmBuffer (the lobby's name; not in this project).
+    private static string LobbyText(NetworkBootstrap.Lobby kind)
+    {
+        return NetworkBootstrap.LabelOf(kind);
+    }
+
+    // STAND-IN for the build's GillaRoomWord (not in this project): whether the room has gone quiet
+    // (no new server tick for over half a second) and come back, and how long it takes to be sure.
+    private static class RoomWord
+    {
+        private static NetworkRunner seen;
+        private static int lookedFrame = -1;
+        private static int lastTick;
+        private static float lastHeardAt;
+        private static bool cameBack;
+
+        private static void Look(NetworkRunner r)
+        {
+            if (Time.frameCount == lookedFrame)
+            {
+                return;
+            }
+            lookedFrame = Time.frameCount;
+            cameBack = false;
+            if (!r.IsRunning)
+            {
+                return;
+            }
+            int tick = r.LatestServerTick.Raw;
+            if (r != seen)
+            {
+                seen = r;
+                lastTick = tick;
+                lastHeardAt = Time.unscaledTime;
+                return;
+            }
+            if (tick == lastTick)
+            {
+                return;
+            }
+            if (Time.unscaledTime - lastHeardAt > 0.5f)
+            {
+                cameBack = true;
+            }
+            lastTick = tick;
+            lastHeardAt = Time.unscaledTime;
+        }
+
+        public static bool CameBack(NetworkRunner r)
+        {
+            if (r == null || !r.IsRunning)
+            {
+                return false;
+            }
+            Look(r);
+            return cameBack;
+        }
+
+        // Gone quiet: no new server tick for over half a second.
+        public static bool CutOff(NetworkRunner r)
+        {
+            if (r == null || !r.IsRunning)
+            {
+                return false;
+            }
+            Look(r);
+            return Time.unscaledTime - lastHeardAt > 0.5f;
+        }
+
+        // seconds: the room's timeout (at least 10), and three more
+        public static float Sure(NetworkRunner r)
+        {
+            return Mathf.Max((float)r.Config.Network.ConnectionTimeout, 10f) + 3f;
+        }
     }
 }

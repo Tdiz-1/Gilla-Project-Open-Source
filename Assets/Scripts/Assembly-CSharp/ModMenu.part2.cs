@@ -1,189 +1,218 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// The menu's pages: the owner's (MOVEMENT .. MENU, seven rows a page), the sold boards' (SIZE, OP MODS, PUNCH,
+// the teleport board's in ModMenu.Teleport.cs) and the moderator's (ModMenu.Moderator.cs); and the row makers.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using UnityEngine;
-using UnityEngine.UI;
 
 public partial class ModMenu : MonoBehaviour
 {
     private void BuildPages()
     {
-        if (!extra)
+        if (kind == Kind.Moderator)
         {
-            switch (kind)
-            {
-                case Kind.Size:
-                    SizePage();
-                    return;
-                case Kind.OP:
-                    OpPage();
-                    return;
-                case Kind.SizeAndOP:
-                    OpPage();
-                    SizePage();
-                    return;
-                case Kind.Punch:
-                    pages.Add(PunchItems());
-                    return;
-                case Kind.Moderator:
-                    ModeratorPage();
-                    return;
-                case Kind.Teleport:
-                    TeleportPage();
-                    return;
-            }
-
-            Page p = AddPage("MOVEMENT");
-            Toggle(p, "FLY  (RIGHT TRIGGER)", BuildPages_b__147_0, BuildPages_b__147_1);
-            Toggle(p, "FAST FLY", BuildPages_b__147_2, BuildPages_b__147_3);
-            Toggle(p, "SPEED BOOST", BuildPages_b__147_4, BuildPages_b__147_5);
-            Toggle(p, "SUPER JUMP", BuildPages_b__147_6, BuildPages_b__147_7);
-            Toggle(p, "LONG ARMS", BuildPages_b__147_8, SetLongArms);
-            Toggle(p, "HOVER", BuildPages_b__147_9, BuildPages_b__147_10);
-            Toggle(p, "NOCLIP", BuildPages_b__147_11, SetNoclip);
-            SizePage();
-
-            p = AddPage("TRAVEL");
-            Toggle(p, "LOW GRAVITY", BuildPages_b__147_12, BuildPages_b__147_13);
-            Toggle(p, "NO GRAVITY", BuildPages_b__147_14, BuildPages_b__147_15);
-            Toggle(p, "UPSIDE DOWN GRAVITY", BuildPages_b__147_16, BuildPages_b__147_17);
-            Action(p, "TELEPORT FORWARD", TeleportForward, null);
-            Action(p, "SET CHECKPOINT", SetCheckpoint, BuildPages_b__147_18);
-            Action(p, "GO TO CHECKPOINT", GoToCheckpoint, null);
-            Action(p, "TP TO SPAWN", TeleportToSpawn, null);
-            Action(p, "TP TO PLAYER", TeleportToPlayer, null);
-
-            p = AddPage("FUN");
-            Toggle(p, "PLATFORMS  (GRIPS)", BuildPages_b__147_19, SetPlatforms);
-            Action(p, "DROP PLATFORM", DropPlatform, null);
-            Action(p, "CLEAR PLATFORMS", ClearPlatforms, BuildPages_b__147_20);
-            Action(p, "CONFETTI", Confetti, null);
-            Action(p, "FIREWORKS", BuildPages_b__147_21, null);
-            Held(p, "SPAWN DYNAMITE", BuildPages_b__147_22);
-            Held(p, "SPAWN EGG", BuildPages_b__147_23);
-            Held(p, "SPAWN BEAR TRAP", BuildPages_b__147_24);
-            Held(p, "SPAWN PICKAXE", BuildPages_b__147_25);
-            Action(p, "OPEN ALL DOORS", OpenAllDoors, null);
-            Toggle(p, "FULLBRIGHT", BuildPages_b__147_26, SetFullbright);
-
-            p = AddPage("MONSTERS");
-            Action(p, "KILL ALL", KillAllMonsters, null);
-            Toggle(p, "FREEZE THEM", BuildPages_b__147_27, SetFreeze);
-            Toggle(p, "IGNORE ME", BuildPages_b__147_28, BuildPages_b__147_29);
-            Toggle(p, "MONSTER ESP", BuildPages_b__147_30, BuildPages_b__147_31);
-            MonsterCatalog catalog = MonsterCatalog.Get();
-            if (catalog != null)
-            {
-                foreach (MonsterCatalog.Entry entry in catalog.monsters)
-                {
-                    if (entry == null || entry.prefab == null) continue;
-                    MonsterCatalog.Entry captured = entry;
-                    Action(p, "SPAWN " + Label(entry), () => BuildPages_b__147_70(captured), null);
-                }
-            }
-
-            p = AddPage("PLAY AS");
-            if (catalog != null)
-            {
-                for (int i = 0; i < catalog.monsters.Length; i++)
-                {
-                    MonsterCatalog.Entry e = catalog.monsters[i];
-                    if (e != null)
-                    {
-                        int index = i + 1;
-                        Action(p, "BE " + Label(e), () => BuildPages_b__147_71(index, e), null);
-                    }
-                }
-            }
-            Action(p, "BACK TO APE", BuildPages_b__147_32, null);
-
-            p = AddPage("PLAYERS");
-            Toggle(p, "PLAYER ESP", BuildPages_b__147_33, BuildPages_b__147_34);
-            Toggle(p, "TRACERS", BuildPages_b__147_35, BuildPages_b__147_36);
-            Toggle(p, "MONSTER PUNCHES", BuildPages_b__147_37, BuildPages_b__147_38);
-            Action(p, "TP TO PLAYER", TeleportToPlayer, null);
-            Action(p, "HEAL MY ARMS", HealArms, null);
-            Action(p, "SPAWN DUMMY", SpawnDummy, BuildPages_b__147_39);
-            Action(p, "CLEAR MY DUMMIES", ClearDummies, null);
-
-            p = AddPage("WALLET");
-            Action(p, "+1,000 COINS", BuildPages_b__147_40, BuildPages_b__147_41);
-            Action(p, "+10,000 COINS", BuildPages_b__147_42, BuildPages_b__147_43);
-            Action(p, "+100 BOLTS", BuildPages_b__147_44, BuildPages_b__147_45);
-            Action(p, "+1,000 BOLTS", BuildPages_b__147_46, BuildPages_b__147_47);
-            Action(p, "+1,000 XP", BuildPages_b__147_48, BuildPages_b__147_49);
-            Action(p, "+10,000 XP", BuildPages_b__147_50, BuildPages_b__147_51);
-
-            p = AddPage("ROOM");
-            Action(p, "JOIN PUBLIC ROOM", BuildPages_b__147_52, BuildPages_b__147_53);
-            Action(p, "REJOIN THIS ROOM", Rejoin, null);
-            Action(p, "REGULAR LOBBY", BuildPages_b__147_54, null);
-            Action(p, "MONSTER LOBBY", BuildPages_b__147_55, null);
-            Action(p, "SPLASH LOBBY", BuildPages_b__147_56, null);
-
-            p = AddPage("MENU");
-            Setting(p, "SITS", BuildPages_b__147_57, BuildPages_b__147_58);
-            Setting(p, "SIZE", BuildPages_b__147_59, BuildPages_b__147_60);
-            Setting(p, "UP / DOWN", BuildPages_b__147_61, BuildPages_b__147_62);
-            Setting(p, "OFF THE PALM", BuildPages_b__147_63, BuildPages_b__147_64);
-            Setting(p, "TURN", BuildPages_b__147_65, BuildPages_b__147_66);
-            Setting(p, "FLY SPEED", BuildPages_b__147_67, BuildPages_b__147_68);
-            Action(p, "TURN EVERYTHING OFF", BuildPages_b__147_69, null);
-
-            AdminPages();   // Redux: players, ban, grant and debug pages (ModMenu.Admin.cs)
-
-            List<Page> split = new List<Page>();
-            foreach (Page src in pages)
-            {
-                int n = Mathf.CeilToInt(src.items.Count / 7f);
-                if (n < 2) n = 1;
-                int k = 0;
-                do
-                {
-                    Page part = new Page();
-                    string title = src.title;
-                    if (n > 1)
-                        title = string.Format("{0} {1}/{2}", title, k + 1, n);
-                    part.title = title;
-                    int index = k * 7;
-                    k++;
-                    int end = index + 7;
-                    while (index < Mathf.Min(end, src.items.Count))
-                    {
-                        part.items.Add(src.items[index]);
-                        index++;
-                    }
-                    split.Add(part);
-                } while (k != n);
-            }
-            pages.Clear();
-            pages.AddRange(split);
+            ModeratorPage();
+            return;
         }
-        else
+        if (extra)
         {
-            if (kind == Kind.Moderator)
-            {
-                ModeratorPage();      // beside the owner's menu: its own steps
+            Page side;
+            if (kind == Kind.OP) side = host.OpItems();
+            else if (kind == Kind.Punch) side = host.PunchItems();
+            else if (kind == Kind.Teleport) side = host.TeleportItems();
+            else side = host.SizeItems(true);
+            pages.Add(side);
+            return;
+        }
+        switch (kind)
+        {
+            case Kind.Size:
+                SizePage();
                 return;
-            }
-            Page p;
-            if (kind == Kind.OP)
-                p = host.OpItems();
-            else if (kind == Kind.Punch)
-                p = host.PunchItems();
-            else if (kind == Kind.Teleport)
-                p = TeleportItems();
-            else
-                p = host.SizeItems(true);
-            pages.Add(p);
+            case Kind.OP:
+                OpPage();
+                return;
+            case Kind.SizeAndOP:
+                OpPage();
+                SizePage();
+                return;
+            case Kind.Punch:
+                pages.Add(PunchItems());
+                return;
+            case Kind.Teleport:
+                pages.Add(TeleportItems());
+                return;
         }
+        if (kind != Kind.Owner) return;
+
+        Page p = AddPage("MOVEMENT");
+        Toggle(p, "FLY  (RIGHT TRIGGER)", () => fly, on => fly = on);
+        Toggle(p, "FAST FLY", () => fastFly, on => fastFly = on);
+        Toggle(p, "SPEED BOOST", () => speed, on => { speed = on; ApplyJump(); });
+        Toggle(p, "SUPER JUMP", () => superJumpOn, on => { superJumpOn = on; ApplyJump(); });
+        Toggle(p, "LONG ARMS", () => longArms, SetLongArms);
+        Toggle(p, "HOVER", () => hover, on => hover = on);
+        Toggle(p, "NOCLIP", () => noclip, SetNoclip);
+        SizePage();
+
+        p = AddPage("TRAVEL");
+        Toggle(p, "LOW GRAVITY", () => gravityMode == 1, on => GravityTo(on ? 1 : 0));
+        Toggle(p, "NO GRAVITY", () => gravityMode == 2, on => GravityTo(on ? 2 : 0));
+        Toggle(p, "UPSIDE DOWN GRAVITY", () => gravityMode == 3, on => GravityTo(on ? 3 : 0));
+        Action(p, "TELEPORT FORWARD", TeleportForward);
+        Action(p, "SET CHECKPOINT", SetCheckpoint, () => checkpoint.HasValue ? "SAVED" : "");
+        Action(p, "GO TO CHECKPOINT", GoToCheckpoint);
+        Action(p, "TP TO SPAWN", TeleportToSpawn);
+
+        p = AddPage("FUN");
+        Toggle(p, "PLATFORMS  (GRIPS)", () => platforms, SetPlatforms);
+        Action(p, "DROP PLATFORM", DropPlatform);
+        Action(p, "CLEAR PLATFORMS", ClearPlatforms, () => dropped.Count > 0 ? dropped.Count.ToString() : "");
+        Held(p, "SPAWN DYNAMITE", () => SpawnItem(Spawnables()?.dynamite, "DYNAMITE - TOP BUTTON LIGHTS IT"));
+        Held(p, "SPAWN EGG", () => SpawnItem(Spawnables()?.egg, "EGG - THROW IT"));
+        Held(p, "SPAWN BEAR TRAP", () => SpawnItem(Spawnables()?.bearTrap, "BEAR TRAP - SETS WHEN IT LIES FLAT"));
+        Held(p, "SPAWN PICKAXE", () => SpawnItem(Spawnables()?.pickaxe, "PICKAXE"));
+        // build: GillaGlock.MayHave (GillaOwnerOnly's check, under the glock's name)
+        Action(p, "SPAWN GLOCK", () => { if (GillaGlock.MayHave) SpawnItem(Spawnables()?.glock, "GLOCK - TRIGGER SHOOTS"); });
+        Action(p, "SPAWN POGO", () => { if (GillaOwnerOnly.MayHave) SpawnItem(Spawnables()?.pogo, "POGO - LAND ON THE SPRING"); });
+        Action(p, "SPAWN GRENADE", () => { if (GillaOwnerOnly.MayHave) SpawnItem(Spawnables()?.grenade, "GRENADE - TOP BUTTON PULLS THE PIN"); });
+        Toggle(p, "SPAWN FORKLIFT", () => GillaForklift.Mine != null, on =>
+        {
+            string says = GillaForklift.Want(on);
+            if (!string.IsNullOrEmpty(says))
+            {
+                toast = says;
+                toastUntil = Time.unscaledTime + 2.2f;
+            }
+        });
+        Action(p, "OPEN ALL DOORS", OpenAllDoors);
+
+        p = AddPage("MONSTERS");
+        Toggle(p, "FREEZE THEM", () => MonsterBrain.Frozen, SetFreeze); // build: MonsterBrain.FrozenHere
+        Toggle(p, "IGNORE ME", () => MonsterBrain.IgnoreLocal, on => MonsterBrain.IgnoreLocal = on);
+        Toggle(p, "MONSTER ESP", () => monsterEsp, on => { monsterEsp = on; if (!on) ClearMarkers(true); });
+
+        MonsterCatalog catalog = MonsterCatalog.Get();
+        p = AddPage("PLAY AS");
+        if (catalog != null && catalog.monsters != null)
+        {
+            for (int i = 0; i < catalog.monsters.Length; i++)
+            {
+                MonsterCatalog.Entry e = catalog.monsters[i];
+                if (e == null) continue;
+                int index = i + 1;
+                Action(p, "BE " + Label(e), () => BecomeMonster(index, Label(e)));
+            }
+        }
+        Action(p, "BACK TO APE", () => BecomeMonster(0, "THE APE"));
+
+        p = AddPage("PLAYERS");
+        Toggle(p, "ANONYMOUS", () => GillaAnonymous.On, on =>
+        {
+            GillaAnonymous.Set(on);
+            toast = on ? "ANONYMOUS: YOU'RE " + GillaName.Current.ToUpper() : "BACK TO YOU";
+            toastUntil = Time.unscaledTime + 2.2f;
+        });
+        Toggle(p, "INVISIBLE", () => NetworkApe.InvisibleHere, NetworkApe.SetInvisible);
+        Toggle(p, "PLAYER ESP", () => playerEsp, on => { playerEsp = on; if (!on) ClearMarkers(false); });
+        Toggle(p, "TRACERS", () => tracers, on => { tracers = on; if (!on) ClearTracers(); });
+        Toggle(p, "MONSTER PUNCHES", () => MonsterPlayer.OwnerPunches, on => MonsterPlayer.OwnerPunches = on);
+        Action(p, "TP TO PLAYER", TeleportToPlayer);
+        Action(p, "HEAL MY ARMS", HealArms);
+        Action(p, "SPAWN DUMMY", SpawnDummy, () => GillaDummy.All.Count > 0 ? GillaDummy.All.Count.ToString() : "");
+        Action(p, "CLEAR MY DUMMIES", ClearDummies);
+
+        p = AddPage("WALLET");
+        Action(p, "+1,000 COINS", () => Give(1000, 0, 0), () => Coins.ArcSwing);
+        Action(p, "+10,000 COINS", () => Give(10000, 0, 0), () => Coins.ArcSwing);
+        Action(p, "+100 BOLTS", () => Give(0, 100, 0), () => Coins.PhaseOutline);
+        Action(p, "+1,000 BOLTS", () => Give(0, 1000, 0), () => Coins.PhaseOutline);
+        Action(p, "+1,000 XP", () => Give(0, 0, 1000), () => "LEVEL " + GillaLevel.Level.ToString());
+        Action(p, "+10,000 XP", () => Give(0, 0, 10000), () => "LEVEL " + GillaLevel.Level.ToString());
+        Action(p, "+10,000 BOLTS", () => Give(0, 10000, 0), () => Coins.PhaseOutline);
+        Action(p, "LEVEL 200", () => GiveLevel(200), () => "LEVEL " + GillaLevel.Level.ToString());
+
+        p = AddPage("ROOM");
+        // RECOVERY: unsure — the build shows a NetworkBootstrap string the project has no match for; RoomLabel used.
+        Action(p, "JOIN PUBLIC ROOM", () => Join(null, ""), () => Net != null ? Net.RoomLabel : "");
+        Action(p, "REJOIN THIS ROOM", Rejoin);
+        Action(p, "REGULAR LOBBY", () => Join(NetworkBootstrap.Lobby.Regular, ""));
+        Action(p, "MONSTER LOBBY", () => Join(NetworkBootstrap.Lobby.Monster, ""));
+        Action(p, "SPLASH LOBBY", () => Join(NetworkBootstrap.Lobby.Splash, ""));
+
+        p = AddPage("MENU");
+        Setting(p, "SITS", () => PlaceNames[(int)place], () =>
+        {
+            place = (Place)(((int)place + 1) % PlaceNames.Length);
+            SavePlacement();
+        });
+        Setting(p, "SIZE", () => Mathf.RoundToInt(sizeM * 100f).ToString() + " CM", () =>
+        {
+            sizeM = Cycle(sizeM, 0.18f, 0.34f, 0.02f);
+            SavePlacement();
+        });
+        Setting(p, "UP / DOWN", () => Cm(upM), () =>
+        {
+            upM = Cycle(upM, -0.08f, 0.12f, 0.02f);
+            SavePlacement();
+        });
+        Setting(p, "OFF THE PALM", () => Cm(outM), () =>
+        {
+            outM = Cycle(outM, 0.02f, 0.12f, 0.01f);
+            SavePlacement();
+        });
+        Setting(p, "TURN", () => Mathf.RoundToInt(turnDeg).ToString() + "\u00B0", () =>
+        {
+            turnDeg = Mathf.Repeat(turnDeg + 15f, 360f);
+            SavePlacement();
+        });
+        Setting(p, "FLY SPEED", () => flySpeed.ToString("0") + " M/S", () =>
+        {
+            flySpeed = Cycle(flySpeed, 5f, 25f, 2f);
+            SavePlacement();
+        });
+        Action(p, "TURN EVERYTHING OFF", () =>
+        {
+            AllMods(false);
+            toast = "EVERYTHING OFF";
+            toastUntil = Time.unscaledTime + 2.2f;
+        });
+
+        // Seven rows a page: a longer page becomes "TITLE 1/2", "TITLE 2/2", ...
+        List<Page> split = new List<Page>();
+        foreach (Page src in pages)
+        {
+            int n = (int)Math.Ceiling(src.items.Count / 7d);
+            if (n < 1) n = 1;
+            for (int k = 0; k < n; k++)
+            {
+                Page part = new Page();
+                part.title = n > 1 ? string.Format("{0} {1}/{2}", src.title, k + 1, n) : src.title;
+                int end = Mathf.Min(k * 7 + 7, src.items.Count);
+                for (int index = k * 7; index < end; index++) part.items.Add(src.items[index]);
+                split.Add(part);
+            }
+        }
+        pages.Clear();
+        pages.AddRange(split);
+    }
+
+    // The TRAVEL / OP MODS gravity toggles: a new mode, applied only when it changes.
+    private void GravityTo(int mode)
+    {
+        if (gravityMode == mode) return;
+        gravityMode = mode;
+        ApplyGravity();
     }
 
     private void SizePage()
@@ -191,37 +220,54 @@ public partial class ModMenu : MonoBehaviour
         pages.Add(SizeItems(kind != Kind.Owner));
     }
 
+    // SIZE: the sold sizes ("0.5x Size") on a sold board, the owner's named sizes ("TINY   0.1X") on the owner's.
     private Page SizeItems(bool sold)
     {
-        Page page = new Page();
-        page.title = "SIZE";
+        Page p = new Page();
+        p.title = "SIZE";
         List<ValueTuple<string, float>> sizes = new List<ValueTuple<string, float>>();
-        if (!sold)
+        if (sold)
         {
-            sizes.AddRange(OwnerSizes);
+            foreach (float s in SoldSizes)
+                sizes.Add((s.ToString("0.##", CultureInfo.InvariantCulture) + "x Size", s));
         }
         else
         {
-            foreach (float s in SoldSizes)
-            {
-                float f = s;
-                sizes.Add(new ValueTuple<string, float>(f.ToString("0.##", CultureInfo.InvariantCulture) + "x Size", f));
-            }
+            sizes.AddRange(OwnerSizes);
         }
         foreach (ValueTuple<string, float> t in sizes)
         {
-            float size = t.Item2;
             string label = t.Item1;
+            float size = t.Item2;
             Item item = new Item();
-            string text = label;
-            if (!sold)
-                text = text + "   " + size.ToString("0.##") + "X";
-            item.label = text;
-            item.on = () => SizeItems_b__0(size);
-            item.press = () => SizeItems_b__1(size, label, sold);
-            page.items.Add(item);
+            item.label = sold ? label : label + "   " + size.ToString("0.##") + "X";
+            item.on = () => Mathf.Abs(MonsterPlayer.ApeSize - size) < 0.001f;
+            item.press = () => PickSize(label, size, sold);
+            p.items.Add(item);
         }
-        return page;
+        return p;
+    }
+
+    // SizeItems' press (the build's <>c__DisplayClass194_1.<SizeItems>b__1).
+    private void PickSize(string label, float size, bool sold)
+    {
+        if (MonsterPlayer.Local == null) return;
+        string text;
+        if (MonsterPlayer.IsMonster && !Owners)
+        {
+            text = "NOT WHILE YOU'RE A MONSTER";
+        }
+        else if (MonsterPlayer.Local.SetApeSize(size, true))
+        {
+            if (size == 1f) text = "NORMAL SIZE";
+            else if (sold) text = size.ToString("0.##", CultureInfo.InvariantCulture) + "X SIZE";
+            else text = label + "  " + size.ToString("0.##") + "X";
+        }
+        else
+        {
+            text = "NO ROOM FOR THAT HERE";
+        }
+        Toast(text);
     }
 
     private void OpPage()
@@ -233,16 +279,16 @@ public partial class ModMenu : MonoBehaviour
     {
         Page p = new Page();
         p.title = "OP MODS";
-        Toggle(p, "Fly", OpItems_b__153_0, OpItems_b__153_1);
-        Toggle(p, "Fast Fly", OpItems_b__153_2, OpItems_b__153_3);
-        Toggle(p, "Speed Boost", OpItems_b__153_4, OpItems_b__153_5);
-        Toggle(p, "Super Jump", OpItems_b__153_6, OpItems_b__153_7);
-        Toggle(p, "Platforms", OpItems_b__153_8, SetPlatforms);
-        Toggle(p, "Long Arms", OpItems_b__153_9, SetLongArms);
-        Toggle(p, "Low Gravity", OpItems_b__153_10, OpItems_b__153_11);
-        Toggle(p, "No Gravity", OpItems_b__153_12, OpItems_b__153_13);
-        Toggle(p, "Hover", OpItems_b__153_14, OpItems_b__153_15);
-        Toggle(p, "Upside Down Gravity", OpItems_b__153_16, OpItems_b__153_17);
+        Toggle(p, "Fly", () => fly, on => fly = on);
+        Toggle(p, "Fast Fly", () => fastFly, on => fastFly = on);
+        Toggle(p, "Speed Boost", () => speed, on => { speed = on; ApplyJump(); });
+        Toggle(p, "Super Jump", () => superJumpOn, on => { superJumpOn = on; ApplyJump(); });
+        Toggle(p, "Platforms", () => platforms, SetPlatforms);
+        Toggle(p, "Long Arms", () => longArms, SetLongArms);
+        Toggle(p, "Low Gravity", () => gravityMode == 1, on => GravityTo(on ? 1 : 0));
+        Toggle(p, "No Gravity", () => gravityMode == 2, on => GravityTo(on ? 2 : 0));
+        Toggle(p, "Hover", () => hover, on => hover = on);
+        Toggle(p, "Upside Down Gravity", () => gravityMode == 3, on => GravityTo(on ? 3 : 0));
         return p;
     }
 
@@ -250,7 +296,7 @@ public partial class ModMenu : MonoBehaviour
     {
         Page p = new Page();
         p.title = "PUNCH";
-        Toggle(p, "Punching", PunchItems_b__154_0, PunchItems_b__154_1);
+        Toggle(p, "Punching", () => MonsterPlayer.MenuPunches, on => GillaMenuPunching.On = on);
         return p;
     }
 
@@ -263,15 +309,13 @@ public partial class ModMenu : MonoBehaviour
     private static string Cm(float m)
     {
         int cm = Mathf.RoundToInt(m * 100f);
-        string sign = m >= 0f ? "+" : "";
-        return sign + cm.ToString() + " CM";
+        return (m >= 0f ? "+" : "") + cm.ToString() + " CM";
     }
 
     private static float Cycle(float v, float min, float max, float step)
     {
-        if (v + step <= max + 0.0001f)
-            return v + step;
-        return min;
+        float n = v + step;
+        return n <= max + 0.0001f ? n : min;
     }
 
     private Page AddPage(string title)
@@ -287,8 +331,28 @@ public partial class ModMenu : MonoBehaviour
         Item item = new Item();
         item.label = label;
         item.on = on;
-        item.press = () => Toggle_b__0(label, on, set) /* ? */;
+        item.press = () => Flip(label, on, set);
         p.items.Add(item);
+    }
+
+    // Toggle's press (the build's <>c__DisplayClass207_0.<Toggle>b__0): flip it, then say so, with a hint.
+    private void Flip(string label, Func<bool> on, Action<bool> set)
+    {
+        set(!on());
+        string name = Clean(label).ToUpperInvariant();
+        bool flying = name == "FLY" || name == "FAST FLY";
+        string state = on() ? " ON" : " OFF";
+        string hint;
+        if (flying && on()) hint = " - HOLD THE RIGHT TRIGGER";
+        else if (on() && name == "PLATFORMS") hint = " - HOLD A GRIP";
+        else if (on() && name == "PUNCHING")
+        {
+            if (MonsterPlayer.FistsOffInSpawn) hint = " - PAST THE GLASS";
+            else if (MonsterPlayer.FistsOffInShop) hint = " - OUTSIDE THE SHOP";
+            else hint = " - MAKE A FIST";
+        }
+        else hint = "";
+        Toast(name + state + hint);
     }
 
     private void Action(Page p, string label, Action press, Func<string> value = null)
@@ -318,12 +382,11 @@ public partial class ModMenu : MonoBehaviour
         p.items.Add(item);
     }
 
+    // "PLATFORMS  (GRIPS)" -> "PLATFORMS".
     private static string Clean(string label)
     {
         int i = label.IndexOf("  (");
-        if (i > 0)
-            return label.Substring(0, i);
-        return label;
+        return i > 0 ? label.Substring(0, i) : label;
     }
 
     private void Toast(string text)
@@ -332,73 +395,10 @@ public partial class ModMenu : MonoBehaviour
         toastUntil = Time.unscaledTime + 2.2f;
     }
 
-    private void BuildBoard()
+    // ---- stand-ins for build classes/fields the project doesn't have yet ----
+
+    private static GillaSpawnables Spawnables()
     {
-        if (rounded == null) rounded = MakeRounded(64, 22f, 0f, false);
-        if (circle == null) circle = MakeRounded(64, 31.5f, 0f, false);
-        if (soft == null) soft = MakeRounded(128, 30f, 26f, false);
-        if (square == null) square = MakeRounded(32, 3f, 0f, true);
-        if (Simple)
-        {
-            BuildSimpleBoard();
-            return;
-        }
-        MakeCanvas();
-        backSprite = MakeSimpleBack(Mathf.RoundToInt(W * 0.25f), Mathf.RoundToInt(H * 0.25f), true);
-        Img("Frame", backSprite, Color.white, Vector2.zero, new Vector2(W, H), 0, null);
-
-        float y = H * 0.5f - 16.5f;
-        Text title = Txt("Title", kind == Kind.Moderator ? "MODERATOR MENU" : "ADMIN MENU", new Vector2(0f, y - 52f + 4f), new Vector2(W - 66f, 80f), 64, Color.white, (TextAnchor)4, 0, null);
-        title.font = titleFont;
-        y -= 104f;
-        float tabY = y - 39f;
-        pageText = Txt("Page", "", new Vector2(0f, tabY + 9f), new Vector2(W - 240f, 40f), 36, Color.white, (TextAnchor)4, 0, null);
-        pageText.font = bodyFont;
-        countText = Txt("Count", "", new Vector2(0f, tabY - 21f), new Vector2(200f, 24f), 20, SimpleWhere, (TextAnchor)4, 0, null);
-        countText.font = bodyFont;
-        prev = MakeHit("Prev", new Vector2((22f - W * 0.5f) + 50f, tabY), new Vector2(84f, 60f), "<", BuildBoard_b__165_0);
-        next = MakeHit("Next", new Vector2(W * 0.5f - 22f - 50f, tabY), new Vector2(84f, 60f), ">", BuildBoard_b__165_1);
-
-        int count = Mathf.Max(pages.Count, 1);
-        float step = Mathf.Min((W - 88f) / count, 26f);
-        y -= 78f;
-        for (int i = 0; i < pages.Count; i++)
-        {
-            Image dot = Img("Dot" + i.ToString(), square, DotOff,
-                new Vector2(step * (i + (pages.Count - 1) * -0.5f), y - 15f), new Vector2(12f, 12f), 0, null);
-            dots.Add(dot);
-        }
-        for (int i = 0; i < 7; i++)
-        {
-            rows.Add(MakeRow(i, new Vector2(0f, y - 30f - 39f + i * -78f)));
-        }
-        footText = Txt("Foot", "", new Vector2(0f, H * -0.5f + 16.5f + 29f), new Vector2(W - 66f, 30f), 24, TextDim, (TextAnchor)4, 0, null);
-        footText.font = bodyFont;
-        if (cursor == null)
-            MakeCursor();
-        PointLetters(titleFont);
-        PointLetters(bodyFont);
-    }
-
-    private void MakeCanvas()
-    {
-        GameObject go = new GameObject("ModMenu");
-        canvas = go.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        CanvasScaler scaler = go.AddComponent<CanvasScaler>();
-        scaler.dynamicPixelsPerUnit = 4f;
-        root = go.transform;
-        RectTransform rt = (RectTransform)root;
-        rt.sizeDelta = new Vector2(W, H);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-    }
-
-    private void PointLetters(Font f)
-    {
-        if (f == null) return;
-        if (f != titleFont && f != bodyFont) return;
-        if (f.material == null) return;
-        if (f.material.mainTexture == null) return;
-        f.material.mainTexture.filterMode = FilterMode.Point;
+        return GillaSpawnables.Get();
     }
 }

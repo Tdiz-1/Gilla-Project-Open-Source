@@ -1,69 +1,74 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt from the decompiled shipped build (IL2CPP, Cpp2IL ISIL + ARM64).
 // The sandbox room's hydraulic press: its button (GillaSandboxButton.Does.Press, sent to everyone by
-// GillaSandbox.Use) sends it through a wind-up (a hiss, the ram lifting a touch), down hard onto its
-// bed (a slam and a rumble), a hold, then back up. Coming down it crushes what's under it: you (on
-// your own headset), your dummies and the props that are yours (each headset crushes its own, as the
-// press runs on all of them); things only partly under it are pushed out. The ram moves along this
-// object's Y between Top Y and Bottom Y (local), its rod stretched from Rod Top down to it.
-// The newer build's (its sandbox map now restored): coming down it stalls a moment on the first body it
-// meets (Stall, seconds; a groan), then goes through; a hand under it is crushed off (as a door's slab takes
-// one), not you; your head under it crushes you.
+// GillaSandbox.Use) sends it through a wind-up (a hiss), down onto its bed (eased in, a slam and a rumble), a
+// hold, then back up (smoothly, a hiss). The ram moves along this object's Y between Top Y and Bottom Y
+// (local), its rod hung from Rod Top down to it. Coming down, every frame it gathers what's under its face
+// (your body's parts, the dummies' parts, other players' heads and the loose props) and meets each one its
+// face sweeps past, once a press: an arm of yours or a dummy's is torn off, a head or body is crushed
+// (yours on your headset, a dummy by its owner, a prop by its owner); standing where the sandbox keeps you
+// safe you're shoved out from under it instead.
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
 
 public class GillaSandboxPress : MonoBehaviour
 {
-    [Tooltip("The ram, moved along this object's Y.")]
-    public Transform ram;
-    [Tooltip("The rod over it, stretched (its Y scale) from Rod Top down to the ram's top.")]
-    public Transform rod;
-    [Tooltip("Its button (where its sounds come from too).")]
-    public Transform button;
-    [Tooltip("The ram's face across (x) and deep (z), m, in this object's space.")]
-    public Vector2 footprint = new Vector2(1.6f, 1.6f);
-    [Tooltip("The ram's middle up and down (local Y), and how thick it is (m).")]
-    public float topY = 2.6f;
-    public float bottomY = 0.35f;
-    public float ramThick = 0.3f;
-    [Tooltip("Where the rod's top is (local Y).")]
-    public float rodTop = 3.4f;
-    [Tooltip("Seconds: winding up, coming down, held down, going back up.")]
-    public float windup = 0.8f;
-    public float down = 0.35f;
-    public float hold = 1f;
-    public float rise = 2.2f;
-    public AudioClip[] hissSounds = new AudioClip[0];
-    public AudioClip[] slamSounds = new AudioClip[0];
-    public AudioClip[] riseSounds = new AudioClip[0];
-    [Tooltip("Seconds the ram stalls on the first body it meets coming down, before it goes through.")]
-    public float stall = 0.35f;
-
     private enum Phase
     {
-        Up,
-        Windup,
-        Down,
-        Hold,
-        Rising,
+        Up = 0,
+        Windup = 1,
+        Down = 2,
+        Hold = 3,
+        Rising = 4,
     }
 
-    private const float WindLift = 0.12f;      // how far the ram lifts winding up (m)
+    // A thing (or a part of one) under the ram's face: how high its top is (local Y) and what meeting it does.
+    private struct Under
+    {
+        public float top;
+        public UnityEngine.Object thing;
+        public int part;
+        public Action hit;
+    }
+
+    [Tooltip("The ram, moved along this object's Y.")]
+    public Transform ram;
+    [Tooltip("The rod over it, hung from Rod Top (its Y scale stretched down to the ram's top).")]
+    public Transform rod;
+    [Tooltip("Its button.")]
+    public Transform button;
+    [Tooltip("The ram's face across (x) and deep (z), m, in this object's space.")]
+    public Vector2 footprint = new Vector2(1.9f, 1.8f);
+    [Tooltip("The ram's Y up and down (local), and how thick it is (m).")]
+    public float topY = 2.55f;
+    public float bottomY = 0.36f;
+    public float ramThick = 0.21f;
+    [Tooltip("Where the rod's top is (local Y).")]
+    public float rodTop = 3.1f;
+    [Tooltip("Seconds: winding up, coming down, held down, going back up.")]
+    public float windup = 0.45f;
+    public float down = 0.3f;
+    public float hold = 0.9f;
+    public float rise = 1.8f;
+    public AudioClip[] hissSounds;
+    public AudioClip[] slamSounds;
+    public AudioClip[] riseSounds;
+
     private Phase phase;
     private float t;
     private float ramY;
-    private readonly HashSet<Object> crushed = new HashSet<Object>();
-    private bool youCrushed;
-    private readonly bool[] handCrushed = new bool[2];
-    private float stallLeft;
-    private int stalls;
+    private readonly HashSet<(UnityEngine.Object thing, int part)> met = new HashSet<(UnityEngine.Object thing, int part)>();
+    private readonly List<Under> under = new List<Under>();
+    private static readonly List<(GoreSection section, Vector3 a, Vector3 b, float radius)> shapes = new List<(GoreSection section, Vector3 a, Vector3 b, float radius)>();
 
     public bool Busy
     {
@@ -81,17 +86,8 @@ public class GillaSandboxPress : MonoBehaviour
         if (phase != Phase.Up) return;
         phase = Phase.Windup;
         t = 0f;
-        crushed.Clear();
-        youCrushed = false;
-        handCrushed[0] = handCrushed[1] = false;
-        stallLeft = 0f;
-        stalls = 0;
-        Sfx.Play(hissSounds, Where, 0.9f, 0.95f, 1.05f);
-    }
-
-    private Vector3 Where
-    {
-        get { return (button != null ? button : transform).position; }
+        met.Clear();
+        Sfx.Play(hissSounds, ram.position, 0.9f, 0.95f, 1.05f);
     }
 
     private void Update()
@@ -101,44 +97,26 @@ public class GillaSandboxPress : MonoBehaviour
         switch (phase)
         {
             case Phase.Windup:
-            {
-                float k = Mathf.Clamp01(t / Mathf.Max(windup, 0.01f));
-                ramY = topY + Mathf.Sin(k * Mathf.PI * 0.5f) * WindLift;
-                if (k >= 1f)
+                if (t >= windup)
                 {
                     phase = Phase.Down;
                     t = 0f;
                 }
                 break;
-            }
             case Phase.Down:
             {
-                if (stallLeft > 0f)
-                {
-                    // held on what it met: the ram stays, then goes on from where it was
-                    stallLeft -= Time.deltaTime;
-                    t -= Time.deltaTime;
-                    Place();
-                    break;
-                }
-                float k = Mathf.Clamp01(t / Mathf.Max(down, 0.01f));
-                if (stalls == 0 && stall > 0f && Meets(Mathf.Lerp(topY + WindLift, bottomY, k * k)))
-                {
-                    stalls++;
-                    stallLeft = stall;
-                    Sfx.Play(hissSounds, Where, 1f, 0.75f, 0.85f);
-                    Rumble();
-                }
-                ramY = Mathf.Lerp(topY + WindLift, bottomY, k * k);
-                Place();
-                Crush();
+                float k = Mathf.Clamp01(t / Mathf.Max(down, 0.05f));
+                // eased in: slow off the top, fastest at the bed
+                float y = Mathf.Lerp(topY, bottomY, 1f - Mathf.Cos(k * Mathf.PI * 0.5f));
+                Meet(ramY, y);
+                ramY = y;
                 if (k >= 1f)
                 {
                     phase = Phase.Hold;
                     t = 0f;
-                    Transform bed = ram != null ? ram : transform;
-                    Sfx.Play(slamSounds, bed.position, 1f, 0.9f, 1.05f);
-                    Rumble();
+                    ramY = bottomY;
+                    Sfx.Play(slamSounds, ram.position, 1f, 0.95f, 1.03f);
+                    Rumble(0.7f);
                 }
                 break;
             }
@@ -147,18 +125,17 @@ public class GillaSandboxPress : MonoBehaviour
                 {
                     phase = Phase.Rising;
                     t = 0f;
-                    Sfx.Play(riseSounds, Where, 0.8f, 0.95f, 1.05f);
+                    Sfx.Play(riseSounds, ram.position, 0.7f, 0.97f, 1.03f);
                 }
                 break;
             case Phase.Rising:
             {
-                float k = Mathf.Clamp01(t / Mathf.Max(rise, 0.01f));
-                ramY = Mathf.Lerp(bottomY, topY, k * k * (3f - 2f * k));
-                if (k >= 1f)
+                float k = Mathf.Clamp01(t / rise);
+                ramY = Mathf.Lerp(bottomY, topY, Mathf.SmoothStep(0f, 1f, k));
+                if (t >= rise)
                 {
-                    phase = Phase.Up;
-                    t = 0f;
                     ramY = topY;
+                    phase = Phase.Up;
                 }
                 break;
             }
@@ -170,135 +147,224 @@ public class GillaSandboxPress : MonoBehaviour
     {
         if (ram != null)
         {
-            Vector3 p = ram.localPosition;
-            p.y = ramY;
-            ram.localPosition = p;
+            ram.localPosition = new Vector3(0f, ramY, 0f);
         }
         if (rod != null)
         {
-            float ramTop = ramY + ramThick * 0.5f;
-            float length = Mathf.Max(rodTop - ramTop, 0.01f);
-            Vector3 p = rod.localPosition;
-            p.y = ramTop + length * 0.5f;
-            rod.localPosition = p;
-            Vector3 s = rod.localScale;
-            s.y = length;
-            rod.localScale = s;
+            rod.localPosition = new Vector3(0f, rodTop, 0f);
+            rod.localScale = new Vector3(1f, Mathf.Max(rodTop - (ramY + ramThick), 0.02f), 1f);
         }
     }
 
-    // Under the ram's face (across), and between its bed and its face (up).
-    private bool Under(Vector3 world)
+    // The ram's face went from (its Y) to: everything whose top it swept past is met, highest first.
+    private void Meet(float from, float to)
     {
-        Vector3 l = transform.InverseTransformPoint(world);
-        if (Mathf.Abs(l.x) > footprint.x * 0.5f || Mathf.Abs(l.z) > footprint.y * 0.5f) return false;
-        float face = ramY - ramThick * 0.5f;
-        return l.y <= face && l.y >= bottomY - ramThick * 0.5f - 0.2f;
-    }
-
-    // Whether the ram's face, at this height, reaches a body under it (yours, a hand of yours, a dummy).
-    private bool Meets(float atY)
-    {
-        float face = atY - ramThick * 0.5f;
-        KillCam cam = KillCam.Local;
-        if (cam != null && cam.head != null && !MonsterPlayer.IsMonster && Reached(cam.head.position, face)) return true;
-        GorillaLocomotion.Player gt = GorillaLocomotion.Player.Instance;
-        if (gt != null && !MonsterPlayer.IsMonster)
+        Gather();
+        under.Sort((x, y) => y.top.CompareTo(x.top));
+        foreach (Under u in under)
         {
-            if (gt.leftHandTransform != null && Reached(gt.leftHandTransform.position, face)) return true;
-            if (gt.rightHandTransform != null && Reached(gt.rightHandTransform.position, face)) return true;
-        }
-        foreach (GillaDummy d in GillaDummy.All)
-        {
-            if (d != null && d.Alive && Reached(d.Middle, face)) return true;
-        }
-        return false;
-    }
-
-    private bool Reached(Vector3 world, float face)
-    {
-        Vector3 l = transform.InverseTransformPoint(world);
-        if (Mathf.Abs(l.x) > footprint.x * 0.5f || Mathf.Abs(l.z) > footprint.y * 0.5f) return false;
-        return l.y <= face + 0.05f && l.y >= bottomY - ramThick * 0.5f - 0.2f;
-    }
-
-    // A hand of yours the ram came down on comes off (torn, as a door's slab does when there's no clean cut).
-    private void CrushHands(float face)
-    {
-        GorillaLocomotion.Player gt = GorillaLocomotion.Player.Instance;
-        NetworkBootstrap rig = NetworkBootstrap.Instance;
-        if (gt == null || MonsterPlayer.IsMonster) return;
-        for (int h = 0; h < 2; h++)
-        {
-            if (handCrushed[h]) continue;
-            Transform hand = h == 0 ? gt.leftHandTransform : gt.rightHandTransform;
-            if (hand == null || !Under(hand.position)) continue;
-            float gap = transform.InverseTransformPoint(hand.position).y - face;
-            if (gap < -0.1f) continue;
-            ApePart part = h == 0 ? ApePart.ArmL : ApePart.ArmR;
-            if (rig != null && rig.tearing != null && rig.tearing.IsTorn(part)) { handCrushed[h] = true; continue; }
-            handCrushed[h] = true;
-            GillaBrokenArm.Snap(hand.position);
-            NetworkApe.TearYou(part);
+            if (u.top <= to) continue;
+            if (u.top > from + ramThick) continue;
+            met.Add((u.thing, u.part));
+            if (u.hit != null) u.hit();
         }
     }
 
-    // What the coming ram has reached.
-    private void Crush()
+    // What's under the ram's face now (within 4 m of it), not yet met this press.
+    private void Gather()
     {
-        float face = ramY - ramThick * 0.5f;
-        Vector3 faceWorld = transform.TransformPoint(new Vector3(0f, face, 0f));
-        KillCam cam = KillCam.Local;
-        if (!youCrushed && cam != null && cam.head != null && !MonsterPlayer.IsMonster)
+        under.Clear();
+        Vector3 here = transform.position;
+
+        // you: your body's parts (from your gore), else your head
+        KillCam kc = KillCam.Local;
+        if (kc != null && kc.head != null && !kc.Busy && !MonsterPlayer.IsMonster
+            && (kc.head.position - here).sqrMagnitude < 16f)
         {
-            Vector3 head = cam.head.position;
-            if (Under(head))
+            Dismemberment body = YourBody();
+            GillaWounds w = body != null ? GillaWounds.On(body) : null;
+            if (w != null)
             {
-                float gap = transform.InverseTransformPoint(head).y - face;
-                if (gap > -0.15f)
-                {
-                    youCrushed = true;
-                    NetworkApe.Crushed(head, -transform.up);
-                    GillaBlast.CrushYou(faceWorld, Away(head) * 3f - transform.up * 2f);
-                }
+                Parts(w, kc, (section, at) => YouMet(kc, section, at));
+            }
+            else if (Inside(kc.head.position, 0f))
+            {
+                Add(Local(kc.head.position).y + 0.1f, kc, 0, () => YouMet(kc, GoreSection.Head, kc.head.position));
             }
         }
-        if (!youCrushed) CrushHands(face);
-        foreach (GillaDummy d in GillaDummy.All.ToArray())
+
+        // the dummies: their parts (their gore, on their owner's headset), else their heads
+        foreach (GillaDummy d in GillaDummy.All)
         {
-            if (d == null || !d.Alive || !d.Mine || crushed.Contains(d)) continue;
-            Vector3 mid = d.Middle;
-            if (!Under(mid)) continue;
-            crushed.Add(d);
-            GillaBlast.CrushDummy(d, faceWorld, Away(mid) * 3f - transform.up * 2f);
+            GillaDummy dd = d;
+            if (dd == null || !dd.Alive || !dd.Standing || dd.head == null) continue;
+            if ((dd.head.position - here).sqrMagnitude > 16f) continue;
+            GillaWounds w = dd.Mine && dd.tearing != null ? GillaWounds.On(dd.tearing) : null;
+            if (w != null)
+            {
+                Parts(w, dd, (section, at) => DummyMet(dd, section, at));
+            }
+            else if (Inside(dd.head.position, 0f))
+            {
+                Add(Local(dd.head.position).y + 0.1f, dd, 0, dd.Mine ? () => DummyMet(dd, GoreSection.Head, dd.head.position) : (Action)null);
+            }
         }
-        foreach (GillaSandboxProp p in GillaSandboxProp.All.ToArray())
+
+        // the other players: their heads (their own headsets crush them)
+        foreach (NetworkApe ape in NetworkApe.All)
         {
-            if (p == null || p.Broken || !p.Mine || crushed.Contains(p)) continue;
-            if (!Under(p.Middle)) continue;
-            crushed.Add(p);
-            p.Crushed();
+            if (ape == null || ape.IsLocal) continue;
+            if (ape.head == null || ape.Object == null) continue;
+            if (!ape.Object.IsValid) continue;
+            if (ape.Busy || ape.IsMonster) continue;
+            if ((ape.head.position - here).sqrMagnitude > 16f) continue;
+            if (!Inside(ape.head.position, 0f)) continue;
+            Add(Local(ape.head.position).y + 0.1f, ape, 0, null);
+        }
+
+        // the loose props: their tops (their owner's headset crushes them)
+        foreach (GillaSandboxProp p in GillaSandboxProp.All)
+        {
+            GillaSandboxProp pp = p;
+            if (pp == null || pp.Broken || pp.item == null) continue;
+            if (pp.item.Hand >= 0) continue;
+            if ((pp.Middle - here).sqrMagnitude > 16f) continue;
+            if (!Inside(pp.Middle, 0f)) continue;
+            Renderer r = pp.GetComponentInChildren<Renderer>();
+            if (r == null) continue;
+            Vector3 mid = pp.Middle;
+            float top = Local(new Vector3(mid.x, r.bounds.max.y, mid.z)).y;
+            Add(top, pp, 0, pp.item.Mine ? () => pp.Crushed() : (Action)null);
         }
     }
 
-    // Out from under the ram, flat, from its middle.
+    // One thing (or part) under it, if it's above the bed and not met this press yet.
+    private void Add(float top, UnityEngine.Object thing, int part, Action hit)
+    {
+        if (bottomY >= top) return;
+        if (met.Contains((thing, part))) return;
+        under.Add(new Under { top = top, thing = thing, part = part, hit = hit });
+    }
+
+    // A body's parts (its gore's shapes), each by the highest point of it under the ram's face.
+    private void Parts(GillaWounds w, UnityEngine.Object thing, Action<GoreSection, Vector3> hit)
+    {
+        w.Shapes(shapes);
+        Dictionary<GoreSection, (float top, Vector3 at)> best = new Dictionary<GoreSection, (float top, Vector3 at)>();
+        foreach ((GoreSection section, Vector3 a, Vector3 b, float radius) s in shapes)
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                Vector3 p = Vector3.Lerp(s.a, s.b, i / 6f);
+                if (!Inside(p, s.radius)) continue;
+                float top = Local(p).y + s.radius;
+                (float top, Vector3 at) have;
+                if (best.TryGetValue(s.section, out have) && top <= have.top) continue;
+                best[s.section] = (top, p + Vector3.up * s.radius);
+            }
+        }
+        foreach (KeyValuePair<GoreSection, (float top, Vector3 at)> kv in best)
+        {
+            GoreSection section = kv.Key;
+            Vector3 at = kv.Value.at;
+            Add(kv.Value.top, thing, (int)section, () => hit(section, at));
+        }
+    }
+
+    // You met it (on your headset): an arm is torn off; else you're crushed (or, where the sandbox keeps
+    // you safe, shoved out from under it, once a press).
+    private void YouMet(KillCam kc, GoreSection section, Vector3 at)
+    {
+        if (kc.Busy || MonsterPlayer.IsMonster) return;
+        Vector3 away = Away(kc.head.position);
+        if (GillaSandbox.SafeAt(kc.head.position))
+        {
+            if (met.Contains((this, -1))) return;
+            met.Add((this, -1));
+            kc.Shoved(away * 3.5f + Vector3.up);
+            return;
+        }
+        if (section == GoreSection.ArmL || section == GoreSection.ArmR)
+        {
+            NetworkApe.TearYou(section == GoreSection.ArmL ? ApePart.ArmL : ApePart.ArmR);
+            return;
+        }
+        NetworkApe.Crushed(at, away);
+        GillaBlast.CrushYou(at + Vector3.up * 0.5f, away * 1.2f);
+    }
+
+    // A dummy met it (on its owner's headset): an arm is torn off, else it's crushed.
+    private void DummyMet(GillaDummy d, GoreSection section, Vector3 at)
+    {
+        if (d == null || !d.Alive) return;
+        if (section == GoreSection.ArmL || section == GoreSection.ArmR)
+        {
+            d.Tear(section == GoreSection.ArmL ? ApePart.ArmL : ApePart.ArmR);
+            return;
+        }
+        Vector3 away = Away(d.head != null ? d.head.position : at);
+        NetworkApe.Crushed(at, away);
+        GillaBlast.CrushDummy(d, at + Vector3.up * 0.5f, away * 1.2f);
+    }
+
+    // Your own body (the first-person ape's tearing copy that sheds pieces, else the first live one).
+    private static Dismemberment YourBody()
+    {
+        NetworkBootstrap boot = NetworkBootstrap.Instance;
+        if (boot == null || boot.tearing == null) return null;
+        Dismemberment[] copies = boot.tearing.copies;
+        if (copies == null) return null;
+        Dismemberment first = null;
+        for (int i = 0; i < copies.Length; i++)
+        {
+            Dismemberment c = copies[i];
+            if (c == null || !c.isActiveAndEnabled) continue;
+            if (c.spawnPieces) return c;
+            if (first == null) first = c;
+        }
+        return first;
+    }
+
+    private Vector3 Local(Vector3 world)
+    {
+        return transform.InverseTransformPoint(world);
+    }
+
+    // Under the ram's face (across, give or take reach) and below its top.
+    private bool Inside(Vector3 world, float reach)
+    {
+        Vector3 l = Local(world);
+        if (Mathf.Abs(l.x) > footprint.x * 0.5f + reach) return false;
+        if (Mathf.Abs(l.z) > footprint.y * 0.5f + reach) return false;
+        return l.y < topY + ramThick;
+    }
+
+    // Out from under the ram: along whichever of its sides is nearer (by its footprint), flat.
     private Vector3 Away(Vector3 world)
     {
-        Vector3 d = world - transform.position;
-        d = Vector3.ProjectOnPlane(d, transform.up);
-        if (d.sqrMagnitude < 1e-6f) d = transform.forward;
-        return d.normalized;
+        Vector3 l = transform.InverseTransformPoint(world);
+        Vector3 way;
+        if (Mathf.Abs(l.x) / footprint.x > Mathf.Abs(l.z) / footprint.y)
+        {
+            way = new Vector3(l.x < 0f ? -1f : 1f, 0f, 0f);
+        }
+        else
+        {
+            float z = l.z == 0f ? 1f : l.z;
+            way = new Vector3(0f, 0f, z < 0f ? -1f : 1f);
+        }
+        return transform.TransformDirection(way);
     }
 
-    // Felt in your hands, near it.
-    private void Rumble()
+    // Felt in your hands, near it (fading out by 8 m from the ram).
+    private void Rumble(float strength)
     {
-        Camera cam = Camera.main;
-        if (cam == null) return;
-        float near = (cam.transform.position - transform.position).magnitude;
-        if (near > 8f) return;
-        float amp = Mathf.Lerp(0.8f, 0.15f, near / 8f);
-        InputDevices.GetDeviceAtXRNode(XRNode.LeftHand).SendHapticImpulse(0, amp, 0.25f);
-        InputDevices.GetDeviceAtXRNode(XRNode.RightHand).SendHapticImpulse(0, amp, 0.25f);
+        KillCam kc = KillCam.Local;
+        if (kc == null || kc.head == null) return;
+        float k = 1f - (kc.head.position - ram.position).magnitude * 0.125f;
+        if (k <= 0f) return;
+        float amp = k * strength;
+        InputDevices.GetDeviceAtXRNode(XRNode.LeftHand).SendHapticImpulse(0u, amp, 0.18f);
+        InputDevices.GetDeviceAtXRNode(XRNode.RightHand).SendHapticImpulse(0u, amp, 0.18f);
     }
 }

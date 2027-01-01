@@ -1,17 +1,20 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt for the restored project from the shipped build's decompiled code (Cpp2IL ISIL).
 // The dig site's fuse box, by its door (as GillaKeycardReader is by the locked room's). Each player has
-// their own two fuses to find: made here for you alone (Gilla_Item_Fuse, no NetworkObject) at two of
-// the spots about the base, picked at random. Bring each, in your hand, to a holder and it goes in
-// (GillaCaveFuses keeps which are in, for good); with both in, the button's yours: pressed, it opens
-// the door, which shuts again after stayOpen once no one's in the doorway.
+// their own two fuses to find (in a regular lobby, or before you're in a room): made here for you alone
+// (Gilla_Item_Fuse, no NetworkObject), fuse i at spots[i], set down on the ground there. Bring each, in
+// your hand, to an empty holder and it goes in (GillaCaveFuses keeps which are in, for good); with both
+// in, the button's yours: pressed, it opens the door, which shuts again after stayOpen once no one's in
+// the doorway.
 using System.Collections.Generic;
+using Fusion;
 using GorillaLocomotion;
 using UnityEngine;
 using UnityEngine.XR;
@@ -27,11 +30,11 @@ public class GillaFuseBox : MonoBehaviour
 
     public GillaDoor door;
     [Tooltip("Where a fuse sits in each holder.")]
-    public Transform[] seats = new Transform[0];
+    public Transform[] seats = new Transform[2];
     [Tooltip("A fuse in each holder, shown once yours is in (off till then).")]
-    public GameObject[] seated = new GameObject[0];
+    public GameObject[] seated = new GameObject[2];
     [Tooltip("Each holder's lamp: red empty, green with your fuse in.")]
-    public Renderer[] lamps = new Renderer[0];
+    public Renderer[] lamps = new Renderer[2];
     [Tooltip("Green with both of yours in: the button's yours.")]
     public Renderer powerLamp;
     [Tooltip("The button's cap: green while it'll open the door for you, red otherwise.")]
@@ -42,11 +45,11 @@ public class GillaFuseBox : MonoBehaviour
     public GameObject fusePrefab;
     [Tooltip("What `spots` are in (the base).")]
     public Transform spotsSpace;
-    [Tooltip("Where your fuses may lie, in spotsSpace: each of yours at one of these, picked at random.")]
+    [Tooltip("Where your fuses lie, in spotsSpace: the fuse for holder i at spots[i].")]
     public Vector3[] spots = new Vector3[0];
-    [Tooltip("How near a holder (m) your fuse has to come, in your hand; and a hand to the button.")]
+    [Tooltip("How near a holder (m) your fuse has to come, in your hand.")]
     public float reach = 0.2f;
-    [Tooltip("How near a holder (m) your fuse has to come, in your hand; and a hand to the button.")]
+    [Tooltip("How near the button (m) a hand has to come.")]
     public float handReach = 0.13f;
     [Tooltip("How long the door stays open (s).")]
     public float stayOpen = 15f;
@@ -58,19 +61,17 @@ public class GillaFuseBox : MonoBehaviour
     public Color onColour = new Color(0.1f, 0.85f, 0.2f, 1f);
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-    private const float Again = 0.6f;
-    private const float MakeEvery = 1f;
 
     private readonly List<GillaFuse> yours = new List<GillaFuse>();
+    // Which spot each of your fuses was made at.
     private readonly Dictionary<GillaFuse, int> spotOf = new Dictionary<GillaFuse, int>();
     private MaterialPropertyBlock block;
-    private readonly Dictionary<Renderer, Color> shownColour = new Dictionary<Renderer, Color>();
+    // What each lamp shows now (1 on, 0 off).
+    private readonly Dictionary<Renderer, int> shownColour = new Dictionary<Renderer, int>();
     private bool touching;
     private float nextTry;
     private float openSince = -1f;
     private float nextMake;
-    private bool wasAllIn;
 
     public static GillaFuseBox Instance { get; private set; }
 
@@ -82,7 +83,6 @@ public class GillaFuseBox : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        block = new MaterialPropertyBlock();
     }
 
     private void OnEnable()
@@ -93,123 +93,156 @@ public class GillaFuseBox : MonoBehaviour
     private void OnDisable()
     {
         GillaCaveFuses.Changed -= Refresh;
+        ThrowAway();
     }
 
     private void OnDestroy()
     {
-        ThrowAway();
         if (Instance == this) Instance = null;
     }
 
     private void Start()
     {
-        wasAllIn = GillaCaveFuses.AllIn;
         Refresh();
     }
 
     private void Update()
     {
         GillaCaveFuses.Tick();
-        Hunt();
-        TakeFuses();
+        Hunt_ hunting = Hunting();
+        if (hunting == Hunt_.None)
+        {
+            ThrowAway();
+        }
+        else if (hunting == Hunt_.Make)
+        {
+            Hunt();
+        }
         Player gt = Player.Instance;
-        bool hand = gt != null && press != null && HandAt(gt, press.position, handReach);
-        if (hand && !touching && nextTry <= Time.time && door != null)
+        TakeFuses();
+        if (door != null)
         {
-            nextTry = Time.time + Again;
-            if (GillaCaveFuses.AllIn && !door.IsOpen && !door.Busy)
+            bool hand = false;
+            if (gt != null)
             {
-                door.Press();
-                GillaQuests.Report(GillaQuests.Stat.Doors, 1);
-                Beep(acceptSound, 0.5f);
+                Vector3 at = press != null ? press.position : transform.position;
+                hand = HandAt(gt, at, handReach);
             }
-            else
+            if (hand && !touching && Time.time >= nextTry)
             {
-                Beep(denySound, 0.3f);
+                nextTry = Time.time + 0.6f;
+                if (GillaCaveFuses.AllIn && !door.IsOpen && !door.Busy)
+                {
+                    door.Press();
+                    GillaQuests.Report(GillaQuests.Stat.Doors, 1);
+                    Beep(acceptSound, 0.5f);
+                }
+                else if (!GillaCaveFuses.AllIn)
+                {
+                    // both in but the door's open or busy: no answer
+                    Beep(denySound, 0.3f);
+                }
             }
+            touching = hand;
+            ShutInTime();
         }
-        touching = hand;
-        ShutInTime();
-        bool allIn = GillaCaveFuses.AllIn;
-        if (allIn != wasAllIn)
-        {
-            wasAllIn = allIn;
-            if (allIn && powerSound != null) Beep(powerSound, 0.4f);
-        }
-        Refresh();
+        Show(buttonCap, GillaCaveFuses.AllIn && door != null && !door.IsOpen && !door.Busy);
     }
 
+    // Fuses only where the dig site's yours to open: in a regular lobby, or before you're in a room.
     private static Hunt_ Hunting()
     {
-        if (GillaCaveFuses.AllIn) return Hunt_.None;
-        GillaFuseBox box = Instance;
-        if (box == null) return Hunt_.None;
-        int missing = GillaCaveFuses.Sockets - GillaCaveFuses.Done;
-        if (box.yours.Count >= missing) return Hunt_.Hold;
-        return Hunt_.Make;
+        NetworkBootstrap nb = NetworkBootstrap.Instance;
+        if (nb == null || nb.Joining) return Hunt_.Make;
+        NetworkRunner runner = nb.Runner;
+        if (runner == null || !runner.IsRunning) return Hunt_.Make;
+        if (nb.Kind == NetworkBootstrap.Lobby.Regular) return Hunt_.Make;
+        return Hunt_.None;
     }
 
-    // Your fuses: made while some holder's still empty (each at a spot of its own), gone once they're in.
+    // Your fuses: lost ones gone, one made (now and then) for each holder that's still empty.
     private void Hunt()
     {
         yours.RemoveAll(f => f == null || f.Item == null || f.Item.Gone);
-        List<GillaFuse> dead = null;
-        foreach (KeyValuePair<GillaFuse, int> kv in spotOf)
+        for (int i = yours.Count - 1; i >= 0; i--)
         {
-            if (kv.Key == null)
+            if (yours[i].Item.Lost)
             {
-                if (dead == null) dead = new List<GillaFuse>();
-                dead.Add(kv.Key);
+                Destroy(yours[i].gameObject);
+                yours.RemoveAt(i);
             }
         }
-        if (dead != null)
+        if (spotOf.Count > yours.Count)
         {
-            foreach (GillaFuse f in dead) spotOf.Remove(f);
+            foreach (GillaFuse f in new List<GillaFuse>(spotOf.Keys))
+            {
+                if (f == null || !yours.Contains(f)) spotOf.Remove(f);
+            }
         }
-        switch (Hunting())
+        int need = 2 - GillaCaveFuses.Done;
+        while (yours.Count > need)
         {
-            case Hunt_.None:
-                if (yours.Count > 0) ThrowAway();
-                break;
-            case Hunt_.Make:
-                if (nextMake <= Time.time)
-                {
-                    nextMake = Time.time + MakeEvery;
-                    MakeFuse();
-                }
-                break;
+            GillaFuse extra = yours[yours.Count - 1];
+            if (extra.Item.Hand >= 0) GillaHands.Drop(extra.Item);
+            Destroy(extra.gameObject);
+            yours.RemoveAt(yours.Count - 1);
         }
+        if (yours.Count >= need) return;
+        if (fusePrefab == null || spots == null || spots.Length == 0) return;
+        if (Time.time < nextMake) return;
+        nextMake = Time.time + 1f;
+        GillaFuse made = MakeFuse();
+        if (made != null) yours.Add(made);
     }
 
     private GillaFuse MakeFuse()
     {
-        if (fusePrefab == null || spots == null || spots.Length == 0) return null;
-        List<int> free = new List<int>();
-        for (int i = 0; i < spots.Length; i++)
+        int count = spots.Length;
+        int most = count < 2 ? count : 2;
+        int spot = -1;
+        if (count >= 1)
         {
-            if (!spotOf.ContainsValue(i)) free.Add(i);
+            // the spot of a holder that's still empty and has no fuse of yours out
+            for (int i = 0; i < most && spot < 0; i++)
+            {
+                if (!GillaCaveFuses.In(i) && !spotOf.ContainsValue(i)) spot = i;
+            }
+            if (spot < 0)
+            {
+                for (int i = 0; i < most && spot < 0; i++)
+                {
+                    if (!spotOf.ContainsValue(i)) spot = i;
+                }
+            }
         }
-        if (free.Count == 0)
+        spot = Mathf.Max(spot, 0);
+        Vector3 at = spotsSpace != null ? spotsSpace.TransformPoint(spots[spot]) : spots[spot];
+        // set down on whatever's under the spot
+        int skip = LayerMask.GetMask("PlayerRig", "FirstPerson", "MirrorOnly", "Buttons", "Apes");
+        RaycastHit hit;
+        if (Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, out hit, 1.5f, Physics.DefaultRaycastLayers & ~skip, QueryTriggerInteraction.Ignore))
         {
-            for (int i = 0; i < spots.Length; i++) free.Add(i);
+            at = hit.point;
         }
-        int s = free[Random.Range(0, free.Count)];
-        Vector3 at = spotsSpace != null ? spotsSpace.TransformPoint(spots[s]) : spots[s];
-        Quaternion turn = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-        GameObject go = Instantiate(fusePrefab, at, turn);
-        go.name = fusePrefab.name;
+        at += Vector3.up * 0.04f;
+        GameObject go = Instantiate(fusePrefab, at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+        go.name = "Gilla_Item_Fuse (yours)";
+        Rigidbody body;
+        if (go.TryGetComponent<Rigidbody>(out body)) body.isKinematic = true;
         GillaFuse fuse = go.GetComponent<GillaFuse>();
-        if (fuse == null) fuse = go.AddComponent<GillaFuse>();
-        yours.Add(fuse);
-        spotOf[fuse] = s;
+        if (fuse == null)
+        {
+            Destroy(go);
+            return null;
+        }
+        spotOf[fuse] = spot;
         return fuse;
     }
 
     private void ThrowAway()
     {
-        for (int i = 0; i < yours.Count; i++)
+        foreach (GillaFuse f in yours)
         {
-            GillaFuse f = yours[i];
             if (f == null) continue;
             if (f.Item != null && f.Item.Hand >= 0) GillaHands.Drop(f.Item);
             Destroy(f.gameObject);
@@ -221,32 +254,25 @@ public class GillaFuseBox : MonoBehaviour
     // A fuse of yours, in your hand, brought near an empty holder goes in.
     private void TakeFuses()
     {
-        if (seats == null) return;
-        for (int i = yours.Count - 1; i >= 0; i--)
+        for (int i = 0; i <= 1 && i < seats.Length; i++)
         {
-            GillaFuse f = yours[i];
-            if (f == null || f.Item == null || f.Item.Hand < 0) continue;
-            Vector3 p = f.transform.position;
-            int best = -1;
-            float bestSq = reach * reach;
-            for (int s = 0; s < seats.Length && s < GillaCaveFuses.Sockets; s++)
+            if (seats[i] == null || GillaCaveFuses.In(i)) continue;
+            foreach (GillaFuse f in yours)
             {
-                if (seats[s] == null || GillaCaveFuses.In(s)) continue;
-                float d = (seats[s].position - p).sqrMagnitude;
-                if (d <= bestSq)
+                if (f == null || f.Item == null || f.Item.Hand < 0) continue;
+                if ((f.transform.position - seats[i].position).sqrMagnitude > reach * reach) continue;
+                GillaHands.Drop(f.Item);
+                yours.Remove(f);
+                Destroy(f.gameObject);
+                int doneBefore = GillaCaveFuses.Done;
+                GillaCaveFuses.Put(i);
+                Beep(seatSound, 0.6f);
+                if (doneBefore == 1 && powerSound != null)
                 {
-                    bestSq = d;
-                    best = s;
+                    Sfx.Play(new AudioClip[] { powerSound }, transform.position, 0.8f, 1f, 1f);
                 }
+                break;
             }
-            if (best < 0) continue;
-            GillaHands.Drop(f.Item);
-            yours.RemoveAt(i);
-            spotOf.Remove(f);
-            Destroy(f.gameObject);
-            GillaCaveFuses.Put(best);
-            if (seatSound != null) Sfx.Play(new AudioClip[] { seatSound }, seats[best].position, 0.8f, 0.97f, 1.03f);
-            Buzz(0.5f, 0.06f);
         }
     }
 
@@ -254,26 +280,17 @@ public class GillaFuseBox : MonoBehaviour
     // keycard reader does).
     private void ShutInTime()
     {
-        if (door == null) return;
-        if (door.IsOpen && !door.IsMoving)
-        {
-            if (openSince < 0f) openSince = Time.time;
-            float extra = 0f;
-            NetworkApe local = NetworkApe.Local;
-            if (local != null && local.Object != null)
-            {
-                extra = (local.Object.InputAuthority.PlayerId % 4) * 0.4f;
-            }
-            if (extra + stayOpen < Time.time - openSince && !door.Busy && !SomeoneInDoorway())
-            {
-                door.Press();
-                openSince = Time.time;
-            }
-        }
-        else
+        if (!door.IsOpen || door.IsMoving)
         {
             openSince = -1f;
+            return;
         }
+        if (openSince < 0f) openSince = Time.time;
+        float extra = 0f;
+        if (NetworkApe.Local != null) extra = (NetworkApe.Local.owner % 4) * 0.4f;
+        if (Time.time - openSince <= extra + stayOpen) return;
+        if (door.Busy || SomeoneInDoorway()) return;
+        door.Press();
     }
 
     private bool SomeoneInDoorway()
@@ -285,10 +302,10 @@ public class GillaFuseBox : MonoBehaviour
         {
             if (ape != null && ape.head != null && In(ape.head.position, foot, side)) return true;
         }
-        Camera cam = Camera.main;
-        return cam != null && In(cam.transform.position, foot, side);
+        return false;
     }
 
+    // In the build a local function of SomeoneInDoorway (foot and side its captured locals).
     private bool In(Vector3 p, Vector3 foot, Vector3 side)
     {
         Vector3 d = p - foot;
@@ -299,58 +316,40 @@ public class GillaFuseBox : MonoBehaviour
 
     private static bool HandAt(Player gt, Vector3 p, float within)
     {
-        float w2 = within * within;
-        if (gt.leftHandFollower != null && (gt.leftHandFollower.position - p).sqrMagnitude < w2) return true;
-        return gt.rightHandFollower != null && (gt.rightHandFollower.position - p).sqrMagnitude < w2;
+        if (gt.leftHandFollower != null && (gt.leftHandFollower.position - p).sqrMagnitude < within * within) return true;
+        return gt.rightHandFollower != null && (gt.rightHandFollower.position - p).sqrMagnitude < within * within;
     }
 
     private void Beep(AudioClip clip, float buzz)
     {
-        if (clip != null)
-        {
-            Vector3 at = press != null ? press.position : transform.position;
-            Sfx.Play(new AudioClip[] { clip }, at, 0.8f, 1f, 1f);
-        }
-        Buzz(buzz, 0.06f);
-    }
-
-    private static void Buzz(float strength, float seconds)
-    {
+        if (clip != null) Sfx.Play(new AudioClip[] { clip }, transform.position, 0.8f, 1f, 1f);
         InputDevice right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-        if (right.isValid) right.SendHapticImpulse(0, strength, seconds);
+        right.SendHapticImpulse(0, buzz, 0.06f);
         InputDevice left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-        if (left.isValid) left.SendHapticImpulse(0, strength, seconds);
+        left.SendHapticImpulse(0, buzz, 0.06f);
     }
 
     private void Refresh()
     {
-        bool allIn = GillaCaveFuses.AllIn;
-        if (seated != null)
+        for (int i = 0; i < 2; i++)
         {
-            for (int i = 0; i < seated.Length; i++)
-            {
-                if (seated[i] != null && seated[i].activeSelf != GillaCaveFuses.In(i)) seated[i].SetActive(GillaCaveFuses.In(i));
-            }
+            bool on = GillaCaveFuses.In(i);
+            if (i < seated.Length && seated[i] != null && seated[i].activeSelf != on) seated[i].SetActive(on);
+            if (i < lamps.Length) Show(lamps[i], on);
         }
-        if (lamps != null)
-        {
-            for (int i = 0; i < lamps.Length; i++) Show(lamps[i], GillaCaveFuses.In(i));
-        }
-        Show(powerLamp, allIn);
-        Show(buttonCap, allIn && door != null && !door.IsOpen && !door.Busy);
+        Show(powerLamp, GillaCaveFuses.AllIn);
     }
 
     private void Show(Renderer r, bool on)
     {
         if (r == null) return;
-        Color c = on ? onColour : offColour;
-        Color was;
-        if (shownColour.TryGetValue(r, out was) && was == c) return;
-        shownColour[r] = c;
+        int shown = on ? 1 : 0;
+        int was;
+        if (shownColour.TryGetValue(r, out was) && was == shown) return;
+        shownColour[r] = shown;
         if (block == null) block = new MaterialPropertyBlock();
         r.GetPropertyBlock(block);
-        block.SetColor(BaseColorId, c);
-        block.SetColor(ColorId, c);
+        block.SetColor(BaseColorId, on ? onColour : offColour);
         r.SetPropertyBlock(block);
     }
 }

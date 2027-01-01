@@ -1,29 +1,25 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Restored from the shipped build's metadata (GillaCloud's members; no method bodies survived).
-//  - Bans as the account has them (Ban / Unban, BanUntil, BanForever, BanWhy): out of the room, kept out.
-//    Only PlayFab's own AccountBanned (or a moderator's word through ModAct's server) sets them.
-//  - Bolts the server didn't pay ("owed": Unpaid, Owe, OweNow...): earned in play, refused by the
-//    server's daily cap, asked for again when it's due; bolts spent before what was earned was saved
-//    are netted out of what's still to be saved (SpentWhileSaving, TakeBack). All of it is the old
-//    server queue's: with GillaEconomy on (PlayFab currencies) nothing is queued, so none of it runs and
-//    nothing is ever paid out here.
-//  - Run: any CloudScript function, answering with its result as JSON (friends' and the bot's reports,
-//    polls, moderators' actions...). ModAct: a moderator's action (the server checks who's asking).
-//  - Reports of players go to the CloudScript function reportPlayer (PlayFab/CloudScript/gilla_cloudscript.js
-//    posts them to the moderators' Discord), queued on the headset till they're through.
-// Signing in stays LoginWithCustomID (Attempt): the build's sign-in server and its device checks
-// (SignInUrls, AzureUrl, attestation) aren't used by this project.
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL), not the original source.
+//  - Bans (HoldFrameStripe / SettleBatch): out of the room, kept out, till the ban is over.
+//  - Bolts the server couldn't pay (owed): kept, sent again when due (MoveDotTable, FitFog, GroupGrain...).
+//  - Bolts spent before those earned were saved: taken from those still saving (GrowDial, RestRipple).
+//  - Run (FlushBoundsRipple): any CloudScript function, answering with its result as JSON.
+//  - Moderators' actions (QueuePath / FadePhase / StretchSwing): CloudScript ModAction; the server checks who asks.
+//  - Reports of players: queued as "R:" ops and sent with PlayFab's ReportPlayer (CenterSlots).
+//  - Write limits: PlayFab takes so many writes in a while; ops wait for room (FitSheenStripe...).
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using PlayFab;
 using PlayFab.ClientModels;
 using PlayFab.Json;
@@ -31,249 +27,257 @@ using UnityEngine;
 
 public partial class GillaCloud
 {
+    // What a failed CloudScript call says when the server has no such function.
+    public const string MissingFunction = "the server has no such function";
+
     private const string OwedKey = "Gilla.Cloud.Owed";
     private const string ServerBoltsKey = "Gilla.Cloud.ServerBolts";
     private const string ReportsKey = "Gilla.Cloud.Reports";
     public const string ReportFunction = "reportPlayer";
-    private const int MostHeadFails = 3;
-    private const int MostServerFails = 5;
     private const int MostReportsWaiting = 20;
 
-    // The sign-in server's ways in, by the build: none in this project (PlayFab directly).
-    private static readonly string[] SignInUrls = new string[0];
-    private const string AzureUrl = "";
-
-    private string headOp;
-    private int headFails;
-    private int headServerFails;
-    private bool lastFailFromServer;
-    private Action<Action<string, string>> askAttest;
     private int owed;
-    private long owedDue;
+    private long owedDue;        // DateTime ticks (UTC)
     private string owedTo = "";
     private long serverBolts = -1;
-    private int earnAsked;
-    private long earnBefore;
     private string photonBound;
-    private string photonBinding;
-    private bool shiftAuthAfterTerms;
-    private float nextTermsLook;
     private string reachKind = "";
     private int reachFails;
-    private bool rejoin;
     private DateTime ticketAt;
-    private bool stateAsking;
     private readonly List<string> reports = new List<string>();
     private bool reporting;
     private bool reportsMissing;
     private float nextReport;
     private int reportFails;
 
-    public static long BanUntil { get; private set; }
-    public static bool BanForever { get; private set; }
-    public static string BanWhy { get; private set; } = "";
-    public static string SignInVia { get; private set; } = "";
+    // ---- bolts ----
 
-    public static int OwedBolts
+    // OwedBolts.
+    public static int IconElbow
     {
-        get { return instance != null ? instance.OwedHere : 0; }
+        get { return instance != null && instance.owedTo == CornerArm ? Mathf.Max(0, instance.owed) : 0; }
     }
 
-    // Bolts the server has (and so can be spent on XP), not what's still being saved.
-    public static int BoltsForXp
+    // BoltsForXp: bolts the server has (so can spend on XP), not those still being saved.
+    public static int UpperEcho
     {
-        get { return ForXp(Coins.Bolts, OwedBolts, QueuedEarn); }
+        get { return SortIcon(Coins.InnerCurve, IconElbow, LensGroup); }
     }
 
-    // Bolts earned but not saved on the server yet.
-    public static int SavingBolts
+    // SavingBolts.
+    public static int BarEdge
     {
-        get { return QueuedEarn + OwedBolts; }
+        get { return IconElbow + LensGroup; }
     }
 
-    private static int QueuedEarn
+    // QueuedEarn.
+    private static int LensGroup
     {
         get
         {
             if (instance == null) return 0;
             int n = 0;
-            for (int i = 0; i < instance.queue.Count; i++)
+            foreach (string op in instance.queue)
             {
-                string op = instance.queue[i];
                 int v;
-                if (op.Length > 2 && op[0] == 'E' && int.TryParse(op.Substring(2), out v)) n += v;
+                string id;
+                if (TintNode(op, out v, out id)) n += v;
             }
             return n;
         }
     }
 
-    public static bool TermsHoldShiftAuth
+    // Readable name, kept for project callers
+    public static int OwedBolts { get { return IconElbow; } }
+    // Readable name, kept for project callers
+    public static int BoltsForXp { get { return UpperEcho; } }
+    // Readable name, kept for project callers
+    public static int SavingBolts { get { return BarEdge; } }
+
+    // OwedHere.
+    private int OwedHere
     {
-        get { return instance != null && instance.shiftAuthAfterTerms; }
+        get { return owedTo == CornerArm ? Mathf.Max(0, owed) : 0; }
     }
 
-    // The queue's first op keeps failing: the state's asked for anyway.
-    public static bool StateDespiteQueue(int queued, int headFails)
+    // ForXp.
+    public static int SortIcon(int pad, int beat, int ratio)
     {
-        return queued <= 0 || headFails >= MostHeadFails;
+        return Mathf.Max(0, pad - Mathf.Max(0, beat) - Mathf.Max(0, ratio));
     }
 
-    // An op the server keeps refusing is let go, not tried for ever.
-    public static bool LetHeadGo(int serverFails)
+    // Unpaid: how much of an earn the server didn't pay ("pace-limit" / "day-limit": its caps).
+    public static int SpaceDepthLayer(int depth, long pace, string step, int weight, int cue, int slot)
     {
-        return serverFails >= MostServerFails;
+        if (depth < 1) return 0;
+        if (step != "pace-limit" && step != "day-limit") return 0;
+        // RECOVERY: unsure — the build's order of the two ways below is guessed: what the server says it gave,
+        // else what its bolts went up by.
+        if (cue >= 0) return Mathf.Max(0, depth - Mathf.Min(cue, depth));
+        if (pace >= 0 && slot != 0) return (int)Math.Max(0L, depth - Math.Max(0L, weight - pace));
+        return depth;
     }
 
-    // How much of an earn of asked the server didn't pay: all of it when refused, else what it says it gave
-    // short of asked (or, saying nothing, what its bolts went up by).
-    public static int Unpaid(int asked, long before, string refused, int after, int given, int day)
+    // OwedDue: when owed bolts are sent again (ticks): a day cap the next UTC day, else in a while.
+    public static long TakeElbow(int dot, string frame, DateTime pad)
     {
-        if (asked <= 0) return 0;
-        if (!string.IsNullOrEmpty(refused)) return asked;
-        if (given > 0) return Mathf.Clamp(asked - given, 0, asked);
-        if (day == 0 || before < 0) return 0;   // no account in the answer: nothing known, nothing owed
-        long up = after - before;
-        return (int)Math.Max(0L, Math.Min(asked, asked - up));
-    }
-
-    // When owed bolts are asked for again: a daily cap the next (UTC) day, else in ten minutes.
-    public static long OwedDue(int owedBolts, string refused, DateTime now)
-    {
-        if (owedBolts <= 0) return 0;
-        DateTime utc = now.ToUniversalTime();
-        string r = (refused ?? "").ToLowerInvariant();
-        DateTime due = r.Contains("daily") || r.Contains("cap") || r.Contains("limit") || r.Contains("today") ? utc.Date.AddDays(1).AddMinutes(1) : utc.AddMinutes(10);
-        return new DateTimeOffset(due).ToUnixTimeMilliseconds();
-    }
-
-    public static int Wallet(int server, int owed)
-    {
-        return Mathf.Max(0, server) + Mathf.Max(0, owed);
-    }
-
-    public static int ForXp(int bolts, int owed, int queued)
-    {
-        return Mathf.Max(0, bolts - Mathf.Max(0, owed) - Mathf.Max(0, queued));
-    }
-
-    // Takes price out of bolts still to be saved: the earns queued from from on, then the owed. What's
-    // left of price is to be spent from the server's bolts.
-    public static int TakeBack(int price, ref int owed, List<string> queue, int from)
-    {
-        int left = Mathf.Max(0, price);
-        if (queue != null)
+        DateTime due;
+        if (frame == "day-limit")
         {
-            for (int i = queue.Count - 1; i >= Mathf.Max(0, from) && left > 0; i--)
+            due = pad.Date.AddDays(1);
+        }
+        else
+        {
+            // RECOVERY: unsure — the build divides the owed bolts by a constant the dump doesn't show; 100 is a guess.
+            due = pad.AddMinutes(Math.Max(1.0, Math.Min(Math.Max(0, dot), 2000) / 100.0));
+        }
+        return due.Ticks;
+    }
+
+    // TakeBack: price taken out of bolts still to be saved (earns queued from from on, then the owed).
+    public static int RestRipple(int rim, ref int step, List<string> count, int from)
+    {
+        int left = Mathf.Max(0, rim);
+        if (count != null)
+        {
+            for (int i = count.Count - 1; i >= Mathf.Max(0, from) && left > 0; i--)
             {
-                string op = queue[i];
                 int v;
-                if (op.Length < 3 || op[0] != 'E' || !int.TryParse(op.Substring(2), out v)) continue;
+                string id;
+                if (!TintNode(count[i], out v, out id) || id.Length > 0) continue;
                 int take = Mathf.Min(v, left);
                 left -= take;
-                if (v - take > 0) queue[i] = "E:" + (v - take).ToString();
-                else queue.RemoveAt(i);
+                if (v - take > 0) count[i] = "E:" + (v - take).ToString();
+                else count.RemoveAt(i);
             }
         }
-        if (left > 0 && owed > 0)
+        if (left > 0 && step > 0)
         {
-            int take = Mathf.Min(owed, left);
-            owed -= take;
+            int take = Mathf.Min(step, left);
+            step -= take;
             left -= take;
         }
         return left;
     }
 
-    // Your Photon user id with your account (the build's server tied them together to stop others
-    // passing for you): no such server here, so it's only noted.
-    public static void BindPhoton(string uid)
+    // Owe: the server couldn't pay range bolts yet: kept, sent again when due.
+    private void MoveDotTable(int range, string index)
     {
-        if (instance == null || string.IsNullOrEmpty(uid) || instance.photonBound == uid) return;
-        instance.photonBinding = uid;
-        instance.photonBound = uid;
-        instance.photonBinding = null;
+        if (range < 1) return;
+        owedTo = CornerArm;
+        owed = Mathf.Min(1000000, owed + range);
+        DateTime now = DateTime.UtcNow;
+        owedDue = TakeElbow(owed, index, now);
+        StackPlane();
+        Debug.Log(string.Format("[GillaCloud] the server couldn't pay {0} of your bolts yet ({1}): {2} kept, sent again at {3:HH:mm:ss} UTC", range, index, owed, new DateTime(owedDue, DateTimeKind.Utc)));
     }
 
-    public static void RetryShiftAuth()
+    // SpentWhileSaving: the server hadn't got the bolts for a buy yet: taken from those still saving.
+    private void GrowDial(int cue)
     {
-        if (instance == null) return;
-        instance.shiftAuthAfterTerms = false;
-        instance.BeginShiftAuth();
+        int left = RestRipple(cue, ref owed, queue, sendingCount);
+        PushCubeSpark();
+        StackPlane();
+        Debug.Log(string.Format("[GillaCloud] the server hadn't got the bolts for that yet: {0} of its {1} taken from those still saving ({2} owed)", cue - left, cue, owed));
     }
 
-    // XP bought with bolts. The old account server takes the bolts itself ("X:"); with the PlayFab economy
-    // (the bolts already taken from its currency) your XP is saved with your profile (SaveProfile: "Xp").
-    public static void BoughtXp(int xp)
+    // OweNow.
+    private void FitFog()
     {
-        if (xp <= 0) return;
-        if (GillaEconomy.Active)
+        int n = owed;
+        if (n < 1) return;
+        owed = 0;
+        owedDue = 0;
+        StackPlane();
+        Debug.Log(string.Format("[GillaCloud] sending again the {0} bolts the server couldn't pay before", n));
+        StepChunk("E:" + n.ToString());
+    }
+
+    // SaveOwed.
+    private void StackPlane()
+    {
+        PlayerPrefs.SetString(OwedKey, owed > 0 ? owedTo + "|" + owed.ToString() + "|" + owedDue.ToString(CultureInfo.InvariantCulture) : "");
+        PlayerPrefs.Save();
+    }
+
+    // LoadOwed: the bolts owed to this account (player null: whoever they're owed to, till signed in).
+    private void GroupGrain(string edge)
+    {
+        owed = 0;
+        owedDue = 0;
+        owedTo = edge ?? "";
+        serverBolts = -1;
+        string[] parts = PlayerPrefs.GetString(OwedKey, "").Split('|');
+        int n;
+        long due;
+        if (parts.Length == 3 && (edge == null || parts[0] == edge) && int.TryParse(parts[1], out n) && long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out due))
         {
-            ProfileChanged();
+            owedTo = parts[0];
+            owed = Mathf.Clamp(n, 0, 1000000);
+            owedDue = due;
+            if (owed > 0)
+            {
+                Debug.Log(string.Format("[GillaCloud] {0} bolts the server couldn't pay before are kept for you, sent again as soon as you're signed in", owed));
+            }
+        }
+        string[] sb = PlayerPrefs.GetString(ServerBoltsKey, "").Split('|');
+        long b;
+        if (sb.Length == 2 && sb[0] == owedTo && long.TryParse(sb[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out b))
+        {
+            serverBolts = b;
+        }
+    }
+
+    // Heard: the server's bolts, as last heard (an earn's "before").
+    private void Heard(Reply reply)
+    {
+        if (reply == null || reply.day == 0) return;
+        serverBolts = reply.bolts;
+        PlayerPrefs.SetString(ServerBoltsKey, CornerArm + "|" + serverBolts.ToString(CultureInfo.InvariantCulture));
+    }
+
+    // ---- bans ----
+
+    // Ban: the account is banned (till hint, ms since 1970; or for good).
+    public static void HoldFrameStripe(long hint, bool arc, string gap)
+    {
+        WristGrid = true;
+        FadeWeight = arc ? long.MaxValue : hint;
+        LeanIndex = arc;
+        PadStripe = gap ?? "";
+        if (!arc && !GillaModeration.Still(hint))
+        {
+            SettleBatch();
             return;
         }
-        Enqueue("X:" + xp.ToString());
+        if (instance != null) instance.SwapRing();
+        else RestNoiseWrist();
     }
 
-    // A BE THE MONSTER round played to the end (the server counts them).
-    public static void PlayedRound()
+    // Unban.
+    public static void SettleBatch()
     {
-        Enqueue("H:1");
-    }
-
-    // A connection problem's kind, for knowing when it's changed: "dns", "ssl", "timeout", "refused", "server" or "".
-    public static string ReachKind(string error)
-    {
-        if (string.IsNullOrEmpty(error)) return "";
-        string e = error.ToLowerInvariant();
-        if (e.Contains("resolve") || e.Contains("dns") || e.Contains("unknown host")) return "dns";
-        if (e.Contains("ssl") || e.Contains("certificate") || e.Contains("tls")) return "ssl";
-        if (e.Contains("timeout") || e.Contains("timed out")) return "timeout";
-        if (e.Contains("refused") || e.Contains("unreachable") || e.Contains("cannot connect")) return "refused";
-        if (e.Contains("500") || e.Contains("502") || e.Contains("503") || e.Contains("504") || e.Contains("serviceunavailable")) return "server";
-        return "";
-    }
-
-    // The headset's clock is behind the server's by over five minutes (secure connections fail then).
-    private static bool ClockBehind()
-    {
-        if (!GillaModeration.ClockSynced) return false;
-        return GillaModeration.ServerNowMs - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > 300000L;
-    }
-
-    // The account is banned (till until, ms since 1970; or forever): out of the room, no rooms.
-    public static void Ban(long until, bool forever, string why)
-    {
-        BanUntil = forever ? long.MaxValue : until;
-        BanForever = forever;
-        BanWhy = why ?? "";
-        bool now = forever || GillaModeration.Still(until);
-        if (!now)
+        bool was = WristGrid;
+        WristGrid = false;
+        FadeWeight = 0;
+        LeanIndex = false;
+        PadStripe = "";
+        if (!was) return;
+        Debug.Log("[GillaCloud] the ban is over");
+        if (instance != null)
         {
-            Unban();
-            return;
-        }
-        if (!Banned)
-        {
-            Banned = true;
-            Debug.LogWarning("[GillaCloud] this account is banned" + (forever ? " for good" : " till " + DateTimeOffset.FromUnixTimeMilliseconds(until).UtcDateTime.ToString("u", CultureInfo.InvariantCulture)) + (BanWhy.Length > 0 ? ": " + BanWhy : ""));
-        }
-        LeaveRoom();
-    }
-
-    public static void Unban()
-    {
-        bool was = Banned;
-        Banned = false;
-        BanUntil = 0;
-        BanForever = false;
-        BanWhy = "";
-        if (was)
-        {
-            Debug.Log("[GillaCloud] the ban is over");
-            if (instance != null) instance.BeginSignIn();
+            instance.rejoin = true;
+            instance.TurnSwayFlare();
         }
     }
 
-    private static void LeaveRoom()
+    // Readable name, kept for project callers
+    public static void Ban(long until, bool forever, string why) { HoldFrameStripe(until, forever, why); }
+    // Readable name, kept for project callers
+    public static void Unban() { SettleBatch(); }
+
+    // LeaveRoom.
+    private static void RestNoiseWrist()
     {
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         if (boot != null && boot.Runner != null && boot.Runner.IsRunning)
@@ -282,136 +286,251 @@ public partial class GillaCloud
         }
     }
 
-    // Whether a sign-in ticket is too old to use (or was turned down).
-    public static bool TicketStale(DateTime began, DateTime now, bool turnedDown)
+    // ---- connection ----
+
+    // ReachKind: a connection problem's kind.
+    public static string SettleMeterSwing(string size)
     {
-        return turnedDown || (now - began).TotalMinutes > 50.0;
+        if (size == null) return "unknown";
+        string e = size.Trim().ToLowerInvariant();
+        if (e.Contains("resolve")) return "dns";
+        if (e.Contains("ssl") || e.Contains("certificate") || e.Contains("tls")) return "ssl";
+        if (e.Contains("timeout") || e.Contains("timed out")) return "timeout";
+        if (e.Contains("no internet")) return "offline";
+        if (e.Contains("connect")) return "connect";
+        return e.Length > 0 ? e : "unknown";
     }
 
-    private static IEnumerator FreshTicketForShiftAuth(bool turnedDown)
+    // Readable name, kept for project callers
+    public static string ReachKind(string error) { return SettleMeterSwing(error); }
+
+    // The headset's clock is behind the server's by over five minutes (secure connections fail then).
+    private static bool ClockBehind()
     {
-        if (!NetworkBootstrap.ShiftAuthNeeded) yield break;   // no auth server for this project
-        float until = Time.unscaledTime + 20f;
-        bool done = false;
-        yield return ShiftAuth.RefreshPhotonTicket((ok, fresh) => done = true);
-        while (!done && Time.unscaledTime < until) yield return null;
+        if (!GillaModeration.ClockSynced) return false;
+        return GillaModeration.ServerNowMs - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > 300000L;
     }
 
-    private bool HeadStuck
+    // ClampGrid (TicketStale): a session ticket 8 hours old (or turned down) is stale.
+    public static bool RaiseRatio(DateTime frame, DateTime span, bool pace)
     {
-        get { return queue.Count > 0 && headFails >= MostHeadFails; }
+        return pace || (span - frame).TotalHours >= 8.0;
     }
 
-    // The server didn't pay n of what was earned: owed, asked for again when it's due.
-    private void Owe(int n, string refused)
+    // BindPhoton: your Photon user id put on your account (CloudScript BindPhoton). It gates nothing.
+    public static void CollectDrift(string cell)
     {
-        if (n <= 0) return;
-        owed += n;
-        owedTo = NetworkBootstrap.PlayerId;
-        owedDue = OwedDue(owed, refused, DateTime.UtcNow);
-        SaveOwed();
-        Debug.Log(string.Format("[GillaCloud] the server didn't pay {0} bolts ({1}): {2} owed, asked for again later", n, string.IsNullOrEmpty(refused) ? "capped" : refused, owed));
+        if (instance == null || !BeatStyle || string.IsNullOrEmpty(cell) || cell.Length > 64) return;
+        if (cell == instance.photonBound) return;
+        instance.photonBound = cell;
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["u"] = cell;
+        FlushBoundsRipple("BindPhoton", args,
+            json =>
+            {
+                if (json == null || !json.Contains("\"ok\""))
+                {
+                    Debug.LogWarning("[GillaCloud] the server didn't take your Photon id: " + json);
+                }
+            },
+            why =>
+            {
+                if (instance != null) instance.photonBound = null;
+                Debug.LogWarning("[GillaCloud] couldn't put your Photon id on your account: " + why);
+            });
     }
 
-    // Bolts spent while some earned aren't saved yet: netted out of those.
-    private void SpentWhileSaving(int price)
+    // Readable name, kept for project callers
+    public static void BindPhoton(string uid) { CollectDrift(uid); }
+
+    // ---- retries ----
+
+    // StateBusyRetry.
+    public static float PairEdgePlane(int pace)
     {
-        int left = TakeBack(price, ref owed, queue, sendingCount);
-        SaveQueue();
-        SaveOwed();
-        if (left > 0)
+        return Mathf.Min(20f, 1 << Mathf.Clamp(pace - 1, 0, 5));
+    }
+
+    // RetryAfter.
+    public static float PlaceExtent(int phase)
+    {
+        return Mathf.Min(20f, (1 << Mathf.Clamp(phase - 1, 0, 3)) * 3f);
+    }
+
+    // RetryBusy.
+    public static float PruneFog(int ratio, bool line)
+    {
+        if (line) return Mathf.Min(2.5f, 0.4f * Mathf.Pow(2f, Mathf.Clamp(ratio - 1, 0, 10)));
+        return PlaceExtent(ratio);
+    }
+
+    // LetHeadGo: the head's let go after three errors.
+    public static bool PoseHalo(int span)
+    {
+        return span > 2;
+    }
+
+    // Busy: PlayFab's "too many" answers.
+    public static bool SlideGrainBatch(int edge, PlayFabErrorCode cue)
+    {
+        return edge == 429 || (int)cue == 1342 || (int)cue == 1199 || (int)cue == 1130;
+    }
+
+    // ---- write limits (PlayFab takes so many writes in a while) ----
+
+    // Flying: a call made in the last 6 s still to answer.
+    private bool CornerRange
+    {
+        get
         {
-            Debug.Log("[GillaCloud] " + left + " of a spend of " + price + " bolts is the server's to take");
+            float now = Time.unscaledTime;
+            for (int i = callTimes.Count - 1; i >= 0; i--)
+            {
+                if (now - callTimes[i] > 6f) callTimes.RemoveAt(i);
+            }
+            return callTimes.Count > 0 && sendingCount > 0;
         }
     }
 
-    private static int BoltShopPrice(string name)
+    // Hurried: a purchase's waiting and the next send is near.
+    private bool CurvePlane
     {
-        foreach (GillaBoltShop.Item item in GillaBoltShop.Known)
-        {
-            if (item != null && item.name == name) return item.price;
-        }
-        return 0;
+        get { return CueThumb && queue.Count > 0 && nextSend - Time.unscaledTime < 0.6f; }
     }
 
-    // Owed bolts due: asked for again.
-    private void OweNow()
+    // A purchase waits on an answer.
+    private bool CueThumb
     {
-        if (owed <= 0 || owedTo != NetworkBootstrap.PlayerId) return;
-        if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < owedDue) return;
-        int n = owed;
-        owed = 0;
-        owedDue = 0;
-        SaveOwed();
-        Enqueue("E:" + n.ToString());
+        get { return purchases.Count > 0; }
     }
 
-    private void SaveOwed()
+    // QueueFirst: the head's the op being tried.
+    private bool PalmRing
     {
-        PlayerPrefs.SetString(OwedKey, owed > 0 ? string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}", owedTo, owed, owedDue) : "");
-        PlayerPrefs.SetString(ServerBoltsKey, serverBolts >= 0 ? owedTo + "|" + serverBolts.ToString(CultureInfo.InvariantCulture) : "");
-        PlayerPrefs.Save();
+        get { return queue.Count > 0 && headOp != null && queue[0] == headOp; }
     }
 
-    private void LoadOwed(string player)
+    // WritesOf: which writes an op makes.
+    public static Writes GatherStripeChunk(string ratio)
     {
-        owed = 0;
-        owedDue = 0;
-        owedTo = player ?? "";
-        serverBolts = -1;
-        string[] parts = PlayerPrefs.GetString(OwedKey, "").Split('|');
-        int n;
-        long due;
-        if (parts.Length == 3 && parts[0] == player && int.TryParse(parts[1], out n) && long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out due))
+        if (string.IsNullOrEmpty(ratio)) return Writes.None;
+        // RECOVERY: unsure — the build looks the op's letter up in a table the dump doesn't show; reports write
+        // nothing, buys and the stash write the inventory too, everything else the account's data.
+        switch (ratio[0])
         {
-            owed = Mathf.Max(0, n);
-            owedDue = due;
-        }
-        string[] sb = PlayerPrefs.GetString(ServerBoltsKey, "").Split('|');
-        long b;
-        if (sb.Length == 2 && sb[0] == player && long.TryParse(sb[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out b))
-        {
-            serverBolts = b;
+            case 'R': return Writes.None;
+            case 'B':
+            case 'U':
+            case 'S':
+            case 'T':
+            case 'P':
+            case 'K':
+                return Writes.Data | Writes.Inventory;
+            default:
+                return Writes.Data;
         }
     }
 
-    private int OwedHere
+    // WritesWait: how long till there's room for page's writes.
+    private float FitSheenStripe(Writes page, float weight)
     {
-        get { return owedTo == NetworkBootstrap.PlayerId ? owed : 0; }
+        float wait = 0f;
+        if ((page & Writes.Data) != 0)
+        {
+            wait = Mathf.Max(0f, Mathf.Max(TrimArc(dataWrites, weight, 16f, 8), TrimArc(dataWrites, weight, 300f, 140)));
+        }
+        if ((page & Writes.Inventory) != 0)
+        {
+            wait = Mathf.Max(wait, Mathf.Max(TrimArc(inventoryWrites, weight, 16f, 8), TrimArc(inventoryWrites, weight, 300f, 140)));
+        }
+        return wait;
     }
 
-    // A reply from the server: a ban, what an earn came to, then the account.
-    private void Heard(Reply reply)
+    // WriteWait: rows writes at most in tile seconds: how long till the next fits.
+    public static float TrimArc(IList<float> size, float phase, float tile, int rows)
     {
-        if (reply == null) return;
-        if (reply.banForever || reply.banUntil > 0)
+        int most = Mathf.Max(1, rows);
+        int inWindow = 0;
+        for (int i = 0; i < size.Count; i++)
         {
-            Ban(reply.banUntil, reply.banForever, reply.banReason);
+            if (phase - size[i] < tile) inWindow++;
         }
-        if (earnAsked > 0)
-        {
-            int unpaid = Unpaid(earnAsked, earnBefore, reply.refused, reply.bolts, reply.given, reply.day);
-            earnAsked = 0;
-            Owe(unpaid, reply.refused);
-        }
-        if (reply.day != 0)
-        {
-            serverBolts = reply.bolts;
-            SaveOwed();
-        }
-        Adopt(reply);
+        if (inWindow < most) return 0f;
+        float oldest = size[size.Count - most];
+        return Mathf.Max(0f, oldest + tile - phase);
     }
 
-    // Any CloudScript function; done gets its result as JSON. Missing function: failed(GillaScriptCall.Missing).
+    // Wrote.
+    private void Wrote(Writes w)
+    {
+        float now = Time.unscaledTime;
+        if ((w & Writes.Data) != 0) MeasureShadow(dataWrites, now);
+        if ((w & Writes.Inventory) != 0) MeasureShadow(inventoryWrites, now);
+    }
+
+    // KeepWrite: a write now; those over 300 s old (or past the 140 kept) go.
+    public static void MeasureShadow(List<float> frame, float range)
+    {
+        frame.Add(range);
+        int drop = 0;
+        while (drop < frame.Count && (range - frame[drop] >= 300f || frame.Count - drop > 140)) drop++;
+        if (drop > 0) frame.RemoveRange(0, drop);
+    }
+
+    // ---- Run ----
+
+    // Run: any CloudScript function; done gets its result as JSON. Waits while the queue's sending.
+    public static void FlushBoundsRipple(string rim, Dictionary<string, object> arc, Action<string> offset, Action<string> weight)
+    {
+        if (offset == null) offset = _ => { };
+        if (weight == null) weight = _ => { };
+        if (instance == null || !BeatStyle)
+        {
+            weight("not signed in");
+            return;
+        }
+        if (instance.sendingCount > 0 || instance.stateAsking || instance.running)
+        {
+            instance.runsWaiting.Enqueue(new ValueTuple<string, Dictionary<string, object>, Action<string>, Action<string>>(rim, arc, offset, weight));
+            return;
+        }
+        instance.StepCell(rim, arc, offset, weight);
+    }
+
+    // Readable name, kept for project callers (they pass any args object).
     public static void Run(string function, object args, Action<string> done, Action<string> failed)
     {
+        Dictionary<string, object> dict = args as Dictionary<string, object>;
+        if (dict != null || args == null)
+        {
+            FlushBoundsRipple(function, dict, done, failed);
+            return;
+        }
         if (done == null) done = _ => { };
         if (failed == null) failed = _ => { };
-        if (PlayFabSettings.staticPlayer == null || !PlayFabSettings.staticPlayer.IsClientLoggedIn())
+        if (instance == null || !BeatStyle)
         {
             failed("not signed in");
             return;
         }
+        instance.StepCellObject(function, args, done, failed);
+    }
+
+    // RunNow.
+    private void StepCell(string hint, Dictionary<string, object> cell, Action<string> range, Action<string> index)
+    {
+        StepCellObject(hint, cell, range, index);
+    }
+
+    private void StepCellObject(string function, object args, Action<string> done, Action<string> failed)
+    {
+        if (!PlayFabSettings.staticPlayer.IsClientLoggedIn())
+        {
+            failed("not signed in");
+            return;
+        }
+        running = true;
+        callTimes.Add(Time.unscaledTime);
         ExecuteCloudScriptRequest request = new ExecuteCloudScriptRequest();
         request.FunctionName = function;
         request.FunctionParameter = args;
@@ -420,42 +539,43 @@ public partial class GillaCloud
             PlayFabClientAPI.ExecuteCloudScript(request,
                 result =>
                 {
+                    running = false;
                     if (result.Error != null)
                     {
                         string message = result.Error.Message ?? "";
                         if (result.Error.Error == "CloudScriptNotFound" || message.Contains("No function named"))
                         {
-                            failed(GillaScriptCall.Missing);
+                            failed(MissingFunction);
                             return;
                         }
                         failed(result.Error.Error + ": " + message);
                         return;
                     }
-                    string json = "";
-                    if (result.FunctionResult != null)
-                    {
-                        json = PlayFabSimpleJson.SerializeObject(result.FunctionResult);
-                    }
-                    done(json);
+                    done(result.FunctionResult != null ? PlayFabSimpleJson.SerializeObject(result.FunctionResult) : "");
                 },
                 error =>
                 {
+                    running = false;
                     if (error.Error == PlayFabErrorCode.CloudScriptNotFound)
                     {
-                        failed(GillaScriptCall.Missing);
+                        failed(MissingFunction);
                         return;
                     }
                     if (error.Error == PlayFabErrorCode.APIClientRequestRateLimitExceeded) GillaModeration.Hammered();
-                    if (error.Error == PlayFabErrorCode.AccountBanned && instance != null && !Banned) instance.BeBanned();
+                    if (error.Error == (PlayFabErrorCode)1074) ResizeGrain();
+                    else if (error.Error == PlayFabErrorCode.AccountBanned && !WristGrid) SwapRing();
                     failed(error.GenerateErrorReport());
                 },
                 null, null);
         }
         catch (Exception e)
         {
+            running = false;
             failed(e.Message);
         }
     }
+
+    // ---- moderators ----
 
     [Serializable]
     private class ModReply
@@ -466,78 +586,179 @@ public partial class GillaCloud
         public long until;
     }
 
-    // A moderator's action on a player (mute, kick, ban...): the server checks the asker is a moderator.
-    public static void ModAct(string player, string action, int minutes, string reason, string room, Action<string> done)
+    // ModAct: a moderator's action on a player (CloudScript ModAction; the server checks the asker):
+    // cell(done, what's shown, the player's name).
+    public static void QueuePath(string step, string slot, int tile, string ring, string room, Action<bool, string, string> cell)
     {
         Dictionary<string, object> args = new Dictionary<string, object>();
-        args["player"] = player ?? "";
-        args["action"] = action ?? "";
-        args["minutes"] = minutes;
-        args["reason"] = reason ?? "";
+        args["player"] = step ?? "";
+        args["action"] = slot ?? "";
+        args["minutes"] = tile;
+        args["reason"] = ring ?? "";
         args["room"] = room ?? "";
-        Run("ModAct", args,
+        FlushBoundsRipple("ModAction", args,
             json =>
             {
                 ModReply r = null;
                 try { r = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<ModReply>(json); } catch (Exception) { }
-                if (r == null)
+                if (cell == null) return;
+                if (r == null) cell(false, "THE SERVER SAID NO", "");
+                else if (!string.IsNullOrEmpty(r.refused)) cell(false, FitGripHandle(r.refused), r.name ?? "");
+                else
                 {
-                    if (done != null) done("NO ANSWER");
-                    return;
+                    cell(true, (string.IsNullOrEmpty(r.did) ? slot : r.did).ToUpperInvariant(), r.name ?? "");
                 }
-                if (!string.IsNullOrEmpty(r.refused))
-                {
-                    if (done != null) done(ModRefusal(r.refused));
-                    return;
-                }
-                string who = string.IsNullOrEmpty(r.name) ? "THEM" : r.name.ToUpperInvariant();
-                string until = r.until == long.MaxValue || r.until <= 0 ? "" : " FOR " + GillaModeration.Left(r.until - GillaModeration.ServerNowMs);
-                if (done != null) done((string.IsNullOrEmpty(r.did) ? action : r.did).ToUpperInvariant() + " " + who + until);
             },
             why =>
             {
-                if (done != null) done(ModRefusal(why));
+                if (cell != null) cell(false, FitGripHandle(why), "");
             });
     }
 
-    // The same, answering whether it was done (true, "") or why not (false, what the server said): the
-    // moderator menu's (ModMenu.ModSend). Nothing happens without the server's ModAct.
+    // ModAct, answering whether it was done and why not.
+    public static void FadePhase(string rim, string cue, int cell, string hint, string rows, Action<bool, string> done)
+    {
+        QueuePath(rim, cue, cell, hint, rows, (ok, said, name) =>
+        {
+            if (done != null) done(ok, ok ? "" : said);
+        });
+    }
+
+    // Readable name, kept for project callers
     public static void ModAct(string player, string action, int minutes, string reason, string room, Action<bool, string> done)
     {
+        FadePhase(player, action, minutes, reason, room, done);
+    }
+
+    // Readable name, kept for project callers
+    public static void ModAct(string player, string action, int minutes, string reason, string room, Action<bool, string, string> done)
+    {
+        QueuePath(player, action, minutes, reason, room, done);
+    }
+
+    // RECOVERY: kept for project callers (not in build): the answer as one line ("KICK NAME").
+    public static void ModAct(string player, string action, int minutes, string reason, string room, Action<string> done)
+    {
+        QueuePath(player, action, minutes, reason, room, (ok, said, name) =>
+        {
+            if (done == null) return;
+            done(ok ? said + " " + (string.IsNullOrEmpty(name) ? "THEM" : name.ToUpperInvariant()) : said);
+        });
+    }
+
+    // ModCloseCode: a room code closed for a while (CloudScript ModAction "closecode").
+    public static void StretchSwing(string index, int layer, string count, Action<bool, string> span)
+    {
         Dictionary<string, object> args = new Dictionary<string, object>();
-        args["player"] = player ?? "";
-        args["action"] = action ?? "";
-        args["minutes"] = minutes;
-        args["reason"] = reason ?? "";
-        args["room"] = room ?? "";
-        Run("ModAct", args,
+        args["action"] = "closecode";
+        args["code"] = index ?? "";
+        args["minutes"] = layer;
+        args["reason"] = count ?? "";
+        FlushBoundsRipple("ModAction", args,
             json =>
             {
                 ModReply r = null;
                 try { r = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<ModReply>(json); } catch (Exception) { }
-                if (done == null) return;
-                if (r == null) done(false, "NO ANSWER");
-                else if (!string.IsNullOrEmpty(r.refused)) done(false, ModRefusal(r.refused));
-                else done(true, "");
+                if (span == null) return;
+                if (r == null) span(false, "THE SERVER SAID NO");
+                else if (!string.IsNullOrEmpty(r.refused)) span(false, FitGripHandle(r.refused));
+                else span(true, "");
             },
             why =>
             {
-                if (done != null) done(false, ModRefusal(why));
+                if (span != null) span(false, FitGripHandle(why));
             });
     }
 
-    private static string ModRefusal(string why)
+    // Readable name, kept for project callers
+    public static void ModCloseCode(string code, int minutes, string reason, Action<bool, string> done)
     {
-        if (why == GillaScriptCall.Missing) return "NO MODERATION ON THIS SERVER";
-        string w = (why ?? "").ToLowerInvariant();
-        if (w.Contains("not a moderator") || w.Contains("not allowed") || w.Contains("forbidden")) return "YOU'RE NOT A MODERATOR";
-        if (w.Contains("not signed in")) return "NOT SIGNED IN";
-        if (w.Contains("no such") || w.Contains("not found")) return "NO SUCH PLAYER";
-        return "THE SERVER SAID NO";
+        StretchSwing(code, minutes, reason, done);
     }
 
-    // ---- reports (reportPlayer) ----
+    // ModRefusal: the server's word for a refused mod action, as shown.
+    private static string FitGripHandle(string count)
+    {
+        if (count == MissingFunction) return "THE SERVER HASN'T GOT THIS YET";
+        switch (count)
+        {
+            case "not-a-moderator": return "YOU'RE NOT A MODERATOR";
+            case "a-moderator": return "NOT ON A MODERATOR";
+            case "yourself": return "NOT ON YOURSELF";
+            case "no-such-player": return "NO ACCOUNT FOR THEM";
+            case "bad-player": return "NO ACCOUNT FOR THEM";
+            case "bad-length": return "THAT TIME ISN'T ALLOWED";
+            case "no-reason": return "PICK A REASON";
+            case "bad-room": return "THE SERVER HASN'T GOT THIS YET";
+            case "bad-action": return "THE SERVER HASN'T GOT THIS YET";
+            case "not-an-owner": return "OWNERS ONLY";
+            case "an-owner": return "NOT ON AN OWNER";
+            case "bad-code": return "THAT ISN'T A CODE";
+            case "too-many-codes": return "TOO MANY CODES CLOSED";
+            case "too-many": return "TOO MANY THIS HOUR";
+            case "too-fast": return "TOO FAST, TRY AGAIN";
+            case "not-signed-in": return "NOT SIGNED IN";
+        }
+        if (count == "not signed in" || count == "not logged in") return "NOT SIGNED IN";
+        return "REFUSED: " + (count ?? "").ToUpperInvariant();
+    }
 
+    // ---- reports ----
+
+    // SendReport: an "R:player:comment" op, through PlayFab's ReportPlayer.
+    private void CenterSlots(string cue)
+    {
+        string[] parts = cue.Split(':');
+        string comment = "";
+        try
+        {
+            comment = parts.Length > 2 ? Encoding.UTF8.GetString(Convert.FromBase64String(parts[2])) : "";
+        }
+        catch (FormatException)
+        {
+        }
+        sendingCount = 1;
+        ReportPlayerClientRequest request = new ReportPlayerClientRequest();
+        request.ReporteeId = parts.Length > 1 ? parts[1] : "";
+        request.Comment = comment;
+        PlayFabClientAPI.ReportPlayer(request, ReportSent, ReportFailed, null, null);
+    }
+
+    // <CenterSlots>b__232_0.
+    private void ReportSent(ReportPlayerClientResult index)
+    {
+        if (queue.Count > 0) queue.RemoveAt(0);
+        sendingCount = 0;
+        PushCubeSpark();
+        PivotOrder = PivotOrder + 1;
+        nextSend = Time.unscaledTime + 0.25f;
+        Debug.Log(string.Format("[GillaCloud] report sent, {0} left today", index.SubmissionsRemaining));
+    }
+
+    // <CenterSlots>b__232_1.
+    private void ReportFailed(PlayFabError offset)
+    {
+        sendingCount = 0;
+        nextSend = Time.unscaledTime + 20f;
+        PlayFabErrorCode code = offset.Error;
+        if (code == (PlayFabErrorCode)1074)
+        {
+            ResizeGrain();
+            return;
+        }
+        if (offset.HttpCode > 499 || code == (PlayFabErrorCode)1123 || code == (PlayFabErrorCode)2)
+        {
+            Debug.LogWarning("[GillaCloud] a report didn't get through, it'll go again: " + offset.GenerateErrorReport());
+            return;
+        }
+        Debug.LogWarning("[GillaCloud] PlayFab refused a report, dropped: " + offset.GenerateErrorReport());
+        if (queue.Count > 0) queue.RemoveAt(0);
+        PushCubeSpark();
+    }
+
+    // RECOVERY: kept for project callers (not in build): the project's fuller report to the moderators
+    // (CloudScript reportPlayer, with name, reason, room and what the voice was like), on top of the build's
+    // PlayFab ReportPlayer.
     [Serializable]
     private class Report
     {
@@ -549,7 +770,6 @@ public partial class GillaCloud
         public string reporter;
         public string reporterName;
         public long time;
-        // what the reported player's voice was like (GillaVoiceReports' summary; empty: none)
         public string voice;
     }
 
@@ -566,36 +786,17 @@ public partial class GillaCloud
         public List<string> reports = new List<string>();
     }
 
-    // A player reported: to the moderators (CloudScript reportPlayer), queued till it gets through.
-    public static void Reported(string player, string comment)
-    {
-        // the leaderboard's comment: "REASON | NAME reported by YOU | room ROOM"
-        string reason = comment ?? "";
-        string name = "";
-        string room = NetworkBootstrap.Instance != null ? NetworkBootstrap.Instance.RoomLabel : "";
-        string[] parts = (comment ?? "").Split(new[] { " | " }, StringSplitOptions.None);
-        if (parts.Length >= 2)
-        {
-            reason = parts[0];
-            int by = parts[1].IndexOf(" reported by ", StringComparison.Ordinal);
-            name = by >= 0 ? parts[1].Substring(0, by) : parts[1];
-        }
-        if (parts.Length >= 3 && parts[2].StartsWith("room ", StringComparison.Ordinal))
-        {
-            room = parts[2].Substring(5);
-        }
-        Reported(player, name, reason, comment, room);
-    }
-
+    // RECOVERY: kept for project callers (not in build)
     public static void Reported(string player, string name, string reason, string comment, string room)
     {
         Reported(player, name, reason, comment, room, "");
     }
 
-    // With what was heard of their voice (GillaVoiceReports): sent as the report's own "voice" field.
+    // RECOVERY: kept for project callers (not in build)
     public static void Reported(string player, string name, string reason, string comment, string room, string voice)
     {
         if (string.IsNullOrEmpty(player)) return;
+        LiftBlur(player, string.IsNullOrEmpty(comment) ? reason : comment);
         if (string.IsNullOrEmpty(name))
         {
             foreach (NetworkApe a in NetworkApe.All)
@@ -609,14 +810,14 @@ public partial class GillaCloud
         }
         Report r = new Report();
         r.reportedId = player;
-        r.reportedName = GillaBotReport.Clean(name, 40);
-        r.reason = GillaBotReport.Clean(reason, 60);
-        r.comment = GillaBotReport.Clean(comment, 300);
-        r.room = GillaBotReport.Clean(room, 60);
+        r.reportedName = Clean(name, 40);
+        r.reason = Clean(reason, 60);
+        r.comment = Clean(comment, 300);
+        r.room = Clean(room, 60);
         r.reporter = NetworkBootstrap.PlayerId;
-        r.reporterName = GillaBotReport.Clean(GillaName.Real, 40);
+        r.reporterName = Clean(GillaName.Real, 40);
         r.time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        r.voice = GillaBotReport.Clean(voice, 300);
+        r.voice = Clean(voice, 300);
         if (instance == null)
         {
             Debug.LogWarning("[GillaCloud] no cloud: a report of " + player + " wasn't sent");
@@ -655,12 +856,11 @@ public partial class GillaCloud
         PlayerPrefs.Save();
     }
 
-    // Each frame (Update): the next report, when there's one and it's time; owed bolts when due.
     private void Reports()
     {
         LoadReports();
         if (reporting || reports.Count == 0 || reportsMissing || Time.unscaledTime < nextReport) return;
-        if (PlayFabSettings.staticPlayer == null || !PlayFabSettings.staticPlayer.IsClientLoggedIn()) return;
+        if (!PlayFabSettings.staticPlayer.IsClientLoggedIn()) return;
         string json = reports[0];
         Report r = null;
         try { r = JsonUtility.FromJson<Report>(json); } catch (Exception) { }
@@ -682,7 +882,7 @@ public partial class GillaCloud
         args["version"] = Application.version;
         args["voice"] = r.voice ?? "";
         reporting = true;
-        Run(ReportFunction, args,
+        FlushBoundsRipple(ReportFunction, args,
             answer =>
             {
                 reporting = false;
@@ -691,29 +891,45 @@ public partial class GillaCloud
                 try { a = string.IsNullOrEmpty(answer) ? null : JsonUtility.FromJson<ReportAnswer>(answer); } catch (Exception) { }
                 reports.Remove(json);
                 SaveReports();
-                ReportsSent = ReportsSent + 1;
                 nextReport = Time.unscaledTime + 3f;
                 if (a != null && !a.ok && !string.IsNullOrEmpty(a.refused))
                 {
                     Debug.Log("[GillaCloud] the server turned a report down: " + a.refused);
                 }
-                else
-                {
-                    Debug.Log("[GillaCloud] report of " + r.reportedName + " sent to the moderators");
-                }
             },
             why =>
             {
                 reporting = false;
-                if (why == GillaScriptCall.Missing)
+                if (why == MissingFunction)
                 {
                     reportsMissing = true;
-                    Debug.LogWarning("[GillaCloud] the PlayFab CloudScript has no " + ReportFunction + " (upload PlayFab/CloudScript/gilla_cloudscript.js): reports wait on this headset");
                     return;
                 }
                 reportFails++;
                 nextReport = Time.unscaledTime + GillaBackoff.Retry(reportFails, 20f, 900f);
-                if (reportFails == 1) Debug.LogWarning("[GillaCloud] a report didn't get through, it'll go again: " + why);
             });
+    }
+
+    // A line made safe to keep: whitespace and control characters as single spaces, at most most characters.
+    private static string Clean(string s, int most)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        StringBuilder sb = new StringBuilder(Math.Min(s.Length, most));
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (char.IsControl(c) || char.IsWhiteSpace(c))
+            {
+                if (sb.Length > 0 && sb[sb.Length - 1] != ' ')
+                {
+                    if (sb.Length >= most) break;
+                    sb.Append(' ');
+                }
+                continue;
+            }
+            if (sb.Length >= most) break;
+            sb.Append(c);
+        }
+        return sb.ToString();
     }
 }

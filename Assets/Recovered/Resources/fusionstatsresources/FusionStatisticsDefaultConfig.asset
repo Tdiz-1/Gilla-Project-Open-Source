@@ -1,0 +1,86 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -2124170177, guid: 1209c1f574dd8de58c13dc4f96da106b, type: 3}
+  m_Name: FusionStatisticsDefaultConfig
+  m_EditorClassIdentifier:
+  BackgroundOpacity: 0.9
+  PageRefreshRate: 30
+  DefaultGradient:
+    serializedVersion: 2
+    key0: {r: 0.2, g: 1, b: 0.2, a: 1}
+    key1: {r: 0.2, g: 0.2, b: 1, a: 1}
+    key2: {r: 0, g: 0, b: 0, a: 0}
+    key3: {r: 0, g: 0, b: 0, a: 0}
+    key4: {r: 0, g: 0, b: 0, a: 0}
+    key5: {r: 0, g: 0, b: 0, a: 0}
+    key6: {r: 0, g: 0, b: 0, a: 0}
+    key7: {r: 0, g: 0, b: 0, a: 0}
+    ctime0: 0
+    ctime1: 65535
+    ctime2: 0
+    ctime3: 0
+    ctime4: 0
+    ctime5: 0
+    ctime6: 0
+    ctime7: 0
+    atime0: 0
+    atime1: 65535
+    atime2: 0
+    atime3: 0
+    atime4: 0
+    atime5: 0
+    atime6: 0
+    atime7: 0
+    m_Mode: 0
+    m_ColorSpace: -1
+    m_NumColorKeys: 2
+    m_NumAlphaKeys: 2
+  ThresholdGradient:
+    serializedVersion: 2
+    key0: {r: 1, g: 1, b: 0.2, a: 1}
+    key1: {r: 1, g: 0.2, b: 0.2, a: 1}
+    key2: {r: 0, g: 0, b: 0, a: 0}
+    key3: {r: 0, g: 0, b: 0, a: 0}
+    key4: {r: 0, g: 0, b: 0, a: 0}
+    key5: {r: 0, g: 0, b: 0, a: 0}
+    key6: {r: 0, g: 0, b: 0, a: 0}
+    key7: {r: 0, g: 0, b: 0, a: 0}
+    ctime0: 0
+    ctime1: 65535
+    ctime2: 0
+    ctime3: 0
+    ctime4: 0
+    ctime5: 0
+    ctime6: 0
+    ctime7: 0
+    atime0: 0
+    atime1: 65535
+    atime2: 0
+    atime3: 0
+    atime4: 0
+    atime5: 0
+    atime6: 0
+    atime7: 0
+    m_Mode: 0
+    m_ColorSpace: -1
+    m_NumColorKeys: 2
+    m_NumAlphaKeys: 2
+  RenderZeroAsTransparent: 1
+  DontDisplayZeroOnLastValue: 1
+  StatisticsPages:
+  - {fileID: 114900271049623953, guid: 656839b7b675c2541a5417e27e7879aa, type: 2}
+  - {fileID: 114056248600188076, guid: 147b150ee2ed8604b81dbfef61ce32b2, type: 2}
+  - {fileID: 114302127217294661, guid: 7c9d6adfed9636243b8ffa41b6dd167c, type: 2}
+  - {fileID: 114002669891404536, guid: d901992023635ee45a1922cbffd7be4c, type: 2}
+  - {fileID: 114044625135789424, guid: 16cc1d69cd2dd1e4091d0ee4b694a040, type: 2}
+  - {fileID: 114370222726513266, guid: 1515cf9a336fdb74e81c5f87e295678b, type: 2}
+  - {fileID: 114976365255789935, guid: de639fbe8d0e62b439c1448b936b416d, type: 2}

@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -6,296 +7,244 @@
 // attribution and acknowledge the original work.
 
 // Reconstructed from the IL2CPP build (decompiled, not the original source).
-// The shipped build's later GillaSticks (rebuilt from its metadata: no method bodies survived): the
-// sticks, read from every controller of a hand, are gated per hand against drift and false input:
-// - where a stick rests when it's left alone (its drift) is learnt, with the grip held and without
-//   (squeezing the grip can push a worn stick), and taken off what it reads (Rest, RestOf, Off);
-// - a stick that reads a push while the controller feels no thumb on it, or (on a controller that
-//   can't feel the thumb) one that sits still off its middle for long, isn't believed (Doubt,
-//   Believed) till it's touched again or moves (a hard push still gets through when trustPushes);
-// - the jolt a stick gets as the grip is squeezed or let go isn't taken for a push (Hold, Squeezed);
-// - a stick springing back past its middle after a hard push isn't taken for a push the other way
-//   (Back: the snap turn that turns you back).
-// GillaSticks.DeskOn/DeskLeft (the desktop rig's WASD) stand in for the left stick on a PC.
-// Also the sticks' clicks (pressed in: Click, and just now: Clicked). A hand's controllers are listed
-// once a frame, and the Input System's controls of them looked up once and kept (no per-frame searching).
+// The sticks, read from every controller of a hand (and the Input System's controls of it), gated per hand:
+// - where a stick rests with no thumb on it (its drift), with the grip held and without, is learnt and
+//   taken off what it reads (Rest, RestOf, Off);
+// - a controller whose touch sensor says "no thumb" while the stick flies from its middle to its rim
+//   isn't believed about the thumb again this run (Doubt, Believed);
+// - with no thumb on a stick that feels the thumb, nothing gets through but a hard push when pushes
+//   are trusted (Gate);
+// - with the grip held, only real pushes get through, not the jolt squeezing gives the stick, nor its
+//   spring back past the middle after a push (Hold, Squeezed, Back, PastSpring).
+// Also the buttons (none for a moment after the screen's own buttons were used: ScreenHasButtons), the
+// sticks' clicks (Click, and just now: Clicked), the grip and the trigger.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.XR;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.XR;
+using UnityEngine.XR;
+using InputDevice = UnityEngine.XR.InputDevice;
+using CommonUsages = UnityEngine.XR.CommonUsages;
 
 public static class GillaSticks
 {
-	// each hand's controllers (left, right), and the frame they were listed in
+	private static int deadzonePercent = -1;
+
+	// the touch sensor of the hand's controller lied once (it's not believed again this run)
+	private static readonly bool[] doubted = new bool[2];
+
+	// when the stick was last near its middle
+	private static readonly float[] middleAt = { -float.MaxValue, -float.MaxValue };
+
+	// Tests: each hand's raw reading (the stick, whether it feels the thumb, whether it's touched, the grip)
+	// instead of the controllers'.
+	public static Func<int, (Vector2 stick, bool feels, bool touched, float grip)> TestRaw;
+
+	// the controller feels the thumb on the stick (believed), and when it last did
+	private static readonly bool[] touchWorks = new bool[2];
+	private static readonly float[] touchedAt = { -float.MaxValue, -float.MaxValue };
+
+	// when the log was last told about a stick taken for its rest
+	private static readonly float[] toldAt = { -float.MaxValue, -float.MaxValue };
+
+	// where each stick rests (hand * 2 + gripped), and when the hand's rest was last learnt
+	private static readonly Vector2[] rest = new Vector2[4];
+	private static readonly float[] restAt = { -float.MaxValue, -float.MaxValue };
+
+	// the grip as it's taken (0.55 on, 0.35 off), held for the stick (0.25 on, 0.15 off)
+	private static readonly bool[] gripped = new bool[2];
+	private static readonly bool[] holding = new bool[2];
+
+	// a push going on with the grip held, and where the stick's taken from while it's held
+	private static readonly bool[] pushing = new bool[2];
+	private static readonly Vector2[] holdBase = new Vector2[2];
+	private static readonly float[] nearAt = { -float.MaxValue, -float.MaxValue };
+	private static readonly float[] squeezedAt = { -float.MaxValue, -float.MaxValue };
+	private static readonly float[] letGoAt = { -float.MaxValue, -float.MaxValue };
+	private static readonly float[] settledFrom = { -float.MaxValue, -float.MaxValue };
+	private static readonly float[] smallNearAt = { -float.MaxValue, -float.MaxValue };
+	private static readonly float[] gripLow = new float[2];
+	private static readonly float[] pushEnd = { 0.25f, 0.25f };
+	private static readonly float[] pushPeak = new float[2];
+	private static readonly Vector2[] pushWay = new Vector2[2];
+	private static readonly float[] pushOverAt = { -float.MaxValue, -float.MaxValue };
+	private static readonly Vector2[] pushFrom = new Vector2[2];
+
+	// the frame the screen's own buttons were last used in
+	private static int screenButtonsAt = -10;
+
+	// Tests: the sticks pressed in (bit 0 the left, bit 1 the right); below 0, the controllers' own.
+	public static int TestClicks = -1;
+
+	// each stick's click: held, pressed just now, and the frame it was read in
+	private static readonly bool[] clickWas = new bool[2];
+	private static readonly bool[] clickNew = new bool[2];
+	private static readonly int[] clickFrame = { -10, -10 };
+
+	// each hand's controllers, and the frame they were listed in
 	private static readonly List<InputDevice>[] controllers = { new List<InputDevice>(), new List<InputDevice>() };
 	private static readonly int[] listedAt = { -1, -1 };
-	// the Input System's controls of each hand's controller, looked up by type and name (null: it hasn't
-	// one), and the controller they're of
-	private static readonly Dictionary<(Type, string), UnityEngine.InputSystem.InputControl>[] controls =
+
+	// the Input System's controls of each hand's controller, by type and name, and the controller they're of
+	private static readonly Dictionary<(Type, string), InputControl>[] controls =
 	{
-		new Dictionary<(Type, string), UnityEngine.InputSystem.InputControl>(),
-		new Dictionary<(Type, string), UnityEngine.InputSystem.InputControl>()
+		new Dictionary<(Type, string), InputControl>(),
+		new Dictionary<(Type, string), InputControl>()
 	};
 	private static readonly XRController[] controlsOf = new XRController[2];
-	// each stick's click: pressed in this frame and the last, and the frame it was read in
-	private static readonly bool[] clickNew = new bool[2];
-	private static readonly bool[] clickWas = new bool[2];
-	private static readonly int[] clickFrame = { -1, -1 };
 
-	// Redux: the keyboard rig's WASD, standing in for the left stick on PC.
+	// OWNER TOOL (not in the build): GorillaSim's WASD, standing in for the left stick on a PC.
 	public static bool DeskOn;
 	public static Vector2 DeskLeft;
 
-	// Tests: raw stick readings for each hand (left, right) instead of the controllers'.
-	public static Vector2[] TestRaw;
-	// Tests: the sticks pressed in (bit 0 the left, bit 1 the right), on top of the controllers'.
-	public static int TestClicks;
-
-	private const float Rim = 0.6f;            // nothing pushed this far out is a stick at rest
-	private const float DriftMost = 0.45f;     // no stick rests further off its middle than this
-	private const float Moved = 0.03f;         // a stick that moves this much in a frame isn't still
-	private const float ThumbGrace = 0.3f;     // the thumb's still on it this long after it's felt
-	private const float GhostPush = 0.2f;      // a push read with no thumb on the stick, beyond this, is doubted
-	private const float StillDrift = 2.5f;     // a stick sitting still off its middle this long is drifting
-	private const float SqueezeFor = 0.3f;     // the grip's jolt to the stick lasts this long
-	private const float SqueezeJolt = 0.35f;   // ...and moves it this much at most
-	private const float BackFor = 0.15f;       // a stick springs back this long after a push
-	private const float HardPush = 0.7f;
-
-	// a stick in doubt (not believed); where it was when doubt fell on it
-	private static readonly bool[] doubted = new bool[2];
-	private static readonly Vector2[] doubtAt = new Vector2[2];
-	// where the stick's been sitting lately (smoothed), and since when it's been sitting there
-	private static readonly Vector2[] middleAt = new Vector2[2];
-	private static readonly float[] settledFrom = new float[2];
-	// the controller feels the thumb on the stick (it's said so at least once), and when it last did
-	private static readonly bool[] touchWorks = new bool[2];
-	private static readonly float[] touchedAt = new float[] { -10f, -10f };
-	// when the log was last told about a drifting stick
-	private static readonly float[] toldAt = new float[] { -100f, -100f };
-	// where each stick rests, without the grip and with it (hand * 2 + gripped), and when it was learnt
-	private static readonly Vector2[] rest = new Vector2[4];
-	private static readonly float[] restAt = new float[4];
-	// the grip as last gated, held (with its hysteresis), and the stick where the grip closed or opened
-	private static readonly bool[] gripped = new bool[2];
-	private static readonly bool[] holding = new bool[2];
-	private static readonly Vector2[] holdBase = new Vector2[2];
-	private static readonly float[] squeezedAt = new float[] { -10f, -10f };
-	private static readonly float[] letGoAt = new float[] { -10f, -10f };
-	private static readonly float[] gripLow = new float[2];
-	// near its middle lately (and very near)
-	private static readonly float[] nearAt = new float[2];
-	private static readonly float[] smallNearAt = new float[2];
-	// a push out from the middle: going on, how far out, which way, when it ended, when its spring-back's over
-	private static readonly bool[] pushing = new bool[2];
-	private static readonly float[] pushPeak = new float[2];
-	private static readonly Vector2[] pushWay = new Vector2[2];
-	private static readonly float[] pushEnd = new float[] { -10f, -10f };
-	private static readonly float[] pushOverAt = new float[] { -10f, -10f };
-
-	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-	private static void Forget()
-	{
-		DeskOn = false;
-		DeskLeft = Vector2.zero;
-		TestRaw = null;
-		TestClicks = 0;
-		for (int h = 0; h < 2; h++)
-		{
-			controllers[h].Clear();
-			listedAt[h] = -1;
-			controls[h].Clear();
-			controlsOf[h] = null;
-			clickNew[h] = false;
-			clickWas[h] = false;
-			clickFrame[h] = -1;
-			doubted[h] = false;
-			doubtAt[h] = Vector2.zero;
-			middleAt[h] = Vector2.zero;
-			settledFrom[h] = 0f;
-			toldAt[h] = -100f;
-			gripped[h] = false;
-			holding[h] = false;
-			holdBase[h] = Vector2.zero;
-			squeezedAt[h] = -10f;
-			letGoAt[h] = -10f;
-			gripLow[h] = 0f;
-			nearAt[h] = 0f;
-			smallNearAt[h] = 0f;
-			pushing[h] = false;
-			pushPeak[h] = 0f;
-			pushWay[h] = Vector2.zero;
-			pushEnd[h] = -10f;
-			pushOverAt[h] = -10f;
-		}
-		for (int k = 0; k < rest.Length; k++)
-		{
-			rest[k] = Vector2.zero;
-			restAt[k] = 0f;
-		}
-		ForgetTouch();
-		deadzonePercent = -1;
-	}
-
-	// The computer's STICK DEADZONE (SETTINGS page): how far a stick has to go before it counts, in
-	// percent, kept on the device. 15% is how the sticks were always read (MonsterPlayer's walking, and the
-	// least of the smooth turn's own 20%), so nothing changes until it's changed.
-	private const string DeadzoneKey = "Gilla.StickDeadzone";
-	public const int DeadzoneNormal = 15;
-	public const int DeadzoneMost = 50;
-	private static int deadzonePercent = -1;
-
+	// The computer's STICK DEADZONE (SETTINGS page), in percent (25 to 70), kept on the device.
 	public static int DeadzonePercent
 	{
 		get
 		{
-			if (deadzonePercent < 0) deadzonePercent = Mathf.Clamp(PlayerPrefs.GetInt(DeadzoneKey, DeadzoneNormal), 0, DeadzoneMost);
+			if (deadzonePercent < 0)
+			{
+				deadzonePercent = Mathf.Max(Mathf.Min(PlayerPrefs.GetInt("Gilla.StickDeadzone", 25), 70), 25);
+			}
 			return deadzonePercent;
 		}
 		set
 		{
-			int p = Mathf.Clamp(value, 0, DeadzoneMost);
-			deadzonePercent = p;
-			PlayerPrefs.SetInt(DeadzoneKey, p);
+			deadzonePercent = Mathf.Max(Mathf.Min(value, 70), 25);
+			PlayerPrefs.SetInt("Gilla.StickDeadzone", deadzonePercent);
 			PlayerPrefs.Save();
 		}
 	}
 
-	public static float Deadzone { get { return DeadzonePercent / 100f; } }
+	public static float Deadzone => DeadzonePercent / 100f;
 
-	public static bool DeadzoneIsNormal { get { return DeadzonePercent == DeadzoneNormal; } }
+	public static bool DeadzoneIsNormal => DeadzonePercent == 25;
 
-	// The computer's RESET STICKS: forgets everything learnt about the sticks (where each rests, a stick in
-	// doubt, pushes and spring-backs, whether the controllers feel the thumb) and looks the controllers up
-	// again, so a stick that was taken for drifting is believed again at once.
+	// The computer's RESET STICKS.
 	public static void ResetSticks()
 	{
-		for (int h = 0; h < 2; h++)
-		{
-			controllers[h].Clear();
-			listedAt[h] = -1;
-			controls[h].Clear();
-			controlsOf[h] = null;
-			doubted[h] = false;
-			doubtAt[h] = Vector2.zero;
-			middleAt[h] = Vector2.zero;
-			settledFrom[h] = 0f;
-			toldAt[h] = -100f;
-			holding[h] = false;
-			holdBase[h] = Vector2.zero;
-			squeezedAt[h] = -10f;
-			letGoAt[h] = -10f;
-			nearAt[h] = 0f;
-			smallNearAt[h] = 0f;
-			pushing[h] = false;
-			pushPeak[h] = 0f;
-			pushWay[h] = Vector2.zero;
-			pushEnd[h] = -10f;
-			pushOverAt[h] = -10f;
-		}
-		for (int k = 0; k < rest.Length; k++)
-		{
-			rest[k] = Vector2.zero;
-			restAt[k] = 0f;
-		}
+		DeadzonePercent = 25;
 		ForgetTouch();
-		Debug.Log("[GillaSticks] reset: what was learnt about the sticks is forgotten");
+		Debug.Log("[GillaSticks] sticks reset: deadzone back to " + 25.ToString() + "%, drift and touch sensors learned again");
 	}
 
-	// Forgets that the controllers feel the thumb (new controllers: they'll say so again).
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+	private static void Forget()
+	{
+		ForgetTouch();
+		TestRaw = null;
+		deadzonePercent = -1;
+		screenButtonsAt = -10;
+		TestClicks = -1;
+		// OWNER TOOL (not in the build)
+		DeskOn = false;
+		DeskLeft = Vector2.zero;
+	}
+
+	// Forgets everything learnt about the sticks (new controllers: they'll be learnt again).
 	public static void ForgetTouch()
 	{
 		for (int h = 0; h < 2; h++)
 		{
 			touchWorks[h] = false;
-			touchedAt[h] = -10f;
+			touchedAt[h] = -float.MaxValue;
+			toldAt[h] = -float.MaxValue;
+			restAt[h] = -float.MaxValue;
+			gripped[h] = false;
+			doubted[h] = false;
+			middleAt[h] = -float.MaxValue;
+			pushing[h] = false;
+			holding[h] = false;
+			holdBase[h] = Vector2.zero;
+			letGoAt[h] = -float.MaxValue;
+			squeezedAt[h] = -float.MaxValue;
+			nearAt[h] = -float.MaxValue;
+			pushPeak[h] = 0f;
+			pushWay[h] = Vector2.zero;
+			pushOverAt[h] = -float.MaxValue;
+		}
+		for (int k = 0; k < rest.Length; k++)
+		{
+			rest[k] = Vector2.zero;
 		}
 	}
 
 	public static Vector2 Read(XRNode hand, float deadzone = 0.15f, bool trustPushes = false)
 	{
+		// OWNER TOOL (not in the build): the desktop rig's WASD for the left stick.
 		if (DeskOn && hand == XRNode.LeftHand)
 		{
 			return DeskLeft;
 		}
 		bool left = hand == XRNode.LeftHand;
 		int h = left ? 0 : 1;
-		Vector2 best;
-		bool feels;
-		bool touched;
-		if (TestRaw != null && TestRaw.Length > h)
+		if (TestRaw != null)
 		{
-			best = TestRaw[h];
-			feels = false;
-			touched = false;
+			(Vector2 stick, bool feels, bool touched, float grip) r = TestRaw(h);
+			return Kept(left, r.stick, r.feels, r.touched, r.grip, deadzone, trustPushes);
 		}
-		else
-		{
-			best = Raw(hand, out touched);
-			if (touched)
-			{
-				touchWorks[h] = true;
-			}
-			feels = touchWorks[h];
-		}
-		return Kept(left, best, feels, touched, Grip(hand), deadzone, trustPushes);
-	}
-
-	// The stick as the hand's controllers read it (the one pushed furthest), and whether any feels the thumb on it.
-	private static Vector2 Raw(XRNode hand, out bool touched)
-	{
-		touched = false;
 		Vector2 best = Vector2.zero;
-		List<InputDevice> list = Controllers(hand);
-		for (int i = 0; i < list.Count; i++)
+		bool feelsAny = false;
+		bool touchedAny = false;
+		float gripMost = 0f;
+		foreach (InputDevice d in Controllers(hand))
 		{
-			InputDevice device = list[i];
-			Vector2 value;
-			if (device.TryGetFeatureValue(CommonUsages.primary2DAxis, out value) && value.sqrMagnitude > best.sqrMagnitude)
+			if (!d.isValid)
 			{
-				best = value;
+				continue;
 			}
-			bool t;
-			if (device.TryGetFeatureValue(CommonUsages.primary2DAxisTouch, out t) && t)
+			if (d.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 v) && v.sqrMagnitude > best.sqrMagnitude)
 			{
-				touched = true;
+				best = v;
+			}
+			bool ok = d.TryGetFeatureValue(CommonUsages.primary2DAxisTouch, out bool t);
+			feelsAny |= ok;
+			if (ok)
+			{
+				touchedAny = t || touchedAny;
+			}
+			if (d.TryGetFeatureValue(CommonUsages.grip, out float g) && g > gripMost)
+			{
+				gripMost = g;
 			}
 		}
-		XRController controller = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
-		if (controller != null)
+		XRController c = left ? XRController.leftHand : XRController.rightHand;
+		if (c != null)
 		{
-			int h = hand == XRNode.LeftHand ? 0 : 1;
-			Vector2Control stick = Control<Vector2Control>(controller, h, "thumbstick");
-			if (stick == null)
+			Vector2Control stickControl = Control<Vector2Control>(c, h, "thumbstick") ?? Control<Vector2Control>(c, h, "primary2DAxis");
+			if (stickControl != null)
 			{
-				stick = Control<Vector2Control>(controller, h, "primary2DAxis");
-			}
-			if (stick != null)
-			{
-				Vector2 v = stick.ReadValue();
-				if (best.sqrMagnitude < v.sqrMagnitude)
+				Vector2 v = stickControl.ReadValue();
+				if (v.sqrMagnitude > best.sqrMagnitude)
 				{
 					best = v;
 				}
 			}
-			ButtonControl touch = Control<ButtonControl>(controller, h, "thumbstickTouched");
-			if (touch == null)
+			ButtonControl touch = Control<ButtonControl>(c, h, "thumbstickTouched");
+			if (touch != null)
 			{
-				touch = Control<ButtonControl>(controller, h, "primary2DAxisTouch");
+				feelsAny = true;
+				touchedAny |= touch.isPressed;
 			}
-			if (touch != null && touch.isPressed)
+			AxisControl gripControl = Control<AxisControl>(c, h, "grip");
+			if (gripControl != null)
 			{
-				touched = true;
+				float g = gripControl.ReadValue();
+				gripMost = gripMost > g ? gripMost : g;
 			}
 		}
-		return best;
+		return Kept(left, best, feelsAny, touchedAny, gripMost, deadzone, trustPushes);
 	}
 
 	// How far the hand's grip is squeezed (0 to 1).
 	public static float Grip(XRNode hand)
 	{
+		if (TestRaw != null)
+		{
+			return TestRaw(hand != XRNode.LeftHand ? 1 : 0).grip;
+		}
 		return Axis(hand, CommonUsages.grip, "grip");
 	}
 
@@ -305,189 +254,160 @@ public static class GillaSticks
 		return Axis(hand, CommonUsages.trigger, "trigger");
 	}
 
-	// Whether a button of the hand's is down: on any of its controllers (usage), or the Input System's
-	// control of that name.
+	// The screen's own buttons were used this frame: the controllers' buttons don't count for a moment.
+	public static void ScreenHasButtons()
+	{
+		screenButtonsAt = Time.frameCount;
+	}
+
 	public static bool Button(XRNode hand, InputFeatureUsage<bool> usage, string control)
 	{
-		List<InputDevice> list = Controllers(hand);
-		for (int i = 0; i < list.Count; i++)
+		if (Time.frameCount - screenButtonsAt < 2)
 		{
-			bool on;
-			if (list[i].TryGetFeatureValue(usage, out on) && on)
+			return false;
+		}
+		return Held(hand, usage, control);
+	}
+
+	// Whether a button of the hand's is down: on any of its controllers (usage), or the Input System's
+	// control of that name.
+	public static bool Held(XRNode hand, InputFeatureUsage<bool> usage, string control)
+	{
+		foreach (InputDevice d in Controllers(hand))
+		{
+			if (d.TryGetFeatureValue(usage, out bool on) && on)
 			{
 				return true;
 			}
 		}
-		if (string.IsNullOrEmpty(control))
-		{
-			return false;
-		}
-		XRController controller = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
-		if (controller == null)
-		{
-			return false;
-		}
-		ButtonControl button = Control<ButtonControl>(controller, hand == XRNode.LeftHand ? 0 : 1, control);
+		XRController c = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
+		ButtonControl button = Control<ButtonControl>(c, hand != XRNode.LeftHand ? 1 : 0, control);
 		return button != null && button.isPressed;
 	}
 
-	// Whether the hand's controller is being tracked.
+	// Whether the hand's stick is pressed in.
+	public static bool Click(XRNode hand)
+	{
+		if (TestClicks >= 0)
+		{
+			return (TestClicks & (hand != XRNode.LeftHand ? 2 : 1)) != 0;
+		}
+		if (Button(hand, CommonUsages.primary2DAxisClick, "thumbstickClicked"))
+		{
+			return true;
+		}
+		XRController c = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
+		ButtonControl generic = Control<ButtonControl>(c, hand != XRNode.LeftHand ? 1 : 0, "primary2DAxisClick");
+		return generic != null && generic.isPressed;
+	}
+
+	// Whether the hand's stick was pressed in just now (read once a frame; not read last frame, it's no new press).
+	public static bool Clicked(XRNode hand)
+	{
+		int h = hand != XRNode.LeftHand ? 1 : 0;
+		int frame = Time.frameCount;
+		if (clickFrame[h] != frame)
+		{
+			bool now = Click(hand);
+			clickNew[h] = now && !clickWas[h] && frame - clickFrame[h] < 2;
+			clickWas[h] = now;
+			clickFrame[h] = frame;
+		}
+		return clickNew[h];
+	}
+
+	// Whether the hand's controller is tracked (one that can't say counts as tracked).
 	public static bool Tracked(XRNode hand)
 	{
-		List<InputDevice> list = Controllers(hand);
-		for (int i = 0; i < list.Count; i++)
+		foreach (InputDevice d in Controllers(hand))
 		{
-			bool on;
-			if (list[i].TryGetFeatureValue(CommonUsages.isTracked, out on) && on)
+			if (!d.TryGetFeatureValue(CommonUsages.isTracked, out bool on) || on)
 			{
 				return true;
 			}
 		}
-		XRController controller = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
-		if (controller == null)
-		{
-			return false;
-		}
-		ButtonControl tracked = Control<ButtonControl>(controller, hand == XRNode.LeftHand ? 0 : 1, "isTracked");
-		return tracked != null && tracked.isPressed;
+		return false;
 	}
 
-	// Whether there's a controller for the hand at all.
 	public static bool AnyController(XRNode hand)
 	{
-		if (Controllers(hand).Count > 0)
-		{
-			return true;
-		}
-		return (hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand) != null;
+		return Controllers(hand).Count > 0;
 	}
 
-	// The hand's controllers (every valid device with the hand's characteristics, and the one at its
-	// node), listed once a frame.
+	// The hand's controllers (every device with the hand's characteristics, and the one at its node), listed
+	// once a frame while playing.
 	private static List<InputDevice> Controllers(XRNode hand)
 	{
-		int h = hand == XRNode.LeftHand ? 0 : 1;
+		int frame = Time.frameCount;
+		int h = hand != XRNode.LeftHand ? 1 : 0;
 		List<InputDevice> list = controllers[h];
-		if (listedAt[h] == Time.frameCount)
+		if (Application.isPlaying && listedAt[h] == frame)
 		{
 			return list;
 		}
-		listedAt[h] = Time.frameCount;
-		InputDeviceCharacteristics chars = hand == XRNode.LeftHand
-			? (InputDeviceCharacteristics)0x140
-			: (InputDeviceCharacteristics)0x240;
-		InputDevices.GetDevicesWithCharacteristics(chars, list);
-		InputDevice nodeDevice = InputDevices.GetDeviceAtXRNode(hand);
-		if (nodeDevice.isValid && !list.Contains(nodeDevice))
+		listedAt[h] = frame;
+		list.Clear();
+		InputDevices.GetDevicesWithCharacteristics(hand != XRNode.LeftHand
+			? (InputDeviceCharacteristics)0x240
+			: (InputDeviceCharacteristics)0x140, list);
+		InputDevice atNode = InputDevices.GetDeviceAtXRNode(hand);
+		if (atNode.isValid && !list.Contains(atNode))
 		{
-			list.Add(nodeDevice);
+			list.Add(atNode);
 		}
-		for (int i = list.Count - 1; i >= 0; i--)
-		{
-			if (!list[i].isValid)
-			{
-				list.RemoveAt(i);
-			}
-		}
+		list.RemoveAll(d => !d.isValid);
 		return list;
 	}
 
-	// The Input System's control of that name on the hand's controller (null: it hasn't one), looked up
-	// the first time it's asked for and kept while that controller's the hand's.
-	private static T Control<T>(XRController c, int h, string name) where T : UnityEngine.InputSystem.InputControl
+	// The Input System's control of that name on the hand's controller (null: it hasn't one), looked up once
+	// and kept while that controller's the hand's (looked up every time outside play).
+	private static T Control<T>(XRController c, int h, string name) where T : InputControl
 	{
+		// RECOVERY: unsure — the empty-name guard isn't seen in the build; TryGetChildControl throws on null.
 		if (c == null || string.IsNullOrEmpty(name))
 		{
 			return null;
 		}
-		Dictionary<(Type, string), UnityEngine.InputSystem.InputControl> known = controls[h];
+		if (!Application.isPlaying)
+		{
+			return c.TryGetChildControl<T>(name);
+		}
+		Dictionary<(Type, string), InputControl> known = controls[h];
 		if (controlsOf[h] != c)
 		{
 			controlsOf[h] = c;
 			known.Clear();
 		}
 		(Type, string) key = (typeof(T), name);
-		UnityEngine.InputSystem.InputControl found;
-		if (!known.TryGetValue(key, out found))
+		if (!known.TryGetValue(key, out InputControl found))
 		{
-			found = c.TryGetChildControl<T>(name);
+			found = c.TryGetChildControl(name);
 			known[key] = found;
 		}
 		return found as T;
 	}
 
-	// Whether the hand's stick is pressed in now.
-	public static bool Click(XRNode hand)
-	{
-		int h = hand == XRNode.LeftHand ? 0 : 1;
-		ReadClick(hand, h);
-		return clickNew[h];
-	}
-
-	// Whether the hand's stick was pressed in just now (this frame, not the last).
-	public static bool Clicked(XRNode hand)
-	{
-		int h = hand == XRNode.LeftHand ? 0 : 1;
-		ReadClick(hand, h);
-		return clickNew[h] && !clickWas[h];
-	}
-
-	// The stick's click, read once a frame (so a press is new on one frame only). Not read last frame,
-	// what it was then isn't known: a stick that's still held in isn't taken for a new press.
-	private static void ReadClick(XRNode hand, int h)
-	{
-		int frame = Time.frameCount;
-		if (clickFrame[h] == frame)
-		{
-			return;
-		}
-		bool now = Pressed(hand, h);
-		clickWas[h] = clickFrame[h] == frame - 1 ? clickNew[h] : clickNew[h] && now;
-		clickFrame[h] = frame;
-		clickNew[h] = now;
-	}
-
-	private static bool Pressed(XRNode hand, int h)
-	{
-		if ((TestClicks & (1 << h)) != 0)
-		{
-			return true;
-		}
-		if (Button(hand, CommonUsages.primary2DAxisClick, "thumbstickClicked"))
-		{
-			return true;
-		}
-		XRController controller = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
-		ButtonControl generic = Control<ButtonControl>(controller, h, "primary2DAxisClick");
-		return generic != null && generic.isPressed;
-	}
-
-	// An axis of the hand's (the most any of its controllers, or the Input System's control, says).
+	// An axis of the hand's (the most any of its controllers, or the Input System's control, says), 0 to 1.
 	private static float Axis(XRNode hand, InputFeatureUsage<float> usage, string control)
 	{
 		float best = 0f;
-		List<InputDevice> list = Controllers(hand);
-		for (int i = 0; i < list.Count; i++)
+		foreach (InputDevice d in Controllers(hand))
 		{
-			float v;
-			if (list[i].TryGetFeatureValue(usage, out v) && v > best)
+			if (d.TryGetFeatureValue(usage, out float v) && v > best)
 			{
 				best = v;
 			}
 		}
-		if (!string.IsNullOrEmpty(control))
+		XRController c = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
+		if (c != null)
 		{
-			XRController controller = hand == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
-			if (controller != null)
+			AxisControl axis = Control<AxisControl>(c, hand != XRNode.LeftHand ? 1 : 0, control);
+			if (axis != null)
 			{
-				AxisControl axis = Control<AxisControl>(controller, hand == XRNode.LeftHand ? 0 : 1, control);
-				if (axis != null)
+				float v = axis.ReadValue();
+				if (best <= v)
 				{
-					float v = axis.ReadValue();
-					if (v > best)
-					{
-						best = v;
-					}
+					best = v;
 				}
 			}
 		}
@@ -496,124 +416,217 @@ public static class GillaSticks
 
 	private static Vector2 Kept(bool left, Vector2 best, bool feels, bool touched, float grip, float deadzone, bool trustPushes)
 	{
-		return Taken(left ? 0 : 1, best, feels, touched, grip, Time.unscaledTime, deadzone, trustPushes);
+		int h = left ? 0 : 1;
+		float now = Time.unscaledTime;
+		Vector2 taken = Taken(h, best, feels, touched, grip, now, deadzone, trustPushes);
+		if ((taken - Vector2.zero).sqrMagnitude < 1e-10f && best.sqrMagnitude > 0.04f && now - toldAt[h] > 10f
+			&& !touched && touchWorks[h])
+		{
+			toldAt[h] = now;
+			Vector2 r = rest[(left ? 0 : 2) | (gripped[h] ? 1 : 0)];
+			Debug.Log("[GillaSticks] the " + (left ? "left" : "right") + " stick read (" + best.x.ToString("0.00") + ", "
+				+ best.y.ToString("0.00") + ") with no thumb on it: let go (taken for its rest"
+				+ (gripped[h] ? " gripped" : "") + ": (" + r.x.ToString("0.00") + ", " + r.y.ToString("0.00") + "))");
+		}
+		return taken;
 	}
 
-	// The stick as it's taken: gated (with the grip as it's held: bool) and out of its deadzone.
-	public static Vector2 Taken(int hand, Vector2 stick, bool feels, bool touched, bool gripped, float now, float deadzone, bool trustPushes)
+	public static Vector2 Taken(int hand, Vector2 stick, bool feels, bool touched, bool gripped, float now, float deadzone, bool trustPushes = false)
 	{
-		hand = hand != 0 ? 1 : 0;
-		return Dead(Gate(hand, stick, feels, touched, now, gripped, trustPushes), deadzone);
+		return Taken(hand, stick, feels, touched, gripped ? 1f : 0f, now, deadzone, trustPushes);
 	}
 
-	// The same, from how far the grip's squeezed.
-	public static Vector2 Taken(int hand, Vector2 stick, bool feels, bool touched, float grip, float now, float deadzone, bool trustPushes)
+	public static Vector2 Taken(int hand, Vector2 stick, bool feels, bool touched, float grip, float now, float deadzone, bool trustPushes = false)
 	{
-		hand = hand != 0 ? 1 : 0;
+		if (grip > 0.55f)
+		{
+			gripped[hand] = true;
+		}
+		else if (grip < 0.35f)
+		{
+			gripped[hand] = false;
+		}
 		bool held = Hold(hand, stick, feels, touched, grip, now);
-		return Taken(hand, stick, feels, touched, held, now, deadzone, trustPushes);
-	}
-
-	// The grip (with its hysteresis): squeezed, or let go, the stick where it was then.
-	private static bool Hold(int hand, Vector2 stick, bool feels, bool touched, float grip, float now)
-	{
-		bool was = holding[hand];
-		bool held = was ? grip > 0.35f : grip > 0.6f;
-		if (!was && grip - gripLow[hand] > 0.5f)
+		bool gripNear = gripped[hand] || held || now - letGoAt[hand] < 0.2f;
+		Doubt(hand, stick, feels, touched, gripNear, now);
+		Vector2 gated = Gate(hand, stick, feels, touched, now, gripped[hand], trustPushes);
+		Rest(hand, stick, feels, touched, gripped[hand], now);
+		Vector2 taken;
+		if (held)
 		{
-			held = true;   // squeezed hard and fast, before it reached the line
+			taken = Squeezed(hand, stick, gated, now);
 		}
-		if (held && !was)
+		else if ((gated - Vector2.zero).sqrMagnitude < 1e-10f)
 		{
-			squeezedAt[hand] = now;
-			holdBase[hand] = stick;
-		}
-		else if (!held && was)
-		{
-			letGoAt[hand] = now;
-			holdBase[hand] = stick;
-			gripLow[hand] = grip;
-		}
-		if (!held)
-		{
-			gripLow[hand] = Mathf.Min(gripLow[hand], grip);
-			if (now - letGoAt[hand] > 1f)
-			{
-				gripLow[hand] = Mathf.MoveTowards(gripLow[hand], grip, 0.02f);
-			}
-		}
-		holding[hand] = held;
-		return held;
-	}
-
-	// Just as the grip closes or opens, the jolt it gives the stick (a little way from where it was) is no push.
-	private static Vector2 Squeezed(int hand, Vector2 stick, Vector2 gated, float now)
-	{
-		float since = Mathf.Min(now - squeezedAt[hand], now - letGoAt[hand]);
-		if (since < 0f || since > SqueezeFor)
-		{
-			return gated;
-		}
-		if ((stick - holdBase[hand]).magnitude > SqueezeJolt)
-		{
-			return gated;   // pushed further than the grip pushes it: that's the thumb
-		}
-		Vector2 was = Off(holdBase[hand], RestOf(hand, gripped[hand]));
-		if (was.magnitude > 0.25f)
-		{
-			return gated;   // it was already pushed as the grip moved: keep it
-		}
-		return Vector2.zero;
-	}
-
-	// Pushes out from the middle (from: where the stick rests): true while the stick's springing back
-	// past its middle just after a hard push (that's no push the other way).
-	private static bool Back(int hand, Vector2 stick, Vector2 from, float now)
-	{
-		Vector2 off = stick - from;
-		float m = off.magnitude;
-		if (!pushing[hand])
-		{
-			if (m > 0.5f)
-			{
-				pushing[hand] = true;
-				pushPeak[hand] = m;
-				pushWay[hand] = off / m;
-			}
+			taken = gated;
 		}
 		else
 		{
-			if (m > pushPeak[hand])
+			taken = Off(gated, rest[(hand << 1) | (gripped[hand] ? 1 : 0)]);
+		}
+		return Dead(taken, deadzone);
+	}
+
+	// The grip as it's held for the stick (0.25 on, 0.15 off). As it closes, a stick already pushed well out
+	// (with the thumb on it) is a push going on.
+	private static bool Hold(int hand, Vector2 stick, bool feels, bool touched, float grip, float now)
+	{
+		bool was = holding[hand];
+		if (grip > 0.25f)
+		{
+			holding[hand] = true;
+		}
+		else if (grip < 0.15f)
+		{
+			holding[hand] = false;
+		}
+		if (holding[hand] && !was)
+		{
+			bool noThumb = feels && !touched && touchWorks[hand] && now - touchedAt[hand] > 0.25f;
+			pushing[hand] = !noThumb && stick.magnitude >= 0.45f;
+			pushEnd[hand] = 0.25f;
+			holdBase[hand] = pushing[hand] ? stick : Vector2.zero;
+			pushPeak[hand] = pushing[hand] ? stick.magnitude : 0f;
+			pushWay[hand] = pushing[hand] ? stick.normalized : Vector2.zero;
+			pushFrom[hand] = holdBase[hand];
+			pushOverAt[hand] = -float.MaxValue;
+			settledFrom[hand] = now;
+			squeezedAt[hand] = now;
+			smallNearAt[hand] = now;
+			nearAt[hand] = now;
+			gripLow[hand] = grip;
+		}
+		else if (was && !holding[hand])
+		{
+			pushing[hand] = false;
+			letGoAt[hand] = now;
+		}
+		else if (holding[hand])
+		{
+			if (gripLow[hand] + 0.2f < grip)
 			{
-				pushPeak[hand] = m;
-				pushWay[hand] = off / m;
+				// squeezed harder: the stick gets a new jolt
+				settledFrom[hand] = now;
+				gripLow[hand] = grip;
 			}
-			if (m < 0.25f || Vector2.Dot(off, pushWay[hand]) < 0f)
+			else
 			{
-				pushing[hand] = false;
-				pushEnd[hand] = now;
-				pushOverAt[hand] = now + BackFor;
+				gripLow[hand] = Mathf.Min(gripLow[hand], grip);
 			}
 		}
-		if (pushing[hand] || now >= pushOverAt[hand] || pushPeak[hand] < HardPush)
+		return holding[hand];
+	}
+
+	// With the grip held: the stick taken from where the grip's put it (holdBase, which follows it slowly),
+	// and only a quick push out from near there counts, till it comes back.
+	private static Vector2 Squeezed(int hand, Vector2 stick, Vector2 gated, float now)
+	{
+		float dt = Mathf.Clamp(now - squeezedAt[hand], 0f, 0.1f);
+		squeezedAt[hand] = now;
+		Vector2 from = holdBase[hand];
+		if ((gated - Vector2.zero).sqrMagnitude < 1e-10f && (stick - Vector2.zero).sqrMagnitude >= 1e-10f
+			&& now - settledFrom[hand] < 0.5f)
+		{
+			// gated off just after the grip moved: that's the jolt, follow it quickly
+			pushing[hand] = false;
+			float k = Mathf.Clamp01(1f - Mathf.Exp(dt / -0.1f));
+			holdBase[hand] = from + (stick - from) * k;
+			smallNearAt[hand] = now;
+			nearAt[hand] = now;
+			return Vector2.zero;
+		}
+		Vector2 off = Off(stick, from);
+		float m = off.magnitude;
+		Vector2 d = stick - from;
+		float dm = d.magnitude;
+		if (pushing[hand])
+		{
+			pushPeak[hand] = pushPeak[hand] > dm ? pushPeak[hand] : dm;
+			if (m < pushEnd[hand] || dm < pushPeak[hand] * 0.5f || Vector2.Dot(d, pushWay[hand]) < 0f)
+			{
+				// the push is over
+				pushing[hand] = false;
+				Vector2 at = PastSpring(hand, stick) ? pushFrom[hand] : stick;
+				holdBase[hand] = at;
+				pushOverAt[hand] = now;
+				smallNearAt[hand] = now;
+				nearAt[hand] = now;
+				return Vector2.zero;
+			}
+			if (dm >= 0.15f)
+			{
+				pushWay[hand] = d / dm;
+			}
+			return off;
+		}
+		if (Back(hand, stick, from, now))
+		{
+			holdBase[hand] = stick;
+			smallNearAt[hand] = now;
+			nearAt[hand] = now;
+			return Vector2.zero;
+		}
+		if (dm < 0.05f || m < 0.2f)
+		{
+			nearAt[hand] = now;
+		}
+		if (dm < 0.03f || m < 0.08f)
+		{
+			smallNearAt[hand] = now;
+		}
+		bool fromNear = dm >= 0.15f && m >= 0.45f && now - nearAt[hand] <= 0.3f;
+		bool fromSmallNear = dm >= 0.15f && m >= 0.25f && now - smallNearAt[hand] <= 0.2f;
+		if (fromSmallNear || fromNear)
+		{
+			pushing[hand] = true;
+			pushEnd[hand] = m * 0.5f > 0.25f ? 0.25f : m * 0.5f;
+			pushPeak[hand] = dm;
+			pushWay[hand] = d / dm;
+			pushFrom[hand] = from;
+			return off;
+		}
+		// no push: where the grip's put it, followed slowly
+		float slow = Mathf.Clamp01(1f - Mathf.Exp(dt * -2f));
+		holdBase[hand] = from + d * slow;
+		return Vector2.zero;
+	}
+
+	// Just after a push, the stick springing back toward (not past) where the push came from.
+	private static bool Back(int hand, Vector2 stick, Vector2 from, float now)
+	{
+		Vector2 v = stick - from;
+		if (v.sqrMagnitude < 1e-6f)
 		{
 			return false;
 		}
-		return Vector2.Dot(off, pushWay[hand]) < -0.15f && m < Rim;
-	}
-
-	// Where the grip was when the hand's stick's grip last closed (it's held now), or null.
-	public static Vector2? HoldOf(int hand)
-	{
-		hand = hand != 0 ? 1 : 0;
-		if (!holding[hand])
+		if (stick.magnitude < from.magnitude - 0.02f)
 		{
-			return null;
+			return true;
 		}
-		return holdBase[hand];
+		if (now - pushOverAt[hand] >= 0.25f)
+		{
+			return false;
+		}
+		if (Vector2.Dot(v, pushWay[hand]) >= 0f)
+		{
+			return false;
+		}
+		return !PastSpring(hand, stick);
 	}
 
-	// The same, from the stick's own deadzone only (no grip, no pushes trusted in doubt).
+	// The stick's gone well past where the push came from, the other way.
+	private static bool PastSpring(int hand, Vector2 stick)
+	{
+		return Vector2.Dot(stick - pushFrom[hand], pushWay[hand]) < -0.3f;
+	}
+
+	// Where the hand's stick is taken from while the grip's held, whether a push is going on, and whether
+	// the grip's held.
+	public static (Vector2, bool, bool) HoldOf(int hand)
+	{
+		return (holdBase[hand], pushing[hand], holding[hand]);
+	}
+
 	public static Vector2 Taken(int hand, Vector2 stick, bool feels, bool touched, float now, float deadzone)
 	{
 		return Taken(hand, stick, feels, touched, false, now, deadzone, false);
@@ -622,25 +635,26 @@ public static class GillaSticks
 	// The stick read from where it rests (at) instead of its middle, stretched so its rim's still its rim.
 	private static Vector2 Off(Vector2 stick, Vector2 at)
 	{
-		if (at.sqrMagnitude < 1e-6f)
-		{
-			return stick;
-		}
+		float atSqr = at.x * at.x + at.y * at.y;
 		Vector2 v = stick - at;
+		if (atSqr < 0.0001f)
+		{
+			return v;
+		}
 		float m = v.magnitude;
 		if (m < 1e-5f)
 		{
-			return Vector2.zero;
+			return v;
 		}
 		Vector2 d = v / m;
-		float b = Vector2.Dot(at, d);
-		float c = at.sqrMagnitude - 1f;
-		float reach = -b + Mathf.Sqrt(Mathf.Max(0f, b * b - c));
-		if (reach < 0.05f)
+		float b = at.x * d.x + at.y * d.y;
+		float disc = b * b - atSqr + 1f;
+		if (disc < 0f)
 		{
-			reach = 0.05f;
+			disc = 0f;
 		}
-		return Vector2.ClampMagnitude(v / reach, 1f);
+		float reach = Mathf.Max(Mathf.Sqrt(disc) - b, 0.2f);
+		return d * (m / reach);
 	}
 
 	// Nothing inside the deadzone; nothing past the rim.
@@ -658,124 +672,90 @@ public static class GillaSticks
 		return stick;
 	}
 
-	// Learns where the stick rests: what it reads with no thumb on it, or (when the controller can't
-	// feel the thumb) where it's sat still, a little off its middle, for a good while.
+	// Learns where the stick rests: what it reads while the controller feels no thumb on it.
 	private static void Rest(int hand, Vector2 stick, bool feels, bool touched, bool gripped, float now)
 	{
-		Vector2 m = middleAt[hand];
-		if ((stick - m).magnitude > Moved)
-		{
-			settledFrom[hand] = now;
-		}
-		middleAt[hand] = m + (stick - m) * 0.25f;
-		int k = hand * 2 + (gripped ? 1 : 0);
-		float dt = Mathf.Clamp(now - restAt[k], 0f, 0.1f);
-		restAt[k] = now;
-		Vector2 off = stick - rest[k];
-		if (off.magnitude < 0.2f)
-		{
-			nearAt[hand] = now;
-			if (off.magnitude < 0.08f)
-			{
-				smallNearAt[hand] = now;
-			}
-		}
-		float mag = stick.magnitude;
-		if (mag > Rim)
+		bool thumbOff = feels && !touched && touchWorks[hand] && now - touchedAt[hand] > 0.25f;
+		float dt = Mathf.Clamp(now - restAt[hand], 0f, 0.1f);
+		restAt[hand] = now;
+		if (!thumbOff)
 		{
 			return;
 		}
-		bool thumbOff = feels && !touched && now - touchedAt[hand] > ThumbGrace;
-		if (thumbOff)
+		if (stick.magnitude > (gripped ? 0.8f : 0.4f))
 		{
-			if (mag <= DriftMost)
-			{
-				rest[k] = Vector2.Lerp(rest[k], stick, 1f - Mathf.Exp(-8f * dt));
-			}
 			return;
 		}
-		if (!feels && mag < 0.2f && now - settledFrom[hand] > 3f)
-		{
-			rest[k] = Vector2.Lerp(rest[k], stick, 1f - Mathf.Exp(-2f * dt));
-		}
-		else if (now - smallNearAt[hand] > 30f && rest[k].sqrMagnitude > 0f && mag < 0.08f && now - settledFrom[hand] > 1f)
-		{
-			// it's come back to its true middle (a drift that's gone): forget the old rest, slowly
-			rest[k] = Vector2.Lerp(rest[k], stick, 1f - Mathf.Exp(-1f * dt));
-		}
+		int k = (hand << 1) | (gripped ? 1 : 0);
+		Vector2 r = rest[k];
+		rest[k] = r + (stick - r) * Mathf.Clamp01(1f - Mathf.Exp(dt / -0.4f));
 	}
 
-	// Where the hand's stick rests (with the grip held or not), as learnt so far.
-	public static Vector2 RestOf(int hand, bool gripped)
+	public static Vector2 RestOf(int hand, bool gripped = false)
 	{
-		hand = hand != 0 ? 1 : 0;
-		return Vector2.ClampMagnitude(rest[hand * 2 + (gripped ? 1 : 0)], DriftMost);
+		return rest[(hand << 1) | (gripped ? 1 : 0)];
 	}
 
-	// Whether what the hand's stick says is believed (it's not in doubt as drifting).
+	// Whether the hand's controller's touch sensor is believed (it feels the thumb, and hasn't lied).
 	public static bool Believed(int hand)
 	{
-		hand = hand != 0 ? 1 : 0;
-		return !doubted[hand];
+		return touchWorks[hand];
 	}
 
+	// A stick that flies from its middle to its rim while its sensor feels no thumb: the sensor's missing the
+	// thumb, so it's not believed again this run (and what was learnt of the stick's rest from it is dropped).
 	private static void Doubt(int hand, Vector2 stick, bool feels, bool touched, bool gripped, float now)
 	{
-		Vector2 off = stick - RestOf(hand, gripped);
-		float m = off.magnitude;
-		bool was = doubted[hand];
-		bool now2;
-		if (feels)
+		float m = stick.magnitude;
+		if (m < 0.3f)
 		{
-			bool thumbOn = touched || now - touchedAt[hand] < ThumbGrace;
-			now2 = !thumbOn && m > GhostPush;
+			middleAt[hand] = now;
 		}
-		else if (!was)
+		if (doubted[hand] || !feels || !touchWorks[hand] || gripped || touched)
 		{
-			float still = now - settledFrom[hand];
-			now2 = still > StillDrift && m > GhostPush && m < HardPush;
+			return;
 		}
-		else
+		if (m < 0.7f || now - touchedAt[hand] <= 0.25f)
 		{
-			// in doubt till it's back at its middle, or moved well away from where it was stuck
-			now2 = m >= 0.1f && (stick - doubtAt[hand]).magnitude < 0.25f;
+			return;
 		}
-		if (now2 && !was)
+		if (now - middleAt[hand] > 0.5f)
 		{
-			doubtAt[hand] = stick;
-			if (now - toldAt[hand] > 30f)
-			{
-				toldAt[hand] = now;
-				Debug.Log("[GillaSticks] the " + (hand == 0 ? "left" : "right") + " stick reads " + stick.ToString("F2")
-					+ (feels ? " with no thumb on it" : " sitting still") + ": taken for drift, not a push");
-			}
+			return;
 		}
-		doubted[hand] = now2;
+		doubted[hand] = true;
+		touchWorks[hand] = false;
+		rest[(hand << 1) | 1] = Vector2.zero;
+		rest[hand << 1] = Vector2.zero;
+		Debug.Log("[GillaSticks] the " + (hand == 0 ? "left" : "right") + " stick went from the middle to ("
+			+ stick.x.ToString("0.00") + ", " + stick.y.ToString("0.00")
+			+ ") with its sensor feeling no thumb: it's missing the thumb, not believed again this run");
 	}
 
-	// The hand's stick, gated: its rest taken off it; nothing while it's doubted (but a hard push
-	// when pushes are trusted); no spring-back after a push; no jolt from the grip.
-	public static Vector2 Gate(int hand, Vector2 stick, bool feels, bool touched, float now, bool gripped, bool trustPushes)
+	// The hand's stick, gated: on a controller that feels the thumb, nothing gets through with no thumb on
+	// it (but a hard push, ungripped, when pushes are trusted).
+	public static Vector2 Gate(int hand, Vector2 stick, bool feels, bool touched, float now, bool gripped = false, bool trustPushes = false)
 	{
-		hand = hand != 0 ? 1 : 0;
 		if (feels && touched)
 		{
+			if (!doubted[hand])
+			{
+				touchWorks[hand] = true;
+			}
 			touchedAt[hand] = now;
 		}
-		Rest(hand, stick, feels, touched, gripped, now);
-		Doubt(hand, stick, feels, touched, gripped, now);
-		GillaSticks.gripped[hand] = gripped;
-		Vector2 at = RestOf(hand, gripped);
-		Vector2 off = Off(stick, at);
-		if (Back(hand, stick, at, now))
+		if (!feels || !touchWorks[hand] || touched)
 		{
-			off = Vector2.zero;
+			return stick;
 		}
-		Vector2 gated = off;
-		if (doubted[hand] && !(trustPushes && off.magnitude > HardPush))
+		if (now - touchedAt[hand] <= 0.25f)
 		{
-			gated = Vector2.zero;
+			return stick;
 		}
-		return Squeezed(hand, stick, gated, now);
+		if (trustPushes && !gripped && stick.magnitude >= 0.7f)
+		{
+			return stick;
+		}
+		return Vector2.zero;
 	}
 }

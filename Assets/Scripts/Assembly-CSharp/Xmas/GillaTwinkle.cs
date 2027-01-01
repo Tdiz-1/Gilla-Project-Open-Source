@@ -1,142 +1,139 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Christmas update: strings of bulbs (Gilla/Bulb materials named Bulb<Colour>) that twinkle in turn,
-// breathe softly, and optionally change colour; a tree's star glows with them.
+// Rebuilt from the decompiled IL2CPP build (Cpp2IL ISIL), not the original source.
+// Christmas update: strings of bulbs (materials named Bulb<Colour>, or Bulb<Colour>Halo) that glow and
+// breathe softly, each colour on its own phase, and (changeColours) step through the colours in turn; a
+// tree's StarGold star shimmers towards white. Only runs while one of its renderers is on screen.
 using System.Collections.Generic;
 using UnityEngine;
 
 public class GillaTwinkle : MonoBehaviour
 {
     public bool changeColours;
-    [Tooltip("Seconds between one colour lighting up and the next")]
-    public float step = 2f;
+    [Tooltip("Seconds each colour holds before the next")]
+    public float step = 3f;
     [Range(0.05f, 1f)] public float fade = 0.2f;
     [Range(0f, 0.5f)] public float breathe = 0.14f;
 
-    private static readonly string[] Order = { "Red", "Amber", "Green", "Blue", "Pink" };
-    private static readonly Color[] Glows =
-    {
-        new Color(1f, 0.02f, 0.02f, 1f), new Color(1f, 0.5f, 0f, 1f), new Color(0.02f, 1f, 0.12f, 1f),
-        new Color(0.05f, 0.22f, 1f, 1f), new Color(0.86f, 0.1f, 1f, 1f),
-    };
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+    // The colours bulbs step through, in order.
+    private static readonly string[] Order = { "BulbAmber", "BulbRed", "BulbGreen", "BulbYellow", "BulbBlue", "BulbPink" };
 
-    private readonly List<(Material mat, int colour, float phase)> bulbs = new List<(Material, int, float)>();
-    private readonly List<Material> made = new List<Material>();
+    private readonly List<(Material mat, int colour, float phase)> bulbs = new List<(Material mat, int colour, float phase)>();
     private Material star;
-    private Color starColour;
+    private readonly List<Renderer> shown = new List<Renderer>();
 
+    // The glow of a bulb or star material, by its name (white for any other).
     public static Color Glow(string name)
     {
-        if (!string.IsNullOrEmpty(name))
+        switch (name)
         {
-            for (int i = 0; i < Order.Length; i++)
-            {
-                if (name.IndexOf(Order[i], System.StringComparison.OrdinalIgnoreCase) >= 0) return Glows[i];
-            }
+            case "BulbPink": return new Color(0.86f, 0.1f, 1f, 1f);
+            case "BulbGreen": return new Color(0.02f, 1f, 0.12f, 1f);
+            case "BulbWhite": return new Color(0.78f, 0.88f, 1f, 1f);
+            case "BulbAmber": return new Color(1f, 0.5f, 0f, 1f);
+            case "BulbYellow": return new Color(1f, 0.92f, 0.04f, 1f);
+            case "BulbRed": return new Color(1f, 0.02f, 0.02f, 1f);
+            case "BulbBlue": return new Color(0.05f, 0.22f, 1f, 1f);
+            case "StarGold": return new Color(1f, 0.78f, 0.25f, 1f);
+            case "StarSilver": return new Color(0.86f, 0.92f, 1f, 1f);
         }
-        return new Color(1f, 0.55f, 0.12f, 1f);
-    }
-
-    private static int ColourOf(string name)
-    {
-        for (int i = 0; i < Order.Length; i++)
-        {
-            if (name.IndexOf(Order[i], System.StringComparison.OrdinalIgnoreCase) >= 0) return i;
-        }
-        return -1;
+        return new Color(1f, 1f, 1f, 1f);
     }
 
     private void Start()
     {
-        // One copy per bulb material per string, so each string keeps its own rhythm and others stay shared.
-        var copies = new Dictionary<Material, Material>();
+        // One copy per bulb material (shared by this object's renderers), so each string keeps its own glow.
+        Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
         Renderer[] rs = GetComponentsInChildren<Renderer>(true);
-        int n = 0;
-        foreach (Renderer r in rs)
+        for (int r = 0; r < rs.Length; r++)
         {
-            if (r is ParticleSystemRenderer) continue;
-            Material[] mats = r.sharedMaterials;
+            Renderer rend = rs[r];
+            Material[] mats = rend.sharedMaterials;
             bool changed = false;
             for (int i = 0; i < mats.Length; i++)
             {
                 Material m = mats[i];
                 if (m == null) continue;
-                string nm = m.name;
-                if (nm.IndexOf("Star", System.StringComparison.OrdinalIgnoreCase) >= 0 && m.HasProperty(EmissionColor) || nm.IndexOf("Star", System.StringComparison.OrdinalIgnoreCase) >= 0 && m.HasProperty(BaseColor) && nm.IndexOf("Bulb", System.StringComparison.OrdinalIgnoreCase) < 0)
+                string name = m.name.Replace(" (Instance)", "");
+                string key = name.EndsWith("Halo") ? name.Substring(0, name.Length - 4) : name;
+                int colour = System.Array.IndexOf(Order, key);
+                if (colour < 0 && name != "StarGold") continue;
+                Material copy;
+                if (!copies.TryGetValue(m, out copy))
                 {
-                    if (star == null)
-                    {
-                        star = new Material(m) { name = m.name + " (twinkle)" };
-                        made.Add(star);
-                        starColour = star.HasProperty(EmissionColor) ? star.GetColor(EmissionColor) : star.GetColor(BaseColor);
-                    }
-                    mats[i] = star; changed = true;
-                    continue;
-                }
-                if (nm.IndexOf("Bulb", System.StringComparison.OrdinalIgnoreCase) < 0 || !m.HasProperty(BaseColor)) continue;
-                int c = ColourOf(nm);
-                if (c < 0) continue;
-                if (!copies.TryGetValue(m, out Material copy))
-                {
-                    copy = new Material(m) { name = m.name + " (twinkle)" };
+                    copy = new Material(m);
+                    copy.name = name;
                     copies[m] = copy;
-                    made.Add(copy);
-                    bulbs.Add((copy, c, (n++ * 0.37f + c * 0.21f) % 1f));
+                    if (colour >= 0) bulbs.Add((copy, colour, colour * 1.7f));
+                    else star = copy;
                 }
-                mats[i] = copy; changed = true;
+                mats[i] = copy;
+                changed = true;
             }
-            if (changed) r.sharedMaterials = mats;
+            if (changed)
+            {
+                rend.sharedMaterials = mats;
+                shown.Add(rend);
+            }
         }
-        if (bulbs.Count == 0 && star == null) enabled = false;
     }
 
     private void Update()
     {
+        if (!InSight()) return;
         float t = Time.time;
-        float s = Mathf.Max(0.1f, step);
-        float lit = t / s;                     // which colour's turn
-        int turn = Mathf.FloorToInt(lit);
-        float into = lit - turn;
-        float f = Mathf.Max(0.05f, fade);
-        for (int i = 0; i < bulbs.Count; i++)
+        float slow = t * 1.3f;
+        float slower = t * 0.47f;
+        foreach (var b in bulbs)
         {
-            var b = bulbs[i];
-            int colour = changeColours ? (b.colour + turn) % Order.Length : b.colour;
-            Color target = Glows[colour];
-            if (changeColours && into < f)
+            Color c = Glow(Order[b.colour]);
+            if (changeColours)
             {
-                Color was = Glows[(b.colour + turn + Order.Length - 1) % Order.Length];
-                target = Color.Lerp(was, target, into / f);
+                float x = t / step;
+                int turn = (int)System.Math.Floor(x);
+                float hold = 1f - fade;
+                float blend = 0f;
+                if (hold != 1f) blend = Mathf.Clamp01((x - turn - hold) / (1f - hold));
+                int at = turn + b.colour;
+                Color from = Glow(Order[at % Order.Length]);
+                Color to = Glow(Order[(at + 1) % Order.Length]);
+                c = Color.Lerp(from, to, Mathf.SmoothStep(0f, 1f, blend));
             }
-            // The colour whose turn it is shines brightest; the rest rest a little lower and breathe.
-            bool mine = (turn % Order.Length) == b.colour;
-            float up = mine ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(into / f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - into) / f)) : 0f;
-            float breath = 1f - breathe * (0.5f + 0.5f * Mathf.Sin((t * 0.9f + b.phase) * Mathf.PI * 2f));
-            float k = Mathf.Lerp(0.72f, 1f, up) * breath;
-            b.mat.SetColor(BaseColor, target * k);
+            // Two slow waves on the bulb's own phase.
+            float wave = 0.5f * Mathf.Sin(slow + b.phase) * Mathf.Sin(slower + b.phase * 2.3f) + 0.5f;
+            float k = (1f - breathe) + wave * breathe;
+            b.mat.SetColor("_BaseColor", c * k);
         }
         if (star != null)
         {
-            float k = 1f - breathe * 0.5f * (0.5f + 0.5f * Mathf.Sin(t * 1.3f * Mathf.PI));
-            if (star.HasProperty(EmissionColor)) star.SetColor(EmissionColor, starColour * k);
-            else star.SetColor(BaseColor, starColour * k);
+            Color gold = Glow("StarGold");
+            float shimmer = Mathf.Clamp01(Mathf.Sin(t * 2.1f) * 0.15f * Mathf.Sin(t * 0.7f) + 0.15f);
+            star.SetColor("_BaseColor", Color.Lerp(gold, Color.white, shimmer));
         }
+    }
+
+    // One of the bulbs' renderers is on a camera.
+    private bool InSight()
+    {
+        foreach (Renderer r in shown)
+        {
+            if (r != null && r.isVisible) return true;
+        }
+        return false;
     }
 
     private void OnDestroy()
     {
-        for (int i = 0; i < made.Count; i++)
+        foreach (var b in bulbs)
         {
-            if (made[i] != null) Destroy(made[i]);
+            if (b.mat != null) Destroy(b.mat);
         }
-        made.Clear();
-        bulbs.Clear();
+        if (star != null) Destroy(star);
     }
 }

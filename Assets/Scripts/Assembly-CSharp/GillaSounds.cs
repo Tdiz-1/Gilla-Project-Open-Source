@@ -1,11 +1,13 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL of GillaSounds): the sound sets for footsteps/hits by surface,
+// and the key-press sounds, loaded by name through GillaContent.
 using System;
 using UnityEngine;
 
@@ -32,7 +34,7 @@ public class GillaSounds : ScriptableObject
 	{
 		if (loaded == null)
 		{
-			loaded = Resources.Load<GillaSounds>("GillaSounds");
+			loaded = GillaContent.ScaleFogGroup<GillaSounds>("GillaSounds");
 		}
 		return loaded;
 	}

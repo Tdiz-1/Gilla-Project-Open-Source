@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (cpp2il ISIL), checked method by method.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -88,8 +89,8 @@ public class MonsterSpawnButton : MonoBehaviour
             if (Physics.Linecast(headPos, probe, Mask, QueryTriggerInteraction.Ignore)) continue;
             if (!Physics.Raycast(probe, Vector3.down, out hit, 4f, Mask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.75f) continue;
             Vector3 point = hit.point;
-            Vector3 eye = new Vector3(headPos.x, point.y + 0.4f, headPos.z);
-            if (Physics.Linecast(eye, point + Vector3.up * 0.4f, Mask, QueryTriggerInteraction.Ignore)) continue;
+            // In sight of your head: nothing between it and a spot 0.4 m above the ground there.
+            if (Physics.Linecast(headPos, point + Vector3.up * 0.4f, Mask, QueryTriggerInteraction.Ignore)) continue;
             if (Physics.CheckCapsule(point + Vector3.up * low, point + Vector3.up * high, capRadius, Mask, QueryTriggerInteraction.Ignore)) continue;
             Vector3 look = new Vector3(headPos.x - point.x, 0f, headPos.z - point.z);
             Quaternion rot = look.sqrMagnitude <= 0.0001f ? Quaternion.identity : Quaternion.LookRotation(look);
@@ -98,9 +99,9 @@ public class MonsterSpawnButton : MonoBehaviour
             MonsterBrain brain = go.GetComponent<MonsterBrain>();
             if (brain != null)
             {
-                // MonsterBrain has no 'spawnedByButton' / 'spawnSpeed' members; original intent kept below.
-                // brain.spawnedByButton = true; /* ? */
-                // brain.spawnSpeed = 6f; /* ? */
+                // A test monster: it goes once it has killed, and wanders close by.
+                brain.despawnAfterKill = true;
+                brain.wanderRadius = 6f;
             }
             Spawned.Add(go);
             return;

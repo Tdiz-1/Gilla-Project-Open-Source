@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL / ARM64 of GillaToast), not the original source.
+// A small card over the hand that bought (or tried to): a coloured bar, a title, a line. It pops in,
+// follows the hand and shrinks away after 3 s.
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -47,7 +50,6 @@ public class GillaToast : MonoBehaviour
 
     private void OnEnable()
     {
-
         here = this;
     }
 
@@ -71,8 +73,8 @@ public class GillaToast : MonoBehaviour
 
     public static void NotEnough(int hand, int coins)
     {
-        int need = coins - Coins.Balance;
-        if (need < 2)
+        int need = coins - Coins.LeanCurve;
+        if (need <= 1)
         {
             need = 1;
         }
@@ -80,7 +82,7 @@ public class GillaToast : MonoBehaviour
     }
 
     // The title of the last toast asked for (tests and the desk rig read it).
-    public static string LastTitle { get; private set; }
+    public static string LastTitle { get; private set; } = "";
 
     public static void Show(int hand, string title, string line, bool error)
     {
@@ -115,7 +117,7 @@ public class GillaToast : MonoBehaviour
             if (h == 1) return boot.rightHand;
             return null;
         }
-        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance /* ? */;
+        GorillaLocomotion.Player player = GorillaLocomotion.Player.Instance;
         if (player == null)
         {
             return null;
@@ -199,7 +201,8 @@ public class GillaToast : MonoBehaviour
         int titleSize = title.size;
         ScreenFont.Style style2 = new ScreenFont.Style();
         style2.scale = 1;
-        style2.colours = new Color32[] { Line, Line };
+        // a line about coins is gold (the boards' coin colours)
+        style2.colours = !error && line.Contains("COINS") ? GillaBoardLook.Gold : new Color32[] { Line, Line };
         text.Draw(px, width, height, 10, titleSize * 2 + 9, line, in style2);
         tex.SetPixels32(px);
         tex.Apply(false);
@@ -229,7 +232,7 @@ public class GillaToast : MonoBehaviour
             new Vector2(1f, 1f),
             new Vector2(0f, 1f)
         });
-        mesh.SetTriangles(new int[] { 0, 2, 1, 0, 3, 2 } /* ? */, 0);
+        mesh.SetTriangles(new int[] { 0, 3, 2, 0, 2, 1 }, 0);
         mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
         MeshFilter filter = go.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
@@ -244,7 +247,8 @@ public class GillaToast : MonoBehaviour
 
     private Vector3 Target()
     {
-        // On a PC (desktop controls) your hands are under the view: a hand's toast shows in front of you.
+        // RECOVERY: kept for the owner's desktop rig (GorillaSim), not in the build: on a PC your hands are
+        // under the view, so a hand's toast shows in front of you.
         if (GorillaSim.DesktopOn && Camera.main != null)
         {
             Transform view = Camera.main.transform;

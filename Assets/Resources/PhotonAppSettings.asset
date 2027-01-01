@@ -13,12 +13,12 @@ MonoBehaviour:
   m_Name: PhotonAppSettings
   m_EditorClassIdentifier: 
   AppSettings:
-    AppIdFusion: c4e2cd9b-630c-4e39-8731-50ce45604dcf
+    AppIdFusion: c6913cf3-849b-4a7d-a927-b18631e57be1
     AppIdChat: 
-    AppIdVoice: d30fd933-895f-4c05-afb2-9b8f11e10851
+    AppIdVoice: 5b943be0-1a8a-443a-8f64-13c9e3bbc7d0
     AppVersion: 
     UseNameServer: 1
-    FixedRegion: usw
+    FixedRegion: 
     Server: 
     Port: 0
     ProxyServer: 

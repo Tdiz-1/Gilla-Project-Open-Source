@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Monster_Mako_Swim
+  m_Controller: {fileID: 9100000, guid: 217b583114bc57d4fb8303f99cceba3b, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: c158891c190075f4db4f6aa2a7a31d51, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 1554fb66cf44748499b4630891e6e924, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 64c55bbd2063a66468540ac5a2e57456, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: efac89ed37675854e816212f86012379, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 18d768182aa74384abdc09ed565cf8f0, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: be83f08a64681ee4ba06cd422e94e77a, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 5cbef4059e253de478857bc9c71364eb, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 8d06f51181902484a98a6791469fe932, type: 2}

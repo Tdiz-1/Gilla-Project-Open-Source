@@ -1,115 +1,139 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's later GillaDoor networking (rebuilt from its metadata: no method bodies
-// survived). The doors' states still travel as before (every ape's NetworkApe Doors / ModeShut ...,
-// the newest version wins: Offer, OfferMode), but what another player offers is looked at first
-// (Offer(NetworkApe ...), OfferMode(NetworkApe ...)):
-// - a version far ahead of ours isn't sane (SaneDoorVersion) unless the master client offers it;
-// - a change that opens the locked room's door (keycardOnly) has to come from someone working it
-//   (near it or its reader: Workers, WorkedFrom), a door pried or blown open from where a monster is,
-//   a blown door back in its frame from when it's due (LeftToGo), a BE THE MONSTER door knocked off
-//   its frame from a monster player (ModeFromThem); anything else (a button anywhere, a door shutting
-//   itself) goes;
-// - a player changing doors too often has the rest ignored a moment (Spent: GillaNetGuard);
-// - should the master client's doors stay unlike ours for a while, the master's are taken
-//   (masterOffSince, modeOffSince), so nobody's left out of step by a refusal.
-// Nothing is kicked or reported: what fails is only ignored (GillaNetGuard.Ignore).
-// Also: a byte for each door (Code, Number: NetworkApe's RPC_DoorCut) and for the doors a monster
-// player's fist can knock (Punchable, PunchCode, PunchedDoor: RPC_DoorPunch).
+// Rebuilt from the decompiled build (round 3): GillaDoor's shared states and the BE THE MONSTER doors.
+// - The map's doors share one mask (open bits 0-15, pried bits 16-31, blown bits 24-31 for doors 0-7) with a
+//   version and who set it (Mask, Version, By); every ape's NetworkApe carries them and the newest version wins
+//   (Offer). What another player offers (Offer(NetworkApe ...)): the master client's doors, unlike ours for
+//   12 s, are taken outright; otherwise a newer version is taken when it's sane (no more than 1000 ahead of
+//   ours). In BE THE MONSTER only a hunting monster player knocks a door off its frame, and no player puts
+//   one back (ModeRuleKept).
+// - BE THE MONSTER's doors (modeMap) have their own shut/broken bits (ModeShut, ModeBroken), versioned by round
+//   (65536 a round: FollowRound opens them all as each hunt starts). A monster player's fist knocks one
+//   (Punch / Punched: NetworkApe's RPC_DoorPunch), PunchesToBreak of them knock it off its frame, and the slab
+//   can then be picked up (Hold, LetGo, Rest, NewlyAtRest, LateUpdate follow it in the holder's hand).
+// - A byte for each door: Code / Number (NetworkApe's RPC_DoorCut), PunchCode / PunchedDoor (RPC_DoorPunch).
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 
 public partial class GillaDoor
 {
-	private const float Resync = 3f;          // the master's doors unlike ours this long: take them
-	private const int VersionsAhead = 64;     // a version this far ahead of ours isn't sane
-	private const float WorkReach = 6f;       // a player this near a door, or what works it, works it (m)
-	private const float MonsterReach = 7f;
-	private const float DueSlack = 3f;        // a blown door may be back this long before it's due here
-	private static float modeOffSince = -1f;
-	private static float masterOffSince = -1f;
-	private readonly List<NetworkApe> workers = new List<NetworkApe>();
-	private float workersAt = -10f;
-	private Transform[] controls;
+	private static float modeOffSince = -1f;     // the master's BE THE MONSTER doors unlike ours since (unscaled s)
+	private static float masterOffSince = -1f;   // the master's doors unlike ours since (unscaled s)
 
-	// A BE THE MONSTER door a monster player's fist can knock now (in its frame, its slab there to hit).
+	// A door a monster player's fist can knock now: a BE THE MONSTER one, or one of the map's first eight that
+	// isn't the locked room's; in its frame and standing shut.
 	public bool Punchable
 	{
 		get
 		{
-			if (!modeMap || Blown)
+			if (!modeMap && (keycardOnly || index > 7))
 			{
 				return false;
 			}
-			Collider box = SlabBox;
-			return box != null && box.enabled;
+			if (Blown || IsOpen)
+			{
+				return false;
+			}
+			return open == (IsOpen ? 1f : 0f);
 		}
 	}
 
-	// What NetworkApe's RPC_DoorPunch calls this door.
+	// What RPC_DoorPunch calls this door: a BE THE MONSTER door its index, any other its index with bit 6 set.
 	public byte PunchCode
 	{
-		get { return (byte)index; }
+		get { return (byte)(modeMap ? index : (index | 0x40)); }
 	}
 
-	// The door a punch's code names (PunchCode), if it's one that can be punched.
+	// The door a punch's code names (PunchCode).
 	public static GillaDoor PunchedDoor(byte code)
 	{
-		GillaDoor d = ModeDoor(code);
-		if (d == null || !d.modeMap)
+		if ((code & 0x40) == 0)
 		{
-			return null;
+			return ModeDoor(code);
 		}
-		return d;
+		return Number((byte)(code & 0x3F));
 	}
 
-	// What a byte calls this door (NetworkApe's RPC_DoorCut): a BE THE MONSTER door its index (as
-	// ModeDoor has it), any other its index with the top bit set.
+	// What a byte calls this door (RPC_DoorCut): its index, with the top bit set for a BE THE MONSTER door.
 	public byte Code
 	{
-		get
-		{
-			if (modeMap)
-			{
-				return (byte)(index & 0x7F);
-			}
-			return (byte)(0x80 | (index & 0x7F));
-		}
+		get { return (byte)((index & 0x7F) | (modeMap ? 0x80 : 0)); }
 	}
 
 	// The door a byte calls (Code).
 	public static GillaDoor Number(byte code)
 	{
-		if ((code & 0x80) != 0)
+		bool mode = (code >> 7) != 0;
+		int i = code & 0x7F;
+		foreach (GillaDoor d in doors)
 		{
-			return BaseDoor(code & 0x7F);
+			if (d != null && d.modeMap == mode && d.index == i)
+			{
+				return d;
+			}
 		}
-		return ModeDoor(code);
+		return null;
+	}
+
+	public static GillaDoor ModeDoor(int index)
+	{
+		foreach (GillaDoor d in doors)
+		{
+			if (d != null && d.modeMap && d.index == index)
+			{
+				return d;
+			}
+		}
+		return null;
+	}
+
+	// The BE THE MONSTER doors changed here: a newer version, by you.
+	private static void ModeChanged()
+	{
+		NetworkApe local = NetworkApe.Local;
+		ModeVersion = ModeVersion + 1;
+		ModeBy = local != null ? local.owner : 0;
+	}
+
+	public static void OfferMode(int shut, int broken, int version, int by)
+	{
+		if (NewerMode(version, by))
+		{
+			TakeMode(shut, broken, version, by);
+		}
 	}
 
 	// What another player says the BE THE MONSTER doors are (their NetworkApe's).
 	public static void OfferMode(NetworkApe from, int shut, int broken, int version, int by)
 	{
-		if (from == null || from.IsLocal)
+		if (from == null || from.Object == null)
 		{
-			OfferMode(shut, broken, version, by);
 			return;
 		}
-		if (Owner(from))
+		NetworkObject o = from.Object;
+		if (!o.Runner || !o.Runner.Exists(o))
 		{
-			if (shut != ModeShut || broken != ModeBroken)
+			return;
+		}
+		bool master = GillaRoomMaster.IsMaster(from.Runner, from.ownerRef);
+		if (master)
+		{
+			bool unlike = ModeShut != shut || ModeBroken != broken;
+			if (unlike && version >= 0 && (version >> 16) >= ModeVersion / RoundStep)
 			{
+				float now = Time.unscaledTime;
 				if (modeOffSince < 0f)
 				{
-					modeOffSince = Time.time;
+					modeOffSince = now;
 				}
-				else if (Time.time - modeOffSince > Resync)
+				else if (now - modeOffSince >= 12f)
 				{
 					modeOffSince = -1f;
 					TakeMode(shut, broken, version, by);
@@ -125,61 +149,60 @@ public partial class GillaDoor
 		{
 			return;
 		}
-		if (shut != ModeShut || broken != ModeBroken)
+		if (!master && !ModeRuleKept(from, broken))
 		{
-			if (!ModeFromThem(from, shut, broken))
-			{
-				GillaNetGuard.Ignore(from, "BE THE MONSTER doors", 3);
-				return;
-			}
-			if (Spent(from))
-			{
-				return;
-			}
+			return;
 		}
 		TakeMode(shut, broken, version, by);
 	}
 
-	// Whether that player could have made the BE THE MONSTER doors so from ours: a door knocked off
-	// its frame by a monster player near it (or the master's say).
-	private static bool ModeFromThem(NetworkApe from, int shut, int broken)
+	// BE THE MONSTER's rule for others' doors: a door is only knocked off its frame by a monster player who's
+	// hunting, and never put back by a player.
+	private static bool ModeRuleKept(NetworkApe from, int broken)
 	{
-		if (Owner(from) || Staff(from))
+		int brokenChanged = ModeBroken ^ broken;
+		if (brokenChanged == 0)
 		{
 			return true;
 		}
-		int newlyBroken = broken & ~ModeBroken;
-		for (int i = 0; i < 32; i++)
+		if ((brokenChanged & ModeBroken) != 0)
 		{
-			if (((newlyBroken >> i) & 1) == 0)
-			{
-				continue;
-			}
-			GillaDoor d = ModeDoor(i);
-			if (d == null)
-			{
-				continue;
-			}
-			if (!from.IsMonster || !d.WorkedFrom(from))
-			{
-				return false;
-			}
+			return false;
 		}
-		return true;
+		GillaModeRound round = GillaModeRound.Current;
+		return round != null && round.Hunting(from.ownerRef);
 	}
 
-	// Whether a BE THE MONSTER version (and by whom) is newer than ours.
+	// Whether a BE THE MONSTER version (and by whom) is newer than ours, and sane: not past the next round, and
+	// within a round not more than 1000 ahead.
 	private static bool NewerMode(int version, int by)
 	{
 		if (ModeVersion > version)
 		{
 			return false;
 		}
-		if (ModeVersion == version && by <= ModeBy)
+		if (ModeVersion == version && ModeBy >= by)
 		{
 			return false;
 		}
-		return true;
+		GillaModeRound round = GillaModeRound.Current;
+		if (version < 0)
+		{
+			return false;
+		}
+		if (round != null && round.Live && (round.Round << 16) + 0x20000 <= version)
+		{
+			return false;
+		}
+		if (ModeVersion < 1)
+		{
+			return true;
+		}
+		if ((version >> 16) != ModeVersion / RoundStep)
+		{
+			return true;
+		}
+		return version - ModeVersion < 1001;
 	}
 
 	private static void TakeMode(int shut, int broken, int version, int by)
@@ -188,67 +211,440 @@ public partial class GillaDoor
 		ModeBroken = broken;
 		ModeVersion = version;
 		ModeBy = by;
-		if (!modeHeard)
+		if (modeHeard)
 		{
-			modeHeard = true;
-			foreach (GillaDoor d in doors)
+			return;
+		}
+		modeHeard = true;
+		foreach (GillaDoor d in doors)
+		{
+			if (d.modeMap)
 			{
-				if (d.modeMap)
-				{
-					d.Snap();
-				}
+				d.Snap();
 			}
 		}
 	}
 
-	// A version's sane (have: ours): not from before the room, not far ahead of what we've heard
-	// (anything goes while we've heard nothing).
+	private static void NewModeRoom()
+	{
+		ModeShut = 0;
+		ModeBroken = 0;
+		ModeVersion = 0;
+		modeHeard = false;
+		modeOffSince = -1f;
+		ModeBy = -1;
+		modeRound = -1;
+	}
+
+	// Once a frame: a new hunt opens the BE THE MONSTER doors (a version at the round's start) and resets them.
+	private static void FollowRound()
+	{
+		if (roundSeenAt == Time.frameCount)
+		{
+			return;
+		}
+		roundSeenAt = Time.frameCount;
+		GillaModeRound round = GillaModeRound.Current;
+		if (round == null || !round.Live || round.Round == modeRound)
+		{
+			return;
+		}
+		modeRound = round.Round;
+		int start = modeRound << 16;
+		if (ModeVersion < start)
+		{
+			ModeShut = 0;
+			ModeBroken = 0;
+			ModeVersion = start;
+			ModeBy = -1;
+		}
+		foreach (GillaDoor d in doors)
+		{
+			if (d.modeMap)
+			{
+				d.NewRound();
+			}
+		}
+	}
+
+	private void NewRound()
+	{
+		punches = 0;
+		knockWay = Vector3.zero;
+		shakeFrom = -1f;
+		heldBy = -1;
+		Snap();
+	}
+
+	// Your monster's fist lands on it: everyone's told (RPC_DoorPunch), and the last punch knocks it off its
+	// frame (a BE THE MONSTER door: broken; one of the map's: blown away from the fist).
+	public void Punch(Vector3 at, Vector3 way)
+	{
+		if (!Punchable)
+		{
+			return;
+		}
+		int hit = punches + 1;
+		NetworkApe local = NetworkApe.Local;
+		NetworkObject o = local != null ? local.Object : null;
+		if (local != null && o != null && o.Runner && o.Runner.Exists(o))
+		{
+			local.RPC_DoorPunch(PunchCode, (byte)hit, at, way);
+		}
+		else
+		{
+			Punched(hit, at, way);
+		}
+		if (hit < PunchesToBreak)
+		{
+			return;
+		}
+		if (modeMap)
+		{
+			ModeBroken = ModeBroken | (1 << index);
+			ModeShut = ModeShut & ~(1 << index);
+			ModeChanged();
+		}
+		else
+		{
+			Blow(way);
+		}
+	}
+
+	// A punch seen (anyone's): its sound and sparks, and the slab knocked in a little and shaking; the last
+	// one's way is where it's knocked off to.
+	public void Punched(int hit, Vector3 at, Vector3 way)
+	{
+		if (Blown)
+		{
+			return;
+		}
+		Vector3 dir;
+		if (way.x * way.x + way.z * way.z > 0.0001f)
+		{
+			dir = new Vector3(way.x, 0f, way.z).normalized;
+		}
+		else
+		{
+			dir = Through;
+		}
+		punches = Mathf.Max(punches, hit);
+		Sfx.Play(punchSounds, at, 1f, 0.92f, 1.08f);
+		HitSparks(at, dir);
+		if (hit < PunchesToBreak)
+		{
+			knockWay = dir;
+			shakeFrom = Time.time;
+			Place();
+			return;
+		}
+		blowAway = dir;
+	}
+
+	// How far the punches have knocked the slab in (in its parent's space), shaking a moment after each.
+	private Vector3 Knock()
+	{
+		if (knockWay == Vector3.zero)
+		{
+			return Vector3.zero;
+		}
+		float shake = 0f;
+		if (shakeFrom >= 0f)
+		{
+			float t = (Time.time - shakeFrom) / ShakeFor;
+			if (t < 1f)
+			{
+				shake = (1f - t) * Mathf.Sin(t * 30f) * 0.03f;
+			}
+		}
+		int i = punches < 0 ? 0 : Mathf.Min(punches, KnockIn.Length - 1);
+		Vector3 v = knockWay * (shake + KnockIn[i]);
+		if (panel.parent != null)
+		{
+			v = panel.parent.InverseTransformVector(v);
+		}
+		return v;
+	}
+
+	// How far the punches have tipped the slab over (in its parent's space).
+	private Quaternion KnockTurn()
+	{
+		int i = Mathf.Min(punches, KnockOver.Length - 1);
+		if (punches < 0 || i == 0 || knockWay == Vector3.zero)
+		{
+			return Quaternion.identity;
+		}
+		Vector3 axis = Vector3.Cross(Vector3.up, knockWay);
+		if (panel.parent != null)
+		{
+			axis = panel.parent.InverseTransformDirection(axis);
+		}
+		return Quaternion.AngleAxis(KnockOver[i], axis);
+	}
+
+	private void Shudder()
+	{
+		if (Time.time - shakeFrom > ShakeFor)
+		{
+			shakeFrom = -1f;
+		}
+		Place();
+	}
+
+	// Yellow sparks off where a fist landed.
+	private void HitSparks(Vector3 at, Vector3 way)
+	{
+		ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams();
+		if (prySparks == null)
+		{
+			prySparks = MakeSparks("PrySparks", 450,
+				new Color(1f, 0.85f, 0.12f, 1f),
+				new Color(1f, 0.68f, 0.03f, 1f),
+				new Color(0.6f, 0.26f, 0.01f, 1f));
+		}
+		if (prySparks == null)
+		{
+			return;
+		}
+		Vector3 from = at - way * 0.04f;
+		for (int i = 0; i < 24; i++)
+		{
+			ep.position = from;
+			float push = Random.Range(0.6f, 2.2f);
+			Vector3 jitter = Random.insideUnitSphere;
+			ep.velocity = (jitter * 1.4f - way * push) + Vector3.up * Random.Range(0f, 1.2f);
+			ep.startLifetime = Random.Range(0.3f, 0.8f);
+			ep.startSize = Random.Range(0.015f, 0.03f);
+			prySparks.Emit(ep, 1);
+		}
+	}
+
+	private void LooseAtRest(bool told)
+	{
+		toldAtRest = told;
+		stillSince = 0f;
+	}
+
+	// A knocked-off slab picked up (by: its holder's owner id; pos, rot: where in that hand).
+	public void Hold(int by, bool right, Vector3 pos, Quaternion rot)
+	{
+		if (!modeMap || !Blown)
+		{
+			return;
+		}
+		if (flying == null)
+		{
+			MakeLoose();
+		}
+		foreach (GillaDoor d in doors)
+		{
+			if (d != this && d.heldBy == by && d.heldRight == right)
+			{
+				d.heldBy = -1;
+			}
+		}
+		heldBy = by;
+		heldRight = right;
+		heldPos = pos;
+		heldRot = rot;
+		toldAtRest = true;
+		stillSince = 0f;
+		if (flying.TryGetComponent(out Rigidbody rb))
+		{
+			rb.isKinematic = true;
+		}
+	}
+
+	public void LetGo(Vector3 at, Quaternion rot, Vector3 velocity, Vector3 spin)
+	{
+		heldBy = -1;
+		if (flying == null)
+		{
+			return;
+		}
+		flying.transform.SetPositionAndRotation(at, rot);
+		toldAtRest = false;
+		stillSince = 0f;
+		if (!flying.TryGetComponent(out Rigidbody rb))
+		{
+			return;
+		}
+		rb.position = at;
+		rb.rotation = rot;
+		rb.isKinematic = false;
+		rb.linearVelocity = velocity;
+		rb.angularVelocity = spin;
+		rb.WakeUp();
+	}
+
+	// Where a loose slab came to rest (as its holder told).
+	public void Rest(Vector3 at, Quaternion rot)
+	{
+		if (heldBy >= 0 || flying == null)
+		{
+			return;
+		}
+		toldAtRest = true;
+		flying.transform.SetPositionAndRotation(at, rot);
+		if (!flying.TryGetComponent(out Rigidbody rb))
+		{
+			return;
+		}
+		rb.position = at;
+		rb.rotation = rot;
+		if (rb.isKinematic)
+		{
+			return;
+		}
+		rb.linearVelocity = Vector3.zero;
+		rb.angularVelocity = Vector3.zero;
+		rb.Sleep();
+	}
+
+	// Whether the loose slab let go of has just come to rest (still 0.6 s: within 2 cm and 2 degrees).
+	public bool NewlyAtRest(out Vector3 at, out Quaternion rot)
+	{
+		at = default(Vector3);
+		rot = default(Quaternion);
+		if (Loose == null || heldBy >= 0 || toldAtRest)
+		{
+			return false;
+		}
+		Transform t = flying.transform;
+		bool moved = true;
+		if (stillSince > 0f)
+		{
+			moved = (t.position - stillAt).sqrMagnitude > 0.0004f || Quaternion.Angle(t.rotation, stillTurned) > 2f;
+		}
+		if (moved)
+		{
+			stillSince = Time.time;
+			stillAt = t.position;
+			stillTurned = t.rotation;
+		}
+		if (Time.time - stillSince < 0.6f)
+		{
+			return false;
+		}
+		toldAtRest = true;
+		at = t.position;
+		rot = t.rotation;
+		return true;
+	}
+
+	// A held slab follows its holder's hand (let go where it is when the hand's gone).
+	private void LateUpdate()
+	{
+		if (heldBy < 0 || flying == null)
+		{
+			return;
+		}
+		Transform hand = Hand(heldBy, heldRight);
+		if (hand == null)
+		{
+			LetGo(flying.transform.position, flying.transform.rotation, Vector3.zero, Vector3.zero);
+			return;
+		}
+		Vector3 pos = hand.position + hand.rotation * heldPos;
+		Quaternion rot = hand.rotation * heldRot;
+		flying.transform.SetPositionAndRotation(pos, rot);
+		if (flying.TryGetComponent(out Rigidbody rb))
+		{
+			rb.position = pos;
+			rb.rotation = rot;
+		}
+	}
+
+	// That player's hand (by: their owner id): your own monster's follower, else their ape's.
+	private static Transform Hand(int by, bool right)
+	{
+		NetworkApe local = NetworkApe.Local;
+		int me = local == null ? PlayerRef.None.PlayerId : local.owner;
+		if (me == by && MonsterPlayer.Local != null)
+		{
+			return right ? MonsterPlayer.Local.rightFollower : MonsterPlayer.Local.leftFollower;
+		}
+		foreach (NetworkApe a in NetworkApe.All)
+		{
+			if (a != null && a.owner == by)
+			{
+				return right ? a.rightHand : a.leftHand;
+			}
+		}
+		return null;
+	}
+
+	// A version's sane (have: ours): not negative; at most 16777216 while we've heard none, else at most 1000
+	// ahead of ours.
 	private static bool SaneDoorVersion(int version, int have)
 	{
 		if (version < 0)
 		{
 			return false;
 		}
-		if (have <= 0)
+		if (have < 1)
 		{
-			return true;
+			return (uint)version < 0x1000001u;
 		}
-		return version - have <= VersionsAhead;
+		return version - have < 1001;
+	}
+
+	public static void Offer(int mask, int version, int by)
+	{
+		if (Version > version)
+		{
+			return;
+		}
+		if (Version == version && By >= by)
+		{
+			return;
+		}
+		if (!SaneDoorVersion(version, Version))
+		{
+			return;
+		}
+		Take(mask, version, by);
 	}
 
 	private static void Take(int mask, int version, int by)
 	{
-		int oldVersion = Version;
+		int had = Version;
 		Mask = mask;
 		Version = version;
 		By = by;
-		if (oldVersion == 0)
+		if (had != 0)
 		{
-			foreach (GillaDoor door in doors)
-			{
-				door.Snap();
-			}
+			return;
+		}
+		foreach (GillaDoor d in doors)
+		{
+			d.Snap();
 		}
 	}
 
 	// What another player says the doors are (their NetworkApe's).
 	public static void Offer(NetworkApe from, int mask, int version, int by)
 	{
-		if (from == null || from.IsLocal)
+		if (from == null || from.Object == null)
 		{
-			Offer(mask, version, by);
 			return;
 		}
-		bool master = Owner(from);
+		NetworkObject o = from.Object;
+		if (!o.Runner || !o.Runner.Exists(o))
+		{
+			return;
+		}
+		bool master = GillaRoomMaster.IsMaster(from.Runner, from.ownerRef);
 		if (master)
 		{
-			if (mask != Mask)
+			if (version >= 0 && Mask != mask)
 			{
+				float now = Time.unscaledTime;
 				if (masterOffSince < 0f)
 				{
-					masterOffSince = Time.time;
+					masterOffSince = now;
 				}
-				else if (Time.time - masterOffSince > Resync && version > 0)
+				else if (now - masterOffSince >= 12f)
 				{
 					masterOffSince = -1f;
 					Take(mask, version, by);
@@ -260,287 +656,43 @@ public partial class GillaDoor
 				masterOffSince = -1f;
 			}
 		}
-		if (Version > version || (Version == version && by <= By))
+		if (Version > version)
 		{
 			return;
 		}
-		if (!master && !SaneDoorVersion(version, Version))
+		if (Version == version && By >= by)
 		{
-			GillaNetGuard.Ignore(from, "doors' version " + version, 3);
 			return;
 		}
-		if (mask != Mask)
+		if (!SaneDoorVersion(version, Version))
 		{
-			if (!FromThem(from, Mask, mask))
-			{
-				int one = OneDoor(Mask ^ mask);
-				GillaNetGuard.Ignore(from, one >= 0 ? "door " + one : "doors", 3);
-				return;
-			}
-			if (Spent(from))
-			{
-				return;
-			}
+			return;
 		}
 		Take(mask, version, by);
 	}
 
-	// Whether that player could have brought the doors from have to want.
-	private static bool FromThem(NetworkApe from, int have, int want)
+	public static void NewRoom()
 	{
-		if (Owner(from) || Staff(from))
-		{
-			return true;
-		}
-		int changed = have ^ want;
-		if (changed == 0)
-		{
-			return true;
-		}
-		for (int i = 0; i < 16; i++)
-		{
-			int open = 1 << i;
-			int pried = i + PriedShift < 32 ? 1 << (i + PriedShift) : 0;
-			int blown = i <= 7 ? 1 << (i + BlownShift) : 0;
-			if ((changed & (open | pried | blown)) == 0)
-			{
-				continue;
-			}
-			GillaDoor d = BaseDoor(i);
-			if (d == null)
-			{
-				continue;   // a door we haven't got: theirs to say
-			}
-			bool opens = (want & open) != 0 && (have & open) == 0;
-			bool prying = pried != 0 && (want & pried) != 0 && (have & pried) == 0;
-			bool blowing = blown != 0 && (want & blown) != 0 && (have & blown) == 0;
-			bool backIn = blown != 0 && (want & blown) == 0 && (have & blown) != 0;
-			if ((prying || blowing) && !d.MonsterNear() && !d.WorkedFrom(from))
-			{
-				return false;
-			}
-			if (backIn && d.LeftToGo > DueSlack && !d.WorkedFrom(from))
-			{
-				return false;
-			}
-			if (opens && d.keycardOnly && !prying && !blowing && !d.WorkedFrom(from))
-			{
-				return false;
-			}
-		}
-		return true;
-	}
-
-	// The owner or a dev (the owner menu's OPEN / CLOSE / RESET ALL DOORS: theirs to say, wherever they are).
-	private static bool Staff(NetworkApe from)
-	{
-		return from != null && GillaOwned.IsStaff(from.AccountId) == true;
-	}
-
-	// That player's changing doors too often (true: this one's ignored).
-	private static bool Spent(NetworkApe from)
-	{
-		PlayerRef who = from.Owner;
-		if (who.IsNone && from.Object != null)
-		{
-			who = from.Object.StateAuthority;
-		}
-		if (who.IsNone)
-		{
-			return false;
-		}
-		return !GillaNetGuard.Spend(who, GillaNetGuard.Kind.Door, 2f, 8f);
-	}
-
-	// The one door the bits are (its index), or -1 for none or several.
-	private static int OneDoor(int bits)
-	{
-		int found = -1;
-		for (int i = 0; i < 32; i++)
-		{
-			if (((bits >> i) & 1) == 0)
-			{
-				continue;
-			}
-			int door = i % PriedShift;
-			if (i >= BlownShift)
-			{
-				door = i - BlownShift;
-			}
-			if (found >= 0 && found != door)
-			{
-				return -1;
-			}
-			found = door;
-		}
-		return found;
-	}
-
-	// The map's own door (not a BE THE MONSTER one) with that index.
-	private static GillaDoor BaseDoor(int index)
-	{
+		Mask = 0;
+		Version = 0;
+		By = -1;
+		masterOffSince = -1f;
+		NewModeRoom();
 		foreach (GillaDoor d in doors)
 		{
-			if (d != null && !d.modeMap && d.index == index)
+			if (d.modeMap)
 			{
-				return d;
+				d.NewRound();
+			}
+			else
+			{
+				d.Snap();
 			}
 		}
-		return null;
-	}
-
-	// Whether that ape is the room's master client's.
-	private static bool Owner(NetworkApe a)
-	{
-		if (a == null || a.Object == null || !a.Object.IsValid)
-		{
-			return false;
-		}
-		NetworkRunner runner = a.Object.Runner;
-		if (runner == null)
-		{
-			return false;
-		}
-		PlayerRef p = a.Owner;
-		if (p.IsNone)
-		{
-			p = a.Object.StateAuthority;
-		}
-		return GillaNetGuard.IsMaster(runner, p);
-	}
-
-	// How long till a door blown off its frame is back in it (s).
-	private float LeftToGo
-	{
-		get
-		{
-			if (!Blown)
-			{
-				return 0f;
-			}
-			return Mathf.Max(0f, blownAt + blownResetSeconds - Time.time);
-		}
-	}
-
-	// Whether that ape's working this door (near it, or what opens it).
-	private bool WorkedFrom(NetworkApe a)
-	{
-		if (a == null)
-		{
-			return false;
-		}
-		if (a.head == null && a.leftHand == null && a.rightHand == null)
-		{
-			return true;   // no ape to look at yet: the benefit of the doubt
-		}
-		return Workers().Contains(a);
-	}
-
-	// The apes near this door or what works it (its buttons, its card reader, its fuse box), looked at
-	// at most twice a second.
-	private List<NetworkApe> Workers()
-	{
-		if (Time.time - workersAt < 0.5f)
-		{
-			return workers;
-		}
-		workersAt = Time.time;
-		workers.Clear();
-		if (controls == null)
-		{
-			controls = Controls();
-		}
-		float reach2 = WorkReach * WorkReach;
-		Vector3 foot = panel != null ? Foot : transform.position;
-		foreach (NetworkApe a in NetworkApe.All)
-		{
-			if (a == null)
-			{
-				continue;
-			}
-			float size = Mathf.Max(1f, a.transform.lossyScale.y);
-			float r2 = reach2 * size * size;
-			if (Near(a, foot, r2))
-			{
-				workers.Add(a);
-				continue;
-			}
-			for (int i = 0; i < controls.Length; i++)
-			{
-				if (controls[i] != null && Near(a, controls[i].position, r2))
-				{
-					workers.Add(a);
-					break;
-				}
-			}
-		}
-		return workers;
-	}
-
-	private static bool Near(NetworkApe a, Vector3 p, float r2)
-	{
-		if (a.head != null && (a.head.position - p).sqrMagnitude <= r2)
-		{
-			return true;
-		}
-		if (a.leftHand != null && (a.leftHand.position - p).sqrMagnitude <= r2)
-		{
-			return true;
-		}
-		return a.rightHand != null && (a.rightHand.position - p).sqrMagnitude <= r2;
-	}
-
-	// What works this door from elsewhere: its buttons, its card reader, its fuse box.
-	private Transform[] Controls()
-	{
-		List<Transform> found = new List<Transform>();
-		foreach (GillaDoorButton b in FindObjectsByType<GillaDoorButton>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-		{
-			if (b != null && b.door == this)
-			{
-				found.Add(b.transform);
-			}
-		}
-		foreach (GillaKeycardReader k in FindObjectsByType<GillaKeycardReader>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-		{
-			if (k != null && k.door == this)
-			{
-				found.Add(k.transform);
-			}
-		}
-		foreach (GillaFuseBox f in FindObjectsByType<GillaFuseBox>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-		{
-			if (f != null && f.door == this)
-			{
-				found.Add(f.transform);
-			}
-		}
-		return found.ToArray();
-	}
-
-	// A monster (the map's, or a monster player) near enough to have pried or blown this door.
-	private bool MonsterNear()
-	{
-		Vector3 foot = panel != null ? Foot : transform.position;
-		float r2 = MonsterReach * MonsterReach;
-		foreach (MonsterBrain m in MonsterBrain.All)
-		{
-			if (m != null && (m.transform.position - foot).sqrMagnitude <= r2)
-			{
-				return true;
-			}
-		}
-		foreach (NetworkApe a in NetworkApe.All)
-		{
-			if (a != null && a.IsMonster && a.head != null && (a.head.position - foot).sqrMagnitude <= r2 * 2f)
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
 	// Your own body (the first-person ape's tearing copy that sheds pieces, else the first).
+	// (DoorB's method; left here as it was.)
 	private static Dismemberment YourBody()
 	{
 		NetworkBootstrap boot = NetworkBootstrap.Instance;
@@ -561,12 +713,5 @@ public partial class GillaDoor
 			}
 		}
 		return copies[0];
-	}
-
-	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-	private static void ForgetOffers()
-	{
-		modeOffSince = -1f;
-		masterOffSince = -1f;
 	}
 }

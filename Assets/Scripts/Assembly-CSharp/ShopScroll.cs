@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
 using UnityEngine;
 
 [RequireComponent(typeof(Renderer))]
@@ -39,10 +40,10 @@ public class ShopScroll : MonoBehaviour
     private void Update()
     {
         float w = st.w - speed * Time.deltaTime;
-        w -= (int)w;
+        w -= Mathf.Floor(w);
         st.w = Mathf.Clamp01(w);
         float z = st.z + sideways * Time.deltaTime;
-        z -= (int)z;
+        z -= Mathf.Floor(z);
         st.z = Mathf.Clamp01(z);
         r.GetPropertyBlock(block);
         block.SetVector(BaseMapST, st);

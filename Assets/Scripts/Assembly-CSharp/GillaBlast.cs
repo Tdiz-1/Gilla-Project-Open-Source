@@ -1,13 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL + ARM64 of GillaBlast), not the original source.
 using System;
 using System.Collections.Generic;
+using Fusion;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.XR;
@@ -68,34 +70,250 @@ public partial class GillaBlast : MonoBehaviour
 	private static float shownFrom = -10f;
 	private const int TrapWounds = 3;
 
-	public static void Go(GillaBlast prefab, Vector3 at, Vector3 seen)
+	// hurtsInSandbox: it hurts you even in the sandbox's safe parts (the sandbox's mines); else there it
+	// only throws you.
+	public static void Go(GillaBlast prefab, Vector3 at, Vector3 seen, bool hurtsInSandbox = false)
 	{
 		BlastMark.Begin();
+		GillaBlast blast = Shown(prefab, seen);
+		blast.HitYou(at, hurtsInSandbox);
+		blast.HitDummies(at);
+		blast.HitMonsters(at);
+		blast.HitThings(at);
+		GillaOreVeins veins = GillaOreVeins.Instance;
+		if (veins != null)
+		{
+			veins.Blast(at, blast.hurtRadius);
+		}
+		blast.Rumble(at);
+		GillaDynamite.ChainFrom(at);
+		GillaSandboxProp.ChainFrom(at);   // the sandbox's explosive props near it go off too
+		BlastMark.End();
+	}
+
+	// A PvP barrel's blast (BARREL PVP, HOT BARREL): with the thrower's blast look; it knocks players back
+	// instead of blowing them apart, and sets off the barrels near it. only: if set, it hits just that player
+	// (and their dummy): the hot barrel on its holder's shoulder.
+	public static void GoPvp(GillaBlast prefab, GillaPvpBarrel from, Vector3 at, Vector3 seen, PlayerRef by, byte look = 0, PlayerRef? only = null)
+	{
+		BlastMark.Begin();
+		GillaBlast blast = Shown(prefab, seen);
+		if (blast != prefab && from != null)
+		{
+			blast.Wear(from.LookFor(look));
+		}
+		PlayerRef me = NetworkApe.Local != null ? NetworkApe.Local.ownerRef : PlayerRef.None;
+		if (!only.HasValue || only.Value == PlayerRef.None || only.Value == me)
+		{
+			blast.PvpHitYou(from, at, by);
+		}
+		blast.PvpBloodOthers(from, at, only);
+		blast.PvpHitDummies(from, at, by, only);
+		blast.HitThings(at);
+		blast.Rumble(at);
+		GillaPvpBarrel.ChainFrom(at);
+		BlastMark.End();
+	}
+
+	// The blast drawn: a copy of the prefab at seen, unless more than ShownAtOnce went off in the last
+	// ShownOver s (then the prefab itself stands in, not drawn).
+	private static GillaBlast Shown(GillaBlast prefab, Vector3 seen)
+	{
 		if (Time.time - shownFrom > ShownOver)
 		{
 			shownFrom = Time.time;
 			shownLately = 0;
 		}
 		shownLately++;
-		GillaBlast blast;
-		if (shownLately < ShownAtOnce + 1)
+		if (shownLately <= ShownAtOnce)
 		{
-			blast = Instantiate<GillaBlast>(prefab, seen, Quaternion.identity);
+			GillaBlast blast = Instantiate<GillaBlast>(prefab, seen, Quaternion.identity);
 			blast.name = prefab.name;
+			return blast;
+		}
+		return prefab;
+	}
+
+	// A blast cosmetic's look: its voxels' material and mesh, the flash's colour and delay.
+	private void Wear(GillaPvpBarrel.BlastLook l)
+	{
+		if (l == null)
+		{
+			return;
+		}
+		if (voxels != null && l.voxels != null)
+		{
+			voxels.sharedMaterial = l.voxels;
+		}
+		if (voxels != null)
+		{
+			MeshFilter mf = voxels.GetComponent<MeshFilter>();
+			if (mf != null && l.mesh != null)
+			{
+				mf.sharedMesh = l.mesh;
+			}
+		}
+		if (flash != null)
+		{
+			flash.color = l.flash;
+		}
+		flashDelay = l.flashDelay;
+	}
+
+	// Thrown by a barrel's blast (and a few wounds near it); the thrower's knock counted (GillaPvpVote).
+	private void PvpHitYou(GillaPvpBarrel from, Vector3 at, PlayerRef by)
+	{
+		KillCam cam = KillCam.Local;
+		if (cam == null || cam.head == null || from == null)
+		{
+			return;
+		}
+		Vector3 middle = cam.head.position + Vector3.down * cam.heldEyesOver * MonsterPlayer.ApeSize;
+		Vector3 v;
+		int wounds;
+		if (!PvpThrow(from, at, middle, cam.head.forward, out v, out wounds))
+		{
+			return;
+		}
+		Wound(middle, at, wounds, false);
+		GillaPvpVote.Blasted(by);
+		if (MonsterPlayer.IsMonster)
+		{
+			cam.Shoved(v * 0.5f);
+			return;
+		}
+		cam.Blasted(v, 0, false);
+	}
+
+	// How a body at middle is thrown by a barrel's blast at `at`: out along the ground (facing's way if
+	// it's right above), lifted by knockLift, faster nearer, slower behind something solid; and how many
+	// wounds (3, 2, 1 inside woundRadii x, y, z; none behind something solid). False: out of its reach.
+	private static bool PvpThrow(GillaPvpBarrel from, Vector3 at, Vector3 middle, Vector3 facing, out Vector3 v, out int wounds)
+	{
+		Vector3 off = middle - at;
+		float far = off.magnitude;
+		if (far > from.knockRadius)
+		{
+			v = Vector3.zero;
+			wounds = 0;
+			return false;
+		}
+		bool shielded = GillaBlastThrough.Shielded(at, middle, Solid);
+		Vector3 dir = far > 0.05f ? off / far : Vector3.up;
+		Vector3 flat = Vector3.ProjectOnPlane(dir, Vector3.up);
+		if (flat.sqrMagnitude < 0.0001f)
+		{
+			flat = Vector3.ProjectOnPlane(facing, Vector3.up);
+		}
+		flat = flat.magnitude > 1e-05f ? flat / flat.magnitude : Vector3.zero;
+		Vector3 way = flat + Vector3.up * from.knockLift;
+		way = way.magnitude > 1e-05f ? way / way.magnitude : Vector3.zero;
+		float near = Mathf.Clamp01(Mathf.Pow(1f - far / from.knockRadius, 0.7f));
+		float speed = from.knockSpeed.x + (from.knockSpeed.y - from.knockSpeed.x) * near;
+		v = way * speed * (shielded ? 0.35f : 1f);
+		if (shielded)
+		{
+			wounds = 0;
+		}
+		else if (far < from.woundRadii.x)
+		{
+			wounds = 3;
+		}
+		else if (far < from.woundRadii.y)
+		{
+			wounds = 2;
 		}
 		else
 		{
-			blast = prefab;
+			wounds = far < from.woundRadii.z ? 1 : 0;
 		}
-		blast.HitYou(at);
-		blast.HitDummies(at);
-		blast.HitMonsters(at);
-		blast.HitThings(at);
-		blast.HitOre(at);
-		blast.Rumble(at);
-		GillaDynamite.ChainFrom(at);
-		GillaSandboxProp.ChainFrom(at);   // the sandbox's explosive props near it go off too
-		BlastMark.End();
+		return far <= from.knockRadius;
+	}
+
+	// Your dummies near a barrel's blast: wounded and flung like you, the hit put down to `by`.
+	private void PvpHitDummies(GillaPvpBarrel from, Vector3 at, PlayerRef by, PlayerRef? only)
+	{
+		if (from == null)
+		{
+			return;
+		}
+		GillaDummy target = only.HasValue ? GillaPvpDummies.Find(only.Value) : null;
+		GillaDummy[] all = GillaDummy.All.ToArray();
+		for (int i = 0; i < all.Length; i++)
+		{
+			GillaDummy d = all[i];
+			if (d == null || !d.Alive || !d.Mine) continue;
+			if (d.tearing == null || d.head == null) continue;
+			if (only.HasValue && d != target) continue;
+			Vector3 middle = d.Middle;
+			Vector3 v;
+			int wounds;
+			if (!PvpThrow(from, at, middle, d.head.forward, out v, out wounds)) continue;
+			if (wounds >= 1)
+			{
+				PlaceWounds(GillaWounds.On(d.tearing), middle, at, wounds, 1f, d.Wound);
+			}
+			GillaPvpDummies.Hit(d, by);
+			d.Fling(v);
+		}
+	}
+
+	// The other apes and the dummies near a barrel's blast bleed (each headset bleeds what it sees; the
+	// wounds and throws are their own).
+	private void PvpBloodOthers(GillaPvpBarrel from, Vector3 at, PlayerRef? only)
+	{
+		if (from == null)
+		{
+			return;
+		}
+		Material blood = null;
+		NetworkBootstrap boot = NetworkBootstrap.Instance;
+		if (boot != null && boot.tearing != null)
+		{
+			Dismemberment[] copies = boot.tearing.copies;
+			if (copies != null && copies.Length != 0 && copies[0] != null)
+			{
+				blood = copies[0].bloodMaterial;
+			}
+		}
+		if (blood == null)
+		{
+			return;
+		}
+		GillaDummy target = only.HasValue ? GillaPvpDummies.Find(only.Value) : null;
+		foreach (NetworkApe ape in NetworkApe.All)
+		{
+			if (ape == null || ape.head == null) continue;
+			if (only.HasValue && ape.ownerRef != only.Value) continue;
+			// RECOVERY: unsure — the build takes the ape's size at least 0.5 here (both branches of the
+			// compare land on the same block).
+			float size = Mathf.Max(ape.SizeNow, 0.5f);
+			Bleed(ape.head.position + Vector3.down * 0.4f * size, at, from, blood);
+		}
+		foreach (GillaDummy d in GillaDummy.All)
+		{
+			if (d == null || !d.Alive || d.head == null) continue;
+			if (only.HasValue && d != target) continue;
+			Bleed(d.Middle, at, from, blood);
+		}
+	}
+
+	// A body at middle bleeds if it's inside the barrel's furthest wound reach and nothing solid is between.
+	private static void Bleed(Vector3 middle, Vector3 at, GillaPvpBarrel from, Material blood)
+	{
+		Vector3 off = middle - at;
+		float far = off.magnitude;
+		if (far > from.woundRadii.z)
+		{
+			return;
+		}
+		if (GillaBlastThrough.Shielded(at, middle, Solid))
+		{
+			return;
+		}
+		Vector3 dir = far > 0.05f ? off / far : Vector3.up;
+		float k = Mathf.Clamp01(1f - far / from.woundRadii.z);
+		Blood.Burst(middle - dir * 0.2f, dir, blood, k * 0.55f + 0.35f);
 	}
 
 	private void Start()
@@ -145,7 +363,7 @@ public partial class GillaBlast : MonoBehaviour
 		Destroy(gameObject, 0f);
 	}
 
-	private void HitYou(Vector3 at)
+	private void HitYou(Vector3 at, bool hurtsInSandbox)
 	{
 		KillCam cam = KillCam.Local;
 		if (cam == null)
@@ -174,8 +392,8 @@ public partial class GillaBlast : MonoBehaviour
 			return;
 		}
 		// The sandbox: only in its PvP area can a blast hurt or kill you; anywhere else in it you're just
-		// thrown (GillaSandbox.SafeAt). Dummies go to bits anywhere (HitDummies).
-		if (GillaSandbox.SafeAt(middle))
+		// thrown (GillaSandbox.SafeAt), unless it hurts in the sandbox (its mines). Dummies go to bits anywhere.
+		if (!hurtsInSandbox && GillaSandbox.SafeAt(middle))
 		{
 			cam.Blasted(velocity, 0, false);
 			return;
@@ -215,27 +433,6 @@ public partial class GillaBlast : MonoBehaviour
 		Vector3 middle = cam.head.position + Vector3.down * cam.heldEyesOver * MonsterPlayer.ApeSize;
 		Wound(middle, from, 6, true);
 		cam.Blasted(velocity, 6, true);
-	}
-
-	// Crush's fist: blown apart as by dynamite, with fewer holes first (each is mesh work on every headset,
-	// and the body's blown to pieces right after anyway): the lighter version of CrushYou / CrushDummy.
-	private const int SmashWounds = 2;
-
-	public static void SmashYou(Vector3 from, Vector3 velocity)
-	{
-		KillCam cam = KillCam.Local;
-		if (cam == null || cam.head == null) return;
-		Vector3 middle = cam.head.position + Vector3.down * cam.heldEyesOver * MonsterPlayer.ApeSize;
-		Wound(middle, from, SmashWounds, true);
-		cam.Blasted(velocity, 6, true);
-	}
-
-	public static void SmashDummy(GillaDummy d, Vector3 from, Vector3 velocity)
-	{
-		GillaWounds wounds = GillaWounds.On(d.tearing);
-		PlaceWounds(wounds, d.Middle, from, SmashWounds, 1f, d.Wound);
-		byte torn = (byte)(NetworkApe.TornBit(ApePart.ArmR) | NetworkApe.TornBit(ApePart.ArmL));
-		d.Blasted(velocity, torn, true);
 	}
 
 	public static void CrushDummy(GillaDummy d, Vector3 from, Vector3 velocity)

@@ -1,4 +1,5 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
@@ -39,11 +40,9 @@ public class GillaShardSet : MonoBehaviour
                 Destroy(own[i]);
             }
         }
-        own.Clear();
         for (int i = 0; i < furs.Count; i++)
         {
             GillaShatter.Release(furs[i]);
         }
-        furs.Clear();
     }
 }

@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP / Cpp2IL ISIL); logic follows the shipped code.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -102,28 +103,49 @@ public class GillaSplashSpectate : MonoBehaviour
         GillaSplashGame game = GillaSplashGame.Current;
         NetworkBootstrap boot = NetworkBootstrap.Instance;
         NetworkApe who = null;
-        if (game != null && game.Live && (int)game.Phase == 2 /* ? */ && boot != null)
+        if (game != null && game.Live && (int)game.Phase == 2 && boot != null)
         {
             who = boot.Kind == NetworkBootstrap.Lobby.Splash ? Pick(game) : null;
         }
         watching = who;
         Show(watching);
-        if (watching == null || Time.unscaledTime < next) return;
+        if (watching == null) return;
         Camera main = Camera.main;
         if (main == null) return;
+        if (Near(main.transform))
+        {
+            // The racer on the screens is sent at full rate.
+            GillaSendPriority.SeenFrom(this, watching.head.position);
+        }
+        if (Time.unscaledTime < next) return;
         if (!Watched(main.transform)) return;
         next = Time.unscaledTime + 1f / Mathf.Max(1f, fps);
         Render(watching.head);
+    }
+
+    // Any screen within range of you (facing it or not).
+    private bool Near(Transform eye)
+    {
+        for (int i = 0; i < screens.Length; i++)
+        {
+            Renderer screen = screens[i];
+            if (screen == null) continue;
+            if ((screen.transform.position - eye.position).magnitude <= range)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private NetworkApe Pick(GillaSplashGame game)
     {
         bool Racing(NetworkApe a)
         {
-            if (a != null && a.head != null /* ? */)
+            if (a != null && a.head != null)
             {
                 byte v;
-                if (game.Players.TryGet(a.Object.InputAuthority /* ? */, out v))
+                if (game.Players.TryGet(a.ownerRef, out v))
                 {
                     return v == 1;
                 }
@@ -178,9 +200,9 @@ public class GillaSplashSpectate : MonoBehaviour
         RaycastHit hit;
         if (cam == null)
         {
-            RenderTexture tex = new RenderTexture(width, height, 16, RenderTextureFormat.ARGB32);
+            RenderTexture tex = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
             tex.name = "GillaSplashSpectate";
-            tex.antiAliasing = 1;
+            tex.antiAliasing = UsualSamples();
             rt = tex;
             GameObject go = new GameObject("SpectateCam");
             go.hideFlags = HideFlags.DontSave;
@@ -193,8 +215,11 @@ public class GillaSplashSpectate : MonoBehaviour
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.cullingMask = ~0x700;
             UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();
-            data.renderPostProcessing = false;
-            data.renderShadows = false;
+            if (data != null)
+            {
+                data.renderPostProcessing = false;
+                data.renderShadows = false;
+            }
             for (int i = 0; i < screens.Length; i++)
             {
                 Set(screens[i], rt);
@@ -216,7 +241,16 @@ public class GillaSplashSpectate : MonoBehaviour
         Quaternion rotation = Quaternion.LookRotation(head.position + Vector3.up * 0.15f - pos, Vector3.up);
         t.SetPositionAndRotation(pos, rotation);
         cam.backgroundColor = RenderSettings.fogColor;
+        // Name tags turn to this camera for the shot.
+        NameTag.FaceViewer(pos);
         cam.Render();
+    }
+
+    // RECOVERY: the build reads MirrorSurface.UsualSamples, which this project's MirrorSurface lacks;
+    // the project's MSAA setting stands in for it (as in GillaPvpCam).
+    private static int UsualSamples()
+    {
+        return Mathf.Max(1, QualitySettings.antiAliasing);
     }
 
     private void Show(NetworkApe who)

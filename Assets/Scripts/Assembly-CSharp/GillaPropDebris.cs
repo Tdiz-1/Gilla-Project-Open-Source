@@ -1,113 +1,95 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's broken props: a prop that breaks (GillaSandboxProp's shatter) bursts into
-// chunks of itself, boxes cut from its own box (middle: prop space, size: world) in its look, thrown
-// along `way`, that tumble, settle, then shrink away. Each chunk is one of these; `now` counts them, so
-// a pile of breaking props never makes more than MostAtOnce (the oldest go first).
-using System.Collections.Generic;
+// Rebuilt from the decompiled build (IL2CPP, GillaPropDebris).
+// A broken prop's pieces: Burst (GillaSandboxProp's shatter) throws 13 cubes cut to its size, 7 planks
+// then 6 chips, out of the middle of the prop along `way`; they tumble, then after 4.5 s shrink away
+// over 0.8 s. Loose turns an existing object into such a piece. `now` counts the pieces alive; no
+// more are made once 90 are.
 using UnityEngine;
 using UnityEngine.Rendering;
 
 public class GillaPropDebris : MonoBehaviour
 {
-    private const int MostAtOnce = 72;
+    private const int MostAtOnce = 90;
+    private const int Pieces = 13;         // 7 planks, then 6 chips
+    private const int Planks = 7;
     private const float Lasts = 4.5f;      // seconds before it shrinks away
-    private const float Shrinks = 0.6f;    // seconds it takes to
+    private const float Shrinks = 0.8f;    // seconds it takes to
     private static int now;
-    private static readonly Queue<GillaPropDebris> made = new Queue<GillaPropDebris>();
-    private static Mesh cube;
     private float bornAt;
     private Vector3 scale;
 
     public static void Burst(Transform prop, Vector3 middle, Vector3 size, Material look, Vector3 way)
     {
-        if (!Application.isPlaying || float.IsNaN(middle.x) || float.IsNaN(size.x))
+        Vector3 centre = prop.TransformPoint(middle);
+        float big = size.x > size.z ? size.x : size.z;   // the prop's widest across (not its height)
+        way = Vector3.ClampMagnitude(way, 8f);
+        Vector3 spread = size * 0.4f;
+        for (int i = 0; i < Pieces; i++)
         {
-            return;
-        }
-        Vector3 centre = prop != null ? prop.TransformPoint(middle) : middle;
-        Quaternion turn = prop != null ? prop.rotation : Quaternion.identity;
-        Vector3 box = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
-        if (box.sqrMagnitude < 1e-6f)
-        {
-            box = Vector3.one * 0.2f;
-        }
-        box = Vector3.Min(box, Vector3.one * 3f);
-        if (way.sqrMagnitude > 1e-6f) way.Normalize();
-        int layer = prop != null ? prop.gameObject.layer : 0;
-        float biggest = Mathf.Max(box.x, box.y, box.z);
-        // pieces about a third of the box across, 2x2x2 of them for a small prop, up to 3x3x3
-        int across = biggest > 0.6f ? 3 : 2;
-        Vector3 cell = box / across;
-        float fling = Mathf.Lerp(1.6f, 3f, Mathf.Clamp01(biggest));
-        for (int x = 0; x < across; x++)
-        {
-            for (int y = 0; y < across; y++)
+            if (now >= MostAtOnce)
             {
-                for (int z = 0; z < across; z++)
-                {
-                    if (Random.value < 0.25f)
-                    {
-                        continue;   // not every cell's a piece: some of it's dust
-                    }
-                    Vector3 local = new Vector3((x + 0.5f) * cell.x - box.x * 0.5f, (y + 0.5f) * cell.y - box.y * 0.5f, (z + 0.5f) * cell.z - box.z * 0.5f);
-                    Vector3 at = centre + turn * local;
-                    Vector3 piece = Vector3.Scale(cell, new Vector3(Random.Range(0.55f, 0.95f), Random.Range(0.55f, 0.95f), Random.Range(0.55f, 0.95f)));
-                    Vector3 out_ = (turn * local).normalized;
-                    Vector3 v = way * fling + out_ * Random.Range(0.6f, 2.2f) + Vector3.up * Random.Range(0.8f, 2f) + Random.insideUnitSphere * 0.6f;
-                    Make(at, Random.rotation, piece, look, layer, v);
-                }
+                return;
             }
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = i < Planks ? "Plank" : "Chip";
+            go.layer = 2;
+            Vector3 piece;
+            if (i < Planks)
+            {
+                float w = Random.Range(0.12f, 0.18f);
+                float h = Random.Range(0.035f, 0.06f);
+                float l = Random.Range(0.55f, 0.95f);
+                piece = new Vector3(w, h, l) * big;
+            }
+            else
+            {
+                piece = Vector3.one * big * Random.Range(0.05f, 0.1f);
+            }
+            go.transform.localScale = piece;
+            Transform t = go.transform;
+            Vector3 r = Random.insideUnitSphere;
+            Vector3 off = prop.rotation * new Vector3(spread.x * r.x, spread.y * r.y, spread.z * r.z);
+            Quaternion turn = prop.rotation * Quaternion.Euler(Random.Range(0, 4) * 90f, Random.Range(0f, 360f), Random.Range(-20f, 20f));
+            t.SetPositionAndRotation(centre + off, turn);
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            if (look != null)
+            {
+                mr.sharedMaterial = look;
+            }
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            Rigidbody body = go.AddComponent<Rigidbody>();
+            body.mass = i < Planks ? 0.6f : 0.1f;
+            body.linearVelocity = way * 0.35f + Random.insideUnitSphere * 2.2f + Vector3.up * Random.Range(1f, 2.5f);
+            body.angularVelocity = Random.insideUnitSphere * 10f;
+            GillaPropDebris d = go.AddComponent<GillaPropDebris>();
+            d.bornAt = Time.time;
+            d.scale = piece;
+            now++;
         }
     }
 
-    private static void Make(Vector3 at, Quaternion rot, Vector3 size, Material look, int layer, Vector3 velocity)
+    public static void Loose(GameObject go, Vector3 velocity)
     {
-        while (made.Count > 0 && made.Peek() == null)
+        if (now >= MostAtOnce)
         {
-            made.Dequeue();
+            Object.Destroy(go);
+            return;
         }
-        while (now >= MostAtOnce && made.Count > 0)
-        {
-            GillaPropDebris old = made.Dequeue();
-            if (old != null)
-            {
-                old.bornAt = -100f;     // goes this frame
-                old.gameObject.SetActive(false);
-                Destroy(old.gameObject);
-                now--;
-            }
-        }
-        GameObject go = new GameObject("Gilla Prop Piece");
-        go.layer = layer;
-        Transform t = go.transform;
-        t.SetPositionAndRotation(at, rot);
-        t.localScale = size;
-        go.AddComponent<MeshFilter>().sharedMesh = Cube();
-        MeshRenderer r = go.AddComponent<MeshRenderer>();
-        r.sharedMaterial = look;
-        r.shadowCastingMode = ShadowCastingMode.On;
-        r.lightProbeUsage = LightProbeUsage.BlendProbes;
-        if (look == null)
-        {
-            r.enabled = false;
-        }
-        go.AddComponent<BoxCollider>();
+        go.layer = 2;
         Rigidbody body = go.AddComponent<Rigidbody>();
-        body.mass = Mathf.Clamp(size.x * size.y * size.z * 600f, 0.05f, 4f);
+        body.mass = 0.2f;
         body.linearVelocity = velocity;
         body.angularVelocity = Random.insideUnitSphere * 10f;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
-        body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         GillaPropDebris d = go.AddComponent<GillaPropDebris>();
-        d.bornAt = Time.time + Random.Range(-0.4f, 0.4f);
-        d.scale = size;
-        made.Enqueue(d);
+        d.bornAt = Time.time;
+        d.scale = go.transform.localScale;
         now++;
     }
 
@@ -118,40 +100,17 @@ public class GillaPropDebris : MonoBehaviour
         {
             return;
         }
-        float k = (age - Lasts) / Shrinks;
-        if (k >= 1f)
+        float k = 1f - (age - Lasts) / Shrinks;
+        if (k <= 0f)
         {
-            Destroy(gameObject);
+            Object.Destroy(gameObject);
             return;
         }
-        transform.localScale = scale * (1f - k);
+        transform.localScale = scale * k;
     }
 
     private void OnDestroy()
     {
-        if (bornAt > -100f)
-        {
-            now = Mathf.Max(now - 1, 0);   // (one pushed out by a newer piece was counted off already)
-        }
-    }
-
-    private static Mesh Cube()
-    {
-        if (cube != null)
-        {
-            return cube;
-        }
-        GameObject g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cube = g.GetComponent<MeshFilter>().sharedMesh;
-        g.SetActive(false);
-        Destroy(g);
-        return cube;
-    }
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Fresh()
-    {
-        now = 0;
-        made.Clear();
+        now = Mathf.Max(now - 1, 0);
     }
 }

@@ -1,88 +1,64 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// GillaSaw: what a saw does to a body (the robot's chainsaw hand, RobotSaw).
+// GillaSaw: what a saw does to a body (the robot's chainsaw hand, RobotSaw). Rebuilt from the decompiled
+// build (ISIL + ARM64): logic, order and constants are the build's; guesses are marked RECOVERY.
 //
-//  * GillaSaw (static): the cuts on a body, the same on every headset: Bite opens (or deepens) a saw
-//    slot, a kerf, in a body's part (GillaWounds.Kerf, in the body's rest-pose space) and bleeds it;
-//    CutPart takes a part off once it's sawn through (Dismemberment's own tear). WhenCut holds work
-//    back till it may run.
-//  * GillaSawPump: the one per scene that runs each frame what the saws leave waiting (the kerfs
-//    easing open, the work held back).
-//  * GillaSawHits: on the robot you play, where its running bar meets someone: an ape, a practice
-//    dummy or a body. It saws into the part it's in (deeper the longer it's held there), and through,
-//    the part comes off (a head: they're dead); sawn through the middle, they die. It's the sawing
-//    player's headset that judges the cut, and tells everyone with the apes', dummies' and bodies' own
-//    saw RPCs (the slot as it bites, the cut when it's through: NetworkApe.RPC_SawBite / RPC_SawThrough /
-//    RPC_SawCorpse, GillaDummy.SawBite / SawThrough), so offline it all just happens here.
-//    Loose pieces (an arm on the floor, one in someone's hand) it slices in two (GillaSlice).
+//  * GillaSaw (static): the cuts on a body, the same on every headset: Bite opens a saw slot, a kerf, in
+//    a body's part (GillaWounds.Kerf, body space) and spurts blood out of it; CutPart takes a part off
+//    once it's sawn through (GillaWounds.SawArm, then Dismemberment.Sawn). WhenCut holds work back till
+//    it may run (at most 2 s).
+//  * GillaSawPump: the one per scene that runs what WhenCut holds back, each frame.
+//  * GillaSawHits: on the robot you play, where its running bar meets someone: an ape, a practice dummy
+//    or a body. The build cuts on contact: the part the bar is deepest in is sawn through at once (the
+//    slot, then the cut), every headset told by the apes', dummies' and bodies' saw RPCs. Before the bar
+//    gets there (within 0.3 m) the cut's halves are already worked out on worker threads (Foresee:
+//    GillaWounds.BeginSaw), so the part comes off the frame it's touched. Loose pieces it slices in two.
+//
+// RECOVERY: GillaWounds.On / World / OnBody / Stump(ApePart), GillaSandbox.MayHurt(NetworkApe) and the build's
+// GillaSlice.Touching (with points) aren't in the project yet (being rebuilt); their calls go through
+// GillaSawStandIns at the bottom of this file, one stand-in per build member, so each is a one-line swap.
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Fusion;
 using UnityEngine;
+using UnityEngine.XR;
 
 public static class GillaSaw
 {
-    private static readonly List<(Func<bool> ready, Action then)> waitingCuts = new List<(Func<bool>, Action)>();
-
-    public static int CutsWaiting
-    {
-        get { return waitingCuts.Count; }
-    }
+    private static readonly List<(Func<bool> ready, Action then, float at)> waitingCuts = new List<(Func<bool> ready, Action then, float at)>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ForgetCuts()
     {
         waitingCuts.Clear();
-        cutsOnTheWay.Clear();
     }
 
-    // Runs `then` once `ready` says it may (checked each frame; at once if it already may).
+    // Runs `then` once `ready` says it may (checked each frame; at once if it already may; at most 2 s on).
     public static void WhenCut(Func<bool> ready, Action then)
     {
         if (then == null)
         {
             return;
         }
-        if (ready == null || Ready(ready))
+        if (ready == null || ready())
         {
-            Run(then);
+            then();
             return;
         }
-        waitingCuts.Add((ready, then));
+        waitingCuts.Add((ready, then, Time.realtimeSinceStartup));
         GillaSawPump.Ensure();
     }
 
-    private static bool Ready(Func<bool> ready)
+    public static int CutsWaiting
     {
-        try
-        {
-            return ready();
-        }
-        catch (Exception e)
-        {
-            Debug.LogException(e);
-            return true;
-        }
-    }
-
-    private static void Run(Action then)
-    {
-        if (then == null)
-        {
-            return;
-        }
-        try
-        {
-            then();
-        }
-        catch (Exception e)
-        {
-            Debug.LogException(e);
-        }
+        get { return waitingCuts.Count; }
     }
 
     internal static void PumpCuts()
@@ -90,243 +66,172 @@ public static class GillaSaw
         for (int i = 0; i < waitingCuts.Count; i++)
         {
             var w = waitingCuts[i];
-            if (!Ready(w.ready))
+            bool ok;
+            try
+            {
+                ok = w.ready();
+            }
+            catch (Exception e)
+            {
+                // RECOVERY: unsure — the build logs it; taken as ready here so it isn't stuck
+                Debug.LogException(e);
+                ok = true;
+            }
+            if (!ok && Time.realtimeSinceStartup - w.at <= 2f)
             {
                 continue;
             }
             waitingCuts.RemoveAt(i);
             i--;
-            Run(w.then);
-        }
-    }
-
-    // A saw slot in this body copy's section (body space: the blade's normal, the slot's middle,
-    // the way in, and its half width, depth and length); bleeding as it goes, if asked.
-    public static void Bite(Dismemberment copy, GoreSection section, int slot, Vector3 normal, Vector3 middle, Vector3 way, Vector3 half, bool bleed)
-    {
-        if (copy == null)
-        {
-            return;
-        }
-        GillaWounds w = GillaWounds.On(copy);
-        if (w == null)
-        {
-            return;
-        }
-        if (slot < 0)
-        {
-            slot = w.KerfOn(section, normal);
-            if (slot < 0)
+            try
             {
-                slot = w.FreeKerf(section);
+                w.then();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
             }
         }
-        w.Kerf(slot, section, normal, middle, way, half, false);
-        if (bleed)
-        {
-            Spurt(w, section, middle, way, half, copy.bloodMaterial);
-        }
     }
 
-    // The build's: the blade's plane as a GillaRip.Along (body space), so the slot's kerf and the cut
-    // after it are on the same plane.
+    // A saw slot in this body copy's section, on the blade's plane (body space: the slot's middle, the way
+    // in, its half width, length and depth); spurting blood as it goes, if asked.
     public static void Bite(Dismemberment copy, GoreSection section, int slot, GillaRip.Along along, Vector3 middle, Vector3 way, Vector3 half, bool bleed)
     {
         if (copy == null)
         {
             return;
         }
-        GillaWounds w = GillaWounds.On(copy);
+        GillaWounds w = GillaSawStandIns.On(copy);
         if (w == null)
         {
             return;
         }
-        if (slot < 0 || slot >= GillaWounds.Kerfs)
-        {
-            slot = w.KerfOn(section, along);
-            if (slot < 0)
-            {
-                slot = w.FreeKerf(section);
-            }
-        }
         w.Kerf(slot, section, along, middle, way, half, false);
-        if (bleed)
+        if (bleed && copy.spawnPieces && copy.bloodMaterial != null && copy.gameObject.activeInHierarchy)
         {
             Spurt(w, section, middle, way, half, copy.bloodMaterial);
         }
     }
 
-    public static void Bite(GillaWounds w, GoreSection section, int slot, Vector3 normal, Vector3 middle, Vector3 way, Vector3 half, bool bleed)
+    // RECOVERY: kept for project callers (not in build) — the plane by its normal alone, through the middle.
+    public static void Bite(Dismemberment copy, GoreSection section, int slot, Vector3 normal, Vector3 middle, Vector3 way, Vector3 half, bool bleed)
     {
-        if (w == null)
-        {
-            return;
-        }
-        if (slot < 0)
-        {
-            slot = w.KerfOn(section, normal);
-            if (slot < 0)
-            {
-                slot = w.FreeKerf(section);
-            }
-        }
-        w.Kerf(slot, section, normal, middle, way, half, false);
+        Vector3 n = normal.sqrMagnitude > 1e-10f ? normal.normalized : Vector3.right;
+        Bite(copy, section, slot, GillaRip.Along.Across(n, Vector3.Dot(n, middle)), middle, way, half, bleed);
     }
 
-    // Blood out of the slot's mouth, back along the way the saw went in.
+    // Blood out of the slot's mouth: from where the blade went in, back out and up.
     public static void Spurt(GillaWounds w, GoreSection section, Vector3 middle, Vector3 way, Vector3 half, Material blood)
     {
         if (w == null || blood == null)
         {
             return;
         }
-        Vector3 bodyEntry = middle - way.normalized * half.y;
-        string bone = w.SawBone(section, w.transform.position);
-        Vector3 at = w.WorldPoint(bone, bodyEntry);
-        Vector3 back = -w.WorldWay(bone, way);
-        Vector3 dir = (back + UnityEngine.Random.insideUnitSphere * 0.45f).normalized;
-        Blood.Burst(at, dir, blood, 0.12f);
+        Vector3 dir = way.normalized;
+        // RECOVERY: unsure — half.z read from the stack (the slot's half depth, as GillaSawHits.Send makes it)
+        Vector3 entry = middle + dir * half.z;
+        string bone = w.BodyBone(section, entry);
+        if (!w.HasBone(bone))
+        {
+            return;
+        }
+        Vector3 at = GillaSawStandIns.World(w, bone, entry);
+        Vector3 back = GillaSawStandIns.World(w, bone, entry - dir * 0.05f);
+        Vector3 n = (back - at).normalized;
+        Vector3 jet = (n + Vector3.up * 0.5f + UnityEngine.Random.insideUnitSphere * 0.3f).normalized;
+        // the build's Chain(at, dir, drops, bits, size 1)
+        Blood.Chain(at, jet, 14, 1);
     }
 
-    // Sawn through: the part comes off along the cut (the copy's own saw: the plane through `at`,
-    // square to `normal`), its slots closed. A part already sawn off is sawn again (its stump shorter).
-    // With no plane given (the build's GillaRip.Along "middle"): cut at the part's joint, square to it.
-    public static void CutPart(Dismemberment copy, ApePart part, Vector3 impulse)
+    // Sawn through: the part comes off along the blade's plane (body space). A part already off whole
+    // (or not to be sawn again) isn't; a part with nothing drawn left is just marked sawn at its joint.
+    public static void CutPart(Dismemberment copy, ApePart part, GillaRip.Along along, Vector3 impulse)
     {
-        if (copy == null)
+        if (copy == null || (copy.IsTorn(part) && !Resawable(copy, part)))
         {
+            GillaWounds.LastSawRefused = string.Format("{0}: off whole, or not to be sawn again", part);
             return;
         }
         Dismemberment.Part p = copy.Find(part);
-        Vector3 at = p != null && p.joint != null ? p.joint.position : copy.transform.position;
-        Vector3 along = p != null && p.joint != null && p.jointOut != null ? p.jointOut.position - p.joint.position : Vector3.zero;
-        CutPart(copy, part, at, along, impulse);
+        if (p != null && p.renderer == null)
+        {
+            Vector3 at = p.joint != null ? p.joint.position : copy.transform.position;
+            copy.Sawn(part, null, at, Vector3.up, along);
+            return;
+        }
+        GillaWounds w = GillaSawStandIns.On(copy);
+        GillaSquish.Pause(copy, null);
+        if (w == null)
+        {
+            return;
+        }
+        GameObject piece;
+        Vector3 cutAt;
+        Vector3 outWay;
+        if (w.SawArm(part, along, impulse, out piece, out cutAt, out outWay))
+        {
+            copy.Sawn(part, piece, cutAt, outWay, along);
+        }
     }
 
-    public static void CutPart(Dismemberment copy, ApePart part, Vector3 at, Vector3 normal, Vector3 impulse)
+    // RECOVERY: kept for project callers (not in build) — the build's cut, then `then` (the build's cut is
+    // made at once, nothing left on its way).
+    public static void CutPart(Dismemberment copy, ApePart part, GillaRip.Along along, Vector3 impulse, Action then)
     {
-        if (copy == null || (copy.IsTorn(part) && !copy.IsSawn(part)))
-        {
-            return;
-        }
-        // cut along the plane on a worker thread and taken off once that's done: never waited on
-        GillaRip.Along along;
-        if (normal.sqrMagnitude > 1e-8f && copy.AlongOf(part, at, normal.normalized, out along))
-        {
-            CutPart(copy, part, along, impulse);
-            return;
-        }
-        GillaWounds w = copy.GetComponent<GillaWounds>();
-        if (w != null)
-        {
-            GoreSection section = SectionOf(part);
-            foreach (int slot in new List<int>(w.OpenKerfs()))
-            {
-                if (w.KerfSection(slot) == section)
-                {
-                    w.EndKerf(slot);
-                }
-            }
-        }
-        copy.Saw(part, at, normal, impulse);
-    }
-
-    // The build's: sawn through along the blade's plane (body space, the kerf's): once the part's skin
-    // is cut along it (worker threads, GillaWounds.SawPartReady) the part comes off there
-    // (Dismemberment.SawAlong), its slots closed.
-    // then: run once it's off (or couldn't be), e.g. a head's owner dying only once the head's off.
-    // A part with a cut already on its way isn't cut again: then waits for that one.
-    public static void CutPart(Dismemberment copy, ApePart part, GillaRip.Along along, Vector3 impulse, Action then = null)
-    {
-        if (copy == null || (copy.IsTorn(part) && !copy.IsSawn(part)))
-        {
-            Run(then);
-            return;
-        }
-        var key = (copy, part);
-        Action waiting;
-        if (cutsOnTheWay.TryGetValue(key, out waiting))
-        {
-            cutsOnTheWay[key] = waiting + then;
-            return;
-        }
-        cutsOnTheWay[key] = then;
-        GillaWounds.On(copy);   // its wounds (and so its saw cuts) ready to be begun
-        WhenCut(() => copy == null || GillaWounds.SawPartReady(copy, part, along), () =>
+        CutPart(copy, part, along, impulse);
+        if (then != null)
         {
             try
             {
-                if (copy == null || (copy.IsTorn(part) && !copy.IsSawn(part)))
-                {
-                    return;
-                }
-                GillaWounds w = copy.GetComponent<GillaWounds>();
-                if (w != null)
-                {
-                    GoreSection section = SectionOf(part);
-                    foreach (int slot in new List<int>(w.OpenKerfs()))
-                    {
-                        if (w.KerfSection(slot) == section)
-                        {
-                            w.EndKerf(slot);
-                        }
-                    }
-                }
-                copy.SawAlong(part, along, impulse);
+                then();
             }
-            finally
+            catch (Exception e)
             {
-                Action after;
-                cutsOnTheWay.TryGetValue(key, out after);
-                cutsOnTheWay.Remove(key);
-                Run(after);
+                Debug.LogException(e);
             }
-        });
+        }
     }
 
-    // The parts with a cut on its way (its halves being worked out), and what waits for each.
-    private static readonly Dictionary<(Dismemberment, ApePart), Action> cutsOnTheWay = new Dictionary<(Dismemberment, ApePart), Action>();
+    // RECOVERY: kept for project callers (not in build) — no plane given: the middle cut.
+    public static void CutPart(Dismemberment copy, ApePart part, Vector3 impulse)
+    {
+        CutPart(copy, part, GillaRip.Along.Middle, impulse);
+    }
 
-    // Whether this part has a cut on its way (not off yet, but it will be in a frame or two).
+    // RECOVERY: kept for project callers (not in build) — the build's cuts aren't held on their way.
     public static bool CutOnTheWay(Dismemberment copy, ApePart part)
     {
-        return copy != null && cutsOnTheWay.ContainsKey((copy, part));
+        return false;
     }
 
-    // Whether there's still this part on the copy to saw.
+    // Whether this part (not the head) is off but sawn, its stump still drawn: it may be sawn again.
     public static bool Resawable(Dismemberment copy, ApePart part)
     {
-        return copy != null && !copy.IsTorn(part) && copy.Find(part) != null;
+        if (copy == null || part == ApePart.Head)
+        {
+            return false;
+        }
+        Dismemberment.Part p = copy.Find(part);
+        return p != null && p.torn && p.sawn && p.renderer != null;
     }
 
-    // The part a section comes off as (the head and the arms; not the middle).
+    // The part a section comes off as (the head and the arms; not the middle or the legs).
     public static bool PartOf(GoreSection s, out ApePart part)
     {
-        switch (s)
+        if (s == GoreSection.Head)
         {
-            case GoreSection.Head:
-                part = ApePart.Head;
-                return true;
-            case GoreSection.ArmL:
-                part = ApePart.ArmL;
-                return true;
-            case GoreSection.ArmR:
-                part = ApePart.ArmR;
-                return true;
-            default:
-                part = ApePart.Head;
-                return false;
+            part = ApePart.Head;
+            return true;
         }
+        part = s == GoreSection.ArmL ? ApePart.ArmL : ApePart.ArmR;
+        return s == GoreSection.ArmL || s == GoreSection.ArmR;
     }
 
     public static bool ArmOf(GoreSection s, out ApePart part)
     {
-        return PartOf(s, out part) && part != ApePart.Head;
-    }
-
-    private static GoreSection SectionOf(ApePart part)
-    {
-        return part == ApePart.Head ? GoreSection.Head : (part == ApePart.ArmL ? GoreSection.ArmL : GoreSection.ArmR);
+        part = s == GoreSection.ArmL ? ApePart.ArmL : ApePart.ArmR;
+        return s == GoreSection.ArmL || s == GoreSection.ArmR;
     }
 }
 
@@ -342,20 +247,22 @@ public class GillaSawPump : MonoBehaviour
 
     internal static void Ensure()
     {
-        if (instance != null || !Application.isPlaying)
+        if (instance != null)
         {
             return;
         }
         GameObject go = new GameObject("GillaSawPump");
         go.hideFlags = HideFlags.HideInHierarchy;
-        DontDestroyOnLoad(go);
+        if (Application.isPlaying)
+        {
+            DontDestroyOnLoad(go);
+        }
         instance = go.AddComponent<GillaSawPump>();
     }
 
     private void Update()
     {
         GillaSaw.PumpCuts();
-        GillaWounds.PumpKerfs();
     }
 }
 
@@ -363,6 +270,8 @@ public class GillaSawHits : MonoBehaviour
 {
     public RobotSaw saw;
 
+    // A part being sawn: whose, which section, its slot and plane (body space), where the blade went in
+    // and which way, how wide and deep the slot is.
     private class Cut
     {
         public NetworkApe ape;
@@ -371,22 +280,16 @@ public class GillaSawHits : MonoBehaviour
         public GillaWounds wounds;
         public GoreSection section;
         public int slot;
-        public Vector3 normal;   // body space
-        public Vector3 entry;    // body space, on the skin
-        public Vector3 way;      // body space
+        public GillaRip.Along along;
+        public Vector3 entry;
+        public Vector3 way;
         public string bone;
-        public float units;      // body units a metre
-        public float halfLength; // body units (0: right across)
-        public float through;    // how deep it has to go, m
-        public float depth;      // how deep it is, m
+        public float size;
+        public float halfWidth;
+        public float depth;
+        public float bitten;
         public float touched;
         public bool done;
-        public float sentAt = -10f;
-        public bool stabbed;
-        public Vector3 worldNormal; // the blade's, as it went in
-        public float shift;         // m the plane's moved along its normal (a body cut: through its middle)
-        public Vector3 middle;      // the slot now (body space)
-        public Vector3 half;
 
         public bool Same(NetworkApe a, GillaDummy d, GillaCorpse b, GoreSection s)
         {
@@ -394,114 +297,74 @@ public class GillaSawHits : MonoBehaviour
         }
     }
 
-    // How fast it saws (m a second into the part), and how close the bar has to be to count.
-    private const float SawSpeed = 0.14f;
-    // The user (2026-11-30): "as soon as where your saw hits the player cuts a piece off": the running blade
-    // goes straight through whatever part it touches (a finger, a hand, an arm, the head, the body), no sawing in.
-    private const bool CutOnContact = true;
-    private const float Touch = 0.012f;
-    private const float LetGoAfter = 0.2f;
-    private const float BladeHalf = 0.004f;
-    private const float Samples = 8;
-    private const float Near = 2.5f;
-    private const float SendEvery = 0.25f;   // the bite to everyone, this often (their mesh budget)
-    private Transform sprocket;
-    private Transform nose;
-    private Transform[] links;
-    private readonly List<Cut> cuts = new List<Cut>();
-    private float sprayIn;
-    private float bitsIn;
-    private readonly Dictionary<GillaWounds, float> killed = new Dictionary<GillaWounds, float>();
-    // The gore overhaul (the user, 2026-12: "cut the same player repeatedly and after death", "sustained
-    // contact works"): the saw keeps cutting what it's held in, at a pace, instead of once till it's pulled
-    // out of everything:
-    //  * a body (its section) just cut rests JustCut before that section's cut again (its stump, shorter);
-    //  * a loose piece (a half just made) rests JustCut from when it was made;
-    //  * the saw itself cuts at most once a BiteEvery, and not while MostCutsWaiting cuts are still being
-    //    worked out (GillaSaw.CutsWaiting: each is a few ms of work);
-    //  * one it's just killed (a head off, cut through the middle) is left KilledFor, as its body is made.
-    private const float JustCut = 0.6f;
-    private const float BiteEvery = 0.2f;
-    private const int MostCutsWaiting = 4;
-    private const float KilledFor = 0.75f;
-    private readonly Dictionary<(GillaWounds, GoreSection), float> cutAt = new Dictionary<(GillaWounds, GoreSection), float>();
-    private readonly List<(GillaWounds, GoreSection)> cutAtOld = new List<(GillaWounds, GoreSection)>();
-    private float lastCutAt = -10f;
-
-    // The saw may cut now (its own pace, and the cuts on their way).
-    private bool MayCutNow
+    // A cut worked out ahead of the bar (its halves on worker threads), kept while the bar stays near.
+    private class Foreseen
     {
-        get { return Time.time - lastCutAt >= BiteEvery && GillaSaw.CutsWaiting < MostCutsWaiting; }
+        public GillaWounds w;
+        public GillaRip.Along along;
+        public List<Mesh> meshes;
+        public CancellationTokenSource drop;
+        public float at;
+        public float seen;
     }
 
-    private bool MayCut(GillaWounds w, GoreSection section)
+    // Where a cut goes in a part (body space): the bone it's on, where the blade goes in and which way,
+    // the body's size, how far the slot stretches (a slanted cut is longer), and its plane.
+    private struct Plane
     {
-        if (!MayCutNow) return false;
-        return !(cutAt.TryGetValue((w, section), out float at) && Time.time - at < JustCut);
+        public string bone;
+        public Vector3 at;
+        public Vector3 inward;
+        public float size;
+        public float stretch;
+        public GillaRip.Along along;
     }
 
-    private void Counted(GillaWounds w, GoreSection section)
-    {
-        lastCutAt = Time.time;
-        if (w == null) return;
-        cutAt[(w, section)] = Time.time;
-        if (cutAt.Count > 64)
-        {
-            // bodies long gone, or long rested: let them go
-            cutAtOld.Clear();
-            foreach (KeyValuePair<(GillaWounds, GoreSection), float> kv in cutAt)
-            {
-                if (kv.Key.Item1 == null || Time.time - kv.Value >= JustCut) cutAtOld.Add(kv.Key);
-            }
-            for (int i = 0; i < cutAtOld.Count; i++) cutAt.Remove(cutAtOld[i]);
-            cutAtOld.Clear();
-        }
-    }
-    private const float OutBy = 0.02f;   // m past the touch distance it counts as in something
-    // Never too small a piece: an arm's cut leaves at least LeastArmPiece (m, at size 1) of it past the cut
-    // (touching the fingertips takes the hand), and a head's goes within HeadOffMiddle of its middle.
-    // (Christmas fix: was 0.1, so a fingertip cut took the whole hand; the user: "it can cut no limit so small
-    // slices and stuff like finger off")
-    private const float LeastArmPiece = 0.02f;
-    // (Christmas fix: was 0.025, which put every head cut through the head's middle wherever the blade was; now
-    // it's cut where the blade is, only kept off the very edge)
-    private const float HeadOffMiddle = 0.11f;
-    // A cut through the body (it dies cut in two) is where the blade is, kept within this (m, at ape size 1) of
-    // its middle so it's through it (it used to go through the middle wherever the blade was).
-    private const float BodyOffMiddle = 0.07f;
+    // body space: the neck's top (a head is cut off no lower than just under it)
+    private static readonly Vector3 Neck = new Vector3(0f, -0.03f, 0.357f);
 
-    // Kept for what reads them (tests, signs): the saw's never spent now (it cuts at its pace), and so
-    // never stuck in anything.
-    public bool Spent
-    {
-        get { return false; }
-    }
-
-    public string StuckIn
-    {
-        get { return null; }
-    }
-
-    // What it was in last (a player, a dummy, a body, a loose piece), for signs; null: nothing.
-    public string InWhat { get; private set; }
-    private readonly List<GillaPieceId> touching = new List<GillaPieceId>();
-    private readonly List<GillaCorpse> halvesIn = new List<GillaCorpse>();
-    private Vector3 lastBack;
-    private Vector3 lastTip;
-    private bool hadBar;
-
-    // What it's in now (empty: nothing), and how far through that is (0 to 1).
-    public string Sawing { get; private set; } = "";
+    public string Sawing { get; private set; }
     public float Through { get; private set; }
     public int Bites { get; private set; }
     public int Throughs { get; private set; }
     public GoreSection LastThroughSection { get; private set; }
-    // The last cut through's plane (body space), as the build keeps it.
     public GillaRip.Along LastThrough { get; private set; }
     public Vector3 BiteAt { get; private set; }
     public Vector3 BiteNormal { get; private set; }
     public Vector3 BiteWay { get; private set; }
+
+    private Transform sprocket;
+    private Transform nose;
+    private Transform[] links;
+    private readonly List<(GoreSection, Vector3, Vector3, float)> shapes = new List<(GoreSection, Vector3, Vector3, float)>();
+    private readonly List<Cut> cuts = new List<Cut>();
+    // the parts sawn through (or a body just made) that the bar has to come out of before it saws them again
+    private readonly HashSet<(UnityEngine.Object, GoreSection)> outFirst = new HashSet<(UnityEngine.Object, GoreSection)>();
+    // the parts the bar is in this frame
+    private readonly HashSet<(UnityEngine.Object, GoreSection)> inPart = new HashSet<(UnityEngine.Object, GoreSection)>();
+    private float sprayIn;
+    private float bitsIn;
+    // the apes and dummies just killed (till when), and their owners' bodies (by player / body id)
+    private readonly Dictionary<UnityEngine.Object, float> killed = new Dictionary<UnityEngine.Object, float>();
+    private readonly Dictionary<int, float> killedOwners = new Dictionary<int, float>();
+    private readonly Dictionary<(UnityEngine.Object, GoreSection), Foreseen> foreseen = new Dictionary<(UnityEngine.Object, GoreSection), Foreseen>();
+
+    public int Foresaw { get; private set; }
+    public int UsedForeseen { get; private set; }
+    public string LastForeseeMiss { get; private set; } = string.Empty;
+
+    private Vector3 lastBack;
+    private Vector3 lastTip;
+    private bool hadBar;
+
     public int Slices { get; private set; }
+
+    private readonly Dictionary<PieceKey, float> inPiece = new Dictionary<PieceKey, float>();
+    private readonly List<(GillaPieceId, Vector3)> touching = new List<(GillaPieceId, Vector3)>();
+    private readonly List<PieceKey> stillIn = new List<PieceKey>();
+    private readonly HashSet<PieceKey> touchingNow = new HashSet<PieceKey>();
+    // the halves just made (and pieces just torn off an ape) that wait for the bar to leave them
+    private readonly HashSet<PieceKey> waiting = new HashSet<PieceKey>();
 
     private void Start()
     {
@@ -509,8 +372,11 @@ public class GillaSawHits : MonoBehaviour
         {
             saw = GetComponent<RobotSaw>();
         }
-        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        Transform[] all = GetComponentsInChildren<Transform>(true);
+        List<Transform> found = new List<Transform>();
+        for (int i = 0; i < all.Length; i++)
         {
+            Transform t = all[i];
             if (t.name == "saw_sprocket")
             {
                 sprocket = t;
@@ -519,232 +385,424 @@ public class GillaSawHits : MonoBehaviour
             {
                 nose = t;
             }
-        }
-        List<Transform> chain = new List<Transform>();
-        foreach (Transform t in GetComponentsInChildren<Transform>(true))
-        {
-            if (t.name.StartsWith("saw_link_"))
+            else if (t.name.StartsWith("saw_link_"))
             {
-                chain.Add(t);
+                found.Add(t);
             }
         }
-        links = chain.ToArray();
+        links = found.ToArray();
     }
 
-    // The bar as it is now: from the sprocket (back) to the nose (tip), the blade's normal (out of
-    // the chain's loop), and the bar's half height (its middle to the chain's edge).
+    // The running bar: from the sprocket to past the nose, its half height (the links furthest off its line).
     public bool Bar(out Vector3 back, out Vector3 tip, out Vector3 normal, out float half)
     {
-        back = tip = normal = Vector3.zero;
-        half = 0.02f;
-        if (sprocket == null || nose == null)
+        back = Vector3.zero;
+        tip = Vector3.zero;
+        normal = Vector3.zero;
+        half = 0f;
+        if (sprocket == null || nose == null || links == null || links.Length < 8)
         {
             return false;
         }
         back = sprocket.position;
         tip = nose.position;
         Vector3 along = tip - back;
-        float len = along.magnitude;
-        if (len < 1e-4f)
+        float length = along.magnitude;
+        if (length < 0.0001f)
         {
             return false;
         }
-        along /= len;
-        // The link furthest off the bar's line gives the plane of the loop and how tall it is.
-        Vector3 off = Vector3.zero;
-        float most = 0f;
-        if (links != null)
+        Vector3 dir = along / length;
+        Vector3 most = Vector3.zero;
+        for (int i = 0; i < links.Length; i++)
         {
-            foreach (Transform l in links)
+            Vector3 off = Vector3.ProjectOnPlane(links[i].position - back, dir);
+            if (off.sqrMagnitude > most.sqrMagnitude)
             {
-                if (l == null)
-                {
-                    continue;
-                }
-                Vector3 d = l.position - back;
-                Vector3 side = d - along * Vector3.Dot(d, along);
-                float m = side.sqrMagnitude;
-                if (m > most)
-                {
-                    most = m;
-                    off = side;
-                }
+                most = off;
             }
         }
-        if (most < 1e-8f)
+        half = most.magnitude;
+        if (half < 0.0001f)
         {
-            normal = sprocket.forward;
-            half = 0.02f;
-            return true;
+            return false;
         }
-        normal = Vector3.Cross(along, off).normalized;
-        half = Mathf.Sqrt(most);
+        normal = Vector3.Cross(dir, most).normalized;
+        tip += dir * half * 0.6f;
         return true;
     }
 
     private void LateUpdate()
     {
-        float dt = Time.deltaTime;
-        bool running = saw != null && saw.MotorRunning && (saw.Now == RobotSaw.Phase.Spin || saw.Now == RobotSaw.Phase.Deploy);
-        if (!running || !Bar(out Vector3 back, out Vector3 tip, out Vector3 normal, out float half))
+        Sawing = null;
+        Through = 0f;
+        Vector3 back;
+        Vector3 tip;
+        Vector3 normal;
+        float half;
+        if (saw == null || saw.Now != RobotSaw.Phase.Spin || !Bar(out back, out tip, out normal, out half))
         {
-            Sawing = "";
-            Through = 0f;
             Forget();
-            hadBar = false;
+            DropForeseen(true);
             return;
         }
-        float now = Time.time;
-        // The best contact: the deepest of the bar's points inside anyone it can saw.
+        float dt = Time.deltaTime;
         Cut best = null;
-        float bestIn = -1f;
+        float bestIn = 0f;
         Vector3 bestAt = Vector3.zero;
         Vector3 bestBar = Vector3.zero;
-        Vector3 bestSurface = Vector3.zero;
-        Vector3 bestOut = Vector3.zero;
-        float reach = half + Touch;
-        Vector3 mid = (back + tip) * 0.5f;
-        bool inAny = false;
-        string inWhat = null;
+        inPart.Clear();
 
+        // the part of this one the bar is deepest in (a new cut there, or the one already begun)
         void Try(NetworkApe ape, GillaDummy dummy, GillaCorpse body, GillaWounds w)
         {
             if (w == null)
             {
                 return;
             }
-            // one it's killed is still something the bar's in (it isn't cut again, but it isn't out of it)
-            bool dead = killed.TryGetValue(w, out float at) && Time.time - at < KilledFor;
-            for (int i = 0; i <= Samples; i++)
+            UnityEngine.Object who = ape != null ? (UnityEngine.Object)ape : (dummy != null ? (UnityEngine.Object)dummy : body);
+            float until;
+            if (killed.Count > 0 && killed.TryGetValue(who, out until) && Time.time < until)
             {
-                Vector3 p = Vector3.Lerp(back, tip, i / Samples);
-                bool on;
-                GoreSection section;
-                string bone;
-                Vector3 surface, outward;
-                float inside;
-                try
+                return;
+            }
+            float owned;
+            bool fresh = body != null && killedOwners.Count > 0 && killedOwners.TryGetValue(body.Owner, out owned) && Time.time < owned;
+            w.Shapes(shapes);
+            foreach (var shape in shapes)
+            {
+                GoreSection section = shape.Item1;
+                Vector3 a = shape.Item2;
+                Vector3 b = shape.Item3;
+                float radius = shape.Item4;
+                Vector3 onBar;
+                Vector3 onShape;
+                float dist = Closest(back, tip, a, b, out onBar, out onShape);
+                float deep = radius + half * 0.9f - dist;
+                var key = (who, section);
+                if (fresh)
                 {
-                    on = w.SawSurface(p, reach + 0.1f, out section, out bone, out surface, out outward, out inside);
-                }
-                catch (System.Exception e) when (e is MissingReferenceException || e is System.NullReferenceException)
-                {
-                    // something of that body's gone from under it: leave it be (one broken body mustn't stop the saw)
-                    killed[w] = Time.time;
-                    return;
-                }
-                if (!on)
-                {
-                    continue;
-                }
-                // The chain's edge, not the bar's middle, is what cuts.
-                float deep = inside + half;
-                if (deep >= -(Touch + OutBy))
-                {
-                    inAny = true;
-                    if (inWhat == null)
+                    // a body just made of someone just killed: the bar comes out of it first
+                    if (deep > 0f)
                     {
-                        inWhat = (ape != null ? "player " + ape.PlayerName : dummy != null ? "a dummy" : "a body") + " (" + section + (dead ? ", killed" : "") + ")";
+                        outFirst.Add(key);
+                        inPart.Add(key);
                     }
-                }
-                // a part that's off can still be cut where its stump's left (sawn again, shorter)
-                if (dead || deep < -Touch || deep <= bestIn || (w.Gone(section) && !w.StumpLeft(section)) || !MayCut(w, section))
-                {
                     continue;
                 }
-                Cut c = Find(ape, dummy, body, section);
-                if (c == null)
+                if (deep > 0f && outFirst.Count >= 1 && outFirst.Contains(key))
                 {
-                    c = Begin(ape, dummy, body, w, section, bone, surface, outward, normal);
-                    if (c == null)
+                    inPart.Add(key);
+                    continue;
+                }
+                if (deep > 0f)
+                {
+                    if (deep <= bestIn)
                     {
                         continue;
                     }
+                    Cut c = Find(ape, dummy, body, section) ?? Begin(ape, dummy, body, w, section, onBar, onShape, radius, normal, b - a);
+                    if (c == null || c.done)
+                    {
+                        continue;
+                    }
+                    best = c;
+                    bestIn = deep;
+                    Vector3 outward = (onBar - onShape).normalized;
+                    bestBar = onBar;
+                    bestAt = onShape + outward * radius;
                 }
-                best = c;
-                bestIn = deep;
-                bestAt = p;
-                bestBar = p;
-                bestSurface = surface;
-                bestOut = outward;
+                else if (deep > -0.3f)
+                {
+                    Foresee(who, w, section, onBar, onShape, radius, normal, b - a);
+                }
             }
         }
 
         NetworkApe me = NetworkApe.Local;
         foreach (NetworkApe a in NetworkApe.All)
         {
-            if (a == null || a == me || a.IsMonster || a.tearing == null || a.head == null || !a.tearing.gameObject.activeInHierarchy)
+            if (a != null && a != me && a.tearing != null && a.tearing.gameObject.activeInHierarchy && GillaSawStandIns.MayHurt(a))
             {
-                continue;
+                Try(a, null, null, GillaSawStandIns.On(a.tearing));
             }
-            // a safe place (the sandbox outside its PvP area, the spawn room): the saw doesn't bite them
-            // (they'd refuse it anyway: NetworkApe's BaseHarm)
-            if (!MonsterPlayer.SandboxLets(a))
-            {
-                continue;
-            }
-            if ((a.head.position - mid).sqrMagnitude > Near * Near)
-            {
-                continue;
-            }
-            Try(a, null, null, GillaWounds.On(a.tearing));
         }
         foreach (GillaDummy d in GillaDummy.All)
         {
-            if (d == null || d.tearing == null || !d.tearing.gameObject.activeInHierarchy || (d.tearing.transform.position - mid).sqrMagnitude > Near * Near * 2f)
+            if (d != null && d.Alive && d.tearing != null && d.tearing.gameObject.activeInHierarchy)
             {
-                continue;
+                Try(null, d, null, GillaSawStandIns.On(d.tearing));
             }
-            Try(null, d, null, GillaWounds.On(d.tearing));
         }
         foreach (GillaCorpse b in GillaCorpse.All)
         {
-            // a body put away (hidden, kept in the list till it's destroyed) isn't there to be in; one that
-            // can't be sawn as a body (being torn, cut by a door, a half: halves are sliced as pieces) isn't tried
-            if (b == null || !b.gameObject.activeInHierarchy || (b.transform.position - mid).sqrMagnitude > Near * Near * 2f)
+            if (b != null && b.gameObject.activeInHierarchy)
             {
-                continue;
+                Try(null, null, b, b.Sawable);
             }
-            GillaWounds bw = b.Sawable;
-            if (bw == null)
-            {
-                continue;
-            }
-            Try(null, null, b, bw);
         }
-
-        if (best == null)
+        outFirst.RemoveWhere(k => k.Item1 == null || !inPart.Contains(k));
+        if (best != null)
         {
-            Sawing = "";
-            Through = 0f;
+            Saw(best, dt, bestAt, bestBar, tip - back, half);
         }
-        else
-        {
-            best.touched = now;
-            Saw(best, dt, bestAt, bestBar, (tip - back).normalized, half);
-            Spray(best, bestSurface, bestOut, dt);
-        }
-        // Cuts it's come out of: left as they are (a slot in them), no longer worked.
         for (int i = cuts.Count - 1; i >= 0; i--)
         {
-            Cut c = cuts[i];
-            if (c.done || now - c.touched > LetGoAfter || c.wounds == null)
+            if (cuts[i].done || Time.time - cuts[i].touched > 3f)
             {
                 cuts.RemoveAt(i);
             }
         }
-        if (Pieces(back, tip, normal, half, dt))
+        DropForeseen(false);
+        if (killed.Count > 0)
         {
-            inAny = true;
-            if (inWhat == null && touching.Count > 0 && touching[0] != null)
+            List<UnityEngine.Object> gone = new List<UnityEngine.Object>();
+            foreach (var kv in killed)
             {
-                inWhat = "the loose piece " + touching[0].name;
+                if (kv.Key == null || Time.time >= kv.Value)
+                {
+                    gone.Add(kv.Key);
+                }
+            }
+            foreach (UnityEngine.Object k in gone)
+            {
+                killed.Remove(k);
             }
         }
-        InWhat = inAny ? inWhat : null;
+        if (killedOwners.Count > 0)
+        {
+            List<int> gone = new List<int>();
+            foreach (var kv in killedOwners)
+            {
+                if (Time.time >= kv.Value)
+                {
+                    gone.Add(kv.Key);
+                }
+            }
+            foreach (int k in gone)
+            {
+                killedOwners.Remove(k);
+            }
+        }
+        Pieces(back, tip, normal, half, dt);
+    }
+
+    // The bar near a part (not in it yet): its cut worked out now, on worker threads, so it's ready when
+    // the bar gets there. Worked out again if the bar's plane has turned or moved off it since.
+    private void Foresee(UnityEngine.Object who, GillaWounds w, GoreSection section, Vector3 onBar, Vector3 onShape, float radius, Vector3 normal, Vector3 limb)
+    {
+        ApePart part = section == GoreSection.ArmL ? ApePart.ArmL : ApePart.ArmR;
+        if ((section == GoreSection.ArmL || section == GoreSection.ArmR) && GillaSawStandIns.Stump(w, part))
+        {
+            return;
+        }
+        var key = (who, section);
+        Foreseen f;
+        foreseen.TryGetValue(key, out f);
+        if (f != null)
+        {
+            f.seen = Time.time;
+            if (Time.time - f.at < 0.15f)
+            {
+                return;
+            }
+            if (!Done(f))
+            {
+                return;
+            }
+        }
+        Plane p;
+        if (!PlaneOf(w, section, onBar, onShape, radius, normal, limb, out p))
+        {
+            return;
+        }
+        if (f != null)
+        {
+            if (f.w == w && Near(f.along, p.along))
+            {
+                return;
+            }
+            Drop(key, f);
+        }
+        f = new Foreseen();
+        f.w = w;
+        f.along = p.along;
+        f.drop = new CancellationTokenSource();
+        f.at = Time.time;
+        f.seen = Time.time;
+        f.meshes = w.BeginSaw(section, p.along, f.drop.Token);
+        foreseen[key] = f;
+        Foresaw++;
+    }
+
+    // Two planes near enough to be the same cut: at most 15 degrees turned and 2 cm moved.
+    private static bool Near(GillaRip.Along a, GillaRip.Along b)
+    {
+        return Turned(a, b) <= 15f && Moved(a, b) <= 0.02f;
+    }
+
+    private static float Turned(GillaRip.Along a, GillaRip.Along b)
+    {
+        return Mathf.Min(Vector3.Angle(a.n, b.n), Vector3.Angle(a.n, -b.n));
+    }
+
+    private static float Moved(GillaRip.Along a, GillaRip.Along b)
+    {
+        return Mathf.Abs(a.off + (Vector3.Dot(a.n, b.n) < 0f ? b.off : -b.off));
+    }
+
+    private static bool Done(Foreseen f)
+    {
+        if (f.meshes == null)
+        {
+            return false;
+        }
+        foreach (Mesh m in f.meshes)
+        {
+            if (m != null && !GillaRip.IsReady(m, 9, f.along))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void Drop((UnityEngine.Object, GoreSection) key, Foreseen f)
+    {
+        foreseen.Remove(key);
+        if (f == null)
+        {
+            return;
+        }
+        if (f.drop != null)
+        {
+            f.drop.Cancel();
+        }
+        if (f.meshes == null)
+        {
+            return;
+        }
+        foreach (Mesh m in f.meshes)
+        {
+            if (m != null)
+            {
+                GillaRip.Forget(m, 9, f.along);
+            }
+        }
+    }
+
+    // all: every one; else those of what's gone, or not near the bar for a second.
+    private void DropForeseen(bool all)
+    {
+        if (foreseen.Count == 0)
+        {
+            return;
+        }
+        List<(UnityEngine.Object, GoreSection)> drop = new List<(UnityEngine.Object, GoreSection)>();
+        foreach (var kv in foreseen)
+        {
+            if (all || kv.Key.Item1 == null || kv.Value.w == null || Time.time - kv.Value.seen > 1f)
+            {
+                drop.Add(kv.Key);
+            }
+        }
+        foreach (var k in drop)
+        {
+            Drop(k, foreseen[k]);
+        }
+    }
+
+    public bool Waiting(PieceKey key)
+    {
+        return waiting.Contains(key);
+    }
+
+    // Loose pieces the bar's in: sliced in two along the bar (GillaSlice), bleeding; the halves wait for
+    // the bar to leave them before they're sliced again.
+    private void Pieces(Vector3 back, Vector3 tip, Vector3 normal, float half, float dt)
+    {
+        GillaSawStandIns.Touching(back, tip, half * 0.9f, touching, true, hadBar ? lastBack : back, hadBar ? lastTip : tip);
         lastBack = back;
         lastTip = tip;
         hadBar = true;
+        touchingNow.Clear();
+        foreach (var t in touching)
+        {
+            touchingNow.Add(t.Item1.key);
+        }
+        waiting.RemoveWhere(k => !touchingNow.Contains(k));
+        stillIn.Clear();
+        Vector3 bar = tip - back;
+        float length = bar.magnitude;
+        Vector3 barWay = length > 1e-5f ? bar / length : Vector3.zero;
+        foreach (var t in touching)
+        {
+            GillaPieceId p = t.Item1;
+            Vector3 point = t.Item2;
+            PieceKey key = p.key;
+            if (key.kind == PieceKey.Ape && Time.time - p.bornAt < 0.6f)
+            {
+                // just torn off an ape: the bar that did it isn't to slice it at once
+                waiting.Add(key);
+            }
+            Material blood = p.body != null ? p.body.BloodMaterial : null;
+            sprayIn -= dt;
+            if (blood != null && sprayIn <= 0f)
+            {
+                sprayIn = 0.045f;
+                float side = UnityEngine.Random.value < 0.7f ? 1f : -1f;
+                Vector3 jet = (barWay * side * 0.8f + Vector3.up * 0.55f + UnityEngine.Random.insideUnitSphere * 0.35f).normalized;
+                Blood.Chain(point, jet, 5, 0);
+            }
+            if (waiting.Contains(key))
+            {
+                continue;
+            }
+            if (!GillaSlice.Ready(p))
+            {
+                continue;
+            }
+            float inFor;
+            inPiece.TryGetValue(key, out inFor);
+            inFor += dt;
+            inPiece[key] = inFor;
+            byte frame;
+            Vector3 localPoint;
+            Vector3 localNormal;
+            if (!GillaSlice.Slice(p, point, normal, out frame, out localPoint, out localNormal))
+            {
+                continue;
+            }
+            Slices++;
+            waiting.Add(key.Child(0));
+            waiting.Add(key.Child(1));
+            NetworkApe me = NetworkApe.Local;
+            if (Networked(me))
+            {
+                me.RPC_SawSlice(key.kind, key.id, key.part, key.path, frame, localPoint, localNormal);
+            }
+            InputDevice hand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+            if (hand.isValid)
+            {
+                hand.SendHapticImpulse(0u, 1f, 0.08f);
+            }
+        }
+        // RECOVERY: as the build has it — stillIn is never filled, so every piece's time in is let go each frame
+        if (inPiece.Count > stillIn.Count)
+        {
+            List<PieceKey> gone = new List<PieceKey>();
+            foreach (PieceKey k in inPiece.Keys)
+            {
+                if (!stillIn.Contains(k))
+                {
+                    gone.Add(k);
+                }
+            }
+            foreach (PieceKey k in gone)
+            {
+                inPiece.Remove(k);
+            }
+        }
     }
 
     private Cut Find(NetworkApe ape, GillaDummy dummy, GillaCorpse body, GoreSection section)
@@ -759,324 +817,285 @@ public class GillaSawHits : MonoBehaviour
         return null;
     }
 
-    // A fresh cut: the plane it goes along (the blade's, in the body's space), where it goes in (on
-    // the skin) and which way (into the part, square to the blade), and how deep the part is that
-    // way.
-    private Cut Begin(NetworkApe ape, GillaDummy dummy, GillaCorpse body, GillaWounds w, GoreSection section, string bone, Vector3 surface, Vector3 outward, Vector3 normal)
+    // Where the cut goes: square to the limb, turned toward the blade's own plane by at most 60 degrees,
+    // in through the side of the part facing the bar; in body space, with the body's size.
+    private static bool PlaneOf(GillaWounds w, GoreSection section, Vector3 onBar, Vector3 onShape, float radius, Vector3 normal, Vector3 limb, out Plane p)
     {
-        Vector3 inWorld = Vector3.ProjectOnPlane(-outward, normal);
-        if (inWorld.sqrMagnitude < 1e-6f)
+        p = default(Plane);
+        if (w == null)
+        {
+            return false;
+        }
+        string bone = w.SawBone(section, onShape);
+        if (!w.HasBone(bone))
+        {
+            return false;
+        }
+        Vector3 across = normal;
+        float stretch = 1f;
+        if (section == GoreSection.Head)
+        {
+            // RECOVERY: unsure — the bone literal isn't recovered ("head" as the project's other files have it)
+            const string head = "head";
+            if (w.HasBone(head))
+            {
+                limb = GillaSawStandIns.World(w, head, new Vector3(0f, 0f, 0.4f)) - GillaSawStandIns.World(w, head, new Vector3(0f, 0f, 0.3f));
+            }
+        }
+        if (section != GoreSection.Torso && limb.sqrMagnitude > 1e-10f)
+        {
+            across = Across(normal, limb.normalized, 60f);
+            float turned = Mathf.Min(Vector3.Angle(limb, across), Vector3.Angle(-limb, across));
+            stretch = 1f / Mathf.Max(Mathf.Cos(turned * Mathf.Deg2Rad), 0.45f);
+        }
+        Vector3 toBar = onBar - onShape;
+        if (toBar.sqrMagnitude < 1e-8f)
+        {
+            toBar = Vector3.up;
+        }
+        toBar = Vector3.ProjectOnPlane(toBar, across);
+        Vector3 outward = toBar.normalized;
+        Vector3 inward = Vector3.ProjectOnPlane(-toBar, across);
+        if (inward.sqrMagnitude < 1e-8f)
+        {
+            inward = Vector3.ProjectOnPlane(Vector3.down, across);
+        }
+        Vector3 entry = onShape + outward * radius;
+        inward = inward.normalized;
+        Vector3 at = GillaSawStandIns.OnBody(w, bone, entry);
+        Vector3 n = (GillaSawStandIns.OnBody(w, bone, entry + across * 0.05f) - at).normalized;
+        Vector3 inB = Vector3.ProjectOnPlane(GillaSawStandIns.OnBody(w, bone, entry + inward * 0.05f) - at, n).normalized;
+        Vector3 up = GillaSawStandIns.OnBody(w, bone, entry + Vector3.up * 0.1f);
+        if (n.sqrMagnitude < 0.5f || inB.sqrMagnitude < 0.5f)
+        {
+            return false;
+        }
+        float size = (up - at).magnitude / 0.1f;
+        if (size <= 0f)
+        {
+            return false;
+        }
+        if (section == GoreSection.ArmL || section == GoreSection.ArmR)
+        {
+            if (!w.OnStump(section == GoreSection.ArmL ? ApePart.ArmL : ApePart.ArmR, at, size * 0.012f))
+            {
+                return false;
+            }
+        }
+        float off = Vector3.Dot(n, at);
+        if (section == GoreSection.Head)
+        {
+            // no lower than just under the neck's top
+            float sign = n.z < 0f ? -1f : 1f;
+            float least = Vector3.Dot(n * sign, Neck) - 0.0205f;
+            if (off * sign < least)
+            {
+                float moved = sign * least;
+                at += n * (moved - off);
+                off = moved;
+            }
+        }
+        p.bone = bone;
+        p.at = at;
+        p.inward = inB;
+        p.size = size;
+        p.stretch = stretch;
+        p.along = GillaRip.Along.Across(n, off);
+        return true;
+    }
+
+    // A new cut in this part: on the plane worked out ahead if it's still near the bar's (its halves are
+    // ready), else on the bar's own; in a free slot of the part's.
+    private Cut Begin(NetworkApe ape, GillaDummy dummy, GillaCorpse body, GillaWounds w, GoreSection section, Vector3 onBar, Vector3 onShape, float radius, Vector3 normal, Vector3 limb)
+    {
+        Plane p;
+        if (!PlaneOf(w, section, onBar, onShape, radius, normal, limb, out p))
         {
             return null;
         }
-        inWorld.Normalize();
-        float units = w.BodyUnits(bone);
-        Vector3 bodyNormal = w.BodyWay(bone, normal);
-        int slot = w.KerfOn(section, bodyNormal);
+        UnityEngine.Object who = ape != null ? (UnityEngine.Object)ape : (dummy != null ? (UnityEngine.Object)dummy : body);
+        var key = (who, section);
+        Foreseen f;
+        if (foreseen.TryGetValue(key, out f) && f != null && f.w == w && !Near(f.along, p.along))
+        {
+            LastForeseeMiss = string.Format("{0}: {1:0}° turned, {2:0.000} moved (at most {3:0}°, {4:0.000})", section, Turned(f.along, p.along), Moved(f.along, p.along), 15f, 0.02f);
+        }
+        GillaRip.Along along = p.along;
+        if (f != null && f.w == w && Near(f.along, p.along))
+        {
+            ApePart part = section == GoreSection.ArmL ? ApePart.ArmL : ApePart.ArmR;
+            if (!((section == GoreSection.ArmL || section == GoreSection.ArmR) && GillaSawStandIns.Stump(w, part)))
+            {
+                // the plane worked out ahead: the blade's way in laid on it
+                p.along = f.along;
+                p.at -= p.along.n * (Vector3.Dot(p.at, p.along.n) - p.along.off);
+                foreseen.Remove(key);
+                UsedForeseen++;
+                along = p.along;
+            }
+        }
+        int slot = w.KerfOn(section, along);
+        Cut c = new Cut();
+        c.ape = ape;
+        c.dummy = dummy;
+        c.body = body;
+        c.wounds = w;
+        c.section = section;
         if (slot < 0)
         {
             slot = w.FreeKerf(section);
         }
-        if (slot < 0)
-        {
-            return null;
-        }
-        Cut c = new Cut
-        {
-            ape = ape,
-            dummy = dummy,
-            body = body,
-            wounds = w,
-            section = section,
-            slot = slot,
-            bone = bone,
-            units = units,
-            normal = bodyNormal,
-            worldNormal = normal,
-            entry = w.BodyPoint(bone, surface),
-            way = w.BodyWay(bone, inWorld),
-            halfLength = section == GoreSection.Torso ? 0.09f * units : 0f,
-            through = Thickness(w, section, surface, inWorld),
-            touched = Time.time,
-        };
-        // Already part-way in (a slot left from before, along the same plane): carry on from it.
-        Vector2 had = w.KerfDepth(slot);
-        if (had.x > 0f && w.KerfOn(section, bodyNormal) == slot)
-        {
-            c.depth = Mathf.Min(had.x / Mathf.Max(units, 1e-4f), c.through * 0.95f);
-        }
+        c.slot = slot;
+        c.along = along;
+        c.entry = p.at;
+        c.way = p.inward;
+        c.bone = p.bone;
+        c.size = p.size;
+        float across = p.size * radius;
+        c.halfWidth = across * (section == GoreSection.Torso ? 1.3f : 1.45f) * p.stretch;
+        c.depth = across * 2.04f;
+        c.touched = Time.time;
         cuts.Add(c);
-        Bites++;
-        BiteAt = surface;
-        BiteNormal = normal;
-        BiteWay = inWorld;
         return c;
     }
 
-    // How far through the part it is along this way from where the saw goes in (m).
-    private static float Thickness(GillaWounds w, GoreSection section, Vector3 from, Vector3 way)
-    {
-        const float step = 0.006f;
-        float d = 0f;
-        for (int i = 1; i < 80; i++)
-        {
-            Vector3 p = from + way * (i * step);
-            if (!w.SawSurface(p, 0.3f, out GoreSection s, out string bone, out Vector3 surface, out Vector3 outward, out float inside) || s != section || inside < 0f)
-            {
-                break;
-            }
-            d = i * step;
-        }
-        return Mathf.Clamp(d, 0.03f, 0.45f);
-    }
-
+    // Sawn through at once (the build cuts on contact): the slot to its full depth, then the cut, everyone
+    // told; a head or a middle sawn through kills, and the bar has to come out before it saws there again.
     private void Saw(Cut c, float dt, Vector3 at, Vector3 onBar, Vector3 barWay, float half)
     {
-        c.depth = CutOnContact ? c.through : Mathf.Min(c.depth + SawSpeed * dt, c.through);
-        Through = c.through > 0f ? c.depth / c.through : 1f;
-        Sawing = Who(c) + " " + c.section;
-        saw.Bit();
-        // The slot in body space: from just outside the skin to as deep as it's sawn.
-        float outside = 0.01f * c.units;
-        float deep = c.depth * c.units;
-        Vector3 middle = c.entry + c.way * ((deep - outside) * 0.5f);
-        Vector3 halfSize = new Vector3(BladeHalf * c.units, (deep + outside) * 0.5f, c.halfLength);
-        c.middle = middle;
-        c.half = halfSize;
-        if (CutOnContact)
-        {
-            // straight through: no slot sawn first (its walls and its cut begun on every headset were all
-            // thrown away the same frame)
-            SendThrough(c);
-            return;
-        }
-        GillaSaw.Bite(c.wounds, c.section, c.slot, c.normal, middle, c.way, halfSize, false);
-        if (Time.time - c.sentAt >= SendEvery)
-        {
-            c.sentAt = Time.time;
-            Send(c);
-        }
-        if (c.depth >= c.through - 1e-4f)
-        {
-            SendThrough(c);
-        }
-    }
-
-    // Leaves the line of the saw's cut across the blade's plane (normal) within most (m) of axis.
-    internal static Vector3 Across(Vector3 normal, Vector3 axis, float most)
-    {
-        Vector3 a = Vector3.ProjectOnPlane(axis, normal);
-        return Vector3.ClampMagnitude(a, most);
-    }
-
-    // The blade's plane in the body's own space (through where it went in), as the build sends it.
-    private static GillaRip.Along BodyPlane(Cut c)
-    {
-        Vector3 n = c.normal.sqrMagnitude > 1e-8f ? c.normal.normalized : Vector3.up;
-        return GillaRip.Along.Across(n, Vector3.Dot(n, c.entry) + c.shift * c.units);
-    }
-
-    // The blade's plane in the world: its normal, and its offset (dot(normal, a point on it)).
-    private static float Off(Cut c, out Vector3 n)
-    {
-        n = c.worldNormal.sqrMagnitude > 1e-8f ? c.worldNormal.normalized : Vector3.up;
-        Vector3 on = c.wounds != null ? c.wounds.WorldPoint(c.bone, c.entry) : Vector3.zero;
-        return Vector3.Dot(n, on) + c.shift;
-    }
-
-    // Everyone sees the bite (NetworkApe.RPC_SawBite / RPC_SawCorpse: their copies get the slot);
-    // a dummy, with no saw of its own on the network, gets a wound where it went in.
-    private void Send(Cut c)
-    {
-        float off = Off(c, out Vector3 n);
+        float now = Time.time;
+        c.bitten = c.depth;
+        c.touched = now;
         if (c.ape != null)
         {
-            if (Networked(c.ape))
-            {
-                // The bite's all in the body's space (its copies' GillaSaw.Bite), the blade's normal too.
-                c.ape.RPC_SawBite((byte)c.section, (byte)c.slot, c.normal, Vector3.Dot(c.normal, c.entry), c.middle, c.way, c.half);
-            }
-            return;
-        }
-        if (c.dummy != null)
-        {
-            // The dummy's own saw RPC (offline, here): the slot on every copy, in its body's space.
-            c.stabbed = true;
-            c.dummy.SawBite(c.section, c.slot, BodyPlane(c), c.middle, c.way, c.half);
-            return;
-        }
-        if (c.body != null)
-        {
-            NetworkApe me = NetworkApe.Local;
-            if (Networked(me))
-            {
-                me.RPC_SawCorpse(c.body.Id, (byte)c.section, (byte)c.slot, n, off, c.middle, c.way, c.half, false);
-            }
-            else
-            {
-                // offline: what everyone's copy does with RPC_SawCorpse, here
-                bool bleed = Time.time - bodyBledAt >= BodyBleedEvery;
-                if (bleed) bodyBledAt = Time.time;
-                GillaCorpse.SawBite(c.body.Id, c.section, c.slot, c.body.SawAlong(c.section, n, off, c.middle), c.middle, c.way, c.half, bleed);
-            }
-        }
-    }
-
-    private const float BodyBleedEvery = 0.3f;
-    private float bodyBledAt = -10f;
-
-    // Sawn through. An ape: the part comes off for everyone, cut along the blade (RPC_SawThrough; a
-    // head, or the body itself, and they're dead); offline, here. A dummy: torn off, or killed. A body:
-    // everyone's told; its slot stays (a body's parts come off in hands, GillaCorpse's tear).
-    private void SendThrough(Cut c)
-    {
-        c.done = true;
-        Throughs++;
-        LastThroughSection = c.section;
-        Counted(c.wounds, c.section);
-        bool isPart = GillaSaw.PartOf(c.section, out ApePart part);
-        if (isPart && c.wounds != null)
-        {
-            NotTooSmall(c, part);
-        }
-        // The blade cuts on contact, so it may only have touched the side of the body: any cut there kills
-        // (the user: "any part of the head of body kills them"), so the body's cut in two along the blade's
-        // way, where the blade is but no further than BodyOffMiddle from its middle (Christmas fix: it was
-        // always through the middle, so a cut didn't land where the blade went).
-        if (!isPart && c.body == null && c.wounds != null)
-        {
-            Vector3 middle = c.dummy != null ? c.dummy.Middle : (c.ape != null && c.ape.head != null ? c.ape.head.position + c.ape.MiddleFromEyes : Vector3.zero);
-            if (middle != Vector3.zero)
-            {
-                Vector3 wn = c.worldNormal.sqrMagnitude > 1e-8f ? c.worldNormal.normalized : Vector3.up;
-                float d = Vector3.Dot(wn, middle - c.wounds.WorldPoint(c.bone, c.entry));
-                float most = BodyOffMiddle * Mathf.Max(MonsterPlayer.ApeSize, 0.1f);
-                c.shift = Mathf.Abs(d) > most ? d - Mathf.Sign(d) * most : 0f;
-            }
-        }
-        float off = Off(c, out Vector3 n);
-        Vector3 at = c.wounds != null ? c.wounds.WorldPoint(c.bone, c.middle) : Vector3.zero;
-        at -= n * (Vector3.Dot(n, at) - off);   // on the plane (moved, when it was)
-        if (c.ape != null)
-        {
-            if (Networked(c.ape))
-            {
-                // the plane in their body's own space (where it met them here), so every copy is cut there
-                GillaRip.Along through = BodyPlane(c);
-                LastThrough = through;
-                c.ape.RPC_SawThrough((byte)c.section, through.n, through.off);
-            }
-            else if (isPart && c.ape.tearing != null)
-            {
-                GillaSaw.CutPart(c.ape.tearing, part, at, n, Fling(c));
-            }
-            if (!isPart || part == ApePart.Head)
-            {
-                killed[c.wounds] = Time.time;
-            }
+            Sawing = "ape " + c.ape.Owner.PlayerId.ToString();
         }
         else if (c.dummy != null)
         {
-            // Through: the part comes off cut along the blade (the head: it's dead); through its
-            // middle it dies cut in two (GillaDummy.SawThrough, for everyone).
-GillaMonsterKills.Struck(c.dummy);   // counted on the sandbox board if it dies of it
-            c.dummy.SawThrough(c.section, BodyPlane(c));
-            if (!isPart || part == ApePart.Head)
-            {
-                killed[c.wounds] = Time.time;
-            }
+            Sawing = "dummy " + c.dummy.BodyId.ToString();
+        }
+        else
+        {
+            Sawing = "body " + (c.body != null ? c.body.Id : 0).ToString();
+        }
+        Sawing = Sawing + " " + c.section.ToString();
+        Through = 1f;
+        string bone = c.wounds.BodyBone(c.section, c.entry);
+        if (c.wounds.HasBone(bone))
+        {
+            BiteAt = GillaSawStandIns.World(c.wounds, bone, c.entry + c.way * (c.bitten * 0.5f));
+            BiteNormal = (GillaSawStandIns.World(c.wounds, bone, c.entry + c.along.n * 0.05f) - GillaSawStandIns.World(c.wounds, bone, c.entry)).normalized;
+            BiteWay = (GillaSawStandIns.World(c.wounds, bone, c.entry + c.way * 0.05f) - GillaSawStandIns.World(c.wounds, bone, c.entry)).normalized;
+        }
+        Send(c);
+        Bites++;
+        c.done = true;
+        SendThrough(c);
+        Throughs++;
+        LastThroughSection = c.section;
+        LastThrough = c.along;
+        UnityEngine.Object who = c.ape != null ? (UnityEngine.Object)c.ape : (c.dummy != null ? (UnityEngine.Object)c.dummy : c.body);
+        outFirst.Add((who, c.section));
+        if (c.section <= GoreSection.Torso && (c.ape != null || c.dummy != null))
+        {
+            killed[who] = Time.time + 0.75f;
+            int owner = c.ape != null ? c.ape.Owner.PlayerId : c.dummy.BodyId;
+            killedOwners[owner] = Time.time + 0.75f;
+        }
+        sprayIn = 0f;
+        bitsIn = 0f;
+        Spray(c, at, onBar, barWay, dt);
+    }
+
+    // The blade's plane turned toward the limb's axis till it's at most `most` degrees off square to it.
+    private static Vector3 Across(Vector3 normal, Vector3 axis, float most)
+    {
+        if (Vector3.Dot(normal, axis) < 0f)
+        {
+            axis = -axis;
+        }
+        if (Vector3.Angle(normal, axis) <= most)
+        {
+            return normal;
+        }
+        Vector3 side = Vector3.ProjectOnPlane(normal, axis);
+        if (side.sqrMagnitude < 1e-10f)
+        {
+            return axis;
+        }
+        float r = most * Mathf.Deg2Rad;
+        return (axis * Mathf.Cos(r) + side.normalized * Mathf.Sin(r)).normalized;
+    }
+
+    // The slot, to everyone (its middle, way in, and half sizes: 4.5 mm thick, its half width across the
+    // part, half its depth from 9 mm outside the part in).
+    private void Send(Cut c)
+    {
+        Vector3 from = c.entry - c.way * 0.009f;
+        Vector3 to = c.entry + c.way * c.bitten;
+        Vector3 middle = (from + to) * 0.5f;
+        Vector3 half = new Vector3(0.0045f, c.halfWidth, (c.bitten + 0.009f) * 0.5f);
+        if (c.ape != null)
+        {
+            c.ape.RPC_SawBite((byte)c.section, (byte)c.slot, c.along.n, c.along.off, middle, c.way, half);
+        }
+        else if (c.dummy != null)
+        {
+            c.dummy.SawBite(c.section, c.slot, c.along, middle, c.way, half);
         }
         else if (c.body != null)
         {
             NetworkApe me = NetworkApe.Local;
             if (Networked(me))
             {
-                me.RPC_SawCorpse(c.body.Id, (byte)c.section, (byte)c.slot, n, off, c.middle, c.way, c.half, true);
+                me.RPC_SawCorpse(c.body.Id, (byte)c.section, (byte)c.slot, c.along.n, c.along.off, middle, c.way, half, false);
             }
             else
             {
-                // offline: sawn through here (a part off along the blade, or the body cut in two)
-                GillaRip.Along along = c.body.SawAlong(c.section, n, off, c.middle);
-                LastThrough = along;
-                GillaCorpse.SawThrough(c.body.Id, c.section, along);
+                GillaCorpse.SawBite(c.body.Id, c.section, c.slot, c.along, middle, c.way, half, false);
             }
-            c.body.Stab(c.section, c.entry, 0.04f * c.units);
-        }
-        if (isPart && c.wounds != null && c.body == null)
-        {
-            c.wounds.EndKerf(c.slot);
-        }
-        Sawing = "";
-        Through = 1f;
-    }
-
-    // The cut's plane moved (c.shift, along the blade's normal) so what comes off isn't a sliver: an arm keeps
-    // at least LeastArmPiece of it past the cut (the fingertips touched: the hand comes off), a head's cut stays
-    // where the blade is unless that's further than HeadOffMiddle from its middle.
-    private static void NotTooSmall(Cut c, ApePart part)
-    {
-        if (!c.wounds.PartReach(c.section, out Vector3 root, out Vector3 far, out Vector3 middle, out float size))
-        {
-            return;
-        }
-        Vector3 n = c.worldNormal.sqrMagnitude > 1e-8f ? c.worldNormal.normalized : Vector3.up;
-        Vector3 on = c.wounds.WorldPoint(c.bone, c.entry);
-        if (part == ApePart.Head)
-        {
-            float d = Vector3.Dot(n, middle - on);
-            float most = HeadOffMiddle * size;
-            if (Mathf.Abs(d) > most)
-            {
-                c.shift = d - Mathf.Sign(d) * most;
-            }
-            return;
-        }
-        // a stump (sawn before): what's left of it ends at its cut, not at the fingertips it had
-        if (c.wounds.StumpLeft(c.section) && c.wounds.StumpEnd(part, c.bone, root, far, out Vector3 end))
-        {
-            far = end;
-        }
-        float side = Vector3.Dot(n, far - root) >= 0f ? 1f : -1f;   // the fingertips' side of the plane
-        float past = Vector3.Dot(n, far - on);
-        float least = LeastArmPiece * size;
-        if (past * side < least)
-        {
-            c.shift = past - side * least;
         }
     }
 
-    private Vector3 Fling(Cut c)
-    {
-        Vector3 away = c.wounds != null ? c.wounds.WorldWay(c.bone, c.normal) : Vector3.up;
-        return away * 1.2f + Vector3.up * 0.8f;
-    }
-
-    private static bool Networked(NetworkApe a)
-    {
-        return a != null && a.Object != null && a.Object.IsValid && a.Runner != null && a.Runner.IsRunning;
-    }
-
-    private static string Who(Cut c)
+    // The cut, to everyone: the part comes off along it.
+    private void SendThrough(Cut c)
     {
         if (c.ape != null)
         {
-            return "ape";
+            if (Networked(c.ape))
+            {
+                c.ape.RPC_SawThrough((byte)c.section, c.along.n, c.along.off);
+            }
         }
-        if (c.dummy != null)
+        else if (c.dummy != null)
         {
-            return "dummy";
+            c.dummy.SawThrough(c.section, c.along);
         }
-        return "body";
+        else if (c.body != null)
+        {
+            NetworkApe me = NetworkApe.Local;
+            if (Networked(me))
+            {
+                // RECOVERY: unsure — three Vector3 getters in the build (taken as zero: unused when through)
+                me.RPC_SawCorpse(c.body.Id, (byte)c.section, (byte)c.slot, c.along.n, c.along.off, Vector3.zero, Vector3.zero, Vector3.zero, true);
+            }
+            else
+            {
+                GillaCorpse.SawThrough(c.body.Id, c.section, c.along);
+            }
+        }
     }
 
-    private void Spray(Cut c, Vector3 at, Vector3 outward, float dt)
+    // RECOVERY: the build checks Object, Object.Runner and Runner's own check of the object (Exists, as the
+    // project's GillaBackpack has it).
+    private static bool Networked(NetworkApe a)
     {
-        sprayIn -= dt;
-        if (sprayIn > 0f)
-        {
-            return;
-        }
-        sprayIn = 0.09f;
+        return a != null && a.Object != null && a.Object.Runner && a.Object.Runner.Exists(a.Object);
+    }
+
+    // Blood off the blade (a jet out of the cut, mostly the way the chain runs) and bits, and the hand buzzing.
+    private void Spray(Cut c, Vector3 at, Vector3 onBar, Vector3 barWay, float dt)
+    {
         Material blood = null;
         if (c.ape != null && c.ape.tearing != null)
         {
@@ -1086,116 +1105,48 @@ GillaMonsterKills.Struck(c.dummy);   // counted on the sandbox board if it dies 
         {
             blood = c.dummy.tearing.bloodMaterial;
         }
-        if (blood == null)
+        else if (c.body != null)
         {
-            return;
+            blood = c.body.BloodMaterial;
         }
-        Vector3 dir = (outward + UnityEngine.Random.insideUnitSphere * 0.5f + Vector3.up * 0.3f).normalized;
-        Blood.Burst(at, dir, blood, 0.1f);
-    }
-
-    // Loose pieces it passes through: sliced in two along the blade (GillaSlice), one a BiteEvery, each
-    // piece once it's JustCut old (so its halves, still on the bar, are cut again while it's held there, down
-    // to GillaSlice's floor). Bodies' halves too (made loose pieces first: GillaCorpse.LoosenHalf). Pieces in
-    // a hand too: whoever's holding one can feed it to the saw. True when any piece is in the bar.
-    private bool Pieces(Vector3 back, Vector3 tip, Vector3 normal, float half, float dt)
-    {
+        sprayIn -= dt;
         bitsIn -= dt;
-        touching.Clear();
-        halvesIn.Clear();
-        GillaSlice.Touching(back, tip, half + Touch, touching, true, null, null, halvesIn);
-        bool any = touching.Count > 0 || halvesIn.Count > 0;
-        if (!MayCutNow)
+        if (blood != null && sprayIn <= 0f)
         {
-            return any;
+            sprayIn = 0.045f;
+            Vector3 way = barWay.normalized;
+            float side = UnityEngine.Random.value < 0.7f ? 1f : -1f;
+            Vector3 outward = (onBar - at).normalized;
+            Vector3 jet = (way * side * 0.8f + outward * 0.4f + Vector3.up * 0.55f + UnityEngine.Random.insideUnitSphere * 0.35f).normalized;
+            Blood.Chain(at, jet, 5, 0);
         }
-        float now = Time.time;
-        // a body's half: made loose pieces here, a part each (every headset makes them alike, told by the slice
-        // below), and the part the bar's in is the one cut, not every part of the half the blade's plane crosses
-        for (int i = 0; i < halvesIn.Count; i++)
+        if (bitsIn <= 0f)
         {
-            GillaCorpse h = halvesIn[i];
-            if (h == null || !h.SlicedAsPiece) continue;
-            List<GillaPieceId> made = GillaCorpse.LoosenHalf(h);
-            if (made == null) continue;
-            float reach = half + Touch + OutBy;
-            for (int k = made.Count - 1; k >= 0; k--)
-            {
-                GillaPieceId m = made[k];
-                if (m != null && !touching.Contains(m) && BarIn(m, back, tip, reach))
-                {
-                    touching.Insert(0, m);
-                }
-            }
-            break;
+            bitsIn = 0.16f;
+            Vector3 dir = (barWay.normalized + Vector3.up).normalized;
+            Blood.Chain(at, dir, 0, 1);
         }
-        for (int i = 0; i < touching.Count; i++)
+        InputDevice hand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        if (hand.isValid)
         {
-            GillaPieceId p = touching[i];
-            if (p == null || now - p.bornAt < JustCut || !GillaSlice.Ready(p))
-            {
-                continue;
-            }
-            Vector3 point = ClosestOn(p, back, tip);
-            PieceKey key = p.key;
-            if (GillaSlice.Slice(p, point, normal, out byte frame, out Vector3 localPoint, out Vector3 localNormal))
-            {
-                Slices++;
-                lastCutAt = now;
-                NetworkApe me = NetworkApe.Local;
-                if (key.kind != PieceKey.Here && Networked(me))
-                {
-                    me.RPC_SawSlice(key.kind, key.id, key.part, key.path, frame, localPoint, localNormal);
-                }
-                saw.Bit();
-                if (bitsIn <= 0f && p.blood != null)
-                {
-                    bitsIn = 0.2f;
-                    // blood where the blade met it (its box's nearest point to the bar there)
-                    Blood.Burst(LastPieceAt, (Vector3.up + normal * 0.3f).normalized, p.blood, 0.08f);
-                }
-                break;
-            }
+            hand.SendHapticImpulse(0u, 0.85f, Mathf.Max(dt + dt, 0.03f));
         }
-        return any;
     }
 
-    // The bar's point nearest the piece's middle (the plane through it is the blade's, wherever on the bar
-    // it is); LastPieceAt: the piece's own nearest point to it (where the blade meets it, for its blood).
-    private static Vector3 LastPieceAt;
-
-    // Whether the bar (a-b) is within reach of the piece's box.
-    private static bool BarIn(GillaPieceId p, Vector3 a, Vector3 b, float reach)
-    {
-        Bounds box = p.Bounds;
-        Vector3 ab = b - a;
-        float t = ab.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector3.Dot(box.center - a, ab) / ab.sqrMagnitude) : 0f;
-        return box.SqrDistance(a + ab * t) <= reach * reach;
-    }
-
-    private static Vector3 ClosestOn(GillaPieceId p, Vector3 a, Vector3 b)
-    {
-        Bounds box = p.Bounds;
-        Vector3 c = box.center;
-        Vector3 ab = b - a;
-        float t = ab.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector3.Dot(c - a, ab) / ab.sqrMagnitude) : 0f;
-        Vector3 on = a + ab * t;
-        LastPieceAt = box.ClosestPoint(on);
-        return on;
-    }
-
+    // The bar stopped (or isn't there): what it had to come out of is forgotten, old cuts let go.
     private void Forget()
     {
-        cuts.Clear();
+        outFirst.Clear();
+        hadBar = false;
+        for (int i = cuts.Count - 1; i >= 0; i--)
+        {
+            if (cuts[i].done || Time.time - cuts[i].touched > 3f)
+            {
+                cuts.RemoveAt(i);
+            }
+        }
     }
 
-    private void OnDisable()
-    {
-        Forget();
-        Sawing = "";
-    }
-
-    // The nearest points of two segments (a0-a1 and b0-b1), and how far apart they are.
     private static float Closest(Vector3 a0, Vector3 a1, Vector3 b0, Vector3 b1, out Vector3 onA, out Vector3 onB)
     {
         Vector3 d1 = a1 - a0;
@@ -1246,5 +1197,50 @@ GillaMonsterKills.Struck(c.dummy);   // counted on the sandbox board if it dies 
         onA = a0 + d1 * s;
         onB = b0 + d2 * t;
         return (onA - onB).magnitude;
+    }
+}
+
+// RECOVERY: stand-ins for build members the project doesn't have yet (GillaWounds is being rebuilt: no On,
+// World, OnBody or Stump(ApePart) in it yet; GillaSandbox has no MayHurt(NetworkApe); the project's
+// GillaSlice.Touching gives no points). Each names the build member it stands for: once that member exists,
+// call it in place of the stand-in. On, World, OnBody, Stump and Touching now forward to the rebuilt members.
+internal static class GillaSawStandIns
+{
+    // build: static GillaWounds GillaWounds.On(Dismemberment copy)
+    public static GillaWounds On(Dismemberment copy)
+    {
+        return GillaWounds.On(copy);
+    }
+
+    // build: Vector3 GillaWounds.World(string bone, Vector3 body)
+    public static Vector3 World(GillaWounds w, string bone, Vector3 body)
+    {
+        return w != null ? w.World(bone, body) : body;
+    }
+
+    // build: Vector3 GillaWounds.OnBody(string bone, Vector3 world)
+    public static Vector3 OnBody(GillaWounds w, string bone, Vector3 world)
+    {
+        return w != null ? w.OnBody(bone, world) : world;
+    }
+
+    // build: bool GillaWounds.Stump(ApePart part)
+    public static bool Stump(GillaWounds w, ApePart part)
+    {
+        return w != null && w.Stump(part);
+    }
+
+    // build: static bool GillaSandbox.MayHurt(NetworkApe a) => !PlayersSafe || Crossed(a, 0f)
+    // RECOVERY: unsure — Crossed (the ape's middle in the PvP area) not in the project; its position stands in.
+    public static bool MayHurt(NetworkApe a)
+    {
+        return !GillaSandbox.PlayersSafe || GillaSandbox.InPvp(a.transform.position, 0f);
+    }
+
+    // build: static void GillaSlice.Touching(Vector3 back, Vector3 tip, float reach, List<(GillaPieceId, Vector3)> found,
+    //        bool all = false, Vector3? back0 = null, Vector3? tip0 = null) -- now in GillaSlice: forwarded.
+    public static void Touching(Vector3 back, Vector3 tip, float reach, List<(GillaPieceId, Vector3)> found, bool all, Vector3? back0, Vector3? tip0)
+    {
+        GillaSlice.Touching(back, tip, reach, found, all, back0, tip0);
     }
 }

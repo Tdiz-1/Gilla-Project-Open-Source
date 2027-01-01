@@ -1,11 +1,16 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP ISIL and its ARM64). TryOnTube: GILLA-LAB's try-on tube. A
+// little ape in your colour floats and turns on a turntable inside it; turn it faster or the other way by
+// running a fingertip round the yellow ring at its foot (a tick of haptics as it goes). A glow rises up the
+// tube when something's bought (Flash). On the MONSTERS tab it shows a monster in the little ape's place
+// (TryOnTube.Monster.cs).
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -47,6 +52,16 @@ public partial class TryOnTube : MonoBehaviour
         Rest();
     }
 
+    // Where the little ape stands, taken once (before it starts floating).
+    private void Rest()
+    {
+        if (rested || ape == null) return;
+        apeRest = ape.transform.localPosition;
+        apeRestTurn = ape.transform.localRotation;
+        rested = true;
+    }
+
+    // The little ape in your fur colour (NetworkBootstrap's local colour).
     private void InYourColour()
     {
         NetworkBootstrap boot = NetworkBootstrap.Instance;
@@ -63,17 +78,16 @@ public partial class TryOnTube : MonoBehaviour
     {
         InYourColour();
         float dt = Time.deltaTime;
-        bool touching = false;
-        if (finger < 0)
+        bool touching;
+        if (finger >= 0)
         {
-            finger = Touching(0f);
-            touching = finger >= 0;
+            touching = Touching(0.02f) == finger;
+            if (!touching) finger = -1;
         }
         else
         {
-            int t = Touching(0.02f);
-            if (t == finger) touching = t >= 0;
-            else finger = -1;
+            finger = Touching(0f);
+            touching = finger >= 0;
         }
 
         if (touching)
@@ -82,12 +96,8 @@ public partial class TryOnTube : MonoBehaviour
             if (!float.IsNaN(lastAngle))
             {
                 float delta = Mathf.DeltaAngle(lastAngle, angle);
-                // the finger's speed, smoothed by time rather than by frame (the same feel at any frame
-                // rate: about half of it each 1/72 s); no frame time, no speed to measure
-                if (dt > 0f)
-                {
-                    spin += (delta / dt - spin) * (1f - Mathf.Exp(-dt * 50f));
-                }
+                // the finger's speed, half-way there each frame
+                spin += (delta / Mathf.Max(dt, 0.0001f) - spin) * 0.5f;
                 Turn(delta);
                 if (Mathf.Abs(delta) > 0.5f)
                 {
@@ -100,7 +110,7 @@ public partial class TryOnTube : MonoBehaviour
         else
         {
             lastAngle = float.NaN;
-            spin = Mathf.Lerp(spin, idleSpin, 1f - Mathf.Exp(dt * -1.5f));
+            spin += (idleSpin - spin) * Mathf.Clamp01(1f - Mathf.Exp(dt * -1.5f));
             Turn(dt * spin);
         }
 
@@ -111,29 +121,21 @@ public partial class TryOnTube : MonoBehaviour
         Float();
     }
 
+    // Whichever is on show (the monster, else the little ape) bobs over the turntable and rocks a little.
     private void Float()
     {
-        // Whichever is on show floats: the little ape, or the monster in its place.
-        Transform t;
-        Vector3 rest;
-        Quaternion restTurn;
+        if (ape == null) return;
+        float phase = Time.time * (6.2831855f / Mathf.Max(bobTime, 0.1f));
+        Vector3 lift = Vector3.up * (hover + Mathf.Sin(phase) * bob);
+        Quaternion wobble = Quaternion.Euler(Mathf.Sin(phase - 1.2f) * rock, 0f, Mathf.Sin(phase * 0.5f) * (rock * 0.6f));
         if (monster != null)
         {
-            t = monster.transform;
-            rest = monsterRest;
-            restTurn = monsterRestTurn;
+            monster.transform.SetLocalPositionAndRotation(monsterRest + lift, monsterRestTurn * wobble);
         }
         else
         {
-            if (ape == null) return;
-            t = ape.transform;
-            rest = apeRest;
-            restTurn = apeRestTurn;
+            ape.transform.SetLocalPositionAndRotation(apeRest + lift, apeRestTurn * wobble);
         }
-        float phase = Time.time * (6.2831855f / bobTime);
-        t.localPosition = rest + Vector3.up * (hover + Mathf.Sin(phase) * bob);
-        Quaternion wobble = Quaternion.Euler(Mathf.Sin(phase - 1.2f) * rock, 0f, Mathf.Sin(phase * 0.5f) * rock * 0.6f);
-        t.localRotation = restTurn * wobble;
     }
 
     private void Turn(float degrees)
@@ -142,8 +144,10 @@ public partial class TryOnTube : MonoBehaviour
         {
             turntable.Rotate(0f, degrees, 0f, Space.Self);
         }
-        if (ring == null) return;
-        ring.localRotation = Quaternion.Euler(0f, degrees, 0f) * ring.localRotation;
+        if (ring != null)
+        {
+            ring.Rotate(0f, degrees, 0f, Space.Self);
+        }
     }
 
     public void TryOn(byte[] bySlot)
@@ -159,14 +163,15 @@ public partial class TryOnTube : MonoBehaviour
         flash = 0f;
     }
 
+    // The glow rises up the tube over 0.9 s, fading as it goes.
     private void Glow(float dt)
     {
-        flash = dt / 0.9f + flash;
+        flash += dt / 0.9f;
         if (glow != null)
         {
             float t = Mathf.Clamp01(flash);
             glow.enabled = t < 1f;
-            glow.transform.localPosition = new Vector3(0f, Mathf.Clamp01(t) * 1.4000001f + 0.55f, 0f);
+            glow.transform.localPosition = new Vector3(0f, Mathf.Clamp01(t) * 1.4f + 0.55f, 0f);
             if (block == null)
             {
                 block = new MaterialPropertyBlock();
@@ -182,19 +187,18 @@ public partial class TryOnTube : MonoBehaviour
         }
     }
 
+    // Which fingertip is on the ring (within slack), or -1.
     private int Touching(float slack)
     {
         if (fingertips == null || ring == null) return -1;
         for (int i = 0; i < fingertips.Length; i++)
         {
             if (fingertips[i] == null) continue;
-            Transform parent = ring.parent;
-            Vector3 p = parent.InverseTransformPoint(fingertips[i].position);
+            Vector3 p = ring.parent.InverseTransformPoint(fingertips[i].position);
             Vector3 c = ring.localPosition;
             float dx = p.x - c.x;
             float dz = p.z - c.z;
-            float dy = Mathf.Abs(p.y - c.y);
-            if (Mathf.Abs(Mathf.Sqrt(dx * dx + dz * dz) - ringRadius) < slack + 0.04f && dy < slack + 0.05f)
+            if (Mathf.Abs(Mathf.Sqrt(dx * dx + dz * dz) - ringRadius) < slack + 0.04f && Mathf.Abs(p.y - c.y) < slack + 0.05f)
             {
                 return i;
             }
@@ -202,6 +206,7 @@ public partial class TryOnTube : MonoBehaviour
         return -1;
     }
 
+    // Round the ring (degrees, clockwise seen from above).
     private float Angle(Vector3 world)
     {
         Vector3 p = ring.parent.InverseTransformPoint(world);

@@ -1,10 +1,15 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
+// Rebuilt from the decompiled IL2CPP build (on this project's older Photon Realtime: LoadBalancingClient
+// where the build has RealtimeClient). How many play Gilla now: a room's master client looks every
+// minute with a short Photon connection of its own (lobby stats), tells the room ("online"), and now
+// and then keeps the count by game mode in the cloud (ReportModes, CloudScript "OnlineReport").
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -30,18 +35,13 @@ public partial class GillaOnline : MonoBehaviour
     private static int lastCount = -1;
     private static float lastCountAt = -999f;
     private static readonly FieldInfo CloudField = typeof(NetworkRunner).GetField("_cloudServices", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo BootRunnerField = typeof(NetworkBootstrap).GetField("runner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic); /* ? */
 
     public static string LastLook { get; private set; } = "";
     public static string TellReply { get; private set; } = "";
 
-    private static NetworkRunner BootRunner(NetworkBootstrap boot) /* ? */
+    private static NetworkRunner BootRunner(NetworkBootstrap boot)
     {
-        if (boot == null || BootRunnerField == null)
-        {
-            return null;
-        }
-        return BootRunnerField.GetValue(boot) as NetworkRunner;
+        return boot != null ? boot.Runner : null;
     }
 
     public static int Total
@@ -159,25 +159,10 @@ public partial class GillaOnline : MonoBehaviour
         return s;
     }
 
-    private static Photon.Realtime.AuthenticationValues ToRealtimeAuth(Fusion.Photon.Realtime.AuthenticationValues auth) /* ? */
-    {
-        if (auth == null)
-        {
-            return null;
-        }
-        Photon.Realtime.AuthenticationValues a = new Photon.Realtime.AuthenticationValues(auth.UserId);
-        a.AuthType = (Photon.Realtime.CustomAuthenticationType)(int)auth.AuthType;
-        a.AuthGetParameters = auth.AuthGetParameters;
-        if (auth.AuthPostData != null)
-        {
-            a.SetAuthPostData(auth.AuthPostData as string);
-        }
-        return a;
-    }
-
     private IEnumerator Look(NetworkRunner runner)
     {
         string refused = null;
+        ByMode modes = null;
         int lobbies = 0;
         int lobbyCount = 0;
         int appStats = 0;
@@ -186,24 +171,11 @@ public partial class GillaOnline : MonoBehaviour
         looking = true;
         lastLook = Time.unscaledTime;
         float began = Time.realtimeSinceStartup;
-        Fusion.Photon.Realtime.AuthenticationValues auth = null;
-        if (NetworkBootstrap.ShiftAuthNeeded)
-        {
-            string ticket = null;
-            yield return ShiftAuth.RefreshPhotonTicket((bool ok, string fresh) => { ticket = ok ? fresh : null; });
-            if (string.IsNullOrEmpty(ticket))
-            {
-                Finish("no ShiftAuth ticket, so not this time");
-                yield break;
-            }
-            auth = NetworkBootstrap.TicketAuth(ticket);
-        }
 
         FusionAppSettings config = PhotonAppSettings.Global.AppSettings.GetCopy();
         Photon.Realtime.AppSettings settings = ToRealtimeSettings(config); /* ? */
         c = new Photon.Realtime.LoadBalancingClient(settings.Protocol); /* ? */
         client = c;
-        c.AuthValues = ToRealtimeAuth(auth); /* ? */
         refused = null;
         appStats = -1;
         lobbies = -1;
@@ -231,6 +203,8 @@ public partial class GillaOnline : MonoBehaviour
                     }
                     lobbies = sum;
                     lobbyCount = counts.Length;
+                    // Per lobby: its name (213), players (229) and rooms (228), counted by game mode.
+                    modes = ByMode.Of(response[213] as string[], counts, response[228] as int[]);
                 }
             }
         };
@@ -289,6 +263,7 @@ public partial class GillaOnline : MonoBehaviour
         {
             lastCount = count;
             lastCountAt = Time.unscaledTime;
+            if (modes != null) ReportModes(modes);
         }
 
         string timing = string.Format("{0:0.0} s", Time.realtimeSinceStartup - began);
@@ -384,6 +359,70 @@ public partial class GillaOnline : MonoBehaviour
         client.OpResponseReceived -= answer;
         TellReply = "not sent";
         return false;
+    }
+
+    // One custom property of the room the runner is in, through its own Photon client.
+    public static bool PutOnRoom(NetworkRunner runner, string key, int value)
+    {
+        Photon.Realtime.LoadBalancingClient c = RoomClient(runner);
+        if (c == null || c.CurrentRoom == null) return false;
+        ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable();
+        props.Add(key, value);
+        return c.CurrentRoom.SetCustomProperties(props);
+    }
+
+    // The players by game mode, kept in the cloud (CloudScript "OnlineReport"). Every room's master
+    // counts, so each sends only 1 time in "rooms" (at random), and never from the editor.
+    private static void ReportModes(ByMode m)
+    {
+        if (Application.isEditor) return;
+        if (m.rooms > 1 && UnityEngine.Random.value >= 1.0 / m.rooms) return;
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args.Add("regular", m.regular);
+        args.Add("monster", m.monster);
+        args.Add("splash", m.splash);
+        args.Add("sandbox", m.sandbox);
+        args.Add("pvp", m.pvp);
+        args.Add("other", m.other);
+        args.Add("older", m.older);
+        args.Add("rooms", m.rooms);
+        if (GillaPhotonVersion.BuildCode > 0) args.Add("build", GillaPhotonVersion.BuildCode);
+        GillaCloud.FlushBoundsRipple("OnlineReport", args, _ => { }, said => Debug.Log("[GillaOnline] the modes' count wasn't kept: " + said));
+    }
+
+    // Players counted by game mode from the lobby stats (lobby names hold the kind's code).
+    public class ByMode
+    {
+        public int regular;
+        public int monster;
+        public int splash;
+        public int sandbox;
+        public int pvp;
+        public int other;
+        public int older;   // in lobbies of another network version
+        public int rooms;
+        private static readonly System.Text.RegularExpressions.Regex Version = new System.Text.RegularExpressions.Regex("-v(\\d+)-");
+
+        public static ByMode Of(string[] names, int[] peers, int[] games)
+        {
+            ByMode m = new ByMode();
+            if (peers == null) return m;
+            for (int i = 0; i < peers.Length; i++)
+            {
+                string name = names != null && i < names.Length ? names[i] ?? "" : "";
+                int p = peers[i];
+                if (games != null && i < games.Length) m.rooms += games[i];
+                if (name.Contains("-" + NetworkBootstrap.KindCode(NetworkBootstrap.Lobby.Monster) + "-")) m.monster += p;
+                else if (name.Contains("-" + NetworkBootstrap.KindCode(NetworkBootstrap.Lobby.Splash) + "-")) m.splash += p;
+                else if (name.Contains("-" + NetworkBootstrap.KindCode(NetworkBootstrap.Lobby.Sandbox) + "-")) m.sandbox += p;
+                else if (name.Contains("-" + NetworkBootstrap.KindCode((NetworkBootstrap.Lobby)4) + "-")) m.pvp += p;
+                else if (name.StartsWith("Gilla") && name.EndsWith("-lobby")) m.regular += p;
+                else m.other += p;
+                System.Text.RegularExpressions.Match v = Version.Match(name);
+                if (v.Success && v.Groups[1].Value != NetworkBootstrap.NetVersion.ToString()) m.older += p;
+            }
+            return m;
+        }
     }
 
     private static Photon.Realtime.LoadBalancingClient RoomClient(NetworkRunner runner)

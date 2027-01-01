@@ -1,35 +1,47 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// The shipped build's broken arms (rebuilt from its metadata: no method bodies survived): your own
-// arms that something heavy came down on without taking them off (a door's slab grazing one: GillaDoor
-// MeetYou). An arm stays broken till you're whole again (HealAll: a respawn); Snap is the crack of it.
-// Your own state only: nothing here is networked, and nothing is broken unless something breaks it.
-// hand: 0 the left, 1 the right (as GillaDoor's and NetworkApe's hands are numbered).
+// Rebuilt from the decompiled build (round 3).
+// Your own arms that something heavy came down on without taking them off (a door's slab grazing one).
+// An arm stays broken till you're whole again (HealAll: a respawn); a monster's arms never count as broken.
+// Breaking one buzzes that hand's controller; Snap is the crack of it (Gilla_BoneSnap_1..3).
+// Your own state only: nothing here is networked. hand: 0 the left, 1 the right.
 using UnityEngine;
+using UnityEngine.XR;
 
 public static class GillaBrokenArm
 {
     private static readonly bool[] broken = new bool[2];
     private static AudioClip[] snaps;
 
-    // Whether that arm's broken.
+    // Whether that arm's broken (never while you're the monster).
     public static bool Broken(int hand)
     {
-        return hand >= 0 && hand < broken.Length && broken[hand];
+        if ((uint)hand > 1u)
+        {
+            return false;
+        }
+        return broken[hand] && !MonsterPlayer.IsMonster;
     }
 
+    // Breaks it (once) and buzzes that hand.
     public static void Break(int hand)
     {
-        if (hand < 0 || hand >= broken.Length)
+        if ((uint)hand > 1u || broken[hand])
         {
             return;
         }
         broken[hand] = true;
+        InputDevice device = InputDevices.GetDeviceAtXRNode(hand == 0 ? XRNode.LeftHand : XRNode.RightHand);
+        if (device.isValid)
+        {
+            device.SendHapticImpulse(0u, 1f, 0.35f);
+        }
     }
 
     // Both arms whole again.
@@ -41,39 +53,30 @@ public static class GillaBrokenArm
         }
     }
 
-    // The crack of an arm breaking, there: the snaps in Resources/gillaarmsnap when the project has
-    // them, else your body's own tear sounds, low and short.
+    // The crack of an arm breaking, there.
     public static void Snap(Vector3 at)
     {
         if (snaps == null)
         {
-            snaps = Resources.LoadAll<AudioClip>("gillaarmsnap");
-        }
-        if (snaps != null && snaps.Length > 0)
-        {
-            Sfx.Play(snaps, at, 1f, 0.92f, 1.08f);
-            return;
-        }
-        NetworkBootstrap rig = NetworkBootstrap.Instance;
-        if (rig == null || rig.tearing == null || rig.tearing.copies == null)
-        {
-            return;
-        }
-        Dismemberment[] copies = rig.tearing.copies;
-        for (int i = 0; i < copies.Length; i++)
-        {
-            if (copies[i] != null && copies[i].tearSounds != null && copies[i].tearSounds.Length > 0)
+            System.Collections.Generic.List<AudioClip> found = new System.Collections.Generic.List<AudioClip>();
+            for (int i = 1; i < 4; i++)
             {
-                Sfx.Play(copies[i].tearSounds, at, 0.7f, 1.35f, 1.55f);
-                return;
+                AudioClip clip = GillaContent.Load<AudioClip>("Gilla_BoneSnap_" + i.ToString());
+                if (clip != null)
+                {
+                    found.Add(clip);
+                }
             }
+            snaps = found.ToArray();
         }
+        Sfx.Play(snaps, at, 1f, 0.92f, 1.08f);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Forget()
     {
-        HealAll();
+        broken[0] = false;
+        broken[1] = false;
         snaps = null;
     }
 }

@@ -1,3 +1,11 @@
+// ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
+// Please preserve the original developer credits and attribution.
+// This project contains substantial restoration, development,
+// optimization, and implementation work by the credited developer.
+// Future modifications and contributions should retain existing
+// attribution and acknowledge the original work.
+
 // Runs GillaDeathPinkTest (you die six ways; anything that would draw pink is logged "[DeathPink] ...") in Play
 // mode, then quits. Batch: Unity.exe -batchmode -projectPath P -executeMethod GillaDeathPink.Run -logFile L
 // (no -quit: it quits by itself). Audio muted; the editor stays offline.

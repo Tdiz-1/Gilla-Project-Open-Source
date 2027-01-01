@@ -1,11 +1,12 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled IL2CPP build (not the original source).
 using System;
 using System.Text;
 using UnityEngine;
@@ -26,34 +27,18 @@ public class GillaQuestBoard : MonoBehaviour
 	private const int W = 320;
 	private const int H = 240;
 	private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-	private static readonly Color32[] CoinGold = new Color32[] { new Color32(255, 214, 92, 255), new Color32(232, 184, 60, 255) };
 	private Texture2D tex;
 	private Color32[] px;
 	private MaterialPropertyBlock block;
 	private ScreenFont title;
 	private ScreenFont text;
+	// What was last drawn, as one key: it redraws only when that changes (or when forced).
+	private string shown;
 	private float nextRefresh;
 	private float levelUpUntil;
-	// What was last drawn (compared field by field, not as a key string built every half second): each
-	// quest, its progress and claim, the countdown, the blink (only while something blinks), the xp, the level-up.
-	private bool drawn;
-	private readonly GillaQuests.Quest[] shownQuest = new GillaQuests.Quest[3];
-	private readonly int[] shownProgress = new int[3];
-	private readonly bool[] shownClaimed = new bool[3];
-	private int shownHours;
-	private int shownMinutes;
-	private int shownSeconds;
-	private bool shownBlink;
-	private int shownXp;
-	private bool shownLevelUp;
-	// Past this (m), or out of sight, its half-second tick doesn't redraw it (a claim or a change still does):
-	// nobody can read it then, and it catches up the moment it can be.
-	private const float FarFrom = 15f;
 
 	private void OnEnable()
 	{
-		// each board's half-second tick on its own beat
-		nextRefresh = Time.time + (GetInstanceID() & 7) * 0.06f;
 		foreach (PressKey key in claimKeys)
 		{
 			if (key != null)
@@ -84,25 +69,15 @@ public class GillaQuestBoard : MonoBehaviour
 		Redraw(false);
 	}
 
+	// Twice a second: the countdown and the blink.
 	private void Update()
 	{
-		if (Application.isPlaying && nextRefresh <= Time.time)
+		if (!Application.isPlaying || Time.time < nextRefresh)
 		{
-			nextRefresh = Time.time + 0.5f;
-			if (screen != null)
-			{
-				if (!screen.isVisible)
-				{
-					return;
-				}
-				Camera cam = Camera.main;
-				if (cam != null && (cam.transform.position - screen.transform.position).sqrMagnitude > FarFrom * FarFrom)
-				{
-					return;
-				}
-			}
-			Redraw(false);
+			return;
 		}
+		nextRefresh = Time.time + 0.5f;
+		Redraw(false);
 	}
 
 	private void OnKey(PressKey key)
@@ -110,25 +85,14 @@ public class GillaQuestBoard : MonoBehaviour
 		int index = Array.IndexOf(claimKeys, key);
 		int result = GillaQuests.Claim(index);
 		AudioClip clip;
-		if (result < 1)
+		if (result >= 1)
 		{
-			if (result < 0)
-			{
-				clip = nopeSound;
-			}
-			else
-			{
-				clip = claimSound;
-			}
+			levelUpUntil = Time.time + 3f;
+			clip = levelUpSound != null ? levelUpSound : claimSound;
 		}
 		else
 		{
-			levelUpUntil = Time.time + 3f;
-			clip = levelUpSound;
-			if (!(clip != null))
-			{
-				clip = claimSound;
-			}
+			clip = result < 0 ? nopeSound : claimSound;
 		}
 		if (clip != null)
 		{
@@ -145,68 +109,36 @@ public class GillaQuestBoard : MonoBehaviour
 	private void Redraw(bool force)
 	{
 		TimeSpan untilNew = GillaQuests.UntilNew;
-		bool blink;
-		if (Application.isPlaying)
-		{
-			blink = ((int)(Time.time + Time.time) & 1) == 0;
-		}
-		else
-		{
-			blink = false;
-		}
-		bool levelUp;
-		if (Application.isPlaying)
-		{
-			levelUp = Time.time < levelUpUntil;
-		}
-		else
-		{
-			levelUp = false;
-		}
-		// the blink only shows on a finished quest not yet claimed, or the level-up line
-		bool blinks = levelUp;
-		bool same = drawn && tex != null;
+		bool blink = Application.isPlaying && ((int)(Time.time + Time.time) & 1) == 0;
+		StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < 3; i++)
 		{
-			GillaQuests.Quest q = GillaQuests.QuestAt(i);
-			int progress = GillaQuests.ProgressAt(i);
-			bool claimed = GillaQuests.ClaimedAt(i);
-			if (!claimed && q.goal <= progress)
-			{
-				blinks = true;
-			}
-			if (q != shownQuest[i] || progress != shownProgress[i] || claimed != shownClaimed[i])
-			{
-				same = false;
-			}
-			shownQuest[i] = q;
-			shownProgress[i] = progress;
-			shownClaimed[i] = claimed;
+			sb.Append(GillaQuests.QuestAt(i).text).Append(GillaQuests.ProgressAt(i)).Append(GillaQuests.ClaimedAt(i)).Append('|');
 		}
-		bool blinkShown = blinks && blink;
-		int xp = GillaLevel.Xp;
-		if (untilNew.Hours != shownHours || untilNew.Minutes != shownMinutes || untilNew.Seconds != shownSeconds
-			|| blinkShown != shownBlink || xp != shownXp || levelUp != shownLevelUp)
+		bool levelUp = Application.isPlaying && Time.time < levelUpUntil;
+		string key = string.Concat(new string[]
 		{
-			same = false;
-		}
-		shownHours = untilNew.Hours;
-		shownMinutes = untilNew.Minutes;
-		shownSeconds = untilNew.Seconds;
-		shownBlink = blinkShown;
-		shownXp = xp;
-		shownLevelUp = levelUp;
-		if (!force && same)
+			sb.ToString(),
+			untilNew.Hours.ToString(),
+			":",
+			untilNew.Minutes.ToString(),
+			":",
+			untilNew.Seconds.ToString(),
+			blink.ToString(),
+			GillaLevel.Xp.ToString(),
+			levelUp.ToString()
+		});
+		if (!force && key == shown && tex != null)
 		{
 			return;
 		}
-		drawn = true;
+		shown = key;
 		if (tex == null)
 		{
-			Texture2D t = new Texture2D(320, 240, TextureFormat.RGBA32, false);   // no mips: building them on the CPU each redraw costs more than it gives
+			Texture2D t = new Texture2D(320, 240, TextureFormat.RGBA32, true);
 			t.filterMode = FilterMode.Point;
 			t.wrapMode = TextureWrapMode.Clamp;
-			t.hideFlags = (HideFlags)0x34;
+			t.hideFlags = HideFlags.DontSave;
 			t.name = "GillaQuests";
 			tex = t;
 			px = new Color32[76800];
@@ -221,7 +153,7 @@ public class GillaQuestBoard : MonoBehaviour
 		{
 			text = textFont != null ? new ScreenFont(textFont.text) : null;
 		}
-		Line(title, 12, 9, "Daily Quests", new ScreenFont.Style { scale = 2, colours = GillaBoardLook.White }, false);
+		Line(title, 12, 9, "DAILY QUESTS", new ScreenFont.Style { scale = 2, colours = GillaBoardLook.White }, false);
 		string countdown = string.Concat(new string[]
 		{
 			"NEW IN ",
@@ -242,28 +174,35 @@ public class GillaQuestBoard : MonoBehaviour
 			int goal = q.goal;
 			bool claimed = GillaQuests.ClaimedAt(i);
 			Fill(10, y - 31, 300, 48, GillaBoardLook.Band);
-			ScreenFont nameFont = Measure(title, q.text, 1) > 222 ? text : title;
+			// a name too wide for the title font goes in the smaller one
+			ScreenFont nameFont = Measure(title, q.text, 1) < 223 ? title : text;
 			Line(nameFont, 16, y - 25, q.text, new ScreenFont.Style { scale = 1, colours = claimed ? GillaBoardLook.Dim : GillaBoardLook.White }, false);
-			// the XP in grey, the coins in gold (as the shipped board)
+			// the XP in grey, the coins in gold
 			string xpText = "+" + GillaLevel.ForYou(q.xp).ToString() + " XP   ";
-			string coinText = "+" + 50.ToString() + " COINS";
 			Line(text, 16, y - 12, xpText, new ScreenFont.Style { scale = 1, colours = claimed ? GillaBoardLook.Dim : GillaBoardLook.Soft }, false);
-			Line(text, 16 + Measure(text, xpText, 1), y - 12, coinText, new ScreenFont.Style { scale = 1, colours = claimed ? GillaBoardLook.Dim : CoinGold }, false);
+			int xpWidth = Measure(text, xpText, 1);
+			string coinText = "+" + GillaQuests.CoinsEach.ToString() + " COINS";
+			Line(text, 16 + xpWidth, y - 12, coinText, new ScreenFont.Style { scale = 1, colours = claimed ? GillaBoardLook.Dim : GillaBoardLook.Gold }, false);
 			if (claimed)
 			{
 				Line(text, 16, y, "CLAIMED", new ScreenFont.Style { scale = 1, colours = GillaBoardLook.Dim }, false);
 			}
-			else if (goal <= progress)
+			else if (goal <= progress && (blink || !Application.isPlaying))
 			{
-				if (blink || !Application.isPlaying)
-				{
-					Line(text, 16, y, "DONE! PRESS GET >>", new ScreenFont.Style { bold = true, scale = 1, colours = GillaBoardLook.White }, false);
-				}
+				Line(text, 16, y, "DONE! PRESS GET >>", new ScreenFont.Style { scale = 1, bold = true, colours = GillaBoardLook.White }, false);
 			}
 			string count;
 			if (q.stat == GillaQuests.Stat.FlashlightSeconds)
 			{
-				count = (progress / 60).ToString() + ":" + (progress % 60).ToString("00") + "/" + (goal / 60).ToString() + ":00";
+				count = string.Concat(new string[]
+				{
+					(progress / 60).ToString(),
+					":",
+					(progress % 60).ToString("00"),
+					"/",
+					(goal / 60).ToString(),
+					":00"
+				});
 			}
 			else
 			{
@@ -271,28 +210,35 @@ public class GillaQuestBoard : MonoBehaviour
 			}
 			GillaBoardLook.Box(px, 320, 240, 240, y - 23, 64, 24, claimed ? GillaBoardLook.Edge : GillaBoardLook.Solid);
 			string label = claimed ? "DONE" : (progress < goal ? count : "GET");
-			// (its colour was lost in the build: none drew it red) white, grey once it's claimed
-			Line(text, 272, y - 15, label, new ScreenFont.Style { bold = goal <= progress && !claimed, scale = 1, colours = claimed ? GillaBoardLook.Dim : GillaBoardLook.White }, true);
+			Line(text, 272, y - 15, label, new ScreenFont.Style { scale = 1, bold = goal <= progress && !claimed, colours = claimed ? GillaBoardLook.Dim : GillaBoardLook.White }, true);
 			y += 58;
 		}
 		GillaBoardLook.Rule(px, 320, 240, 10, 309, 211);
 		int into = GillaLevel.IntoLevel;
 		int forNext = GillaLevel.ForNext;
 		string levelLine;
-		if (!(blink && levelUp))
+		if (blink && levelUp)
 		{
-			levelLine = "Level " + GillaLevel.Level.ToString() + "   " + into.ToString() + "/" + forNext.ToString() + " XP";
+			levelLine = "LEVEL UP!  LEVEL " + GillaLevel.Level.ToString();
 		}
 		else
 		{
-			levelLine = "LEVEL UP!  Level " + GillaLevel.Level.ToString();
+			levelLine = string.Concat(new string[]
+			{
+				"LEVEL ",
+				GillaLevel.Level.ToString(),
+				"   ",
+				into.ToString(),
+				"/",
+				forNext.ToString(),
+				" XP"
+			});
 		}
-		Line(text, 14, 219, levelLine, new ScreenFont.Style { bold = levelUp, scale = 1, colours = GillaBoardLook.White }, false);
+		Line(text, 14, 219, levelLine, new ScreenFont.Style { scale = 1, bold = levelUp, colours = GillaBoardLook.White }, false);
 		GillaBoardLook.Box(px, 320, 240, 186, 219, 118, 8, GillaBoardLook.Edge);
-		int denom = forNext < 2 ? 1 : forNext;
-		Fill(188, 221, Mathf.RoundToInt(into * 114f / denom), 4, GillaBoardLook.Solid);
+		Fill(188, 221, Mathf.RoundToInt(into * 114f / (forNext > 1 ? forNext : 1)), 4, GillaBoardLook.Solid);
 		tex.SetPixels32(px);
-		tex.Apply(false);   // made without mips: nothing to rebuild on the CPU
+		tex.Apply(true);
 		if (screen == null)
 		{
 			return;

@@ -17,7 +17,7 @@ MonoBehaviour:
     label: PROPELLER CAP
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 563e49d53d056b74e9c944c7b7557dba, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 99f238ba33b6a554894dc62fdc398b5c, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -31,7 +31,7 @@ MonoBehaviour:
     label: PARTY HAT
     slot: 0
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 4c7a969e7a318654bafb764f3c997dfd, type: 2}
+    prefab: {fileID: 1709254077376921, guid: c36744ede031149419a1ae4c797cdea1, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -45,7 +45,7 @@ MonoBehaviour:
     label: TOP HAT
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: c1a10443e2c39434a8f44c9c747acaa1, type: 2}
+    prefab: {fileID: 1709254077376921, guid: f76f19d4e8fa2dc4da7c6b153be2bdb0, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -59,7 +59,7 @@ MonoBehaviour:
     label: CROWN
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 1c5c46606927dcd49bc601565b9d8691, type: 2}
+    prefab: {fileID: 1709254077376921, guid: e8c53417e8274284d96c244d9cb12cf1, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -73,7 +73,7 @@ MonoBehaviour:
     label: COWBOY HAT
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 3f9b887f9d80e3e4e954acf77f522853, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 728939ceb917cd14097a883afeca21df, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -87,7 +87,7 @@ MonoBehaviour:
     label: BASEBALL CAP
     slot: 0
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 230b4d6205190804d978d20329b2d2eb, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 807b9e155d6e8cf4aac17ff4944739e4, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -101,7 +101,7 @@ MonoBehaviour:
     label: VIKING HELMET
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: df4bc5d6d98130c408318d4197aa1345, type: 2}
+    prefab: {fileID: 1709254077376921, guid: f829a4b9a4ac0b244a838d3522a20cc6, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -115,7 +115,7 @@ MonoBehaviour:
     label: CHEF HAT
     slot: 0
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 1406f1eac06bf0247b4297d7b05bbe63, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 4d94f9ddcf8f43945a29edde7a79b946, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -129,7 +129,7 @@ MonoBehaviour:
     label: BEANIE
     slot: 0
     price: 500
-    prefab: {fileID: 1709254077376921, guid: cb43cfa118ee2f4479914a92332bd583, type: 2}
+    prefab: {fileID: 1709254077376921, guid: ed19f5192d0d8d24aa0f4e16364f8a6e, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -143,7 +143,7 @@ MonoBehaviour:
     label: SHADES
     slot: 1
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 411ae55eb0e96764d990da9d88207cf0, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 7475feaceb649a44290da402a2e49503, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -157,7 +157,7 @@ MonoBehaviour:
     label: BUNNY EARS
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 92ddce8fa31768442af6649a56377071, type: 2}
+    prefab: {fileID: 1709254077376921, guid: e10c66a1c71ecc84a9acdc1292f59e3f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -171,7 +171,7 @@ MonoBehaviour:
     label: WIZARD HAT
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 2d96f63fc0580b64d81753c6fa9aa98c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: fdc4dcfba5171a145ae4aaa49f9a6d7f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -185,7 +185,7 @@ MonoBehaviour:
     label: BOW TIE
     slot: 3
     price: 500
-    prefab: {fileID: 1709254077376921, guid: e192c05bf238c7f488cce8941f4426f8, type: 2}
+    prefab: {fileID: 1709254077376921, guid: fa458a30ab4d19e438b4c5e7f3622e6b, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -199,7 +199,7 @@ MonoBehaviour:
     label: NECKTIE
     slot: 3
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 870b99a90aa208e4598ac4bbbc65b36c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: b0fe1b2c74c83374bae03349bb4a0b1c, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -213,7 +213,7 @@ MonoBehaviour:
     label: GOLD CHAIN
     slot: 3
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: dfb2cbe429f763e4b9eff2307e54f63c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 5ee022fee8d56704b819f1b5ed1ce5ff, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -227,7 +227,7 @@ MonoBehaviour:
     label: SCARF
     slot: 3
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 7c08b54bb8c2df645bffd0947e7f257c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: ed04a4cfac80ee04cb7f4e3c6a096f6f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -241,7 +241,7 @@ MonoBehaviour:
     label: BANDANA
     slot: 3
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 2a84f358de45e5d4f9d273068ad232be, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 47ee9db86436bf24abd5e0e2786460b8, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -255,7 +255,7 @@ MonoBehaviour:
     label: BACKPACK
     slot: 5
     price: 750
-    prefab: {fileID: 1709254077376921, guid: d25d79ef17c57a145a0ba5c7eda1983d, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 9f835f7e1559b43408c8ee2f236b6312, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -269,7 +269,7 @@ MonoBehaviour:
     label: ANGEL WINGS
     slot: 5
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: f1d4cb86607d98c44b14fc9095456c5c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 15c63b7b373a94544b5831595d6e7dae, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -283,7 +283,7 @@ MonoBehaviour:
     label: BAT WINGS
     slot: 5
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 41578b7a624f27648b4071df7e6e462c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 1829dbe31b688f542a60fb3cc4088670, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -297,7 +297,7 @@ MonoBehaviour:
     label: CAPE
     slot: 5
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 4d985ac28899d0646a60845a59af844c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 0a836e3dbab767241b410d015bcd3e7f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -311,7 +311,7 @@ MonoBehaviour:
     label: JETPACK
     slot: 5
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: ca3db76d7ecdd7f4ba876caf783e77f4, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 4a3cdcaad6cc3ae47a7c7b6bcdf0a3b1, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -325,7 +325,7 @@ MonoBehaviour:
     label: TURTLE SHELL
     slot: 5
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 378628076bacdbf42a8e9d4ba5aaae5f, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 8c150161fc984354e8c598c370d0d51b, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -410,7 +410,7 @@ MonoBehaviour:
     slot: 2
     price: 500
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: bf9077c47a98d6a4cb0f5343fbf2ebbd, type: 3}
+    eyeTexture: {fileID: 2800000, guid: 358d883cb1b588a40a409a0514f84471, type: 3}
     eyeScale: 1
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -424,7 +424,7 @@ MonoBehaviour:
     slot: 2
     price: 500
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: b6b7f3bf972e8bf4a9a10d7142c3a5a7, type: 3}
+    eyeTexture: {fileID: 2800000, guid: ba54016d0fec05a439c2d6a00fa27ab4, type: 3}
     eyeScale: 1
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -438,7 +438,7 @@ MonoBehaviour:
     slot: 2
     price: 500
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: f3dced8e687a143478a7dbe312c2f099, type: 3}
+    eyeTexture: {fileID: 2800000, guid: 7197e249fa5912a459e5040d3213544a, type: 3}
     eyeScale: 1
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -452,7 +452,7 @@ MonoBehaviour:
     slot: 2
     price: 500
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: f790705cfb2bff44fa60dfe581dfc804, type: 3}
+    eyeTexture: {fileID: 2800000, guid: 08e25d2c3ef674245847b6b2a9d67723, type: 3}
     eyeScale: 1
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -466,7 +466,7 @@ MonoBehaviour:
     slot: 2
     price: 750
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: 5ab2bfcc81b626a489db66d7cfc94928, type: 3}
+    eyeTexture: {fileID: 2800000, guid: a8be0350f6836e2448f2c26d713cf42b, type: 3}
     eyeScale: 1
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -480,7 +480,7 @@ MonoBehaviour:
     slot: 2
     price: 750
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: ab0ed1cf0127e994fa88cea0146105d5, type: 3}
+    eyeTexture: {fileID: 2800000, guid: 0ec21d2ad2f334f41bef210bcacfab79, type: 3}
     eyeScale: 1
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -494,7 +494,7 @@ MonoBehaviour:
     slot: 2
     price: 750
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: 3d89ae679aac21f4fb821f022003f409, type: 3}
+    eyeTexture: {fileID: 2800000, guid: 2ae8c8284ba3bec4ab0afe98218d3acd, type: 3}
     eyeScale: 1.35
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -508,7 +508,7 @@ MonoBehaviour:
     slot: 2
     price: 750
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: 090a5ca88295a614397d818bc5e7a002, type: 3}
+    eyeTexture: {fileID: 2800000, guid: d859710ce13efc748920b8aa8a7c1f46, type: 3}
     eyeScale: 1.45
     eyeTurn: 0
     eyeMaterial: {fileID: 0}
@@ -521,7 +521,7 @@ MonoBehaviour:
     label: REAPER
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: a02b9ad4c85f3364eb64479eca40a484, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 5854b2d30880b1c4a933496aa98f81ea, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -535,7 +535,7 @@ MonoBehaviour:
     label: REAPER HOOD
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 8e733f13c25e5a741bf62a74d655d9d6, type: 2}
+    prefab: {fileID: 1709254077376921, guid: b68b806059f1fb740a2b734ab1957731, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -549,7 +549,7 @@ MonoBehaviour:
     label: SOUL SCYTHE
     slot: 7
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 453a828da72d8c141b05998f6a4cea3b, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 15e35c65971d3a34ca34acdf4838cf1e, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -563,7 +563,7 @@ MonoBehaviour:
     label: VOID WALKER
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 72904fce502c47e4090adb4c730a9776, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 00f5a259b89355040b579eefa16305b0, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -577,7 +577,7 @@ MonoBehaviour:
     label: ORBIT CROWN
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 39a17c1539c0fb94ba5701b340268298, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 11cf4ed191c839c4e99325041a45cbf3, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -591,7 +591,7 @@ MonoBehaviour:
     label: BLACK HOLE
     slot: 7
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 2a2d36cb96e196e428a486202deaac48, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 94662867583b7b14d99b51c48b7956e1, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -605,7 +605,7 @@ MonoBehaviour:
     label: DRAGON
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 7e76ee37b2354e34a8c4b560fe3eb93a, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 66d2f747acf1c48428a10ced99584792, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -619,7 +619,7 @@ MonoBehaviour:
     label: DRAGON HORNS
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: a2354165201f65d498dd13f1bb8959d7, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 3c2d47da998eff9488feba16d940821b, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -633,7 +633,7 @@ MonoBehaviour:
     label: DRAGON WINGS
     slot: 5
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: bd4fe498ccb975347b75d984fdd5b2d7, type: 2}
+    prefab: {fileID: 1709254077376921, guid: b88873dda2cfbed4c948113ce1f953f3, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -647,7 +647,7 @@ MonoBehaviour:
     label: DRAGON TAIL
     slot: 3
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 755ea3f6a123d8f4ea386ee68ae11596, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 54d3048a1423b6c46b1b6fcb2d418fb3, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -661,7 +661,7 @@ MonoBehaviour:
     label: OG BADGE
     slot: 3
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 93e6cfe18ff586640bf4d1cb1407e420, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 535fd99b08423884e83560428b6b3d1e, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -675,7 +675,7 @@ MonoBehaviour:
     label: OG GLASSES
     slot: 1
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 11636277319a7684a8df0ecfc8984ed4, type: 2}
+    prefab: {fileID: 1709254077376921, guid: bf90d7004a131b5459d31368c66bc303, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -703,7 +703,7 @@ MonoBehaviour:
     label: VIP SUIT
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 5a540d9ccb0b2b846bc3930cfbb64207, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 86213eef5e829884894527ac8daa5985, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -717,7 +717,7 @@ MonoBehaviour:
     label: VIP FEDORA
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 3d9bc4599556c0a48a979f0dec06fbc0, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 8622e57e0022f6d4e9a57bc285871831, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -731,7 +731,7 @@ MonoBehaviour:
     label: VIP TIE
     slot: 3
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 7064127665d77d542b13eb6047e0cde9, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 6565c5238a5d1dc46b46e170c25f7a74, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -759,7 +759,7 @@ MonoBehaviour:
     label: OG MONKEY
     slot: 7
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: f29c0d27d46b77f40903dc00e584fd13, type: 2}
+    prefab: {fileID: 1709254077376921, guid: bcff12fc184a79e46b65091d670b19bf, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -773,7 +773,7 @@ MonoBehaviour:
     label: COCONUT HAT
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: d39312fd6278f7f4597f735f382cd00e, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 7fdbd824d376b6c4f80636c511336aa0, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -787,7 +787,7 @@ MonoBehaviour:
     label: PACIFIER
     slot: 8
     price: 500
-    prefab: {fileID: 1709254077376921, guid: bfef4959261ba5640b31c9194ceaeb95, type: 2}
+    prefab: {fileID: 1709254077376921, guid: b35bb6cc80474a242a393d42791204f2, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -801,7 +801,7 @@ MonoBehaviour:
     label: DIAPER
     slot: 3
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 272530335131e164bb63f78325dc44ee, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 758e47dd28a5e534b9e1b3129e145825, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -816,10 +816,10 @@ MonoBehaviour:
     slot: 2
     price: 750
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: cdabf134668df0b49a811343503f43d7, type: 3}
+    eyeTexture: {fileID: 2800000, guid: 69504eeab3a2e6c4495bb1f57428b2d8, type: 3}
     eyeScale: 1
     eyeTurn: 0
-    eyeMaterial: {fileID: 2100000, guid: 6ee00b78df493834ebb1838ad422f948, type: 2}
+    eyeMaterial: {fileID: 2100000, guid: e97aa0dd70a49104fa62b64c3abfbe7b, type: 2}
     comesWith: VIPSuit
     wornWith:
     retired: 0
@@ -829,7 +829,7 @@ MonoBehaviour:
     label: HARD HAT
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: c30e4b8e5048ba249aca5e1f0f4d9daa, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 05a5f37d14b974242800a85dd7de8ab9, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -844,7 +844,7 @@ MonoBehaviour:
     slot: 2
     price: 500
     prefab: {fileID: 0}
-    eyeTexture: {fileID: 2800000, guid: 426c294401ba1344f8a14165b52dc608, type: 3}
+    eyeTexture: {fileID: 2800000, guid: 7c6b00cc2e493a648934c375940c1291, type: 3}
     eyeScale: 1
     eyeTurn: 40
     eyeMaterial: {fileID: 0}
@@ -857,7 +857,7 @@ MonoBehaviour:
     label: SAMURAI HAT
     slot: 0
     price: 0
-    prefab: {fileID: 1709254077376921, guid: c0553402fa3655a42aba62f1cd373137, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 71f2ea807052ac94d86f46d15a848a0e, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -871,7 +871,7 @@ MonoBehaviour:
     label: BUCKET HAT
     slot: 0
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 65ae70841e2c85a46a214f66b423a10b, type: 2}
+    prefab: {fileID: 1709254077376921, guid: ad277d5216f929e4ba8a76306a9b7a96, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -885,7 +885,7 @@ MonoBehaviour:
     label: WATERMELON HAT
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: c88042bc201dec5459862fe0edee3048, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 7ef0e8582c560c8479379177914e0028, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -899,7 +899,7 @@ MonoBehaviour:
     label: SHIESTY
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 5588227190506ce4284d09c81a079474, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 2a5abe6e933e485449444066488f5bdc, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -913,7 +913,7 @@ MonoBehaviour:
     label: ICED SHADES
     slot: 1
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 2c1b44ce3464bb24cbf8094628447611, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 56435c263d7dbbc4c9aefd0aea2fafec, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -927,7 +927,7 @@ MonoBehaviour:
     label: ICED CHAIN
     slot: 3
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: f6afa4a1982974e449b065946ffe70e8, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 6eee0fda64d45394b851d5a27c008ae7, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -941,7 +941,7 @@ MonoBehaviour:
     label: PLUNGER
     slot: 0
     price: 500
-    prefab: {fileID: 1709254077376921, guid: daa4639d0f3b24543a2c64bfa0812e8f, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 841ecd84c9f79a448a3153007a6296ff, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -955,7 +955,7 @@ MonoBehaviour:
     label: BUCK TEETH
     slot: 8
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 945a50d1a9c731e4cb47320ec5e14e4a, type: 2}
+    prefab: {fileID: 1709254077376921, guid: c717016ff95fbcd4aae9ee6524e19be2, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -969,7 +969,7 @@ MonoBehaviour:
     label: CLOWN NOSE
     slot: 1
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 7cf8d9e2fc8503e46b22510a284388be, type: 2}
+    prefab: {fileID: 1709254077376921, guid: c1ed6d0b39dce4845a8fe0ff74bf145a, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -983,7 +983,7 @@ MonoBehaviour:
     label: DUCK FLOATY
     slot: 3
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 65e25789c7fe29349a45911d4a332bbe, type: 2}
+    prefab: {fileID: 1709254077376921, guid: cae76dc7586c2c7469b6a2f656a99f8f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -997,7 +997,7 @@ MonoBehaviour:
     label: CAT EARS
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 8f912b2cd16fd2743921b17bece6027c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: f6ff9ac30bf273149b746f2777f15a88, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1011,7 +1011,7 @@ MonoBehaviour:
     label: DOG EARS
     slot: 0
     price: 750
-    prefab: {fileID: 1709254077376921, guid: a21ca1dbf32c69844b627bdc77198f9f, type: 2}
+    prefab: {fileID: 1709254077376921, guid: bd96d019533eafb4da9553c6559561a8, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1025,7 +1025,7 @@ MonoBehaviour:
     label: OUTLAW HAT
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 38e8055195f12a946a70a5239990d562, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 15994b830ac8a9d4bb888abae8eb5cf0, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1039,7 +1039,7 @@ MonoBehaviour:
     label: MOUSTACHE
     slot: 8
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 77c46dd4ab1f04143afa1e0ec6e0cde1, type: 2}
+    prefab: {fileID: 1709254077376921, guid: d2e8fa8d8c226144cbcdb964b36ab463, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1053,7 +1053,7 @@ MonoBehaviour:
     label: OUTLAW VEST
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 3753fce286eb74d48bc6eb0fb3434af5, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 4e4bc4349caf52a418f97f5277c41b78, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1067,7 +1067,7 @@ MonoBehaviour:
     label: REVOLVER
     slot: 7
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 3fd1e59017314ca4cb09233cc0a5897d, type: 2}
+    prefab: {fileID: 1709254077376921, guid: b78c647edffa9b74d89e1ba390fd5b57, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1081,7 +1081,7 @@ MonoBehaviour:
     label: TOOTHPICK
     slot: 8
     price: 250
-    prefab: {fileID: 1709254077376921, guid: b68d90d20f88f28458c2febc2fc807a7, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 7a51bc4eb8ad4f545b56313265ad0b83, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1095,7 +1095,7 @@ MonoBehaviour:
     label: TONGUE
     slot: 8
     price: 500
-    prefab: {fileID: 1709254077376921, guid: ea3b7a867bfcd604c91e1c849b567118, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 6bfb83f6f863e3142bc6bec521ae8b30, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1109,7 +1109,7 @@ MonoBehaviour:
     label: CHUBBY FACE
     slot: 8
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 5d143a8c543121c41a96a56395b971e0, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 693b032385b700747995c4feb7451766, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1123,7 +1123,7 @@ MonoBehaviour:
     label: NERD GLASSES
     slot: 1
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: fe3b6bb225d6708478d43fd5e11c528d, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 53f4507be7170b44aa946f8cfb105083, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1137,7 +1137,7 @@ MonoBehaviour:
     label: PENCIL
     slot: 5
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 5f260532758ad254f8bc29e809ebfc31, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 3bdc488a4e8f8654cb8261c30e23ea13, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1151,7 +1151,7 @@ MonoBehaviour:
     label: APPLE
     slot: 7
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: dad086c7e5a7995409dc3028ebc4e8b6, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 59ce8d99ad0ec3447ae2fcf47f4aa362, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1165,7 +1165,7 @@ MonoBehaviour:
     label: TRAFFIC CONE
     slot: 0
     price: 500
-    prefab: {fileID: 1709254077376921, guid: 498c7de0d51ea4645beb9be8902e0247, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 941fe174078de1b4aa86cf42ed9e6c3f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1175,11 +1175,25 @@ MonoBehaviour:
     retired: 0
     shutsMouth: 0
     tucksEars: 0
+  - name: DayzeHat
+    label: DAYZE HAT
+    slot: 0
+    price: 0
+    prefab: {fileID: 1709254077376921, guid: 9f41ecf2b33df7f46843155cd0bdd55c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 1
   - name: SantaJacket
     label: SANTA JACKET
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: fe84328af58911e4eb022f64b9073898, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 0b183f017f913a24cae66341407b77fd, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1193,7 +1207,7 @@ MonoBehaviour:
     label: SANTA HAT
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 55c20e50cad57914f9b6aaf7c8b31c16, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 1efba4550f550c74db798d684c493b6a, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1207,7 +1221,7 @@ MonoBehaviour:
     label: SANTA BEARD
     slot: 8
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: d3ca8b0d4179b5441ad290c47ba6a18f, type: 2}
+    prefab: {fileID: 1709254077376921, guid: a330917fca9378a448729cbaae0bde94, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1221,7 +1235,7 @@ MonoBehaviour:
     label: SNOWMAN HAT
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: b549be44e1525474ab31aef2803b9b37, type: 2}
+    prefab: {fileID: 1709254077376921, guid: f0307f7d09a063843a7bc2c71f551a53, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1235,7 +1249,7 @@ MonoBehaviour:
     label: CARROT NOSE
     slot: 1
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 4718dec899ed3bc4c9d3f70345c6221d, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 844cfee5a50cd1b4bbfc85bb1c162e3a, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1249,7 +1263,7 @@ MonoBehaviour:
     label: SNOWMAN SUIT
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: a058d870669206046b3c841cb4367f70, type: 2}
+    prefab: {fileID: 1709254077376921, guid: e8df38a4f5cd0a14bbce7071e32ef8a2, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1263,7 +1277,7 @@ MonoBehaviour:
     label: ELF HAT
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 1716174323387da49b987c09fa05f5e4, type: 2}
+    prefab: {fileID: 1709254077376921, guid: a33cdfb7554907943b45ed278cb69c89, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1277,7 +1291,7 @@ MonoBehaviour:
     label: ELF EARS
     slot: 1
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 4a9a79b960892f04793797133dafb653, type: 2}
+    prefab: {fileID: 1709254077376921, guid: eed05b15fde53a84ca9d6a4aba4ab331, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1291,7 +1305,7 @@ MonoBehaviour:
     label: ELF TUNIC
     slot: 6
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 655ec15ec25f6d24eaa9f27197225dff, type: 2}
+    prefab: {fileID: 1709254077376921, guid: ca563ec14d427bc44b210122034997c6, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1305,7 +1319,7 @@ MonoBehaviour:
     label: CANDY CANE
     slot: 7
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 9a92fec183799ec449c28af073da2ebd, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 04e75a7f4cda2f14a948dc29a056bd4a, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1319,7 +1333,7 @@ MonoBehaviour:
     label: ANTLERS
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 6fb1a65ea911b814ebea74fd11e6717b, type: 2}
+    prefab: {fileID: 1709254077376921, guid: e762568120cc0f741a431033a0717710, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1333,7 +1347,7 @@ MonoBehaviour:
     label: RUDOLPH NOSE
     slot: 1
     price: 750
-    prefab: {fileID: 1709254077376921, guid: 1b943cde9141fa445a064e06e66709fc, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 066c863ac35871a4caebd8adcbad742e, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1347,7 +1361,7 @@ MonoBehaviour:
     label: PENGUIN HAT
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 695c764d67dac1541b89318f3322e474, type: 2}
+    prefab: {fileID: 1709254077376921, guid: d6b72079ae639c342a9c9cdab9896f2a, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1361,7 +1375,7 @@ MonoBehaviour:
     label: SNOW GLOBE
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: a74e54cf0287cb84da657771a9d0775b, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 684e9f442f548d14eba1504f2e8ab982, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1375,7 +1389,7 @@ MonoBehaviour:
     label: TREE HAT
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 2ad990d788ac4a84891fdcc686250f76, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 665320673777b974d80186c99170163f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1389,7 +1403,7 @@ MonoBehaviour:
     label: GIFT BOX
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 162f6ecf0bd9dfa46a0ea4c54dfec15c, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 0db8acbc78e58fc4ca513a42b36dd13b, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1403,7 +1417,7 @@ MonoBehaviour:
     label: GINGER HOUSE
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: fc2554193a71b094abf0df198d143b3e, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 7a912aba61c6ed340ad6e11262c0214f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1417,7 +1431,7 @@ MonoBehaviour:
     label: ICE BLOCK
     slot: 0
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: 7c6c8ddcf14de1548a3651c1ab949599, type: 2}
+    prefab: {fileID: 1709254077376921, guid: d2e29a6bfb097f9429dab43bd9f6b829, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1431,7 +1445,7 @@ MonoBehaviour:
     label: TANGLED LIGHTS
     slot: 3
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: d889e975d605a374fb931bcb3db9cbb6, type: 2}
+    prefab: {fileID: 1709254077376921, guid: 08e2951efb3835d46981db1b4153a42f, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1445,7 +1459,7 @@ MonoBehaviour:
     label: LIGHT SWEATER
     slot: 3
     price: 1000
-    prefab: {fileID: 1709254077376921, guid: e2530e033f41bba4ea3812acc0e0fa74, type: 2}
+    prefab: {fileID: 1709254077376921, guid: df0f97e3bf6e8984889c5e9eb0fa0b64, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1455,11 +1469,445 @@ MonoBehaviour:
     retired: 0
     shutsMouth: 0
     tucksEars: 0
+  - name: IceStaff
+    label: ICE STAFF
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 9b1241a8a569af04e9e283253e659f81, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
   - name: GingerbreadMan
     label: GINGERBREAD
     slot: 7
     price: 750
-    prefab: {fileID: 1709254077376921, guid: ae04781a2bfa7d240a4f55830f681a4e, type: 2}
+    prefab: {fileID: 1709254077376921, guid: d2e414bf78c761442b6b9473a3a89466, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: MushroomHat
+    label: MUSHROOM HAT
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: e8884f42f376aa644963df1ce2b530e5, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: EvilSantaCoat
+    label: EVIL COAT
+    slot: 6
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 9b7fd0cbff127ab46958dbfe725af40d, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: EvilSantaHat
+    label: EVIL HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: d20f7595d6663f048a8ec3c4b24fa10d, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: EvilSantaBeard
+    label: EVIL BEARD
+    slot: 8
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 6ec6c3f78bd1ad845990c546d33e9519, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: TinySnowman
+    label: TINY SNOWMAN
+    slot: 0
+    price: 0
+    prefab: {fileID: 1709254077376921, guid: 7142436a93ffc0f46814ba19cc6afbac, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 1
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastElectric
+    label: ELECTRIC BLAST
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastIce
+    label: ICE SHATTER
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastHole
+    label: BLACK HOLE
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastNuke
+    label: MINI NUKE
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastBanana
+    label: BANANA BOMB
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastSlime
+    label: SLIME SPLASH
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastFireworks
+    label: FIREWORKS
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastBats
+    label: BAT SWARM
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastGlitch
+    label: GLITCH
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BlastTornado
+    label: TORNADO
+    slot: 9
+    price: 0
+    prefab: {fileID: 0}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: HeadBandage
+    label: HEAD BANDAGE
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: d88026ec49224e443afa93c921974fcf, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: GauzePatch
+    label: EYE PATCH
+    slot: 1
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: a7824466e66de6a4f9921d36cb610b2c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Bandages
+    label: BANDAGES
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: a16e223f452ee3c488bda5876785c1a6, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ElfOnHead
+    label: ELF ON HEAD
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 94c0b46ed864cbc45bf028330a2e1da2, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: BananaOnHead
+    label: BANANA
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 38a34b2702d6b0d429b3e65df388121c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: PotHat
+    label: POT HAT
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: 867f17fd494c72a4b9441e7668f1c70d, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: WorkHardHat
+    label: SITE HARD HAT
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 4dff904bc8dbde64fa7dc764d880bddf, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SafetyGoggles
+    label: SAFETY GOGGLES
+    slot: 1
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: e8e6347eb94ff3f46bb5a50b29b180db, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: HiVisVest
+    label: HI-VIS VEST
+    slot: 3
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: afe82094285dc2b438163be1685a14db, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Hammer
+    label: HAMMER
+    slot: 7
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 5ad4d2f549c4a114082906037c94edb7, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: FlowerCrownDaisy
+    label: DAISY CROWN
+    slot: 0
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 09ab62a325c3991428612a3590e058d8, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: PaperHat
+    label: PAPER HAT
+    slot: 0
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: cc2987648430ea440a672958a59a5761, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: SkiGoggles
+    label: SKI GOGGLES
+    slot: 1
+    price: 750
+    prefab: {fileID: 1709254077376921, guid: 4eb2ea639de9ee14494cdc60540b9cc6, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: ReindeerHug
+    label: REINDEER HUG
+    slot: 0
+    price: 1000
+    prefab: {fileID: 1709254077376921, guid: 53e46e626fb080745810b2ae0dc2a26c, type: 2}
+    eyeTexture: {fileID: 0}
+    eyeScale: 1
+    eyeTurn: 0
+    eyeMaterial: {fileID: 0}
+    comesWith:
+    wornWith:
+    retired: 0
+    shutsMouth: 0
+    tucksEars: 0
+  - name: Blush
+    label: BLUSH
+    slot: 1
+    price: 500
+    prefab: {fileID: 1709254077376921, guid: c1f983f5d72139844bf9a4b928e59f60, type: 2}
     eyeTexture: {fileID: 0}
     eyeScale: 1
     eyeTurn: 0
@@ -1481,7 +1929,7 @@ MonoBehaviour:
     coins: 2500
     realMoney: 1
     sku: gilla_bundle_cowboy
-    usd: $2.99
+    usd: $4.99
     tag:
     xpBoost: 0
     dailyCoins: 0
@@ -1496,7 +1944,7 @@ MonoBehaviour:
     coins: 5000
     realMoney: 1
     sku: gilla_bundle_vip
-    usd: $4.99
+    usd: $8.99
     tag: VipTag
     xpBoost: 1
     dailyCoins: 150
@@ -1511,7 +1959,7 @@ MonoBehaviour:
     coins: 3000
     realMoney: 1
     sku: gilla_bundle_boss
-    usd: $2.99
+    usd: $9.99
     tag:
     xpBoost: 0
     dailyCoins: 0
@@ -1527,7 +1975,38 @@ MonoBehaviour:
     coins: 2500
     realMoney: 1
     sku: gilla_bundle_nerd
-    usd: $3.99
+    usd: $9.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+    sold: 0
+  - name: Bandage
+    label: BANDAGE BUNDLE
+    items:
+    - HeadBandage
+    - GauzePatch
+    - Bandages
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_bandage
+    usd: $4.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+    sold: 0
+  - name: Construction
+    label: CONSTRUCTION BUNDLE
+    items:
+    - WorkHardHat
+    - SafetyGoggles
+    - HiVisVest
+    - Hammer
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_construction
+    usd: $4.99
     tag:
     xpBoost: 0
     dailyCoins: 0
@@ -1539,10 +2018,10 @@ MonoBehaviour:
     - SantaCap
     - SantaFullBeard
     price: 0
-    coins: 2500
+    coins: 5000
     realMoney: 1
     sku: gilla_bundle_santa
-    usd: $2.99
+    usd: $8.99
     tag:
     xpBoost: 0
     dailyCoins: 0
@@ -1557,7 +2036,7 @@ MonoBehaviour:
     coins: 2500
     realMoney: 1
     sku: gilla_bundle_snowman
-    usd: $2.99
+    usd: $4.99
     tag:
     xpBoost: 0
     dailyCoins: 0
@@ -1573,7 +2052,22 @@ MonoBehaviour:
     coins: 2500
     realMoney: 1
     sku: gilla_bundle_elf
-    usd: $2.99
+    usd: $4.99
+    tag:
+    xpBoost: 0
+    dailyCoins: 0
+    sold: 2
+  - name: EvilSanta
+    label: EVIL SANTA BUNDLE
+    items:
+    - EvilSantaCoat
+    - EvilSantaHat
+    - EvilSantaBeard
+    price: 0
+    coins: 2500
+    realMoney: 1
+    sku: gilla_bundle_evilsanta
+    usd: $4.99
     tag:
     xpBoost: 0
     dailyCoins: 0

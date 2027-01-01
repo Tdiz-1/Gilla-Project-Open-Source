@@ -1,38 +1,137 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-using System;
-using System.Collections.Generic;
-using System.Reflection;
+// GillaDummy's RPCs, rebuilt from the decompiled build. Each one: who sent it is remembered (By); what's sent
+// must be usable (real numbers, a wound on the body, sizes clamped); then it happens here.
 using UnityEngine;
 using Fusion;
 
 public partial class GillaDummy : NetworkBehaviour
 {
-    // What another player sends a dummy, at most this often (a budget that refills: GillaNetGuard).
-    private const GillaNetGuard.Kind Heeds = (GillaNetGuard.Kind)41;
-    private const float HeedRate = 16f;
-    private const float HeedBurst = 40f;
-    private static MethodInfo burstOf;
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    public void RPC_Shove(Vector3 velocity, RpcInfo info = default)
+    {
+        if (!Fine(velocity))
+        {
+            return;
+        }
+        Shoved(Vector3.ClampMagnitude(velocity, MostShove));
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Grab(PlayerRef by, NetworkBool right, Vector3 eyesFromHand, RpcInfo info = default)
+    {
+        if (!Fine(eyesFromHand))
+        {
+            return;
+        }
+        Grabbed(by, right, Vector3.ClampMagnitude(eyesFromHand, HeldEyesMost));
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Skewer(PlayerRef by, NetworkBool right, Vector3 eyesFromPoint, byte along, byte thick, Quaternion bladeTurn, Quaternion bodyTurn, RpcInfo info = default)
+    {
+        if (along == 0 || !Fine(eyesFromPoint) || !Fine(bladeTurn) || !Fine(bodyTurn))
+        {
+            return;
+        }
+        Skewered(by, right, Vector3.ClampMagnitude(eyesFromPoint, HeldEyesMost), (along - 1) / 254f, thick / 200f, Normal(bladeTurn), Normal(bodyTurn));
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Skewer2(PlayerRef by, NetworkBool right, Vector3 eyesFromPoint, byte along, byte thick, Quaternion bladeTurn, RpcInfo info = default)
+    {
+        if (along == 0 || !Fine(eyesFromPoint) || !Fine(bladeTurn))
+        {
+            return;
+        }
+        Skewered2(by, right, Vector3.ClampMagnitude(eyesFromPoint, HeldEyesMost), (along - 1) / 254f, thick / 200f, Normal(bladeTurn));
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_SkewerOut(NetworkBool right, RpcInfo info = default)
+    {
+        By(info);
+        OutOf(info.Source, right);
+    }
+
+    // outSection 255: the blade didn't come out of it.
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_SkewerStab(byte section, Vector3 point, Vector3 way, Vector3 wide, byte outSection, Vector3 outPoint, Vector3 outWay, byte thick, RpcInfo info = default)
+    {
+        By(info);
+        bool comesOut = outSection != 255;
+        if (!OnBody(section, point) || !Fine(way) || !Fine(wide) || (comesOut && !OnBody(outSection, outPoint)) || !Fine(outWay))
+        {
+            return;
+        }
+        SlitOpen((GoreSection)section, point, Vector3.ClampMagnitude(way, 1f), Vector3.ClampMagnitude(wide, 1f), comesOut, comesOut ? (GoreSection)outSection : (GoreSection)section, outPoint, Vector3.ClampMagnitude(outWay, 1f), thick / 200f, info.Source);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Hook(PlayerRef by, Vector3 eyesFromPoint, RpcInfo info = default)
+    {
+        if (!Fine(eyesFromPoint))
+        {
+            return;
+        }
+        Hooked(by, Vector3.ClampMagnitude(eyesFromPoint, HeldEyesMost));
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Release(Vector3 at, Vector3 velocity, RpcInfo info = default)
+    {
+        By(info);
+        if (!Fine(at) || !Fine(velocity))
+        {
+            return;
+        }
+        Released(at, Vector3.ClampMagnitude(velocity, 16f));
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Punch(byte section, Vector3 point, RpcInfo info = default)
+    {
+        By(info);
+        if (!OnBody(section, point))
+        {
+            return;
+        }
+        Punched((GoreSection)section, point, true);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Wound(byte section, Vector3 point, RpcInfo info = default)
+    {
+        By(info);
+        if (!OnBody(section, point))
+        {
+            return;
+        }
+        Punched((GoreSection)section, point, false);
+    }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Stab(byte section, Vector3 point, float radius, byte does, RpcInfo info = default)
     {
-        if (!SaneWound(section, point) || !Real(radius) || radius > 0.5f || !Heard(info, 1))
+        By(info);
+        if (!OnBody(section, point) || float.IsNaN(radius) || float.IsInfinity(radius))
         {
             return;
         }
-        Stabbed((GoreSection)section, point, radius, does);
+        Stabbed((GoreSection)section, point, Mathf.Clamp(radius, 0f, 0.5f), does);
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Tear(byte part, RpcInfo info = default)
     {
-        if (part > (byte)ApePart.ArmR || !Heard(info, 1))
+        By(info);
+        if (part > 2)
         {
             return;
         }
@@ -40,9 +139,17 @@ public partial class GillaDummy : NetworkBehaviour
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Bitten(RpcInfo info = default)
+    {
+        By(info);
+        BittenOff();
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Rip(PlayerRef by, byte seed, NetworkBool plusInRight, Quaternion rotRight, Quaternion rotLeft, RpcInfo info = default)
     {
-        if (!Real(rotRight) || !Real(rotLeft) || !Heard(info, 2))
+        By(info);
+        if (!Fine(rotRight) || !Fine(rotLeft))
         {
             return;
         }
@@ -52,682 +159,279 @@ public partial class GillaDummy : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Blasted(Vector3 velocity, byte torn, NetworkBool apart, byte seed, RpcInfo info = default)
     {
-        if (!Real(velocity) || !Heard(info, 2))
+        By(info);
+        if (!Fine(velocity))
         {
             return;
         }
-        Blown(Vector3.ClampMagnitude(velocity, 40f), torn, apart, seed);
+        Blown(Vector3.ClampMagnitude(velocity, 30f), torn, apart, seed);
     }
 
     [Rpc(RpcSources.All, RpcTargets.All)]
     public void RPC_Eaten(NetworkId monster, RpcInfo info = default)
     {
-        if (!Heard(info, 1))
+        By(info);
+        if (Runner == null)
         {
             return;
         }
-        NetworkObject obj = null;
-        if (Runner != null)
+        NetworkObject obj = Runner.FindObject(monster);
+        if (obj == null)
         {
-            obj = Runner.FindObject(monster);
+            return;
         }
-        MonsterBrain brain = null;
-        if (obj != null)
-        {
-            brain = obj.GetComponent<MonsterBrain>();
-        }
+        MonsterBrain brain = obj.GetComponent<MonsterBrain>();
         if (brain != null)
         {
             EatenBy(brain);
         }
     }
 
-    // Whether what that player sent is heeded (the sender's own call always is).
-    private bool Heard(RpcInfo info, int cost)
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_SawBite(byte section, byte slot, Vector3 normal, float off, Vector3 middle, Vector3 way, Vector3 half, RpcInfo info = default)
     {
-        if (info.IsInvokeLocal || info.Source.IsNone)
+        By(info);
+        if (!SawSane(section, slot, normal, off, middle, way, half))
         {
-            return true;
+            return;
         }
-        for (int i = 0; i < cost; i++)
+        // a saw's teeth bog in someone else's hand (the robot's saw sound)
+        if (!info.IsInvokeLocal && Runner != null && info.Source != Runner.LocalPlayer)
         {
-            if (!GillaNetGuard.Spend(info.Source, Heeds, HeedRate, HeedBurst))
-            {
-                GillaNetGuard.Ignore(this, "too much at a dummy", 2);
-                return false;
-            }
+            NetworkApe.SawBogs(info.Source);
         }
-        return true;
+        SawBitten((GoreSection)section, slot == 255 ? -1 : slot, GillaRip.Along.Across(normal, off), middle, way, Clamp(half, 0.5f), true);
     }
 
-    private static bool Real(float f)
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_Crushed(byte section, Vector3 point, Vector3 way, RpcInfo info = default)
+    {
+        By(info);
+        if (!OnBody(section, point) || !Fine(way))
+        {
+            return;
+        }
+        CrushedHere((GoreSection)section, point, way.sqrMagnitude > 1e-5f ? way.normalized : Vector3.down);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_SawThrough(byte section, Vector3 normal, float off, RpcInfo info = default)
+    {
+        By(info);
+        if (section > (byte)GoreSection.LegR || !PlaneSane(normal, off))
+        {
+            return;
+        }
+        if (!info.IsInvokeLocal && Runner != null && info.Source != Runner.LocalPlayer)
+        {
+            NetworkApe.SawBogs(info.Source);
+        }
+        SawnThrough((GoreSection)section, GillaRip.Along.Across(normal, off), default(Vector3));
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_ChopBite(byte section, byte slot, Vector3 normal, float off, Vector3 middle, Vector3 way, Vector3 half, Vector3 blade, byte stage, RpcInfo info = default)
+    {
+        By(info);
+        if (!OnBody(section, middle) || section > 3 || slot > 1 || !PlaneSane(normal, off) || !Fine(way) || way.sqrMagnitude >= 4f || !Fine(half) || half.sqrMagnitude >= 0.5f || !Fine(blade))
+        {
+            return;
+        }
+        ChopHeld(stage);
+        bool fromHere = Runner != null && info.Source == Runner.LocalPlayer;
+        if (!fromHere || info.IsInvokeLocal)
+        {
+            SawBitten((GoreSection)section, slot, GillaRip.Along.Across(normal, Mathf.Clamp(off, -3f, 3f)), middle, way, Clamp(half, 0.5f), true);
+        }
+        // RECOVERY: the build then shows the chopper's blade there for others (SkewerBlades.ChopSeen), which
+        // the project's SkewerBlades lacks.
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_ChopThrough(byte section, Vector3 normal, float off, Vector3 going, RpcInfo info = default)
+    {
+        By(info);
+        if (section > (byte)GoreSection.LegR || !PlaneSane(normal, off) || !Fine(going))
+        {
+            return;
+        }
+        chopHeldTill = -10f;
+        SawnThrough((GoreSection)section, GillaRip.Along.Across(normal, Mathf.Clamp(off, -3f, 3f)), ChopFling(going));
+    }
+
+    // Only on other headsets: the driller's own drill carved it already.
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_DrillBite(byte section, byte slot, Vector3 entry, Vector3 way, float radius, float taper, float thick, float depth, byte stage, RpcInfo info = default)
+    {
+        By(info);
+        if (!DrillSane(section, slot, entry, way, ref radius, ref taper, ref thick, ref depth))
+        {
+            return;
+        }
+        DrillHeld(stage);
+        if (Runner != null && info.Source == Runner.LocalPlayer)
+        {
+            return;
+        }
+        GillaWounds w = Drilled((GoreSection)section, slot, entry, way, radius, taper, depth, (stage & 9) != 0, true, false);
+        // the driller's drill shown there for everyone else
+        AugerDrill.Seen(NetworkApe.Find(info.Source), w, (GoreSection)section, entry, way, depth, stage);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_HookGash(byte section, Vector3 entry, Vector3 way, float radius, float taper, float thick, float depth, RpcInfo info = default)
+    {
+        By(info);
+        if (!DrillSane(section, 0, entry, way, ref radius, ref taper, ref thick, ref depth))
+        {
+            return;
+        }
+        if (Runner != null && info.Source == Runner.LocalPlayer)
+        {
+            return;
+        }
+        Vector3 w = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.forward;
+        GillaWounds wounds = Drilled((GoreSection)section, 0, entry, w, radius, taper, depth, true, false, true);
+        GrappleHook hook = HookOf(info.Source);
+        if (wounds != null)
+        {
+            if (hook != null)
+            {
+                hook.Gashed(wounds, (GoreSection)section, entry, w);
+            }
+            else
+            {
+                wounds.StabBlood((GoreSection)section, entry, w, true);
+            }
+        }
+        GrappleHook.StabSound(NetworkApe.Find(info.Source), Middle);
+    }
+
+    // A grapple's prongs gashing it as it's torn off them (up to four: a, b, c each).
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_HookProngs(int parts, Vector4 a0, Vector4 b0, Vector3 c0, Vector4 a1, Vector4 b1, Vector3 c1, Vector4 a2, Vector4 b2, Vector3 c2, Vector4 a3, Vector4 b3, Vector3 c3, RpcInfo info = default)
+    {
+        By(info);
+        if ((Runner != null && info.Source == Runner.LocalPlayer))
+        {
+            return;
+        }
+        if (mode == Mode.Gone || tearing == null)
+        {
+            return;
+        }
+        GillaWounds wounds = WoundsOn(tearing);
+        if (wounds == null)
+        {
+            return;
+        }
+        // The prongs' cuts, unpacked and checked by MonsterPlayer (ProngsOf / ProngSane), each cut into the dummy.
+        int n = MonsterPlayer.ProngsOf(parts, a0, b0, c0, a1, b1, c1, a2, b2, c2, a3, b3, c3, prongsTaken);
+        GrappleHook hook = HookOf(info.Source);
+        for (int i = 0; i < n; i++)
+        {
+            MonsterPlayer.ProngCut c = prongsTaken[i];
+            MonsterPlayer.ProngGash(wounds, c.section, c.entry, c.way, c.radius, c.depth, c.wide);
+            if (hook != null)
+            {
+                hook.ProngGashed(wounds, c.section, c.entry, c.way, c.comesOut);
+            }
+            else
+            {
+                wounds.StabBlood(c.section, c.entry, c.way, c.comesOut);
+            }
+        }
+    }
+
+    // The prongs' cuts of an RPC_HookProngs, unpacked (the build's static).
+    private static readonly MonsterPlayer.ProngCut[] prongsTaken = new MonsterPlayer.ProngCut[4];
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_HookKill(NetworkBool reels, RpcInfo info = default)
+    {
+        By(info);
+        HookKilled(info.Source, reels);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_DrillThrough(byte section, byte slot, Vector3 entry, Vector3 way, float radius, float taper, float thick, float depth, Vector3 normal, float off, Vector3 going, RpcInfo info = default)
+    {
+        By(info);
+        if (!DrillSane(section, slot, entry, way, ref radius, ref taper, ref thick, ref depth) || !Fine(normal) || float.IsNaN(off) || float.IsInfinity(off) || !Fine(going))
+        {
+            return;
+        }
+        bool here = Runner != null && info.Source == Runner.LocalPlayer;
+        if (!here)
+        {
+            AugerDrill.DoneWith(NetworkApe.Find(info.Source));
+        }
+        DrilledThrough((GoreSection)section, slot, entry, way, radius, taper, thick, depth, normal, Mathf.Clamp(off, -3f, 3f), ChopFling(going), !here, here);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.All)]
+    public void RPC_DoorCut(byte seed, Vector3 normal, float off, byte door, RpcInfo info = default)
+    {
+        By(info);
+        if (!Fine(normal) || normal.sqrMagnitude <= 0.01f || normal.sqrMagnitude >= 4f || float.IsNaN(off) || float.IsInfinity(off))
+        {
+            return;
+        }
+        DoorCutHere(seed, normal, off, door);
+    }
+
+    // ---- what's usable ----------------------------------------------------------------------------------
+    private static bool Fine(float f)
     {
         return !float.IsNaN(f) && !float.IsInfinity(f);
     }
 
-    private static bool Real(Vector3 v)
+    private static bool Fine(Vector3 v)
     {
-        return Real(v.x) && Real(v.y) && Real(v.z) && v.sqrMagnitude < 1e8f;
+        return Fine(v.x) && Fine(v.y) && Fine(v.z);
     }
 
-    private static bool Real(Quaternion q)
+    private static bool Fine(Quaternion q)
     {
-        return Real(q.x) && Real(q.y) && Real(q.z) && Real(q.w) && (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) > 0.25f;
+        if (!Fine(q.x) || !Fine(q.y) || !Fine(q.z) || !Fine(q.w)) return false;
+        return q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.5f;
     }
 
-    // A section and a point in the body's own space (a body's a couple of metres at most).
-    private static bool SaneWound(byte section, Vector3 point)
+    // A wound on one of the body's sections, at a real point near it.
+    private static bool OnBody(byte section, Vector3 point)
     {
-        return section <= (byte)GoreSection.LegR && Real(point) && point.sqrMagnitude < 16f;
+        return section <= 5 && Fine(point) && point.sqrMagnitude < 100f;
     }
 
-    private void Grabbed(PlayerRef by, bool right, Vector3 eyesFromHand)
+    private static Quaternion Normal(Quaternion q)
     {
-        if (mode != Mode.Standing)
+        float m = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+        if (m < 1e-6f)
         {
-            return;
+            return Quaternion.identity;
         }
-        mode = Mode.Held;
-        holder = by;
-        holderRight = right;
-        heldEyes = Vector3.ClampMagnitude(eyesFromHand, 2.5f);
-        vel = Vector3.zero;
-        yawVel = 0f;
-        predict = Vector3.zero;
+        return new Quaternion(q.x / m, q.y / m, q.z / m, q.w / m);
     }
 
-    private void Released(Vector3 at, Vector3 velocity)
+    private static Vector3 Clamp(Vector3 v, float most)
     {
-        if (mode == Mode.Held)
-        {
-            if (velocity.magnitude >= ThrownDies)
-            {
-                Die(velocity, false);
-                return;
-            }
-            mode = Mode.Standing;
-            Vector3 standAt = FloorUnder(at);
-            Vector3 flat = head != null ? Vector3.ProjectOnPlane(head.forward, Vector3.up) : Vector3.zero;
-            if (flat.sqrMagnitude > 0.0001f)
-            {
-                standFacing = Quaternion.LookRotation(flat, Vector3.up);
-            }
-            // Let down still going a little: it slides on.
-            vel = new Vector3(velocity.x, 0f, velocity.z) * 0.5f;
-            yawVel = 0f;
-            predict = Vector3.zero;
-            shownSet = false;
-            pawL.set = false;
-            pawR.set = false;
-            if (Mine)
-            {
-                transform.SetPositionAndRotation(standAt, standFacing);
-            }
-        }
+        return new Vector3(Mathf.Clamp(v.x, -most, most), Mathf.Clamp(v.y, -most, most), Mathf.Clamp(v.z, -most, most));
     }
 
-    private void Punched(GoreSection section, Vector3 point, bool counts)
+    // A plane (a cut's): a real normal and an offset within a body's reach.
+    private static bool PlaneSane(Vector3 normal, float off)
     {
-        if (mode != Mode.Gone)
-        {
-            if (tearing == null)
-            {
-                return;
-            }
-            GillaWounds wounds = GillaWounds.On(tearing);
-            if (wounds == null)
-            {
-                return;
-            }
-            if (counts)
-            {
-                wounds.Add(section, point, -1f);
-                Burst(wounds, section, point);
-                hits++;
-                int toKill = KillCam.Local != null ? KillCam.Local.punchesToKill : 3;
-                if (hits < toKill)
-                {
-                    return;
-                }
-                Die(Vector3.zero, false);
-                return;
-            }
-            wounds.AddSoon(section, point, true);
-        }
+        return Fine(normal) && normal.sqrMagnitude >= 0.5f && !float.IsNaN(off) && !float.IsInfinity(off);
     }
 
-    // A punch's spray from the wound (GillaWounds' own, which only it reaches).
-    private static void Burst(GillaWounds wounds, GoreSection section, Vector3 point)
+    private static bool SawSane(byte section, byte slot, Vector3 normal, float off, Vector3 middle, Vector3 way, Vector3 half)
     {
-        if (burstOf == null)
-        {
-            burstOf = typeof(GillaWounds).GetMethod("Burst", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, new Type[] { typeof(GoreSection), typeof(Vector3) }, null);
-        }
-        if (burstOf != null)
-        {
-            burstOf.Invoke(wounds, new object[] { section, point });
-        }
+        return OnBody(section, middle) && PlaneSane(normal, off) && off >= -3f && off <= 3f && Fine(way) && Fine(half);
     }
 
-    private void Stabbed(GoreSection section, Vector3 point, float radius, byte does)
+    // A drill's hole, its sizes clamped to a drill's: the build's NetworkApe.DrillSane.
+    private static bool DrillSane(byte section, byte slot, Vector3 entry, Vector3 way, ref float radius, ref float taper, ref float thick, ref float depth)
     {
-        if (mode != Mode.Gone)
-        {
-            if (tearing == null)
-            {
-                return;
-            }
-            GillaWounds wounds = GillaWounds.On(tearing);
-            if (wounds != null)
-            {
-                wounds.Add(section, point, radius);
-            }
-            if (does != 0)
-            {
-                hits++;
-                if (does != 2)
-                {
-                    int toKill = KillCam.Local != null ? KillCam.Local.punchesToKill : 3;
-                    if (hits < toKill)
-                    {
-                        return;
-                    }
-                }
-                Die(Vector3.zero, false);
-            }
-        }
-    }
-
-    private void Torn(ApePart part)
-    {
-        if (mode != Mode.Gone && tearing != null)
-        {
-            if (!tearing.IsTorn(part))
-            {
-                tearing.Tear(part, Vector3.up * 2f + UnityEngine.Random.insideUnitSphere);
-                if (part == ApePart.Head)
-                {
-                    Die(Vector3.zero, false);
-                }
-            }
-        }
-    }
-
-    private void Ripped(PlayerRef by, byte seed, bool plusInRight, Quaternion rotRight, Quaternion rotLeft)
-    {
-        if (mode == Mode.Gone)
-        {
-            return;
-        }
-        Die(Vector3.zero, true);
-        int id = BodyId;
-        GillaCorpse.RipIt(by, id, seed, plusInRight, rotRight, rotLeft, true);
-    }
-
-    // Blown apart: the parts the blast took go (a moment later, with everything else's gore), then it
-    // dies, and is torn in two when it went apart.
-    private void Blown(Vector3 velocity, byte torn, bool apart, byte seed)
-    {
-        if (mode == Mode.Gone || blown || tearing == null)
-        {
-            return;
-        }
-        blown = true;
-        int id = BodyId;
-        GillaWounds.Later(() =>
-        {
-            if (this == null || mode == Mode.Gone || tearing == null)
-            {
-                return;
-            }
-            ApePart[] parts = new ApePart[] { ApePart.ArmL, ApePart.ArmR, ApePart.Head };
-            for (int i = 0; i < parts.Length; i++)
-            {
-                ApePart part = parts[i];
-                if ((NetworkApe.TornBit(part) & torn) != 0 && !tearing.IsTorn(part))
-                {
-                    tearing.Tear(part, velocity * 0.5f + UnityEngine.Random.insideUnitSphere * 2f);
-                }
-            }
-        });
-        GillaWounds.Later(() =>
-        {
-            if (this != null)
-            {
-                Die(velocity, false);
-            }
-        });
-        if (apart)
-        {
-            GillaWounds.Later(() => GillaCorpse.RipSoon(id, seed));
-        }
-    }
-
-    private void EatenBy(MonsterBrain brain)
-    {
-        if (mode == Mode.Standing && brain != null)
-        {
-            eater = brain;
-            mode = Mode.Eaten;
-            eatenAt = Time.time;
-            biteAt = -1f;
-        }
-    }
-
-    public static void BittenBy(MonsterBrain brain, bool arm)
-    {
-        GillaDummy[] dummies = All.ToArray();
-        for (int i = 0; i < dummies.Length; i++)
-        {
-            GillaDummy d = dummies[i];
-            if (d == null || d.mode != Mode.Eaten || d.eater != brain)
-            {
-                continue;
-            }
-            if (arm)
-            {
-                if (d.tearing != null && !d.tearing.IsTorn(ApePart.ArmR))
-                {
-                    d.tearing.Tear(ApePart.ArmR, Vector3.up * 2f);
-                }
-            }
-            else if (d.biteAt < 0f)
-            {
-                d.biteAt = Time.time;
-                if (d.tearing != null && !d.tearing.IsTorn(ApePart.Head))
-                {
-                    d.tearing.Tear(ApePart.Head, Vector3.up * 2f);
-                }
-            }
-        }
-    }
-
-    private void Die(Vector3 velocity, bool quiet)
-    {
-        if (mode == Mode.Gone)
-        {
-            return;
-        }
-        mode = Mode.Gone;
-        goneAt = Time.time;
-        vel = Vector3.zero;
-        if (tearing != null)
-        {
-            int id = BodyId;
-            byte tornMask = NetworkApe.TornMask(tearing);
-            GillaCorpse corpse = GillaCorpse.Make(tearing, id, tornMask, velocity, quiet);
-            GillaModeRound round = GillaModeRound.Current;
-            if (corpse != null)
-            {
-                if (round == null || !round.Live || round.Phase != 1)
-                {
-                    corpse.GoIn(GillaCorpse.OutOfHunt);
-                }
-            }
-            tearing.gameObject.SetActive(false);
-        }
-        All.Remove(this);
-    }
-
-    private void LateUpdate()
-    {
-        if (paintPending && colour != null)
-        {
-            paintPending = false;
-            colour.SetColor(colour.furColor);
-        }
-        if (mode == Mode.Gone)
-        {
-            if (Mine && Time.time - goneAt > GoneAfter)
-            {
-                if (!Live)
-                {
-                    Destroy(gameObject);
-                    return;
-                }
-                Runner.Despawn(Object);
-            }
-            return;
-        }
-        Judge();
-        if (refused)
-        {
-            return;
-        }
-        if (head == null || leftHand == null || rightHand == null)
-        {
-            return;
-        }
-        if (mode != Mode.Held && bladeHold != null)
-        {
-            bladeHold = null;
-            if (Driver != null) Driver.rigid = false;
-        }
-        if (mode == Mode.Held)
-        {
-            if (!Hold())
-            {
-                mode = Mode.Standing;
-                shownSet = false;
-                pawL.set = false;
-                pawR.set = false;
-            }
-            else
-            {
-                return;
-            }
-        }
-        if (mode == Mode.Eaten)
-        {
-            if (!InJaws())
-            {
-                Die(Vector3.zero, false);
-            }
-            return;
-        }
-        if (mode == Mode.Standing)
-        {
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            if (Mine)
-            {
-                Simulate(dt);
-            }
-            else
-            {
-                Predict(dt);
-            }
-            Stance();
-        }
-    }
-
-    // on a SKEWER blade: the hold point it's fixed to, and where its eyes are and how it and its body are turned
-    // against it; its head and paws hang limp (limpHead, paw*: as if it were dead, though it isn't)
-    private Transform bladeHold;
-    private Vector3 bladeEyes;
-    private Quaternion bladeTurn = Quaternion.identity;
-    private Quaternion bladeBody = Quaternion.identity;
-    private Quaternion limpHead = Quaternion.identity;
-    private readonly Vector3[] pawAt = new Vector3[2];
-    private readonly Vector3[] pawGoing = new Vector3[2];
-    private const float LimpArm = 0.55f;
-    private const float LimpHeadMost = 70f;
-
-    // On a SKEWER blade (the shipped game): its body's fixed to the blade where it went in, turned as it was then,
-    // and turns with it (upside down on a tipped blade); it hangs limp as if it were dead (it isn't): its head
-    // flops over with gravity and its arms swing from its shoulders.
-    private void BladeHang(Transform hold)
-    {
-        ApeAvatarDriver drv = Driver;
-        if (bladeHold != hold)
-        {
-            bladeHold = hold;
-            Quaternion inv = Quaternion.Inverse(hold.rotation);
-            bladeEyes = inv * (head.position - hold.position);
-            bladeTurn = inv * head.rotation;
-            bladeBody = inv * (drv != null ? drv.transform.rotation : head.rotation);
-            limpHead = head.rotation;
-            pawAt[0] = leftHand.position;
-            pawAt[1] = rightHand.position;
-            pawGoing[0] = pawGoing[1] = Vector3.zero;
-        }
-        float dt = Mathf.Clamp(Time.deltaTime, 0.0001f, 0.05f);
-        Quaternion body = hold.rotation * bladeBody;
-        Vector3 eyes = hold.position + hold.rotation * bladeEyes;
-        if (drv != null)
-        {
-            drv.rigid = true;
-            drv.rigidTurn = body;
-        }
-        // the head flops over with gravity (forward when it's upright), up to LimpHeadMost from how it went in
-        Quaternion rest = hold.rotation * bladeTurn;
-        Vector3 up = body * Vector3.up;
-        Vector3 flop = up + Vector3.down * 1.2f + (body * Vector3.forward) * 0.3f;
-        Quaternion sag = Quaternion.identity;
-        if (flop.sqrMagnitude > 1e-4f)
-        {
-            sag = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(up, flop.normalized), LimpHeadMost);
-        }
-        limpHead = Quaternion.Slerp(limpHead, sag * rest, 1f - Mathf.Exp(-7f * dt));
-        head.SetPositionAndRotation(eyes, limpHead);
-        // the arms: pendulums from the shoulders (swung by the blade's moves, pulled down by gravity)
-        Vector3 down = body * Vector3.down;
-        for (int i = 0; i < 2; i++)
-        {
-            Vector3 shoulder = eyes + body * new Vector3(i == 0 ? -0.22f : 0.22f, -0.32f, 0f);
-            Vector3 v = pawGoing[i] + Physics.gravity * dt;
-            Vector3 p = pawAt[i] + v * dt;
-            Vector3 arm = p - shoulder;
-            float len = arm.magnitude;
-            if (len > LimpArm)
-            {
-                Vector3 dir = arm / len;
-                p = shoulder + dir * LimpArm;
-                float outward = Vector3.Dot(v, dir);
-                if (outward > 0f) v -= dir * outward;
-            }
-            v *= Mathf.Exp(-1.2f * dt);
-            pawGoing[i] = Vector3.ClampMagnitude(v, 8f);
-            pawAt[i] = p;
-            Vector3 hang = p - shoulder;
-            Quaternion swing = hang.sqrMagnitude > 1e-6f ? Quaternion.FromToRotation(down, hang.normalized) : Quaternion.identity;
-            (i == 0 ? leftHand : rightHand).SetPositionAndRotation(p, swing * body);
-        }
-    }
-    private ApeAvatarDriver driverFound;
-    private bool driverLooked;
-
-    private ApeAvatarDriver Driver
-    {
-        get
-        {
-            if (!driverLooked)
-            {
-                driverLooked = true;
-                driverFound = GetComponentInChildren<ApeAvatarDriver>(true);
-            }
-            return driverFound;
-        }
-    }
-
-    private bool Hold()
-    {
-        Transform hand;
-        Transform holderHead;
-        if (MonsterPlayer.Local != null && (!Live || holder == Runner.LocalPlayer))
-        {
-            hand = MonsterPlayer.Local.HoldPoint(holderRight);
-            holderHead = KillCam.Local != null ? KillCam.Local.head : null;
-        }
-        else
-        {
-            NetworkApe ape = NetworkApe.Find(holder);
-            holderHead = null;
-            hand = null;
-            if (ape != null)
-            {
-                hand = ape.HandOf(holderRight);
-                holderHead = ape.head;
-            }
-        }
-        bool missing = hand == null;
-        if (!missing && SkewerBlades.Riding(hand))
-        {
-            BladeHang(hand);
-            return true;
-        }
-        bladeHold = null;
-        if (Driver != null) Driver.rigid = false;
-        if (!missing)
-        {
-            Vector3 eyes = hand.position + heldEyes;
-            Vector3 flat;
-            if (holderHead != null)
-            {
-                flat = Vector3.ProjectOnPlane(holderHead.position - eyes, Vector3.up);
-            }
-            else
-            {
-                flat = Vector3.zero;
-            }
-            Quaternion facing;
-            if (flat.sqrMagnitude <= 0.0001f)
-            {
-                facing = standFacing;
-            }
-            else
-            {
-                facing = Quaternion.LookRotation(flat, Vector3.up);
-            }
-            Hang(eyes, facing);
-        }
-        return !missing;
-    }
-
-    private bool InJaws()
-    {
-        if (eater == null)
-        {
-            return false;
-        }
-        if (eater.grabSocket == null)
-        {
-            return false;
-        }
-        if (biteAt >= 0f && Time.time - biteAt > 0.6f)
-        {
-            return false;
-        }
-        if (Time.time - eatenAt > eater.killSeconds)
-        {
-            return false;
-        }
-        Vector3 eyes = eater.grabSocket.position;
-        Transform face = eater.face != null ? eater.face : eater.transform;
-        Vector3 look = face.position - eyes;
-        Quaternion facing;
-        if (look.sqrMagnitude <= 0.0001f)
-        {
-            facing = standFacing;
-        }
-        else
-        {
-            facing = Quaternion.LookRotation(look, Vector3.up);
-        }
-        Hang(eyes, facing);
-        return true;
-    }
-
-    private void Hang(Vector3 eyes, Quaternion facing)
-    {
-        head.SetPositionAndRotation(eyes, facing);
-        leftHand.SetPositionAndRotation(eyes + facing * new Vector3(-0.35f, -0.6f, 0.05f), facing);
-        rightHand.SetPositionAndRotation(eyes + facing * new Vector3(0.35f, -0.6f, 0.05f), facing);
-    }
-
-    private static Vector3 FloorUnder(Vector3 from)
-    {
-        RaycastHit hit;
-        if (Physics.Raycast(from + Vector3.up * 0.1f, Vector3.down, out hit, 8f, Solid, QueryTriggerInteraction.Ignore))
-        {
-            return hit.point;
-        }
-        return from + Vector3.down * 1.2f;
-    }
-
-    public static GillaDummy Nearest(Vector3 at, float reach, out float away)
-    {
-        away = reach;
-        GillaDummy best = null;
-        foreach (GillaDummy d in All)
-        {
-            if (d == null || d.mode != Mode.Standing || d.head == null || d.refused)
-            {
-                continue;
-            }
-            Vector3 headPos = d.head.position;
-            float y = d.transform.position.y + 0.05f;
-            if (y <= at.y)
-            {
-                y = at.y;
-                if (headPos.y < at.y)
-                {
-                    y = headPos.y;
-                }
-            }
-            float dx = at.x - headPos.x;
-            float dz = at.z - headPos.z;
-            float dist = Mathf.Sqrt(dz * dz + dx * dx + (at.y - y) * (at.y - y)) - 0.12f;
-            float best1 = 0f;
-            if (dist >= 0f)
-            {
-                best1 = dist;
-            }
-            Transform[] hands = new Transform[] { d.leftHand, d.rightHand };
-            for (int i = 0; i < hands.Length; i++)
-            {
-                if (hands[i] != null)
-                {
-                    float h = Vector3.Distance(hands[i].position, at);
-                    if (h <= best1)
-                    {
-                        best1 = h;
-                    }
-                }
-            }
-            if (best1 < away)
-            {
-                away = best1;
-                best = d;
-            }
-        }
-        return best;
-    }
-
-    public bool PartNear(Vector3 hand, float reach, out ApePart part, out float away)
-    {
-        part = ApePart.Head;
-        away = reach;
-        (ApePart, Transform)[] parts = new (ApePart, Transform)[]
-        {
-            (ApePart.Head, head),
-            (ApePart.ArmL, leftHand),
-            (ApePart.ArmR, rightHand)
-        };
-        bool found = false;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            ApePart p = parts[i].Item1;
-            Transform t = parts[i].Item2;
-            if (t == null || IsTorn(p))
-            {
-                continue;
-            }
-            float d = Vector3.Distance(t.position, hand);
-            if (d < away)
-            {
-                found = true;
-                away = d;
-                part = p;
-            }
-        }
-        return found;
-    }
-
-    public GillaDummy()
-    {
-        eyeHeight = 1.2f;
-        biteAt = -1f;
-        standFacing = Quaternion.identity;
-    }
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ForgetAll()
-    {
-        All.Clear();
-        offline = 0;
-        touches.Clear();
-        handWas.Clear();
-        touchesFrame = -1;
-        burstOf = null;
+        return NetworkApe.DrillSane(section, slot, entry, way, ref radius, ref taper, ref thick, ref depth);
     }
 }

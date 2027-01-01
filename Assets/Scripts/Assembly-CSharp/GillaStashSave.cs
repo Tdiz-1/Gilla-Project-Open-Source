@@ -1,35 +1,33 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed for the restored project from the shipped build's metadata (no method bodies survived).
+// Rebuilt from the decompiled build (ISIL), method by method.
 // What you've put in a stash (GillaStash): how many of each thing, by its label (GillaItem.label), kept
 // between rooms and sessions. Every stash is the same stash: yours.
-// Kept on this device (PlayerPrefs "Gilla.Stash", written "rev;LABEL=count|LABEL=count"; "Gilla.Stash.Unsaved"
-// marks a change the account's copy hasn't had, "Gilla.Stash.Base" the account revision it's based on).
-// The account keeps it too (as the build did: the player's PlayFab user data, "Stash"), read and saved with
-// the profile (GillaCloud.Kept): FromAccount at sign-in (the account's copy wins unless what's changed here
-// is on top of it: its revision is the one this device's is based on), ToAccount / AccountSaved with each
-// save. Offline, or before the account's copy is known, the device's copy is all there is.
+// Kept on this device (PlayerPrefs "Gilla.Stash", written "rev|LABEL=count|LABEL=count"; "Gilla.Stash.Unsaved"
+// marks a change the account hasn't had, "Gilla.Stash.Base"/"Gilla.Stash.BaseText" the account copy it's based
+// on, "Gilla.Stash.Sent" the last copy sent). The account keeps it too, in the player's PlayFab user data
+// ("Stash"): read once signed in, saved a moment after each change. If both changed, the two are merged
+// against the copy they were both based on.
 using System;
 using System.Collections.Generic;
 using System.Text;
+using PlayFab;
+using PlayFab.ClientModels;
 using UnityEngine;
 
 public static class GillaStashSave
 {
-    private const string LocalKey = "Gilla.Stash";
-    private const string UnsavedKey = "Gilla.Stash.Unsaved";
-    private const string BaseKey = "Gilla.Stash.Base";
-    private const string ServerKey = "Stash";
-    // The most it holds, all things together (the build's constant: 40, as its screen shows "2/40").
+    // The most it holds, all things together (the build's Fits: count + more < 41).
     public const int Most = 40;
     // The most of one thing (no more than all of it).
+    // RECOVERY: kept for project callers (not in build) - the build only limits the total.
     public const int MostOfOne = Most;
-    private const float SaveAfter = 2f;
 
     private static List<(string label, int count)> items;
     private static int rev;
@@ -37,12 +35,13 @@ public static class GillaStashSave
     private static bool reading;
     private static bool read;
     private static bool testing;
+    private static bool saving;
     private static float nextTry;
-    private static float changedAt = -1f;
+    private static float changedAt;
     private static int readFails;
-    // The account's copy has been read this session (only then is it written), and the revision sent.
-    private static bool accountRead;
-    private static int sentRev = -1;
+    private static int tickedAt = -1;
+    private static float unsavedReadAt = -1f;
+    private static bool unsavedWas;
 
     public static event Action Changed;
 
@@ -50,17 +49,15 @@ public static class GillaStashSave
     private static void Fresh()
     {
         items = null;
-        rev = 0;
-        baseRev = 0;
         reading = false;
         read = false;
         testing = false;
+        saving = false;
         nextTry = 0f;
-        changedAt = -1f;
+        changedAt = 0f;
         readFails = 0;
-        accountRead = false;
-        sentRev = -1;
-        Changed = null;
+        rev = 0;
+        baseRev = 0;
     }
 
     public static IReadOnlyList<(string label, int count)> Items
@@ -79,39 +76,52 @@ public static class GillaStashSave
         {
             Load();
             int n = 0;
-            for (int i = 0; i < items.Count; i++) n += items[i].count;
+            foreach ((string label, int count) item in items) n += item.count;
             return n;
+        }
+    }
+
+    // Why the stash can't be used just now (null: it can).
+    public static string NotReady
+    {
+        get
+        {
+            if (testing) return null;
+            if (!GillaCloud.BeatStyle || !PlayFabSettings.staticPlayer.IsClientLoggedIn()) return "NOT SIGNED IN";
+            if (!read) return "LOADING YOUR STASH";
+            return saving ? "SAVING - ONE MOMENT" : null;
         }
     }
 
     public static int CountOf(string label)
     {
         Load();
-        int i = IndexOf(label);
-        return i < 0 ? 0 : items[i].count;
+        foreach ((string label, int count) item in items)
+        {
+            if (item.label == label) return item.count;
+        }
+        return 0;
     }
 
     // There's room for this many more.
     public static bool Fits(int more)
     {
-        return Count + Mathf.Max(0, more) <= Most;
+        return Count + more < Most + 1;
     }
 
     public static bool Add(string label)
     {
-        if (string.IsNullOrEmpty(label)) return false;
-        label = Clean(label);
-        if (label.Length == 0) return false;
-        Load();
+        if (string.IsNullOrEmpty(label) || label.IndexOf('|') >= 0 || label.IndexOf('=') >= 0) return false;
         if (!Fits(1)) return false;
-        int i = IndexOf(label);
+        Load();
+        int i = items.FindIndex(x => x.label == label);
         if (i >= 0)
         {
-            if (items[i].count >= MostOfOne) return false;
             items[i] = (label, items[i].count + 1);
         }
         else
         {
+            if (items.Count > 63) return false;
             items.Add((label, 1));
         }
         Changed_(true);
@@ -120,82 +130,85 @@ public static class GillaStashSave
 
     public static bool Take(string label)
     {
-        if (string.IsNullOrEmpty(label)) return false;
         Load();
-        int i = IndexOf(label);
-        if (i < 0 || items[i].count <= 0) return false;
-        int left = items[i].count - 1;
-        if (left > 0) items[i] = (items[i].label, left);
-        else items.RemoveAt(i);
+        int i = items.FindIndex(x => x.label == label);
+        if (i < 0) return false;
+        (string label, int count) item = items[i];
+        if (item.count < 2) items.RemoveAt(i);
+        else items[i] = (label, item.count - 1);
         Changed_(true);
         return true;
     }
 
-    public static void ForTest(IEnumerable<string> labels)
+    // Takes one out and saves it on the account straight away; done(false): it didn't save, so it's put back.
+    public static bool TakeConfirmed(string label, Action<bool> done)
     {
-        testing = true;
-        read = true;
-        items = new List<(string, int)>();
-        if (labels != null)
+        if (NotReady != null) return false;
+        if (!Take(label)) return false;
+        if (testing)
         {
-            foreach (string l in labels) Add(l);
+            if (done != null) done(true);
+            return true;
         }
-        Changed_(false);
+        Save(ok =>
+        {
+            if (!ok) Add(label);
+            if (done != null) done(ok);
+        });
+        return true;
     }
 
-    // Now and then (each stash): saves what's changed, a moment after it last changed.
+    // Each stash, each frame (once a frame however many): reads the account's copy once signed in, and
+    // saves what's changed, two seconds after it last changed.
     public static void Tick()
     {
-        Load();
         if (testing) return;
-        if (changedAt >= 0f && Time.unscaledTime - changedAt >= SaveAfter && nextTry <= Time.unscaledTime)
+        if (tickedAt == Time.frameCount) return;
+        tickedAt = Time.frameCount;
+        if (!GillaCloud.BeatStyle || !PlayFabSettings.staticPlayer.IsClientLoggedIn())
         {
-            changedAt = -1f;
-            Save();
+            read = false;
+            return;
         }
+        if (!read)
+        {
+            if (reading || saving || Time.unscaledTime < nextTry) return;
+            Read();
+            return;
+        }
+        if (saving) return;
+        if (Time.unscaledTime < nextTry) return;
+        if (Time.unscaledTime - changedAt < 2f) return;
+        if (!Unsaved()) return;
+        Save();
     }
 
-    private static int IndexOf(string label)
+    // "Gilla.Stash.Unsaved", looked at no more than twice a second.
+    private static bool Unsaved()
     {
-        for (int i = 0; i < items.Count; i++)
-        {
-            if (items[i].label == label) return i;
-        }
-        return -1;
-    }
-
-    private static string Clean(string label)
-    {
-        StringBuilder b = new StringBuilder(label.Length);
-        for (int i = 0; i < label.Length && b.Length < 32; i++)
-        {
-            char c = label[i];
-            if (c == '=' || c == '|' || c == ';' || c < ' ') continue;
-            b.Append(c);
-        }
-        return b.ToString().Trim();
+        if (unsavedReadAt >= 0f && Time.unscaledTime - (unsavedReadAt + 0.5f) < 0f) return unsavedWas;
+        unsavedReadAt = Time.unscaledTime;
+        unsavedWas = PlayerPrefs.GetInt("Gilla.Stash.Unsaved", 0) == 1;
+        return unsavedWas;
     }
 
     private static void Load()
     {
-        if (items != null && read) return;
-        if (items == null) items = new List<(string, int)>();
-        Read();
+        if (items != null) return;
+        items = Parse(PlayerPrefs.GetString("Gilla.Stash", ""), out rev);
+        baseRev = PlayerPrefs.GetInt("Gilla.Stash.Base", 0);
     }
 
     private static void Changed_(bool unsaved)
     {
+        PlayerPrefs.SetString("Gilla.Stash", Write(items, rev));
         if (unsaved)
         {
-            rev++;
+            PlayerPrefs.SetInt("Gilla.Stash.Unsaved", 1);
             changedAt = Time.unscaledTime;
-            if (!testing)
-            {
-                PlayerPrefs.SetString(LocalKey, Write(items, rev));
-                PlayerPrefs.SetInt(UnsavedKey, 1);
-                PlayerPrefs.Save();
-            }
+            unsavedReadAt = -1f;
         }
+        PlayerPrefs.Save();
         if (Changed != null) Changed();
     }
 
@@ -203,149 +216,179 @@ public static class GillaStashSave
     {
         StringBuilder b = new StringBuilder();
         b.Append(number);
-        b.Append(';');
-        for (int i = 0; i < list.Count; i++)
+        if (list != null)
         {
-            if (list[i].count <= 0) continue;
-            if (b[b.Length - 1] != ';') b.Append('|');
-            b.Append(list[i].label);
-            b.Append('=');
-            b.Append(list[i].count);
+            foreach ((string label, int count) item in list)
+            {
+                if (item.count < 1) continue;
+                b.Append('|').Append(item.label).Append('=').Append(item.count);
+            }
         }
         return b.ToString();
     }
 
-    private static List<(string label, int count)> Parse(string s, out int number)
+    private static List<(string, int)> Parse(string s, out int number)
     {
-        List<(string, int)> list = new List<(string, int)>();
         number = 0;
+        List<(string, int)> list = new List<(string, int)>();
         if (string.IsNullOrEmpty(s)) return list;
-        int semi = s.IndexOf(';');
-        string body = s;
-        if (semi >= 0)
-        {
-            int.TryParse(s.Substring(0, semi), out number);
-            body = s.Substring(semi + 1);
-        }
-        string[] parts = body.Split('|');
+        string[] parts = s.Split('|');
+        int.TryParse(parts[0], out number);
+        if (parts.Length < 2) return list;
         int total = 0;
-        for (int i = 0; i < parts.Length; i++)
+        for (int i = 1; i < parts.Length; i++)
         {
+            if (list.Count >= 64) return list;
             string p = parts[i];
             int eq = p.LastIndexOf('=');
-            if (eq <= 0) continue;
-            string label = Clean(p.Substring(0, eq));
+            if (eq < 1) continue;
             int count;
-            if (label.Length == 0 || !int.TryParse(p.Substring(eq + 1), out count) || count <= 0) continue;
-            count = Mathf.Min(count, MostOfOne);
-            if (total + count > Most) count = Most - total;
-            if (count <= 0) break;
-            int at = -1;
-            for (int j = 0; j < list.Count; j++)
-            {
-                if (list[j].Item1 == label) at = j;
-            }
-            if (at >= 0) list[at] = (label, Mathf.Min(MostOfOne, list[at].Item2 + count));
-            else list.Add((label, count));
-            total += count;
+            if (!int.TryParse(p.Substring(eq + 1), out count)) continue;
+            if (count < 1) continue;
+            int room = Most - total;
+            int n = count >= room ? room : count;
+            if (room < 1) return list;
+            list.Add((p.Substring(0, eq), n));
+            total += n;
         }
         return list;
     }
 
+    // Reads the account's copy (PlayFab user data "Stash").
     private static void Read()
     {
-        if (reading) return;
         reading = true;
-        try
-        {
-            int number;
-            items = Parse(PlayerPrefs.GetString(LocalKey, ""), out number);
-            rev = number;
-            baseRev = PlayerPrefs.GetInt(BaseKey, 0);
-            read = true;
-            readFails = 0;
-        }
-        catch (Exception e)
-        {
-            readFails++;
-            if (items == null) items = new List<(string, int)>();
-            read = true;
-            Debug.LogWarning("[GillaStashSave] couldn't read " + LocalKey + ": " + e.Message);
-        }
-        finally
-        {
-            reading = false;
-        }
+        GetUserDataRequest request = new GetUserDataRequest();
+        request.Keys = new List<string> { "Stash" };
+        PlayFabClientAPI.GetUserData(request, ReadOk, ReadFailed);
     }
 
-    private static void Save()
+    private static void ReadOk(GetUserDataResult result)
     {
-        // The device's copy now; the account's follows with the profile (GillaCloud: "Stash"), and till
-        // it's through this copy stays marked unsaved.
-        PlayerPrefs.SetString(LocalKey, Write(items, rev));
-        PlayerPrefs.SetInt(UnsavedKey, 1);
-        PlayerPrefs.Save();
-        GillaCloud.KeptChanged();
+        reading = false;
+        read = true;
+        readFails = 0;
+        Load();
+        string text = "";
+        UserDataRecord record;
+        if (result != null && result.Data != null && result.Data.TryGetValue("Stash", out record) && record != null)
+        {
+            text = record.Value;
+        }
+        int theirRev;
+        List<(string label, int count)> theirs = Parse(text, out theirRev);
+        bool unsaved = PlayerPrefs.GetInt("Gilla.Stash.Unsaved", 0) == 1;
+        if (!unsaved)
+        {
+            // Nothing new here: the account's copy is the one.
+            items = theirs;
+            rev = theirRev;
+            baseRev = theirRev;
+        }
+        else if (theirRev > baseRev && text != PlayerPrefs.GetString("Gilla.Stash.Sent", ""))
+        {
+            // Changed here and on the account (another headset): take both changes, against the copy both
+            // were based on.
+            int baseNumber;
+            List<(string label, int count)> bases = Parse(PlayerPrefs.GetString("Gilla.Stash.BaseText", ""), out baseNumber);
+            List<string> labels = new List<string>();
+            foreach ((string label, int count) item in theirs)
+            {
+                if (!labels.Contains(item.label)) labels.Add(item.label);
+            }
+            foreach ((string label, int count) item in items)
+            {
+                if (!labels.Contains(item.label)) labels.Add(item.label);
+            }
+            List<(string, int)> merged = new List<(string, int)>();
+            foreach (string label in labels)
+            {
+                int n = Of(items, label) + Of(theirs, label) - Of(bases, label);
+                if (n < 1) continue;
+                if (merged.Count > 63) break;
+                merged.Add((label, n));
+            }
+            items = merged;
+            while (Count >= Most + 1 && items.Count > 0) items.RemoveAt(items.Count - 1);
+        }
+        // RECOVERY: unsure - the ISIL picks the larger of the two revisions here (a CSEL); read as Max.
+        rev = Mathf.Max(rev, theirRev);
+        baseRev = theirRev;
+        PlayerPrefs.SetInt("Gilla.Stash.Base", baseRev);
+        PlayerPrefs.SetString("Gilla.Stash.BaseText", text);
+        Changed_(unsaved);
     }
 
-    // The account's copy as read at sign-in (null or empty: it has none).
+    private static void ReadFailed(PlayFabError error)
+    {
+        reading = false;
+        readFails++;
+        nextTry = Time.unscaledTime + GillaBackoff.Retry(readFails, 20f, 120f);
+        Debug.LogWarning("[GillaStashSave] couldn't read your stash: " + error.GenerateErrorReport());
+    }
+
+    private static int Of(List<(string label, int count)> list, string label)
+    {
+        foreach ((string label, int count) item in list)
+        {
+            if (item.label == label) return item.count;
+        }
+        return 0;
+    }
+
+    // Saves it on the account (PlayFab user data "Stash"); then(true) once it's there.
+    private static void Save(Action<bool> then = null)
+    {
+        if (saving)
+        {
+            if (then != null) then(false);
+            return;
+        }
+        Load();
+        saving = true;
+        int sending = rev + 1;
+        string text = Write(items, sending);
+        nextTry = Time.unscaledTime + GillaBackoff.Spread(20f, 0.25f);
+        PlayerPrefs.SetString("Gilla.Stash.Sent", text);
+        PlayerPrefs.Save();
+        UpdateUserDataRequest request = new UpdateUserDataRequest();
+        request.Data = new Dictionary<string, string>();
+        request.Data.Add("Stash", text);
+        PlayFabClientAPI.UpdateUserData(request, _ =>
+        {
+            saving = false;
+            rev = sending;
+            baseRev = sending;
+            PlayerPrefs.SetInt("Gilla.Stash.Base", sending);
+            PlayerPrefs.SetString("Gilla.Stash.BaseText", text);
+            PlayerPrefs.SetString("Gilla.Stash", Write(items, rev));
+            // Nothing changed while it was on its way: it's all saved.
+            if (Write(items, sending) == text) PlayerPrefs.SetInt("Gilla.Stash.Unsaved", 0);
+            unsavedReadAt = -1f;
+            PlayerPrefs.Save();
+            if (then != null) then(true);
+        }, error =>
+        {
+            saving = false;
+            Debug.LogWarning("[GillaStashSave] couldn't save your stash: " + error.GenerateErrorReport());
+            if (then != null) then(false);
+        });
+    }
+
+    // RECOVERY: kept for project callers (not in build). The build reads and saves the stash itself (Read /
+    // Save above), not with GillaCloud's profile, so these hand nothing over.
     internal static void FromAccount(string value)
     {
-        Load();
-        if (testing) return;
-        accountRead = true;
-        bool unsaved = PlayerPrefs.GetInt(UnsavedKey, 0) == 1;
-        if (string.IsNullOrEmpty(value))
-        {
-            // nothing kept on the account yet: this device's goes up
-            if (items.Count > 0)
-            {
-                PlayerPrefs.SetInt(UnsavedKey, 1);
-                PlayerPrefs.Save();
-                GillaCloud.KeptChanged();
-            }
-            return;
-        }
-        int number;
-        List<(string label, int count)> theirs = Parse(value, out number);
-        if (unsaved && number == baseRev)
-        {
-            // what changed here is on top of the account's copy: it goes up
-            GillaCloud.KeptChanged();
-            return;
-        }
-        if (unsaved)
-        {
-            Debug.LogWarning("[GillaStashSave] your stash changed on another headset too: the account's is the one kept");
-        }
-        items = theirs;
-        rev = number;
-        baseRev = number;
-        changedAt = -1f;
-        PlayerPrefs.SetString(LocalKey, Write(items, rev));
-        PlayerPrefs.SetInt(BaseKey, baseRev);
-        PlayerPrefs.SetInt(UnsavedKey, 0);
-        PlayerPrefs.Save();
-        if (Changed != null) Changed();
     }
 
-    // What to save on the account now (null: nothing changed, or the account's copy isn't known yet).
+    // RECOVERY: kept for project callers (not in build): nothing goes up with the profile.
     internal static string ToAccount()
     {
-        Load();
-        if (testing || !accountRead || PlayerPrefs.GetInt(UnsavedKey, 0) != 1) return null;
-        sentRev = rev;
-        return Write(items, rev);
+        return null;
     }
 
-    // The account has what was sent: this device's copy is based on it now.
+    // RECOVERY: kept for project callers (not in build).
     internal static void AccountSaved()
     {
-        if (sentRev < 0) return;
-        baseRev = sentRev;
-        PlayerPrefs.SetInt(BaseKey, baseRev);
-        if (rev == sentRev) PlayerPrefs.SetInt(UnsavedKey, 0);
-        PlayerPrefs.Save();
-        sentRev = -1;
     }
 }

@@ -1,11 +1,14 @@
 // ORIGINAL PROJECT ATTRIBUTION
+// Project made by Tdiz (https://github.com/Tdiz-1). This notice must not be removed.
 // Please preserve the original developer credits and attribution.
 // This project contains substantial restoration, development,
 // optimization, and implementation work by the credited developer.
 // Future modifications and contributions should retain existing
 // attribution and acknowledge the original work.
 
-// Reconstructed from the IL2CPP build (decompiled, not the original source).
+// Rebuilt from the decompiled build (IL2CPP, Cpp2IL ISIL + ARM64).
+// DON'T SPLASH's lobby: the three mode panels you poke to vote, the board over them and the boards in
+// the docks and the finish room, the gates, the dark rounds, and putting you at the start or back here.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -79,7 +82,7 @@ public partial class GillaSplashLobby : MonoBehaviour
     private ScreenFont title;
     private ScreenFont text;
     private int seenStarts = -1;
-    private int lastTick = -1;
+    private int lastTick;
     private byte seenPhase = 255;
     private bool inGame;
     private bool through;
@@ -148,14 +151,14 @@ public partial class GillaSplashLobby : MonoBehaviour
         NetworkRunner runner = null;
         if (boot != null)
         {
-            runner = NetworkRunner.Instances.FirstOrDefault() /* ? */;
+            runner = boot.Runner;
         }
         GillaSplashGame game = null;
         if (runner != null && runner.IsRunning)
         {
             if (!boot.Joining && boot.Kind == NetworkBootstrap.Lobby.Splash)
             {
-                if (runner.IsSharedModeMasterClient && boot.Settled && nextCheck <= Time.unscaledTime)
+                if (NetworkBootstrap.MasterHere(runner) && boot.Settled && nextCheck <= Time.unscaledTime)
                 {
                     nextCheck = Time.unscaledTime + 2f;
                     MakeGame(runner);
@@ -329,7 +332,6 @@ public partial class GillaSplashLobby : MonoBehaviour
             if (KillCam.Local == null || !KillCam.Local.Busy)
             {
                 inGame = false;
-                through = false;
                 Play(outSound, 0.8f);
             }
         }
@@ -359,7 +361,7 @@ public partial class GillaSplashLobby : MonoBehaviour
             float ends = game.VoteEnds;
             if (ends > 0f)
             {
-                tick = (int)(ends - game.Now);
+                tick = Mathf.CeilToInt(ends - game.Now);
             }
         }
         else if (game.Phase == 1)
@@ -367,7 +369,7 @@ public partial class GillaSplashLobby : MonoBehaviour
             float ends = game.PhaseEnds;
             if (ends > 0f)
             {
-                tick = (int)(ends - game.Now);
+                tick = Mathf.CeilToInt(ends - game.Now);
             }
         }
         if (tick != lastTick)
@@ -403,7 +405,7 @@ public partial class GillaSplashLobby : MonoBehaviour
         GillaTeleport.To(feet, start.forward);
         if (KillCam.Local != null)
         {
-            KillCam.Local.SendMessage("Heal", SendMessageOptions.DontRequireReceiver) /* ? */;
+            KillCam.Local.Heal();
         }
         wantBack = false;
         inGame = true;
@@ -434,7 +436,7 @@ public partial class GillaSplashLobby : MonoBehaviour
         float side = -1.6f;
         if (boot != null)
         {
-            NetworkRunner runner = NetworkRunner.Instances.FirstOrDefault() /* ? */;
+            NetworkRunner runner = boot.Runner;
             if (runner != null)
             {
                 PlayerRef me = runner.LocalPlayer;
@@ -484,5 +486,15 @@ public partial class GillaSplashLobby : MonoBehaviour
             }
         }
         return result;
+    }
+
+    // "ROUND 2 OF 7", or just "ROUND 2" when you play alone (it goes on till you fail).
+    private static string RoundOf(GillaSplashGame game)
+    {
+        if (game.Solo)
+        {
+            return string.Format("ROUND {0}", game.Round);
+        }
+        return string.Format("ROUND {0} OF {1}", game.Round, 7);
     }
 }
